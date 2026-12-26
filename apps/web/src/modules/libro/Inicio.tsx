@@ -30,7 +30,7 @@ export function Inicio() {
 }
 
 function Hola() {
-  const { user, sync, run } = useApp();
+  const { user, queue } = useApp();
   const { nuevo, puede } = useLibro();
   const libro = useTables(['student_events', 'agreements', 'attendance', 'evidences']);
   const studentsT = useTables(['students']);
@@ -113,7 +113,7 @@ function Hola() {
                 const late = str(a.due_date) !== '' && str(a.due_date) < today;
                 return (
                   <li key={a.id}>
-                    <button type="button" className="reg-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => void run(() => sync.mutate([opAcuerdo(a, 'cumplido', user.id, Date.now())]), 'Acuerdo cumplido.')}>
+                    <button type="button" className="reg-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' })}>
                       <Circle size={18} aria-hidden="true" />
                     </button>
                     <span>
@@ -314,12 +314,12 @@ export function Alertas() {
 }
 
 function Agenda({ agenda, who }: { agenda: { upcoming: Rec[]; unclosed: Rec[] }; who: (id: string) => ReactNode }) {
-  const { user, sync, run } = useApp();
+  const { user, queue } = useApp();
   const [open, setOpen] = useState(false);
   const close = (a: Rec, status: 'cumplido' | 'no_cumplido') =>
-    run(
-      () => sync.mutate([{ table: 'agreements', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, status, history: [...(Array.isArray(a.history) ? a.history : []), { at: Date.now(), by: user.id, from: a.status, to: status }] } }]),
-      status === 'cumplido' ? 'Entrevista marcada como realizada.' : 'Entrevista marcada como no realizada.',
+    queue(
+      [{ table: 'agreements', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, status, history: [...(Array.isArray(a.history) ? a.history : []), { at: Date.now(), by: user.id, from: a.status, to: status }] } }],
+      { okText: status === 'cumplido' ? 'Entrevista marcada como realizada.' : 'Entrevista marcada como no realizada.' },
     );
   const rows = (list: Rec[]) =>
     list.map((a) => [

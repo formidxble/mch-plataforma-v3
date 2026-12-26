@@ -6,7 +6,9 @@
 import { Copy, Mail, Printer, Send } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { displayName, driveLinks } from '../../lib/banco';
+import { nivelDeCurso } from '../../lib/catalog';
 import { COLORS, FINISH, formatText, nextStatus, queue, QUEUE_FILTERS, requestText, SIDES, statusLabel, statusTone, totals, urgency, validateRequest, type QueueFilter } from '../../lib/copias';
+import { MOMENTS } from '../../lib/miPlanificacion';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
@@ -14,6 +16,7 @@ import { Badge, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { PrintDoc } from '../gestion/PrintDoc';
 import { MtField, MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
+import { usePlan } from './usePlan';
 
 let pendingMaterials: string[] | null = null;
 /** Abre «Enviar material a copiar» con una solicitud nueva para esos materiales del banco. */
@@ -272,6 +275,19 @@ function QueueActions({ r, onCopy }: { r: Rec; onCopy: () => void }) {
 function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec | null; preselected: string[]; materials: Rec[]; courses: Rec[]; onDone: () => void }) {
   const { sync, run } = useApp();
   const copy = useCopy();
+  const { plan } = usePlan();
+  const planMaterials = useMemo(
+    () =>
+      plan.items
+        .map((it) => {
+          const mat = materials.find((m) => m.id === it.materialId);
+          if (!mat) return null;
+          const momentLabel = MOMENTS.find((mm) => mm.id === it.moment)?.short ?? 'Clase';
+          return { mat, momentLabel };
+        })
+        .filter((x): x is { mat: Rec; momentLabel: string } => Boolean(x)),
+    [plan.items, materials],
+  );
   const chosen = preselected.map((id) => materials.find((m) => m.id === id)).filter((m): m is Rec => Boolean(m));
   const initial = () => ({
     recurso: str(rec?.recurso),
@@ -286,9 +302,25 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
     observaciones: str(rec?.observaciones),
   });
   const [f, setF] = useState(initial);
+  const [planMatId, setPlanMatId] = useState(str(rec?.material_id));
   const [fromBank, setFromBank] = useState(!rec && preselected.length > 0);
   const [tried, setTried] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const loadFromPlan = (matId: string) => {
+    if (!matId) return;
+    const found = planMaterials.find((x) => x.mat.id === matId)?.mat;
+    if (!found) return;
+    const matchedCourse =
+      courses.find((c) => nivelDeCurso(str(c.id)) === str(found.curso) || nivelDeCurso(str(c.name)) === str(found.curso)) ??
+      courses.find((c) => str(c.name) === str(found.curso_label));
+    setPlanMatId(found.id);
+    setF((prev) => ({
+      ...prev,
+      recurso: displayName(found),
+      enlace: driveLinks(found)?.open ?? prev.enlace,
+      curso: prev.curso || (matchedCourse ? str(matchedCourse.name) : str(found.curso_label)),
+    }));
+  };
   const bank = fromBank && chosen.length > 0;
   const errors = validateRequest(bank ? { ...f, recurso: 'banco', enlace: '' } : f);
   const err = (k: string) => (tried ? errors[k] : undefined);
@@ -302,11 +334,12 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
     if (Object.keys(errors).length) return;
     const ops = bank
       ? chosen.map((m) => ({ table: 'copy_requests', op: 'upsert' as const, id: newId('cpy_'), expectedRev: 0, data: { ...draft(m), material_id: m.id, status: 'pendiente' } }))
-      : [{ table: 'copy_requests', op: 'upsert' as const, id: rec?.id ?? newId('cpy_'), expectedRev: rec?.rev ?? 0, data: { ...(rec ?? {}), ...draft(), status: 'pendiente' } }];
+      : [{ table: 'copy_requests', op: 'upsert' as const, id: rec?.id ?? newId('cpy_'), expectedRev: rec?.rev ?? 0, data: { ...(rec ?? {}), ...draft(), ...(planMatId ? { material_id: planMatId } : {}), status: 'pendiente' } }];
     const ok = await run(() => sync.mutate(ops), rec ? 'Solicitud actualizada.' : ops.length > 1 ? `${ops.length} solicitudes enviadas.` : 'Solicitud enviada.');
     if (ok) {
       setTried(false);
       setFromBank(false);
+      setPlanMatId('');
       setF({ ...initial(), recurso: '', enlace: '', copias: '', observaciones: '', paginas: '' });
       onDone();
     }
@@ -342,16 +375,37 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
           </span>
         </div>
       ) : (
-        <div className="mt-form-grid c2">
-          <MtField label="Material / nombre del archivo">
-            <input value={f.recurso} onChange={(e) => set('recurso')(e.target.value)} maxLength={160} placeholder="Ej.: Guía Unidad 1 Potencias.pdf" aria-invalid={Boolean(err('recurso'))} />
-            {err('recurso') ? <span className="mt-ferr">{err('recurso')}</span> : null}
-          </MtField>
-          <MtField label="Enlace Drive o archivo (opcional)">
-            <input type="url" value={f.enlace} onChange={(e) => set('enlace')(e.target.value)} placeholder="https://drive.google.com/..." aria-invalid={Boolean(err('enlace'))} />
-            {err('enlace') ? <span className="mt-ferr">{err('enlace')}</span> : null}
-          </MtField>
-        </div>
+        <>
+          {!rec ? (
+            <MtField label="Cargar recurso desde Mi planificación">
+              <select
+                aria-label="Cargar recurso desde Mi planificación"
+                value={planMatId}
+                disabled={planMaterials.length === 0}
+                onChange={(e) => loadFromPlan(e.target.value)}
+              >
+                <option value="">
+                  {planMaterials.length === 0 ? 'Sin recursos en Mi planificación (agrega desde el Banco Docente)' : `— Elegir recurso planificado (${planMaterials.length}) —`}
+                </option>
+                {planMaterials.map(({ mat, momentLabel }) => (
+                  <option key={mat.id} value={mat.id}>
+                    [{momentLabel}] {displayName(mat)}
+                  </option>
+                ))}
+              </select>
+            </MtField>
+          ) : null}
+          <div className="mt-form-grid c2">
+            <MtField label="Material / nombre del archivo">
+              <input value={f.recurso} onChange={(e) => (setPlanMatId(''), set('recurso')(e.target.value))} maxLength={160} placeholder="Ej.: Guía Unidad 1 Potencias.pdf" aria-invalid={Boolean(err('recurso'))} />
+              {err('recurso') ? <span className="mt-ferr">{err('recurso')}</span> : null}
+            </MtField>
+            <MtField label="Enlace Drive o archivo (opcional)">
+              <input type="url" value={f.enlace} onChange={(e) => set('enlace')(e.target.value)} placeholder="https://drive.google.com/..." aria-invalid={Boolean(err('enlace'))} />
+              {err('enlace') ? <span className="mt-ferr">{err('enlace')}</span> : null}
+            </MtField>
+          </div>
+        </>
       )}
       <div className="mt-form-grid c6">
         <MtField label="Curso">

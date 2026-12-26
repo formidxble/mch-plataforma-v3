@@ -3276,3 +3276,290 @@ i.gapdot {
   border-color: #fde68a;
   color: #92400e;
 }
+
+/* ======================================================================
+ * Frente 2C: Malla con flechas Bézier y ficha 3 columnas, Mapa dual,
+ * Escalera clicable, OA complementarios y chips de ciclo en Revisión.
+ * ====================================================================== */
+.mt-malla-pinbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mt-malla-wrap {
+  overflow: hidden;
+}
+.mt-malla-scroll {
+  overflow: auto;
+  max-height: 720px;
+  position: relative;
+}
+.mt-malla-stage {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  padding: 2px;
+}
+.mt-malla-stage .mt-malla {
+  max-height: none;
+  overflow: visible;
+  position: relative;
+  z-index: 2;
+}
+.mt-malla-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.mt-malla-edge {
+  fill: none;
+  stroke-width: 1.7;
+  opacity: 0.78;
+}
+.mt-malla-edge.before {
+  stroke: #2563eb;
+}
+.mt-malla-edge.after {
+  stroke: #059669;
+}
+.mt-malla-edge.direct {
+  stroke: #d97706;
+  stroke-dasharray: 5 3;
+}
+
+/* Ficha inferior de 3 columnas en Malla */
+.mt-malla-detail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  border-top: 3px solid var(--navy);
+}
+.mt-malla-detail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.mt-malla-detail-title {
+  margin: 0;
+  font-size: 16px;
+  color: var(--navy-3);
+}
+.mt-malla-detail-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.mt-malla-detail-actions {
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+.mt-malla-std-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.mt-malla-std-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #fbfaf7;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mt-malla-std-box .mt-tier {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 11.5px;
+}
+.mt-malla-nav-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mt-malla-nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.mt-malla-nav-course {
+  margin-top: 4px;
+}
+.mt-malla-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+/* Mapa bidireccional */
+.mt-page .mt-map-oa.focus-oa {
+  opacity: 1;
+  background: var(--navy-3);
+  border-color: var(--navy-3);
+  color: #fff;
+}
+.mt-page .mt-map-oa.focus-oa .mt-map-oa-desc {
+  color: rgba(255, 255, 255, 0.85);
+}
+.mt-page .mt-map-oa.focus-oa .mt-map-oa-top .ok {
+  color: #a7f3d0;
+}
+.mt-page .mt-map-oa.focus-oa .mt-map-oa-top .warn {
+  color: #fed7aa;
+}
+.mt-page .mt-map-oa.focus-oa:hover:not(:disabled) {
+  background: var(--navy-3);
+  color: #fff;
+}
+.mt-map-link.oa-mode {
+  stroke: #059669;
+  stroke-width: 2;
+  opacity: 0.88;
+}
+
+/* Escalera: CutBar clicable y metadatos de línea longitudinal */
+.mt-page .mt-cut-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: #fbfaf7;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+.mt-page .mt-cut-btn:hover:not(:disabled),
+.mt-page .mt-cut-btn:focus-visible {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--navy);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+.mt-cut-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--navy-2);
+}
+.mt-line-meta {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+/* Estándares SIMCE: bloque de OA complementarios y resumen de documento */
+.mt-comp-box {
+  padding: 16px 18px;
+  margin-top: 14px;
+  border-left: 4px solid #64748b;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mt-comp-box > p {
+  margin: 0;
+}
+.mt-comp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mt-doc-focus {
+  margin: 6px 0 8px;
+  font-size: 12.5px;
+  color: #334155;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+
+/* Revisión docente: tarjeta sin botones anidados + chips rápidos de ciclo */
+.mt-rev-card-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f4f7fb;
+  color: var(--ink);
+  font-size: 12px;
+}
+.mt-rev-card-shell.active {
+  border: 2px solid var(--navy);
+  background: #fff;
+}
+.mt-rev-card-shell:hover:not(.active) {
+  background: #eef2f8;
+  border-color: var(--navy-2);
+}
+.mt-page .mt-rev-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+.mt-page .mt-rev-card-main:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+.mt-page .mt-rev-tag.interactive {
+  padding: 2px 8px;
+  min-height: 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+  background: #fff;
+}
+.mt-page .mt-rev-tag.interactive:hover:not(.active):not(:disabled) {
+  background: #eef2ff;
+  border-color: #818cf8;
+  color: #3730a3;
+}
+.mt-page .mt-rev-tag.interactive.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+@media (max-width: 1100px) {
+  .mt-malla-detail {
+    grid-template-columns: 1fr;
+  }
+}

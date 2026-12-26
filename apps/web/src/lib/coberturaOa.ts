@@ -83,15 +83,38 @@ export interface PrivacyFinding {
   count: number;
 }
 
-const CHECKS: { kind: string; label: string; re: RegExp }[] = [
-  { kind: 'rut', label: 'RUN o RUT', re: /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g },
-  { kind: 'correo', label: 'Correo electrónico', re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
-  { kind: 'telefono', label: 'Teléfono', re: /(?:\+?56\s?)?9\s?\d{4}\s?\d{4}\b/g },
-  { kind: 'nee', label: 'Diagnóstico o necesidad educativa especial (PIE/NEE)', re: /\b(?:PIE|NEE|TEA|TDAH|TEL|asperger|autismo|d[eé]ficit atencional|diagn[oó]stico|informe psicol[oó]gico|psicopedag[oó]gic[oa]|medicamento|neur[oó]log[oa])\b/gi },
-  { kind: 'ficha', label: 'Campos de ficha personal (nombre del estudiante, apoderado, dirección)', re: /\b(?:nombre del (?:estudiante|alumno|alumna)|apoderad[oa]|direcci[oó]n|fecha de nacimiento)\s*:/gi },
+const CHECKS: { kind: string; label: string; scope: 'raw' | 'words'; re: RegExp }[] = [
+  { kind: 'rut', label: 'RUN o RUT', scope: 'raw', re: /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g },
+  { kind: 'correo', label: 'Correo electrónico', scope: 'raw', re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
+  { kind: 'telefono', label: 'Teléfono', scope: 'raw', re: /(?:\+?56\s?)?9\s?\d{4}\s?\d{4}\b/g },
+  {
+    kind: 'nee',
+    label: 'Diagnóstico o término clínico / NEE (PIE, TEA, Conners, anamnesis, psicopedagógica)',
+    scope: 'words',
+    re: /(?<![\p{L}\p{N}])(?:PIE|NEE|TEA|TDAH|TEL|asperger|autismo|d[eé]ficit atencional|diagn[oó]stico|informe psicol[oó]gico|psicopedag[oó]gic[oa]|conners|anamnesis|fonoaudi[oó]log[oa]|psiquiatr[aí]a?|wisc(?:-?[ivx0-9]+)?|terapeuta ocupacional|medicamento|neur[oó]log[oa])(?![\p{L}\p{N}])/giu,
+  },
+  {
+    kind: 'plan_nee',
+    label: 'Plan individual o adecuación curricular (PACI / PAI / PAEC)',
+    scope: 'words',
+    re: /(?<![\p{L}\p{N}])(?:PACI|PAI|PAEC|plan de adecuaci[oó]n curricular|plan de apoyo individual|plan de acompa[nñ]amiento emocional)(?![\p{L}\p{N}])/giu,
+  },
+  {
+    kind: 'observacion_aula',
+    label: 'Ficha de observación o retroalimentación de aula (documento interno)',
+    scope: 'words',
+    re: /(?<![\p{L}\p{N}])(?:ficha (?:de )?(?:retroalimentaci[oó]n|observaci[oó]n)|pauta (?:de )?(?:observaci[oó]n|retroalimentaci[oó]n)|observaci[oó]n (?:de )?aula|retroalimentaci[oó]n (?:de )?(?:aula|docente|clases?)|acompa[nñ]amiento al aula)(?![\p{L}\p{N}])/giu,
+  },
+  { kind: 'ficha', label: 'Campos de ficha personal (nombre del estudiante, apoderado, dirección)', scope: 'words', re: /(?<![\p{L}\p{N}])(?:nombre del (?:estudiante|alumno|alumna)|apoderad[oa]|direcci[oó]n|fecha de nacimiento)\s*:/giu },
 ];
 
-/** Revisa un texto y cuenta lo que no debe subirse al banco. No devuelve los datos encontrados. */
-export function privacyCheck(text: string): PrivacyFinding[] {
-  return CHECKS.map((c) => ({ kind: c.kind, label: c.label, count: (text.match(c.re) ?? []).length })).filter((f) => f.count > 0);
+/** Revisa un texto y (opcionalmente) el nombre del archivo; cuenta lo que no debe subirse al banco sin devolver los datos encontrados. */
+export function privacyCheck(text: string, fileName = ''): PrivacyFinding[] {
+  const rawTarget = [fileName.replace(/_/g, ' '), text].filter(Boolean).join('\n');
+  const cleanName = fileName.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[_.\-/\\]+/g, ' ');
+  const wordTarget = [cleanName, text].filter(Boolean).join('\n');
+  return CHECKS.map((c) => {
+    const haystack = c.scope === 'raw' ? rawTarget : wordTarget;
+    return { kind: c.kind, label: c.label, count: (haystack.match(c.re) ?? []).length };
+  }).filter((f) => f.count > 0);
 }

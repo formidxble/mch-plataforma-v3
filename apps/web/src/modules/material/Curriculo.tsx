@@ -6,7 +6,7 @@ import { Award, BookOpen, CalendarRange, ChevronDown, Copy, Download, FileText, 
 import { useMemo, useState } from 'react';
 import { CICLOS } from '../../lib/bancoCiclos';
 import type { CatEstandar, CatOa } from '../../lib/catalog';
-import { annualPlan, annualPlanText, cursoMeta, docShort, filterPlan, insuficienteText, NIVEL_BADGE, NIVEL_FILTROS, nivelMinimo, norm, simceAsignaturas, simceCursos, standardText, tramoOas, unitOas, unitTabs, unitText, VINCULO_CORTO, type NivelMinimo } from '../../lib/estandares';
+import { annualPlan, annualPlanText, complementaryByEje, complementaryOas, consumeCurriculoTarget, cursoMeta, docShort, documentSummary, filterPlan, insuficienteText, NIVEL_BADGE, NIVEL_FILTROS, nivelMinimo, norm, simceAsignaturas, simceCursos, standardText, tramoOas, unitOas, unitTabs, unitText, VINCULO_CORTO, type NivelMinimo } from '../../lib/estandares';
 import { courseRank, materialsPerOa, pruebas } from '../../lib/trayectorias';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
@@ -38,16 +38,41 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
     const rank = courseRank(cat);
     return pruebas(cat).sort((a, b) => rank(a.curso) - rank(b.curso) || docShort(a.standards[0]!).localeCompare(docShort(b.standards[0]!), 'es'));
   }, [cat]);
-  const [tab, setTab] = useState<Tab>('plan');
-  const [ciclo, setCiclo] = useState(cursos[0]?.ciclo ?? '1° Ciclo');
+  const [init] = useState(() => {
+    let store: Storage | null = null;
+    try {
+      store = window.sessionStorage;
+    } catch {
+      store = null;
+    }
+    const target = consumeCurriculoTarget(store);
+    if (!target) return { tab: 'plan' as Tab, ciclo: cursos[0]?.ciclo ?? '1° Ciclo', curso: '', asig: '', unidad: '' };
+    const matchedCurso = cursos.find((c) => c.curso === target.curso);
+    if (!matchedCurso) return { tab: 'plan' as Tab, ciclo: cursos[0]?.ciclo ?? '1° Ciclo', curso: '', asig: '', unidad: '' };
+    const asigsCurso = simceAsignaturas(cat, matchedCurso.curso);
+    const matchedAsig = asigsCurso.find((a) => a.id === target.asignatura)?.id ?? '';
+    const asigEffective = matchedAsig || asigsCurso[0]?.id || '';
+    const tabsUnidad = target.unidad && asigEffective ? unitTabs(cat, matchedCurso.curso, asigEffective) : [];
+    const matchedUnidad = target.unidad && tabsUnidad.some((u) => u.unidad === target.unidad) ? target.unidad : '';
+    return {
+      tab: (matchedUnidad ? 'unidad' : 'plan') as Tab,
+      ciclo: matchedCurso.ciclo,
+      curso: matchedCurso.curso,
+      asig: matchedAsig,
+      unidad: matchedUnidad,
+    };
+  });
+  const [tab, setTab] = useState<Tab>(init.tab);
+  const [ciclo, setCiclo] = useState(init.ciclo);
   const enCiclo = cursos.filter((c) => c.ciclo === ciclo);
-  const [cursoSel, setCurso] = useState('');
+  const [cursoSel, setCurso] = useState(init.curso);
   const curso = enCiclo.find((c) => c.curso === cursoSel) ?? enCiclo.filter((c) => c.directo).at(-1) ?? enCiclo[0];
   const asigs = curso ? simceAsignaturas(cat, curso.curso) : [];
-  const [asigSel, setAsig] = useState('');
+  const [asigSel, setAsig] = useState(init.asig);
   const asig = asigs.find((a) => a.id === asigSel) ?? asigs.find((a) => a.vinculo === 'directo' && a.id === 'matematica') ?? asigs.find((a) => a.vinculo === 'directo') ?? asigs[0];
   const plan = useMemo(() => (curso && asig ? annualPlan(cat, curso.curso, asig.id, perOa) : null), [cat, curso, asig, perOa]);
   const title = curso && asig ? `${curso.nombre} · ${asig.nombre}` : '';
+  const initialUnidad = curso?.curso === init.curso && asig?.id === init.asig ? init.unidad : '';
   const openPlan = (oa: CatOa) => {
     const c = cursos.find((x) => x.curso === oa.curso);
     if (!c) return;
@@ -147,7 +172,7 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
               </>
             )}
           </div>
-          {curso && asig && plan ? tab === 'plan' ? <PlanAnual index={index} plan={plan} title={title} curso={curso.curso} perOa={perOa} /> : <PorUnidad key={`${curso.curso}|${asig.id}`} index={index} curso={curso.curso} asig={asig.id} title={title} plan={plan} perOa={perOa} /> : null}
+          {curso && asig && plan ? tab === 'plan' ? <PlanAnual index={index} plan={plan} title={title} curso={curso.curso} asig={asig.id} perOa={perOa} /> : <PorUnidad key={`${curso.curso}|${asig.id}|${initialUnidad}`} index={index} curso={curso.curso} asig={asig.id} initialUnidad={initialUnidad} title={title} plan={plan} perOa={perOa} /> : null}
         </>
       )}
     </>
@@ -192,14 +217,66 @@ function Puntajes({ elemental, adecuado }: { elemental: string; adecuado: string
 
 const recursos = (n: number, enBanco = false) => (n ? <span className="mt-badge ok">{plural(n, 'recurso', 'recursos')}{enBanco ? ' en banco' : ''}</span> : <span className="mt-badge warn">Sin material</span>);
 
+/* ---------- OA complementarios (no evaluados directamente en SIMCE) ---------- */
+
+function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogIndex; oas: CatOa[]; perOa: Map<string, number>; scopeLabel: string }) {
+  const copy = useCopy();
+  const grupos = useMemo(() => complementaryByEje(oas), [oas]);
+  if (!oas.length) return null;
+  const unitLabel = (o: CatOa) => (o.unidades.length ? `U${o.unidades.join(', U')}` : '—');
+  return (
+    <section className="mt-panel mt-comp-box" aria-label={`OA complementarios de ${scopeLabel}`}>
+      <div className="mt-std-card-head">
+        <div>
+          <div className="mt-badges">
+            <BookOpen size={15} aria-hidden="true" />
+            <strong className="mt-std-tema">OA complementarios no evaluados directamente en SIMCE</strong>
+            <span className="mt-badge neutral">{plural(oas.length, 'OA', 'OA')}</span>
+          </div>
+          <p className="mt-muted small">
+            Aprendizajes oficiales de {scopeLabel} (por ejemplo, ejes no medidos en prueba escrita) que siguen siendo parte obligatoria de la planificación anual.
+          </p>
+        </div>
+      </div>
+      {grupos.map((g) => (
+        <div key={g.eje} className="mt-comp-group">
+          <div className="mt-step">
+            {g.eje} ({g.oas.length})
+          </div>
+          {g.oas.map((o) => (
+            <div key={o.id} className="mt-std-oa">
+              <div className="mt-std-oa-head">
+                <strong className="mono">{o.codigo}</strong>
+                <span className="mt-badge neutral">{g.eje}</span>
+                {recursos(perOa.get(o.id) ?? 0)}
+                <span className="mt-badge neutral">Ref. MINEDUC: {unitLabel(o)}</span>
+                <span className="mt-row-actions push no-print">
+                  <button className="mt-btn xs" onClick={() => copy(`${index.cursoName(o.curso)} ${o.codigo}: ${o.descripcion}`, 'OA copiado.')} aria-label={`Copiar ${o.codigo}`}>
+                    <Copy size={12} aria-hidden="true" /> OA
+                  </button>
+                  <button className="mt-btn xs" onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })} aria-label={`Recursos de ${o.codigo}`}>
+                    <BookOpen size={12} aria-hidden="true" /> Recursos
+                  </button>
+                </span>
+              </div>
+              <p>{o.descripcion}</p>
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /* ---------- Plan anual ---------- */
 
-function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; plan: NonNullable<ReturnType<typeof annualPlan>>; title: string; curso: string; perOa: Map<string, number> }) {
+function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogIndex; plan: NonNullable<ReturnType<typeof annualPlan>>; title: string; curso: string; asig: string; perOa: Map<string, number> }) {
   const copy = useCopy();
   const [eje, setEje] = useState('');
   const [nivel, setNivel] = useState<'' | NivelMinimo>('');
   const [q, setQ] = useState('');
   const shown = filterPlan(plan, { eje, nivel, q });
+  const compOas = useMemo(() => complementaryOas(index.cat, curso, asig), [index.cat, curso, asig]);
   const unitLabel = (o: CatOa) => (o.unidades.length ? `U${o.unidades.join(', U')}` : '—');
   return (
     <>
@@ -310,19 +387,25 @@ function PlanAnual({ index, plan, title, curso, perOa }: { index: CatalogIndex; 
           ))}
         </section>
       ))}
+      <Complementarios index={index} oas={compOas} perOa={perOa} scopeLabel={title} />
     </>
   );
 }
 
 /* ---------- Por curso y unidad ---------- */
 
-function PorUnidad({ index, curso, asig, title, plan, perOa }: { index: CatalogIndex; curso: string; asig: string; title: string; plan: NonNullable<ReturnType<typeof annualPlan>>; perOa: Map<string, number> }) {
+function PorUnidad({ index, curso, asig, initialUnidad, title, plan, perOa }: { index: CatalogIndex; curso: string; asig: string; initialUnidad?: string; title: string; plan: NonNullable<ReturnType<typeof annualPlan>>; perOa: Map<string, number> }) {
   const copy = useCopy();
   const tabs = unitTabs(index.cat, curso, asig);
-  const [unidadSel, setUnidad] = useState('');
+  const [unidadSel, setUnidad] = useState(initialUnidad ?? '');
   const unidad = tabs.find((u) => u.unidad === unidadSel) ?? tabs[0];
   const [q, setQ] = useState('');
+  const words = norm(q).split(/\s+/).filter(Boolean);
   const items = unidad ? unitOas(index.cat, curso, asig, unidad.unidad, q) : [];
+  const compUnidad = useMemo(
+    () => (unidad ? complementaryOas(index.cat, curso, asig, unidad.unidad).filter((o) => words.every((w) => norm(`${o.codigo} ${o.eje} ${o.descripcion}`).includes(w))) : []),
+    [index.cat, curso, asig, unidad, words],
+  );
   const indicadores = new Set(items.flatMap((u) => u.standards.map((s) => s.id))).size;
   if (!unidad) return <p className="mt-muted center">El programa no asigna unidades a los OA vinculados de este curso.</p>;
   return (
@@ -393,6 +476,7 @@ function PorUnidad({ index, curso, asig, title, plan, perOa }: { index: CatalogI
           ))}
         </article>
       ))}
+      <Complementarios index={index} oas={compUnidad} perOa={perOa} scopeLabel={`${title} · ${unidad.etiqueta}`} />
       <p className="mt-muted small">
         <Sparkles size={12} aria-hidden="true" /> Las orientaciones para preparar guías por OA de la plataforma anterior aún no están en el catálogo.
       </p>
@@ -412,6 +496,7 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
   const words = norm(q).split(/\s+/).filter(Boolean);
   const list = doc.standards.filter((s) => (!eje || s.eje === eje) && words.every((w) => norm(`${s.codigo} ${s.tema} ${s.descriptor_elemental} ${s.descriptor_adecuado} ${s.descriptor_sobre_adecuado}`).includes(w)));
   const first = doc.standards[0]!;
+  const summary = documentSummary(doc);
   return (
     <>
       <div className="mt-selector">
@@ -430,22 +515,23 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
         <p className="mt-muted">
           Cobertura oficial: <strong>{doc.tramo}</strong>
         </p>
+        <p className="mt-doc-focus">{summary.focusHighlight}</p>
         <div className="mt-tiers four">
           <div className="mt-tier ins">
             <span className="mt-tier-label">Insuficiente ({insuficienteText(doc.puntajeElemental).toLowerCase()})</span>
-            <p>No alcanza los aprendizajes del nivel Elemental.</p>
+            <p>{summary.tiers.insuficiente}</p>
           </div>
           <div className="mt-tier elem">
             <span className="mt-tier-label">Elemental ({doc.puntajeElemental})</span>
-            <p>Logra parcialmente los aprendizajes del tramo.</p>
+            <p>{summary.tiers.elemental}</p>
           </div>
           <div className="mt-tier adec">
             <span className="mt-tier-label">Adecuado ({doc.puntajeAdecuado})</span>
-            <p>Logra lo exigido en el currículo para el tramo.</p>
+            <p>{summary.tiers.adecuado}</p>
           </div>
           <div className="mt-tier adv">
             <span className="mt-tier-label">Sobre adecuado / Expectativa curricular</span>
-            <p>Supera lo exigido: transfiere a situaciones nuevas y menos familiares.</p>
+            <p>{summary.tiers.sobre}</p>
           </div>
         </div>
       </div>

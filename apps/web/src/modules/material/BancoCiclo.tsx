@@ -7,6 +7,7 @@ import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOp
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type Selection } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
+import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
@@ -396,7 +397,24 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
             </div>
             <div className="mt-badges">
               {vinculo ? (
-                <button className="mt-btn sm" onClick={(e) => (e.stopPropagation(), navigate('/curriculo'))}>
+                <button
+                  className="mt-btn sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    let store: Storage | null = null;
+                    try {
+                      store = window.sessionStorage;
+                    } catch {
+                      store = null;
+                    }
+                    saveCurriculoTarget(store, {
+                      curso: sel.curso,
+                      asignatura: asigBase,
+                      ...(sel.unidad ? { unidad: sel.unidad } : {}),
+                    });
+                    navigate('/curriculo');
+                  }}
+                >
                   <Target size={12} aria-hidden="true" /> Pauta SIMCE
                 </button>
               ) : null}

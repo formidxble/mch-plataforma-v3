@@ -75,27 +75,25 @@ export function Acuerdos({ d }: { d: Datos }) {
 }
 
 function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
-  const { user, sync, run } = useApp();
+  const { user, queue } = useApp();
   const texto = useTextoAcuerdo(d.events);
   const [mover, setMover] = useState(false);
   const [plazo, setPlazo] = useState('');
   const [motivo, setMotivo] = useState('');
-  const [busy, setBusy] = useState(false);
   const puede = can(user, 'libro.create_events');
   const abierto = isOpen(a);
   const hist = historialAcuerdo(a, d.users);
-  const guardar = async (fn: () => ReturnType<typeof opEstadoAcuerdo>, ok: string) => {
-    setBusy(true);
-    try {
-      return await run(() => sync.mutate([fn()]), ok);
-    } finally {
-      setBusy(false);
-    }
+  const marcar = (to: EstadoAcuerdo, ok: string) => void queue([opEstadoAcuerdo(a, to, user.id, Date.now(), todayIso())], { okText: ok });
+  const guardarPlazo = () => {
+    const op = opReprogramar(a, plazo, motivo, user.id, Date.now());
+    setMover(false);
+    setPlazo('');
+    setMotivo('');
+    void queue([op], { okText: 'Plazo actualizado.' });
   };
-  const marcar = (to: EstadoAcuerdo, ok: string) => void guardar(() => opEstadoAcuerdo(a, to, user.id, Date.now(), todayIso()), ok);
   return (
     <li className="ent-cita ent-acu">
-      <button type="button" className="reg-check-btn" disabled={!puede || busy} aria-label={abierto ? 'Marcar como cumplido' : 'Reabrir acuerdo'} title={abierto ? 'Marcar como cumplido' : 'Reabrir acuerdo'} onClick={() => (abierto ? marcar('cumplido', 'Acuerdo cumplido.') : marcar('pendiente', 'Acuerdo reabierto.'))}>
+      <button type="button" className="reg-check-btn" disabled={!puede} aria-label={abierto ? 'Marcar como cumplido' : 'Reabrir acuerdo'} title={abierto ? 'Marcar como cumplido' : 'Reabrir acuerdo'} onClick={() => (abierto ? marcar('cumplido', 'Acuerdo cumplido.') : marcar('pendiente', 'Acuerdo reabierto.'))}>
         {a.status === 'cumplido' ? <CheckCircle2 size={20} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
       </button>
       <div>
@@ -109,11 +107,11 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
         {puede && abierto ? (
           <div className="ent-acciones">
             {a.status === 'pendiente' ? (
-              <button className="ghost small" disabled={busy} onClick={() => marcar('en_proceso', 'Acuerdo en proceso.')}>
+              <button className="ghost small" onClick={() => marcar('en_proceso', 'Acuerdo en proceso.')}>
                 En proceso
               </button>
             ) : null}
-            <button className="ghost small" disabled={busy} onClick={() => marcar('no_cumplido', 'Acuerdo marcado como no cumplido.')}>
+            <button className="ghost small" onClick={() => marcar('no_cumplido', 'Acuerdo marcado como no cumplido.')}>
               No cumplido
             </button>
             <button className="ghost small" onClick={() => setMover(!mover)}>
@@ -125,7 +123,7 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
           <div className="row wrap">
             <TextInput label="Nuevo plazo" type="date" value={plazo} onChange={setPlazo} />
             <TextInput label="Motivo (opcional)" value={motivo} onChange={setMotivo} />
-            <button disabled={busy || !FECHA.test(plazo) || plazo === a.due_date} onClick={() => void guardar(() => opReprogramar(a, plazo, motivo, user.id, Date.now()), 'Plazo actualizado.').then((ok) => ok && setMover(false))}>
+            <button disabled={!FECHA.test(plazo) || plazo === a.due_date} onClick={guardarPlazo}>
               Guardar plazo
             </button>
           </div>

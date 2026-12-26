@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Catalog } from '../../apps/web/src/lib/catalog';
 import { cicloSummary, coverageRows, privacyCheck } from '../../apps/web/src/lib/coberturaOa';
-import { annualPlan, docShort, filterPlan, insuficienteText, nivelMinimo, simceAsignaturas, simceCursos, tramoOas, unitOas, unitTabs } from '../../apps/web/src/lib/estandares';
+import { annualPlan, complementaryByEje, complementaryOas, consumeCurriculoTarget, CURRICULO_NAV_KEY, docShort, documentSummary, filterPlan, insuficienteText, linkedOas, nivelMinimo, saveCurriculoTarget, simceAsignaturas, simceCursos, tramoOas, unitOas, unitTabs } from '../../apps/web/src/lib/estandares';
 import { mallaColumns, oaLine, relations, scopeColumns } from '../../apps/web/src/lib/malla';
 import { pruebas } from '../../apps/web/src/lib/trayectorias';
 
@@ -50,6 +50,44 @@ describe('estándares SIMCE × OA', () => {
     const oas = tramoOas(cat, 'sim_m4-num-01');
     expect(oas.length).toBeGreaterThan(0);
     expect(oas[0]!.oa.curso).toBe('1b');
+  });
+
+  it('lista OA complementarios no evaluados directamente en SIMCE sin solape', () => {
+    const comp = complementaryOas(cat, '4b', 'lenguaje-y-comunicacion');
+    const simceIds = new Set(linkedOas(cat, '4b', 'lenguaje-y-comunicacion').map((o) => o.id));
+    expect(comp.length).toBe(20);
+    expect(comp.every((o) => !simceIds.has(o.id))).toBe(true);
+    const grupos = complementaryByEje(comp);
+    expect(grupos.map((g) => g.eje)).toEqual(['Escritura', 'Comunicación oral']);
+    const compU1 = complementaryOas(cat, '4b', 'lenguaje-y-comunicacion', '1');
+    expect(compU1.length).toBeGreaterThan(0);
+    expect(compU1.every((o) => o.unidades.includes('1'))).toBe(true);
+    expect(complementaryOas(cat, '4b', 'matematica')).toEqual([]);
+  });
+
+  it('genera resúmenes diferenciados para los 10 documentos oficiales SIMCE', () => {
+    const docs = pruebas(cat);
+    expect(docs).toHaveLength(10);
+    const summaries = docs.map((d) => documentSummary(d));
+    expect(summaries.every((s) => s.focusHighlight.length > 0 && s.tiers.adecuado.length > 0)).toBe(true);
+    expect(new Set(summaries.map((s) => s.tiers.adecuado)).size).toBe(docs.length);
+    expect(new Set(summaries.map((s) => s.tiers.elemental)).size).toBe(docs.length);
+  });
+
+  it('deep-link Banco → Curriculo guarda, lee una vez y tolera datos dañados', () => {
+    const data = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    saveCurriculoTarget(store, { curso: '4b', asignatura: 'matematica', unidad: '2' });
+    expect(consumeCurriculoTarget(store)).toEqual({ curso: '4b', asignatura: 'matematica', unidad: '2' });
+    expect(consumeCurriculoTarget(store)).toBeNull();
+    store.setItem(CURRICULO_NAV_KEY, '{json inválido');
+    expect(consumeCurriculoTarget(store)).toBeNull();
+    expect(data.size).toBe(0);
+    expect(consumeCurriculoTarget(null)).toBeNull();
   });
 });
 
