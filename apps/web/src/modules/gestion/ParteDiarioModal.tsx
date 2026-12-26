@@ -14,6 +14,7 @@ import './hoy.css';
 
 const TITLE = 'Parte diario · Colegio Marina de Chile';
 const PENDING = 'POR DEFINIR';
+const CANCELLED = 'CANCELADO';
 
 /** Dibuja la tabla en un lienzo (para «Copiar imagen» y «Descargar imagen»), sin bibliotecas externas. */
 function drawParte(subtitle: string, groups: ParteGroup[]): HTMLCanvasElement {
@@ -41,12 +42,18 @@ function drawParte(subtitle: string, groups: ParteGroup[]): HTMLCanvasElement {
     out.push(line);
     return out;
   };
-  type Cell = { lines: { text: string; pending?: boolean }[]; muted?: boolean };
+  type Cell = { lines: { text: string; pending?: boolean; cancelled?: boolean }[]; muted?: boolean };
   const rows: { group: string; first: boolean; span: number; who: string[]; body: Cell; h: number }[] = [];
   for (const g of groups) {
     g.rows.forEach((r, i) => {
       const who = wrap(r.who, cols[1]! - 20, font);
-      const body: Cell = { lines: r.lines.flatMap((l) => wrap(l.pending ? `${l.text} ${PENDING}` : l.text, cols[2]! - 20, font).map((text) => ({ text, pending: l.pending }))), muted: r.muted };
+      const body: Cell = {
+        lines: r.lines.flatMap((l) => {
+          const suffix = `${l.pending ? ` ${PENDING}` : ''}${l.cancelled ? ` ${CANCELLED}` : ''}`;
+          return wrap(`${l.text}${suffix}`, cols[2]! - 20, font).map((text) => ({ text, pending: l.pending, cancelled: l.cancelled }));
+        }),
+        muted: r.muted,
+      };
       rows.push({ group: g.title.toUpperCase(), first: i === 0, span: g.rows.length, who, body, h: Math.max(who.length, body.lines.length) * lh + 14 });
     });
   }
@@ -102,15 +109,16 @@ function drawParte(subtitle: string, groups: ParteGroup[]): HTMLCanvasElement {
     r.who.forEach((t, i) => ctx.fillText(t, x[1]! + 10, y + 19 + i * lh));
     r.body.lines.forEach((l, i) => {
       const ty = y + 19 + i * lh;
-      if (l.pending && l.text.endsWith(PENDING)) {
-        const head = l.text.slice(0, -PENDING.length);
+      const badge = l.pending && l.text.endsWith(PENDING) ? PENDING : l.cancelled && l.text.endsWith(CANCELLED) ? CANCELLED : '';
+      if (badge) {
+        const head = l.text.slice(0, -badge.length);
         ctx.font = font;
         ctx.fillStyle = r.body.muted ? '#64748b' : '#0f172a';
         ctx.fillText(head, x[2]! + 10, ty);
         const w = ctx.measureText(head).width;
         ctx.font = bold;
         ctx.fillStyle = '#b91c1c';
-        ctx.fillText(PENDING, x[2]! + 10 + w, ty);
+        ctx.fillText(badge, x[2]! + 10 + w, ty);
       } else {
         ctx.font = font;
         ctx.fillStyle = r.body.muted ? '#64748b' : '#0f172a';
@@ -202,6 +210,7 @@ export function ParteDiarioModal({ date, data, weeks, onClose, onAbsence }: { da
                           <div key={j}>
                             {l.text}
                             {l.pending ? <b className="por-def"> {PENDING}</b> : null}
+                            {l.cancelled ? <b className="por-def"> {CANCELLED}</b> : null}
                           </div>
                         ))}
                       </td>

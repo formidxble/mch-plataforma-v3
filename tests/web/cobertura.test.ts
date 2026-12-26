@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignCover, blockCode, candidates, type CoverageData, coverOf, daySummary, inJornada, jornadaText, monthlyCounts, noClassesReason, setNote, tramosOf, visibleCandidates } from '../../apps/web/src/lib/cobertura';
+import { assignCover, blockCode, candidates, cicloSharedBlocks, type CoverageData, coverOf, daySummary, inJornada, jornadaText, monthlyCounts, noClassesReason, personConflicts, replacementConflicts, setNote, tramosOf, visibleCandidates } from '../../apps/web/src/lib/cobertura';
 import { parseDetail, startMinutes } from '../../apps/web/src/lib/detalle';
 import { dayLine, schoolWeek } from '../../apps/web/src/lib/semanas';
 import type { Rec } from '../../apps/web/src/lib/sync';
@@ -176,5 +176,91 @@ describe('detalle por hora y semanas lectivas', () => {
     expect(dayLine(weeks, '2026-03-18')).toBe('Miércoles 18 de marzo de 2026 · Semana 2 de clases · Sem. 1');
     expect(dayLine(weeks, '2026-03-11')).toBe('Miércoles 11 de marzo de 2026 · Receso');
     expect(schoolWeek(weeks, '2026-05-01')).toBeNull();
+  });
+});
+
+describe('conflictos horarios y bloques compartidos', () => {
+  it('detecta ausencia, clase activa, otra cobertura, reunión fija y reserva; omite no_lectivo, colación y cursos suspendidos', () => {
+    const base = school();
+    const otherAbs = r({
+      id: 'abs_2',
+      user_id: 'usr_pie2',
+      date_from: DATE,
+      date_to: DATE,
+      kind: 'licencia',
+      jornada: 'completa',
+      replacement_mode: 'blocks',
+      block_coverages: [{ date: DATE, block_id: 'blk_cov', user_id: 'usr_doc' }],
+    });
+    const ownAbs = r({ id: 'abs_doc', user_id: 'usr_doc', date_from: DATE, date_to: DATE, kind: 'permiso', jornada: 'mañana' });
+    const d = school({
+      blocks: [
+        ...base.blocks,
+        r({ id: 'blk_cov', user_id: 'usr_pie2', day: 3, course_id: 'crs_4ma', start: '08:00', end: '08:45', type: 'clase', subject: 'Ciencias' }),
+        r({ id: 'blk_free', user_id: 'usr_nolect', day: 3, course_id: '', start: '08:00', end: '08:45', type: 'colacion', subject: '' }),
+        r({ id: 'blk_doc_pm', user_id: 'usr_doc', day: 3, course_id: 'crs_4ma', start: '15:45', end: '16:30', type: 'clase', subject: 'Historia' }),
+      ],
+      absences: [...base.absences, otherAbs, ownAbs],
+      matrix: [
+        r({ id: 'mtx_ok', day: 3, start: '08:00', end: '09:00', title: 'Reunión PIE', participant_ids: ['usr_doc'], valid_from: '2026-03-01', valid_to: '2026-12-20', excluded_dates: [] }),
+        r({ id: 'mtx_skip', day: 3, start: '08:00', end: '09:00', title: 'Excluida', participant_ids: ['usr_doc'], excluded_dates: [DATE] }),
+      ],
+      bookings: [r({ id: 'res_1', date: DATE, start: '08:15', end: '09:00', user_id: 'usr_doc', space_id: 'spc_lab' })],
+    });
+
+    // usr_doc en la mañana: 3°MA está suspendido (no genera clase), pero sí tiene ausencia, otra cobertura, matriz vigente y reserva.
+    const morning = personConflicts(d, 'usr_doc', DATE, '08:00', '08:45', { exceptAbsenceId: 'abs_1' });
+    expect(morning.some((m) => m.includes('Ausente'))).toBe(true);
+    expect(morning.some((m) => m.includes('Ya cubre a Pedro Recursos'))).toBe(true);
+    expect(morning.some((m) => m.includes('Reunión PIE'))).toBe(true);
+    expect(morning.some((m) => m.includes('Excluida'))).toBe(false);
+    expect(morning.some((m) => m.includes('Reserva de espacio'))).toBe(true);
+    expect(morning.some((m) => m.includes('Clase 3° Medio A'))).toBe(false);
+
+    // En la tarde tiene clase activa de 4°MA y su ausencia es solo mañana.
+    const pm = personConflicts(d, 'usr_doc', DATE, '15:45', '16:30', { exceptAbsenceId: 'abs_1' });
+    expect(pm).toEqual(['Clase 4° Medio A · Historia (15:45–16:30)']);
+
+    // Quien solo tiene colación y no_lectivo queda libre.
+    expect(personConflicts(d, 'usr_nolect', DATE, '08:00', '08:45')).toEqual([]);
+  });
+
+  it('deduplica conflictos semanales y registra ausencias propias en replacementConflicts', () => {
+    const base = school();
+    const multiDay = r({ id: 'abs_lic', user_id: 'usr_aus', date_from: '2026-10-14', date_to: '2026-10-21', kind: 'licencia', jornada: 'completa' });
+    const repAway = r({ id: 'abs_rep', user_id: 'usr_doc', date_from: '2026-10-15', date_to: '2026-10-16', kind: 'administrativo', jornada: 'completa' });
+    const d = school({
+      suspensions: [],
+      absences: [multiDay, repAway],
+      blocks: base.blocks,
+    });
+    const list = replacementConflicts(d, multiDay, 'usr_doc');
+    // Dos miércoles (14 y 21) con el mismo choque de clase deben aparecer una sola vez.
+    expect(list.filter((x) => x.includes('Miércoles: Clase 3° Medio A'))).toHaveLength(1);
+    expect(list.some((x) => x.includes('Ausente del 2026-10-15 al 2026-10-16'))).toBe(true);
+  });
+
+  it('agrupa electivos y bloques compartidos por varios cursos en cicloSharedBlocks', () => {
+    const base = school();
+    const spaces = new Map([['spc_fis', r({ id: 'spc_fis', name: 'Laboratorio Física' })]]);
+    const d = school({
+      blocks: [
+        ...base.blocks,
+        r({ id: 'blk_el1', user_id: 'usr_doc', day: 3, course_id: '', start: '08:00', end: '09:30', type: 'clase', subject: 'Electivo 1 · Física', space_id: 'spc_fis' }),
+        r({ id: 'blk_el_pie', user_id: 'usr_pie', day: 3, course_id: '', start: '08:00', end: '09:30', type: 'codocencia', subject: 'Electivo 1 · Física' }),
+        r({ id: 'blk_sh1', user_id: 'usr_conv', day: 3, course_id: 'crs_4ma', start: '08:00', end: '09:30', type: 'clase', subject: 'Orientación común' }),
+        r({ id: 'blk_sh2', user_id: 'usr_conv', day: 3, course_id: 'crs_3ma', start: '08:00', end: '09:30', type: 'clase', subject: 'Orientación común' }),
+      ],
+    });
+    const rows = cicloSharedBlocks(d, DATE, '08:00', '09:30', 'media', spaces);
+    expect(rows.find((x) => x.label === 'E1·Física')).toMatchObject({
+      detail: 'Electivo 1 · Física',
+      teacherIds: ['usr_doc'],
+      pieIds: ['usr_pie'],
+      room: 'Laboratorio Física',
+    });
+    expect(rows.find((x) => x.label === 'Orientación común')).toMatchObject({
+      teacherIds: ['usr_conv'],
+    });
   });
 });

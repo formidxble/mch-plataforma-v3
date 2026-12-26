@@ -4,12 +4,14 @@
  * elimina (soft-delete) sobre `weekly_matrix` con `expectedRev`.
  */
 import { FileText, LayoutGrid, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { isClosedYear } from '../../lib/anios';
 import { toMin } from '../../lib/cobertura';
 import { todayIso } from '../../lib/dates';
 import { buildingsOf, bySpaceOrder, dayNum, DIAS, lanes, MATRIX_CATS, matrixClass, matrixEnded, vigencia } from '../../lib/horarios';
 import { can } from '../../lib/nav';
+import { endFrom, shortName } from '../../lib/semana';
+import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
@@ -21,7 +23,7 @@ const hh = (n: number) => String(n).padStart(2, '0');
 
 export function Permanentes() {
   const { user, info } = useApp();
-  const core = useTables(['spaces']);
+  const core = useTables(['spaces', 'users']);
   const [year, setYear] = useState(info.activeYear);
   const g = useBooks(['weekly_matrix'], [`${year}-06-15`]);
   const closed = isClosedYear(year, g.active);
@@ -107,7 +109,7 @@ export function Permanentes() {
       </div>
       {grid ? <WeekGrid ms={ms} today={today} place={place} open={open} /> : <DayColumns ms={ms} today={today} place={place} open={open} editable={editable} onAdd={(day) => setEditing({ day, category: cat || 'TALLER_ACLE' })} />}
       {editable ? <p className="muted sm">Toca una actividad para editarla o eliminarla.</p> : null}
-      {editing ? <MatrixEditor record={'id' in editing ? editing : null} defaults={'id' in editing ? undefined : editing} spaces={core.data.spaces ?? []} onClose={() => setEditing(null)} /> : null}
+      {editing ? <MatrixEditor record={'id' in editing ? editing : null} defaults={'id' in editing ? undefined : editing} spaces={core.data.spaces ?? []} users={core.data.users ?? []} onClose={() => setEditing(null)} /> : null}
     </section>
   );
 }
@@ -221,7 +223,7 @@ function WeekGrid({ ms, today, place, open }: ViewProps) {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | null; defaults?: { day: number; category: string }; spaces: Rec[]; onClose: () => void }) {
+function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Rec | null; defaults?: { day: number; category: string }; spaces: Rec[]; users: Rec[]; onClose: () => void }) {
   const { sync, run } = useApp();
   const [f, setF] = useState({
     title: str(record?.title),
@@ -235,6 +237,12 @@ function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | nul
     valid_to: str(record?.valid_to),
     excluded: (Array.isArray(record?.excluded_dates) ? (record!.excluded_dates as string[]) : []).join(', '),
   });
+  const [participants, setParticipants] = useState<string[]>(() =>
+    Array.isArray(record?.participant_ids) ? (record.participant_ids as unknown[]).map(str).filter(Boolean) : [],
+  );
+  const [partQ, setPartQ] = useState('');
+  const [ending, setEnding] = useState(false);
+  const [endDate, setEndDate] = useState(() => todayIso());
   const [tried, setTried] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const excluded = f.excluded
@@ -255,6 +263,25 @@ function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | nul
       .sort(bySpaceOrder)
       .map((x) => ({ value: x.id, label: `${str(x.name)} · ${label}` })),
   );
+  const usersMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
+  const activeUsers = useMemo(
+    () =>
+      users
+        .filter((u) => u.status !== 'inactive' && !u.deleted_at)
+        .sort((a, b) => str(a.apellidos).localeCompare(str(b.apellidos), 'es') || str(a.nombres).localeCompare(str(b.nombres), 'es')),
+    [users],
+  );
+  const normQ = partQ.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const visibleUsers = useMemo(
+    () =>
+      normQ
+        ? activeUsers.filter((u) =>
+            `${str(u.nombres)} ${str(u.apellidos)} ${str(u.email)}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(normQ),
+          )
+        : activeUsers,
+    [activeUsers, normQ],
+  );
+  const togglePart = (uid: string) => setParticipants((prev) => (prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]));
 
   const save = async () => {
     setTried(true);
@@ -270,7 +297,7 @@ function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | nul
       valid_from: f.valid_from,
       valid_to: f.valid_to,
       excluded_dates: [...new Set(excluded)].sort(),
-      participant_ids: Array.isArray(record?.participant_ids) ? record!.participant_ids : [],
+      participant_ids: [...new Set(participants)],
     };
     const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Actividad actualizada.' : 'Actividad creada.');
     if (ok) onClose();
@@ -280,6 +307,39 @@ function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | nul
     const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Actividad eliminada.');
     if (ok) onClose();
   };
+  const finishFromDate = async () => {
+    if (!record || !DATE_RE.test(endDate)) return;
+    const next = endFrom(record, endDate);
+    if (!next) {
+      const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }]), 'No alcanzó a hacerse: eliminada.');
+      if (ok) onClose();
+      return;
+    }
+    const ok = await run(
+      () => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record.id, expectedRev: record.rev, data: next }]),
+      `Deja de hacerse desde el ${dayMonth(endDate)}.`,
+    );
+    if (ok) onClose();
+  };
+
+  if (ending && record) {
+    return (
+      <Modal title={`Terminar desde fecha · ${str(record.title)}`} onClose={onClose}>
+        <div className="form">
+          <p className="muted sm">Las semanas anteriores seguirán mostrando esta actividad; dejará de regir desde la fecha elegida en adelante.</p>
+          <TextInput label="Deja de hacerse desde" type="date" value={endDate} onChange={setEndDate} />
+          <div className="row between">
+            <button className="ghost" onClick={() => setEnding(false)}>
+              Volver
+            </button>
+            <button className="btn dark" disabled={!DATE_RE.test(endDate)} onClick={() => void finishFromDate()}>
+              Confirmar término
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={record ? 'Editar actividad permanente' : 'Nueva actividad permanente'} onClose={onClose} wide>
@@ -300,11 +360,41 @@ function MatrixEditor({ record, defaults, spaces, onClose }: { record: Rec | nul
           <TextInput label="Hasta (vacío = sin término)" type="date" value={f.valid_to} onChange={set('valid_to')} error={errors.valid_to} />
         </div>
         <TextInput label="Semanas en que no se hace (fechas AAAA-MM-DD, separadas por coma)" value={f.excluded} onChange={set('excluded')} placeholder="Ej.: 2026-12-16" error={errors.excluded} />
+        <div className="field mat-parts">
+          <label>Participantes ({participants.length})</label>
+          {participants.length ? (
+            <div className="mat-part-chips">
+              {participants.map((id) => (
+                <span key={id} className="mat-part-chip">
+                  {shortName(usersMap.get(id)) || id}
+                  <button type="button" aria-label={`Quitar ${shortName(usersMap.get(id)) || id}`} onClick={() => togglePart(id)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <input type="search" value={partQ} onChange={(e) => setPartQ(e.target.value)} placeholder="Buscar funcionario/a…" aria-label="Buscar participantes" />
+          <div className="mat-part-list" role="group" aria-label="Seleccionar participantes">
+            {visibleUsers.map((u) => (
+              <label key={u.id} className="mat-part-opt">
+                <input type="checkbox" checked={participants.includes(u.id)} onChange={() => togglePart(u.id)} />
+                <span>{shortName(u)}</span>
+              </label>
+            ))}
+            {visibleUsers.length === 0 ? <span className="muted sm">Sin coincidencias.</span> : null}
+          </div>
+        </div>
         <div className="row between">
           {record ? (
-            <button className="ghost danger" onClick={remove}>
-              Eliminar
-            </button>
+            <div className="row wrap">
+              <button className="ghost danger" onClick={remove}>
+                Eliminar
+              </button>
+              <button className="ghost" onClick={() => setEnding(true)}>
+                Terminar desde fecha
+              </button>
+            </div>
           ) : (
             <span />
           )}

@@ -2,9 +2,11 @@
  * Bloque de horario (`schedule_blocks`): editor para `core.gestion_edit` (crear, editar y eliminar con
  * `expectedRev`; eliminar es borrado lógico en el motor) y ficha de solo lectura para el resto.
  */
-import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { shortList } from '../../lib/choques';
 import { toMin } from '../../lib/cobertura';
-import { BLOCK_KINDS, blockKind, bySpaceOrder, dayNum, DIAS, ownFields, sortCourses } from '../../lib/horarios';
+import { BLOCK_KINDS, blockConflicts, blockKind, bySpaceOrder, dayNum, DIAS, ownFields, sortCourses } from '../../lib/horarios';
 import { shortName } from '../../lib/semana';
 import { newId, type Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
@@ -25,7 +27,26 @@ interface Lists {
   spaces: Rec[];
 }
 
-export function BlockEditor({ record, defaults, users, courses, spaces, onClose }: Lists & { record: Rec | null; defaults?: BlockDefaults; onClose: () => void }) {
+export function BlockEditor({
+  record,
+  defaults,
+  users,
+  courses,
+  spaces,
+  blocks,
+  matrix,
+  absences,
+  days,
+  onClose,
+}: Lists & {
+  record: Rec | null;
+  defaults?: BlockDefaults;
+  blocks?: Rec[];
+  matrix?: Rec[];
+  absences?: Rec[];
+  days?: string[];
+  onClose: () => void;
+}) {
   const { sync, run } = useApp();
   const [f, setF] = useState({
     user_id: str(record?.user_id) || defaults?.user_id || '',
@@ -40,6 +61,32 @@ export function BlockEditor({ record, defaults, users, courses, spaces, onClose 
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const badTime = !(toMin(f.start) < toMin(f.end));
   const people = users.filter((u) => u.status !== 'inactive' && !u.deleted_at).sort((a, b) => shortName(a).localeCompare(shortName(b), 'es'));
+  const dayNumber = Number(f.day);
+  const conflicts = useMemo(
+    () =>
+      blockConflicts(
+        {
+          ...(record?.id ? { id: record.id } : {}),
+          user_id: f.user_id,
+          type: f.type,
+          day: dayNumber,
+          start: f.start,
+          end: f.end,
+          course_id: f.course_id,
+          space_id: f.space_id,
+        },
+        {
+          blocks: blocks ?? [],
+          matrix: matrix ?? [],
+          users,
+          courses,
+          spaces,
+          ...(absences ? { absences } : {}),
+          ...(days?.[dayNumber - 1] ? { date: days[dayNumber - 1]! } : {}),
+        },
+      ),
+    [record?.id, f.user_id, f.type, dayNumber, f.start, f.end, f.course_id, f.space_id, blocks, matrix, users, courses, spaces, absences, days],
+  );
 
   const save = async () => {
     if (badTime) return;
@@ -70,6 +117,14 @@ export function BlockEditor({ record, defaults, users, courses, spaces, onClose 
           <Select label="Sala" value={f.space_id} onChange={set('space_id')} placeholder="— Sin sala —" options={spaces.filter((x) => !x.deleted_at).sort(bySpaceOrder).map((x) => ({ value: x.id, label: str(x.name) }))} />
         </div>
         <TextInput label="Asignatura / detalle" value={f.subject} onChange={set('subject')} />
+        {conflicts.length ? (
+          <div className="alert warn" role="status">
+            <AlertTriangle size={16} aria-hidden="true" />{' '}
+            <span>
+              <b>Conflictos horarios detectados:</b> {shortList(conflicts).join(' · ')}
+            </span>
+          </div>
+        ) : null}
         <div className="row between">
           {record ? (
             <button className="ghost danger" onClick={remove}>

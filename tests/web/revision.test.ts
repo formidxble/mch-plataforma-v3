@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { counts, docsOf, EMPTY_REVIEW_FILTERS, feedbackText, filterReviews, highlightedFor, options, sortTeachers, teacherKeys, teachersSummary } from '../../apps/web/src/lib/revision';
+import { pendingActions, spaceClashesForDay } from '../../apps/web/src/lib/revisionDatos';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const names: Record<string, string> = { usr_ana: 'Ana Prueba', usr_beto: 'Beto Ejemplo' };
@@ -50,5 +51,77 @@ describe('revisión de material por docente', () => {
       '• Guía a (2° Básico, Matemática): OA 5 no corresponde',
       '  Sugerencia: Corregir el OA',
     ]);
+  });
+});
+
+describe('choques de espacio en acciones pendientes', () => {
+  const DAY = '2026-10-14'; // miércoles
+  const spaces: Rec[] = [
+    { id: 'spc_aud', rev: 1, name: 'Auditorio' },
+    { id: 'spc_lab', rev: 1, name: 'Laboratorio' },
+  ];
+  const courses: Rec[] = [
+    { id: 'crs_1', rev: 1, name: '1° Básico A', sala_id: 'spc_lab' },
+    { id: 'crs_2', rev: 1, name: '2° Básico A', sala_id: 'spc_aud' },
+  ];
+
+  it('detecta choques evento–evento, evento–matriz y reserva–clase sin duplicados; respeta override y suspensiones', () => {
+    const res = spaceClashesForDay(DAY, {
+      spaces,
+      courses,
+      blocks: [
+        { id: 'blk_1', rev: 1, day: 3, start: '10:00', end: '11:30', type: 'clase', course_id: 'crs_1', subject: 'Ciencias' },
+        { id: 'blk_2', rev: 1, day: 3, start: '10:00', end: '11:30', type: 'clase', course_id: 'crs_2', subject: 'Música' },
+      ],
+      matrix: [
+        { id: 'mtx_1', rev: 1, category: 'REUNION_FIJA', day: 3, start: '08:00', end: '09:00', title: 'Consejo', space_id: 'spc_aud' },
+        { id: 'mtx_2', rev: 1, category: 'TALLER_ACLE', day: 3, start: '15:00', end: '16:30', title: 'Teatro', space_id: 'spc_aud' },
+      ],
+      events: [
+        // Reemplaza mtx_1: no debe chocar con ella.
+        { id: 'cal_ov', rev: 1, date: DAY, time: '08:00-09:00', title: 'Consejo ampliado', space_id: 'spc_aud', fixed_override_id: 'mtx_1' },
+        { id: 'cal_1', rev: 1, date: DAY, time: '15:00-16:00', title: 'Acto cívico', space_id: 'spc_aud' },
+        { id: 'cal_2', rev: 1, date: DAY, time: '15:30-16:30', title: 'Charla', space_id: 'spc_aud' },
+      ],
+      bookings: [
+        { id: 'res_1', rev: 1, date: DAY, start: '10:30', end: '11:30', space_id: 'spc_lab', course_id: 'crs_2', activity: 'Experimento' },
+        { id: 'res_2', rev: 1, date: DAY, start: '10:30', end: '11:30', space_id: 'spc_aud', activity: 'Ensayo' },
+      ],
+      // crs_2 está suspendido todo el día, así que blk_2 no choca con res_2.
+      suspensions: [{ id: 'sus_1', rev: 1, date_from: DAY, date_to: DAY, courses: ['crs_2'], jornada: 'completa' }],
+      weeks: [],
+    });
+
+    expect(res.count).toBe(4);
+    expect(res.summary.some((s) => s.includes('Consejo ampliado') && s.includes('Consejo'))).toBe(false);
+    expect(res.summary.some((s) => s.includes('Acto cívico') && s.includes('Charla'))).toBe(true);
+    expect(res.summary.some((s) => s.includes('Acto cívico') && s.includes('Teatro'))).toBe(true);
+    expect(res.summary.some((s) => s.includes('Charla') && s.includes('Teatro'))).toBe(true);
+    expect(res.summary.some((s) => s.includes('Laboratorio') && s.includes('Experimento') && s.includes('Clase 1° Básico A'))).toBe(true);
+    expect(res.summary.some((s) => s.includes('Clase 2° Básico A'))).toBe(false);
+
+    const items = pendingActions({ uncovered: [], requests: [], spaceClashes: [res], findings: [] });
+    expect(items).toEqual([
+      expect.objectContaining({
+        group: 'Choques de espacio',
+        kind: 'c',
+        date: DAY,
+        title: 'Miércoles 14 Oct: 4 choques de espacio',
+      }),
+    ]);
+  });
+
+  it('no reporta choques de clase en un feriado', () => {
+    const res = spaceClashesForDay(DAY, {
+      spaces,
+      courses,
+      blocks: [{ id: 'blk_1', rev: 1, day: 3, start: '10:00', end: '11:30', type: 'clase', course_id: 'crs_1', subject: 'Ciencias' }],
+      matrix: [],
+      events: [{ id: 'cal_fer', rev: 1, date: DAY, title: 'Feriado institucional', section: 'INFO' }],
+      bookings: [{ id: 'res_1', rev: 1, date: DAY, start: '10:30', end: '11:30', space_id: 'spc_lab', activity: 'Taller' }],
+      suspensions: [],
+      weeks: [],
+    });
+    expect(res.count).toBe(0);
   });
 });

@@ -3,7 +3,7 @@
  * publicada: grilla de bloques M1–T7, cursos ausentes, vigencia de la matriz semanal y ocupación de espacios.
  * Funciones puras, sin E/S.
  */
-import { absenceOn, affectedBlocks, BLOQUES, blockCode, type Cover, type CoverageData, suspensionFor, toMin } from './cobertura';
+import { absenceKind, absenceOn, affectedBlocks, BLOQUES, blockCode, type Cover, type CoverageData, inJornada, jornadaText, suspensionFor, toMin } from './cobertura';
 import { addDays, isoWeekday, sameWeekday } from './dates';
 import { weekTitle } from './semana';
 import { dayMonth, schoolWeek } from './semanas';
@@ -482,4 +482,90 @@ export function swapPlan(base: Rec[], from: string, to: string): { moves: BlockM
     }
   }
   return { moves, swapped: b.length > 0 };
+}
+
+export interface BlockDraft {
+  id?: string;
+  user_id: string;
+  type: string;
+  day: number;
+  start: string;
+  end: string;
+  course_id: string;
+  space_id: string;
+}
+
+/**
+ * Conflictos horarios al editar un bloque: docente ocupado en otro bloque o actividad fija, ausencia del
+ * docente en la fecha de referencia, espacio ocupado (permitiendo co-docencia con la clase del mismo curso)
+ * y curso ocupado en otro bloque de clase no electivo.
+ */
+export function blockConflicts(
+  draft: BlockDraft,
+  data: { blocks: Rec[]; matrix: Rec[]; users: Rec[]; courses: Rec[]; spaces: Rec[]; absences?: Rec[]; date?: string },
+): string[] {
+  const A = toMin(draft.start);
+  const B = toMin(draft.end);
+  if (Number.isNaN(A) || Number.isNaN(B) || A >= B || draft.type === 'colacion' || draft.type === 'no_lectivo') return [];
+  const hit = (st: unknown, en: unknown) => toMin(st) < B && toMin(en) > A;
+  const users = new Map(data.users.map((u) => [u.id, u]));
+  const courses = new Map(data.courses.map((c) => [c.id, c]));
+  const spaces = new Map(data.spaces.map((x) => [x.id, x]));
+  const courseName = (id: string) => s(courses.get(id)?.name) || id;
+  const spaceName = (id: string) => s(spaces.get(id)?.name) || id;
+  const who = (id: string) => personShort(users.get(id)) || id;
+  const out: string[] = [];
+  const add = (msg: string) => {
+    if (msg && !out.includes(msg)) out.push(msg);
+  };
+  const activeBlocks = data.blocks.filter((x) => !x.deleted_at && x.id !== draft.id && dayNum(x.day) === draft.day && hit(x.start, x.end));
+  const activeMatrix = data.matrix.filter((m) => !m.deleted_at && dayNum(m.day) === draft.day && hit(m.start, m.end));
+
+  if (draft.user_id) {
+    for (const x of activeBlocks) {
+      if (s(x.user_id) !== draft.user_id || s(x.type) === 'colacion' || s(x.type) === 'no_lectivo') continue;
+      const what = s(x.type) === 'clase' ? `Clase ${[courseName(s(x.course_id)), s(x.subject)].filter(Boolean).join(' · ')}` : blockKind(x.type).label;
+      add(`Docente ocupado/a: ${who(draft.user_id)} ya tiene ${what} (${s(x.start)}–${s(x.end)})`);
+    }
+    for (const m of activeMatrix) {
+      if (!list(m.participant_ids).includes(draft.user_id)) continue;
+      add(`Docente en actividad fija: ${s(m.title)} (${s(m.start)}–${s(m.end)})`);
+    }
+    if (data.absences && data.date) {
+      for (const a of data.absences) {
+        if (a.deleted_at || s(a.user_id) !== draft.user_id || !absenceOn(a, data.date) || !inJornada(a.jornada, draft.start, draft.end)) continue;
+        const jor = jornadaText(a.jornada);
+        add(`Docente ausente: ${who(draft.user_id)} (${absenceKind(a.kind)}${jor ? `, ${jor}` : ''})`);
+      }
+    }
+  }
+
+  const room = draft.space_id || (draft.type === 'clase' ? s(courses.get(draft.course_id)?.sala_id) : '');
+  if (room) {
+    for (const x of activeBlocks) {
+      if (s(x.type) === 'colacion' || spaceOfBlock(x, courses) !== room) continue;
+      const isCodocPair =
+        draft.course_id &&
+        s(x.course_id) === draft.course_id &&
+        ((draft.type === 'clase' && s(x.type) === 'codocencia') || (draft.type === 'codocencia' && s(x.type) === 'clase'));
+      if (isCodocPair) continue;
+      const what = s(x.type) === 'clase' ? `clase ${courseName(s(x.course_id))}` : blockKind(x.type).label;
+      add(`Espacio ocupado (${spaceName(room)}): ${what} (${s(x.start)}–${s(x.end)})`);
+    }
+    for (const m of activeMatrix) {
+      if (s(m.space_id) !== room) continue;
+      add(`Espacio ocupado (${spaceName(room)}): ${s(m.title)} (${s(m.start)}–${s(m.end)})`);
+    }
+  }
+
+  if (draft.type === 'clase' && draft.course_id) {
+    const draftIsElective = /electivo/i.test(s(draft.course_id));
+    for (const x of activeBlocks) {
+      if (s(x.type) !== 'clase' || s(x.course_id) !== draft.course_id) continue;
+      if (draftIsElective && isElectiveMark(x)) continue;
+      add(`Curso ocupado (${courseName(draft.course_id)}): ya tiene ${s(x.subject) || 'otra clase'} (${s(x.start)}–${s(x.end)})`);
+    }
+  }
+
+  return out;
 }

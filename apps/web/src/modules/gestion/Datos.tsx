@@ -15,11 +15,11 @@ import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { Fld, ModalFoot, Seg } from './ActForm';
-import { setVerComo } from './docente/Docente';
+import { setVerComo } from './docente/comun';
 import { Ficha } from './Personal';
 import { PrepararAnio } from './PrepararAnio';
 import { RepetidosModal } from './Repetidos';
-import { DATOS_TAB_KEY } from './RevisionDatos';
+import { DATOS_TAB_KEY } from './revisionHooks';
 import './tramites.css';
 
 type Tab = 'datos' | 'funcionarios' | 'cursos' | 'espacios' | 'matriz' | 'semanas' | 'preparar';

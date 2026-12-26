@@ -3,7 +3,7 @@
  * actividad, fecha, horario, sección, si es hito del mes, página web y el detalle por líneas y subsecciones.
  */
 import { AlertTriangle, CalendarDays, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useDeferredValue, useId, useMemo, useState } from 'react';
 import { isClosedDate } from '../../lib/anios';
 import { evaluationClashes, placeClashes, shortList } from '../../lib/choques';
 import { addDays, isoWeekday, sameWeekday } from '../../lib/dates';
@@ -75,6 +75,12 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
   const places = (core.data.spaces ?? []).map((x) => str(x.name)).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   const listId = useId();
 
+  const deferredTitle = useDeferredValue(f.title);
+  const deferredDate = useDeferredValue(f.date);
+  const deferredTime = useDeferredValue(f.time);
+  const deferredSection = useDeferredValue(f.section);
+  const deferredRows = useDeferredValue(rows);
+
   const data = () => ({
     ...(record ?? defaults.extra ?? {}),
     title: f.title.trim(),
@@ -86,7 +92,6 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     public_detail: f.web ? f.public_detail.trim() : str(record?.public_detail),
     detail_lines: serializeDetail(rows),
   });
-  const draftKey = JSON.stringify({ id: record?.id ?? '', rev: record?.rev ?? 0, ...data() });
   const clashes = useMemo(() => {
     const input = {
       events: g.data.calendar_events ?? [],
@@ -99,9 +104,18 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
       spaces: core.data.spaces ?? [],
       courses: core.data.courses ?? [],
     };
-    const e = JSON.parse(draftKey) as Rec;
+    const e = {
+      ...(record ?? defaults.extra ?? {}),
+      id: record?.id ?? '',
+      rev: record?.rev ?? 0,
+      title: deferredTitle.trim(),
+      date: deferredDate,
+      time: deferredTime.trim(),
+      section: deferredSection,
+      detail_lines: serializeDetail(deferredRows),
+    } as Rec;
     return { place: placeClashes(e, input), evals: evaluationClashes(e, input) };
-  }, [draftKey, g.data, ev.data, core.data]);
+  }, [record, defaults.extra, deferredTitle, deferredDate, deferredTime, deferredSection, deferredRows, g.data, ev.data, core.data]);
   const closed = isClosedDate(f.date, info.activeYear);
   const valid = f.title.trim() !== '' && !closed && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
   const save = async () => {
