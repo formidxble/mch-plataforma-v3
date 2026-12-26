@@ -95,7 +95,29 @@ function colName(i: number): string {
   return s;
 }
 
+/** Anchos de columna estimados desde el contenido (mín. 10, máx. 60). */
+export function colWidths(rows: Cell[][]): number[] {
+  const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 0);
+  if (maxCols === 0) return [];
+  const widths: number[] = [];
+  for (let c = 0; c < maxCols; c++) {
+    let maxLen = 0;
+    for (let r = 0; r < rows.length; r++) {
+      const v = rows[r]?.[c];
+      if (v === null || v === undefined || v === '') continue;
+      const text = typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v);
+      const rawLen = text.split(/\r?\n/).reduce((m, line) => Math.max(m, line.length), 0);
+      const len = r === 0 ? Math.ceil(rawLen * 1.1) : rawLen;
+      if (len > maxLen) maxLen = len;
+    }
+    widths.push(Math.min(60, Math.max(10, Math.round((maxLen + 3) * 10) / 10)));
+  }
+  return widths;
+}
+
 function sheetXml(rows: Cell[][]): string {
+  const widths = colWidths(rows);
+  const colsXml = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
   const body = rows
     .map((row, r) => {
       const cells = row
@@ -110,7 +132,7 @@ function sheetXml(rows: Cell[][]): string {
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>${body}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${colsXml}<sheetData>${body}</sheetData></worksheet>`;
 }
 
 /** Arma el `.xlsx` (bytes) con las hojas dadas, en orden. */

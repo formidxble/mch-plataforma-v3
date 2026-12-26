@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatDateTime } from '../../lib/dates';
 import { downloadBytes } from '../../lib/descarga';
 import { fmtN, teacherLoad } from '../../lib/dotacion';
-import { exportFet, fetGrid, importFet } from '../../lib/fet';
+import { exportFet, fetGrid, importFet, type FetExportMapa } from '../../lib/fet';
 import { DIAS, DIAS_CORTOS, noDisponible, type FetReglas } from '../../lib/horarioDocente';
 import { planResultado, reglasDocente, type NuevoBloque, type PlanResultado, type ReglasDocente } from '../../lib/horariosCurso';
 import { fmtMin } from '../../lib/mantenimiento';
@@ -18,6 +18,15 @@ import { MantPage, Note, PanelTitle } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
 
 const EXPORT_KEY = 'mch.mant.fet.exportado';
+const MAPA_KEY = (anio: number) => `mch.mant.fet.mapa.${anio}`;
+const leerMapa = (anio: number): FetExportMapa | undefined => {
+  try {
+    const raw = sessionStorage.getItem(MAPA_KEY(anio));
+    return raw ? (JSON.parse(raw) as FetExportMapa) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** Entero dentro del rango; vacío o inválido → `null`. */
 const entero = (v: string, min: number, max: number): number | null => {
@@ -66,6 +75,11 @@ export function ParametrosFet() {
     downloadBytes(fileName(`Horarios ${s.anio}.fet`), out.xml, 'application/xml');
     const now = Date.now();
     sessionStorage.setItem(EXPORT_KEY, `${s.anio}|${now}`);
+    try {
+      sessionStorage.setItem(MAPA_KEY(s.anio), JSON.stringify(out.mapa));
+    } catch {
+      /* sin almacenamiento de sesión */
+    }
     setExportado(now);
     setAvisos(out.avisos);
   };
@@ -83,7 +97,7 @@ export function ParametrosFet() {
           <button className="m-btn m-btn--primary" onClick={exportar} disabled={!units.length}>
             <FileDown size={16} aria-hidden="true" /> Exportar a FET (.fet)
           </button>
-          <FileButton label="Importar resultado de FET" accept=".fet,.xml" onText={(text) => setResult(importFet(text, { plan, units }))} />
+          <FileButton label="Importar resultado de FET" accept=".fet,.xml" onText={(text) => setResult(importFet(text, { plan, units, sessions: s.sessions, mapa: leerMapa(s.anio) }))} />
         </>
       }
     >
@@ -111,7 +125,7 @@ export function ParametrosFet() {
           <label className="m-check">
             <input type="checkbox" checked={fet.salas} onChange={(e) => save({ salas: e.target.checked })} /> Considerar salas y recintos (laboratorio, gimnasio, sala del curso)
           </label>
-          <Note>Además, siempre: sin choques de curso ni docente; jornadas y bloques sin clases de cada curso; actividades no lectivas y «no disponible» de cada docente; bloques dobles sin cruzar recreos; bloques fijados se respetan.</Note>
+          <Note>Además, siempre: sin choques de curso ni docente; jornadas y bloques sin clases de cada curso; actividades no lectivas y «no disponible» de cada docente; bloques dobles sin cruzar recreos; bloques fijados se respetan. Con varias sedes, se exporta tiempo mínimo de traslado y los docentes de doble turno quedan exentos del máximo global de ventanas.</Note>
         </section>
         <section className="m-panel">
           <PanelTitle icon={<Workflow size={18} aria-hidden="true" />}>Cómo usar FET</PanelTitle>
@@ -128,7 +142,7 @@ export function ParametrosFet() {
             </li>
             <li>En FET: Horarios → Generar nuevo. Si no encuentra solución, baje la importancia o afloje reglas aquí y exporte de nuevo.</li>
             <li>
-              FET guarda el resultado en la carpeta <code>fet-results/timetables/…</code>. Importe aquí el archivo <code>…_data_and_timetable.fet</code>.
+              FET guarda el resultado en la carpeta <code>fet-results/timetables/…</code>. Importe aquí el archivo <code>…_data_and_timetable.fet</code> o <code>…_activities.xml</code>.
             </li>
             <li>Revise choques en Horarios por curso: la utilidad compara con la hora real de cada jornada.</li>
           </ol>

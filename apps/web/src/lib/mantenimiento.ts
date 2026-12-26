@@ -7,7 +7,7 @@
  * Las asignaciones (`staffing_assignments`) y los docentes (`staffing_teachers`) son los de «Docentes y carga».
  */
 import { contratoDeAula, contractByType, contractTotal, cronoDeAula, DEFAULT_6535, fmtN, hoursOf, maxAula, nameParts, STAFF_SUBJECTS, teacherLoad } from './dotacion';
-import type { Rec } from './sync';
+import type { MutateOp, Rec } from './sync';
 
 const num = (v: unknown) => {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.'));
@@ -314,8 +314,20 @@ export function parsePeriods(txt: string): Periodo[] {
 
 export const jornadaOf = (p: PlanConfig, id: string) => p.jornadas.find((j) => j.id === id) ?? p.jornadas[0];
 
-/** Bloques semanales disponibles para un curso (bloques de su jornada × 5 días). */
-export const courseCapacity = (p: PlanConfig, curso: Curso) => (jornadaOf(p, curso.jornada)?.periodos.length ?? 0) * 5;
+/** Bloques semanales disponibles para un curso (bloques de su jornada × 5 días menos «sin clases» válidos). */
+export function courseCapacity(p: PlanConfig, curso: Curso): number {
+  const n = jornadaOf(p, curso.jornada)?.periodos.length ?? 0;
+  const total = n * 5;
+  if (total === 0) return 0;
+  const validas = new Set<string>();
+  for (const s of curso.sin_clases ?? []) {
+    const m = /^([0-4])-(\d{1,2})$/.exec(s);
+    if (!m) continue;
+    const b = Number(m[2]);
+    if (b >= 0 && b < n) validas.add(`${m[1]}-${b}`);
+  }
+  return Math.max(0, total - validas.size);
+}
 
 /* ───────────────────────── Unidades de horario ───────────────────────── */
 
@@ -432,8 +444,10 @@ export interface Diag {
 }
 export const DIAG_LABEL: Record<DiagLevel, string> = { proto: 'Importante', warn: 'Revisar', neutral: 'Dato' };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /** Problemas de datos para revisar, en el orden de la plataforma anterior. */
-export function diagnostics(p: PlanConfig, teachers: Rec[], assignments: Rec[], units: Unit[]): Diag[] {
+export function diagnostics(p: PlanConfig, teachers: Rec[], assignments: Rec[], units: Unit[], usersById?: Map<string, Rec>): Diag[] {
   const out: Diag[] = [];
   const tbl = tablaOf(p);
   const byId = new Map(teachers.map((t) => [t.id, t]));
@@ -460,6 +474,46 @@ export function diagnostics(p: PlanConfig, teachers: Rec[], assignments: Rec[], 
     if (t.vacante === true && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula sin docente contratado (vacante)` });
     else if (l.contrato && l.aula > max) out.push({ nivel: 'proto', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula superan el máximo de ${max} h para ${fmtN(l.contrato)} h de contrato (65/35)` });
     else if (!l.contrato && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: tiene ${fmtN(l.aula)} h de aula pero no tiene horas de contrato registradas` });
+  }
+  if (usersById) {
+    const porUserId = new Map<string, Rec[]>();
+    const porEmail = new Map<string, { teachers: Rec[]; userIds: Set<string> }>();
+    for (const t of teachers) {
+      if (t.vacante === true) continue;
+      const uid = str(t.user_id).trim();
+      if (!uid) continue;
+      porUserId.set(uid, [...(porUserId.get(uid) ?? []), t]);
+      const u = usersById.get(uid);
+      if (!u) {
+        out.push({ nivel: 'proto', txt: `${tname(t)}: cuenta vinculada (${uid}) no existe en Usuarios` });
+        continue;
+      }
+      const userEmail = str(u.email).trim().toLowerCase();
+      if (u.status === 'inactive') {
+        out.push({ nivel: 'warn', txt: `${tname(t)}: cuenta vinculada (${str(u.email).trim() || uid}) está inactiva` });
+      } else if (!userEmail || !EMAIL_RE.test(userEmail)) {
+        out.push({ nivel: 'warn', txt: `${tname(t)}: cuenta vinculada sin correo válido (${str(u.email).trim() || 'vacío'})` });
+      }
+      const ownEmail = (str(t.email) || str(t.correo)).trim().toLowerCase();
+      if (ownEmail && userEmail && ownEmail !== userEmail) {
+        out.push({ nivel: 'warn', txt: `${tname(t)}: correo inconsistente (${ownEmail} en dotación vs. ${userEmail} en la cuenta vinculada)` });
+      }
+      if (userEmail && EMAIL_RE.test(userEmail)) {
+        const entry = porEmail.get(userEmail) ?? { teachers: [], userIds: new Set<string>() };
+        entry.teachers.push(t);
+        entry.userIds.add(uid);
+        porEmail.set(userEmail, entry);
+      }
+    }
+    for (const [uid, list] of porUserId) {
+      if (list.length < 2) continue;
+      const u = usersById.get(uid);
+      out.push({ nivel: 'proto', txt: `Cuenta repetida (${str(u?.email).trim() || uid}): vinculada a ${list.map(tname).join(', ')}` });
+    }
+    for (const [email, entry] of porEmail) {
+      if (entry.teachers.length < 2 || entry.userIds.size < 2) continue;
+      out.push({ nivel: 'proto', txt: `Correo repetido (${email}): ${entry.teachers.map(tname).join(', ')}` });
+    }
   }
   for (const c of p.cursos) {
     const own = assignments.filter((a) => arr(a.cursos).includes(c.id)).reduce((s, a) => s + (str(a.franja) ? 0 : num(a.horas)), 0);
@@ -595,6 +649,157 @@ export function distributeElectives(items: { id: string; docente_id?: unknown; h
 
 /** Electivos de 6 h (Electivo 1, 2, 3…) que reorganiza «7 + 7 + 7». */
 export const longElectives = (assignments: Rec[]) => assignments.filter((a) => a.asignatura === 'ele' && num(a.horas) >= 4);
+
+export interface ConflictoFranja {
+  franja: string;
+  docente_id: string;
+  veces: number;
+}
+
+/** Detecta docentes repetidos dentro de una misma franja de electivos. */
+export function validarFranjasElectivos(franjas: { franja: string; items: { docente_id: string }[] }[]): ConflictoFranja[] {
+  const out: ConflictoFranja[] = [];
+  for (const f of franjas) {
+    const counts = new Map<string, number>();
+    for (const it of f.items) {
+      const doc = str(it.docente_id).trim();
+      if (!doc) continue;
+      counts.set(doc, (counts.get(doc) ?? 0) + 1);
+    }
+    for (const [docente_id, veces] of counts) {
+      if (veces >= 2) out.push({ franja: f.franja, docente_id, veces });
+    }
+  }
+  return out;
+}
+
+/** Propone nombres únicos del catálogo HC que aún no estén usados (comparación sin tildes ni mayúsculas). */
+export function sugerirElectivosHc(catalogoNombres: string[], existentes: string[], cantidad: number): string[] {
+  if (cantidad <= 0) return [];
+  const used = new Set(existentes.map(norm).filter(Boolean));
+  const out: string[] = [];
+  for (const raw of catalogoNombres) {
+    const nombre = raw.trim();
+    const k = norm(nombre);
+    if (!k || used.has(k)) continue;
+    used.add(k);
+    out.push(nombre);
+    if (out.length >= cantidad) break;
+  }
+  return out;
+}
+
+/* ───────────────────────── Copia selectiva de año ───────────────────────── */
+
+export interface CopiaAnioOpciones {
+  asignaciones: boolean;
+  pie: boolean;
+  horarios: boolean;
+  jefaturas: boolean;
+}
+
+export interface CopiaAnioFuente {
+  anioOrigen: number;
+  anioDestino: number;
+  cfg: Rec | undefined;
+  teachers: Rec[];
+  assignments: Rec[];
+  sessions: Rec[];
+}
+
+export interface CopiaAnioPlan {
+  configOp: MutateOp;
+  teacherOps: MutateOp[];
+  assignmentOps: MutateOp[];
+  sessionOps: MutateOp[];
+}
+
+const stripSystem = (r: Rec): Record<string, unknown> => {
+  const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
+  return rest;
+};
+
+/**
+ * Arma las operaciones para copiar un año de planificación a otro según las opciones elegidas:
+ * guarda `contrato_anterior` (acotado a 44 h según la regla del servidor) y actualiza `jef_hist`.
+ */
+export function planCopiaAnio(src: CopiaAnioFuente, opts: CopiaAnioOpciones, makeId: (prefix: string) => string): CopiaAnioPlan {
+  const op = (table: string, id: string, data: Record<string, unknown>): MutateOp => ({ table, op: 'upsert', id, expectedRev: 0, data });
+  const tMap = new Map(src.teachers.map((t) => [t.id, makeId('stt_')]));
+  const aMap = new Map<string, string>();
+  const cfg = planConfig(src.cfg, src.anioOrigen);
+  const copiarHorarios = opts.horarios && opts.asignaciones;
+
+  // Jefaturas efectivas del año origen (Orientación o asignación manual) para registrarlas en `jef_hist`.
+  const jefCursosPorDoc = new Map<string, string[]>();
+  for (const c of cfg.cursos) {
+    const jid = jefeCurso(c, src.assignments);
+    if (!jid) continue;
+    jefCursosPorDoc.set(jid, [...(jefCursosPorDoc.get(jid) ?? []), c.nombre]);
+  }
+
+  const teacherOps = src.teachers.map((t) => {
+    const prevTotal = contractTotal(t);
+    const prevHist = isObj(t.jef_hist) ? (t.jef_hist as Record<string, string>) : {};
+    const jef_hist: Record<string, string> = {};
+    for (const [k, v] of Object.entries(prevHist)) if (/^20\d{2}$/.test(k) && typeof v === 'string') jef_hist[k] = v;
+    const cursosJef = jefCursosPorDoc.get(t.id);
+    if (cursosJef?.length) jef_hist[String(src.anioOrigen)] = cursosJef.join(', ').slice(0, 60);
+    return op('staffing_teachers', tMap.get(t.id)!, {
+      ...stripSystem(t),
+      anio: src.anioDestino,
+      contrato_anterior: prevTotal > 0 ? Math.min(44, prevTotal) : null,
+      jef_hist,
+    });
+  });
+
+  const assignmentOps: MutateOp[] = [];
+  if (opts.asignaciones) {
+    for (const a of src.assignments) {
+      if (!opts.pie && a.asignatura === 'pie') continue;
+      const newId = makeId('sta_');
+      aMap.set(a.id, newId);
+      const rawDoc = str(a.docente_id);
+      const mappedDoc = !opts.jefaturas && a.asignatura === 'ori' ? '' : rawDoc ? (tMap.get(rawDoc) ?? '') : '';
+      assignmentOps.push(op('staffing_assignments', newId, { ...stripSystem(a), anio: src.anioDestino, docente_id: mappedDoc }));
+    }
+  }
+
+  const unit = (u: string) => (u.startsWith('A:') ? (aMap.has(u.slice(2)) ? `A:${aMap.get(u.slice(2))}` : '') : u);
+  const sessionOps: MutateOp[] = [];
+  if (copiarHorarios) {
+    const franjasCopiadas = new Set(src.assignments.filter((a) => aMap.has(a.id) && str(a.franja)).map((a) => `F:${str(a.franja)}`));
+    for (const x of src.sessions) {
+      const rawUnit = str(x.unidad);
+      const mapped = unit(rawUnit);
+      if (!mapped) continue;
+      if (mapped.startsWith('F:') && !franjasCopiadas.has(mapped)) continue;
+      sessionOps.push(op('staffing_sessions', makeId('sts_'), { ...stripSystem(x), anio: src.anioDestino, unidad: mapped }));
+    }
+  }
+
+  const rawActs = Array.isArray(src.cfg?.actividades) ? (src.cfg!.actividades as Record<string, unknown>[]) : [];
+  const actividades = rawActs
+    .filter(isObj)
+    .map((a) => ({ ...a, docentes: arr(a.docentes).map((d) => tMap.get(d) ?? '').filter(Boolean) }));
+
+  const configOp = op('staffing_config', `stc_${src.anioDestino}`, {
+    ...(src.cfg ? stripSystem(src.cfg) : {}),
+    ...cfg,
+    anio: src.anioDestino,
+    cursos: cfg.cursos.map((c) => ({
+      ...c,
+      jefe: opts.jefaturas && c.jefe ? (tMap.get(c.jefe) ?? '') : '',
+      sin_clases: copiarHorarios ? c.sin_clases : [],
+    })),
+    pie: opts.pie
+      ? { ...cfg.pie, coord: { ...cfg.pie.coord, docente: cfg.pie.coord.docente ? (tMap.get(cfg.pie.coord.docente) ?? '') : '' } }
+      : { cursos: {}, coord: { docente: '', horas: cfg.pie.coord.horas } },
+    actividades,
+  });
+
+  return { configOp, teacherOps, assignmentOps, sessionOps };
+}
 
 /* ───────────────────────── PIE (decreto 170) ───────────────────────── */
 

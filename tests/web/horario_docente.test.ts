@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { exportTables, parseTabla, readImport, tablaText } from '../../apps/web/src/lib/cargas';
 import {
+  ACTIVIDAD_TIPOS,
   actividadAplica,
   actividadesOf,
+  actividadTipoLabel,
   autocompletarNoLectivas,
+  BLOQUE_TIPOS,
+  crearBloquesSemana,
   DEFAULT_ESTABLECIMIENTO,
   destinoLabel,
   establecimientoOf,
@@ -13,6 +17,7 @@ import {
   jefaturasDe,
   lineasLectivas,
   noLectivas,
+  normalizeActividadTipo,
   placedClassHours,
   planillaConsolidada,
   resumenJornada,
@@ -409,5 +414,30 @@ describe('Mantenimiento · años con datos', () => {
     expect(configVacia(guardada)).toBe(false);
     expect(aniosConDatos([guardada], [ana], [], [])).toEqual([2028, 2027]);
     expect(aniosConDatos([vacia], [], [], [rec('sts_1', { anio: 2028 })])).toEqual([2028]);
+  });
+});
+
+describe('Mantenimiento · 9 tipos de bloque docente, L–V y 7 tipos de actividad', () => {
+  it('expone los 9 tipos de bloque y crea bloques L–V en 1 clic sin duplicar', () => {
+    expect(BLOQUE_TIPOS.map((x) => x.value)).toEqual(['NOLECT', 'COLAB', 'COLACION', 'CODOC', 'AULAREC', 'APOD', 'GESTION', 'TURNO', 'OTRO']);
+    const existing = [{ id: 'b0', dia: 2, ini: '13:30', fin: '14:00', tipo: 'COLACION' as const, titulo: 'Colación', sala: '' }];
+    let n = 0;
+    const creados = crearBloquesSemana(
+      { ini: '13:30', fin: '14:00', tipo: 'COLACION', titulo: 'Colación', sala: '' },
+      [0, 1, 2, 3, 4],
+      existing,
+      () => `b${++n}`,
+    );
+    expect(creados.map((x) => x.dia)).toEqual([0, 1, 3, 4]);
+    expect(new Set([...existing, ...creados].map((x) => x.id)).size).toBe(5);
+  });
+
+  it('expone los 7 tipos de actividad y normaliza alias heredados', () => {
+    expect(ACTIVIDAD_TIPOS.map((x) => x.value)).toEqual(['consejo', 'reunion', 'colaboracion', 'preparacion', 'colacion', 'atencion', 'otro']);
+    expect(normalizeActividadTipo('depto')).toBe('reunion');
+    expect(normalizeActividadTipo('colab')).toBe('colaboracion');
+    expect(normalizeActividadTipo('apoderados')).toBe('atencion');
+    expect(normalizeActividadTipo('desconocido')).toBe('otro');
+    expect(actividadTipoLabel('depto')).toBe('Reunión de departamento o ciclo');
   });
 });

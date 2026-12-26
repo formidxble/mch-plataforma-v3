@@ -2,13 +2,14 @@
  * Asignación de profesores (reemplaza la hoja SR): por ciclo, cada celda es una asignatura del curso con su
  * docente y horas; aparte, las franjas (electivos y grupos que van a la misma hora).
  */
-import { Layers, LayoutGrid, Pencil, Plus, Printer, Shuffle } from 'lucide-react';
+import { Layers, LayoutGrid, Pencil, Plus, Printer, Shuffle, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { fmtN } from '../../lib/dotacion';
-import { asignacionTabs, assignmentText, cicloGrid, distributeElectives, FRANJAS_TAB, franjaGroups, longElectives, multiWithoutFranja, summarizeCourses, type CicloGrid, type FranjaGroup } from '../../lib/mantenimiento';
-import type { MutateOp, Rec } from '../../lib/sync';
+import { asignacionTabs, assignmentText, cicloGrid, distributeElectives, FRANJAS_TAB, franjaGroups, longElectives, multiWithoutFranja, sugerirElectivosHc, summarizeCourses, validarFranjasElectivos, type CicloGrid, type FranjaGroup } from '../../lib/mantenimiento';
+import { newId, type MutateOp, type Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { useCatalog } from '../material/useCatalog';
 import { AssignmentEditor, type AssignmentPreset } from './editors';
 import { Chip, MantPage, Note, teacherOptions } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
@@ -274,6 +275,7 @@ function Franjas({ s, onEdit }: { s: Staffing; onEdit: (rec: Rec | null, preset?
   const multi = multiWithoutFranja(assignments);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [distribute, setDistribute] = useState<'reorganizar' | 'repartir' | null>(null);
+  const [asistente, setAsistente] = useState(false);
   const cursos34 = plan.cursos.filter((c) => /^[34]\s*°?\s*medio/i.test(c.nombre) || /^[34]M/i.test(c.id)).map((c) => c.id);
   const names = groups.map((g) => g.nombre);
 
@@ -296,8 +298,11 @@ function Franjas({ s, onEdit }: { s: Staffing; onEdit: (rec: Rec | null, preset?
           Una <strong>franja</strong> agrupa asignaciones que ocurren a la misma hora para un grupo de cursos (electivos de 3° y 4° medio, Artes/Música, Religión/Taller). En el horario es un solo bloque que ocupa a todos sus docentes y cursos.
         </Note>
         <div className="m-actions m-actions--left">
-          <button className="m-btn m-btn--sm m-btn--primary" onClick={() => setDistribute('reorganizar')}>
-            <LayoutGrid size={15} aria-hidden="true" /> Reorganizar Electivos {s.anio} (7 + 7 + 7)
+          <button className="m-btn m-btn--sm m-btn--primary" onClick={() => setAsistente(true)}>
+            <LayoutGrid size={15} aria-hidden="true" /> Asistente Electivos 7 + 7 + 7
+          </button>
+          <button className="m-btn m-btn--sm" onClick={() => setDistribute('reorganizar')}>
+            <Shuffle size={15} aria-hidden="true" /> Reorganizar existentes (7 + 7 + 7)
           </button>
           <button className="m-btn m-btn--sm" onClick={() => onEdit(null, { asignatura: 'ele', cursos: cursos34, franja: 'Electivo 1', horas: 6 })}>
             <Plus size={15} aria-hidden="true" /> Agregar electivo
@@ -330,6 +335,7 @@ function Franjas({ s, onEdit }: { s: Staffing; onEdit: (rec: Rec | null, preset?
       ) : null}
       {renaming ? <RenameFranja s={s} name={renaming} onClose={() => setRenaming(null)} /> : null}
       {distribute ? <DistributeElectives s={s} mode={distribute} onClose={() => setDistribute(null)} /> : null}
+      {asistente ? <AsistenteElectivos777 s={s} cursos34={cursos34} onClose={() => setAsistente(false)} /> : null}
     </>
   );
 }
@@ -491,3 +497,264 @@ function DistributeElectives({ s, mode, onClose }: { s: Staffing; mode: 'reorgan
     </Modal>
   );
 }
+
+interface FilaElectivo {
+  key: string;
+  id?: string;
+  nombre: string;
+  docente_id: string;
+  horas: number;
+  franja: string;
+}
+
+const FRANJAS_777 = ['Electivo 1', 'Electivo 2', 'Electivo 3'] as const;
+const FRANJA_OPT_2H = 'Electivo 2 h';
+
+/**
+ * Asistente de Electivos 7 + 7 + 7: 3 franjas simultáneas de 6 h + electivo opcional de 2 h,
+ * con sugerencias del catálogo oficial `oa-catalog.json` y validación en vivo de docente repetido.
+ */
+function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34: string[]; onClose: () => void }) {
+  const { index } = useCatalog();
+  const initialRecords = useMemo(() => s.assignments.filter((a) => a.asignatura === 'ele'), [s.assignments]);
+  const initialIds = useMemo(() => new Set(initialRecords.map((a) => a.id)), [initialRecords]);
+  const [cursos, setCursos] = useState<string[]>(() => (cursos34.length ? cursos34 : s.plan.cursos.map((c) => c.id)));
+  const [filas, setFilas] = useState<FilaElectivo[]>(() => {
+    const base: FilaElectivo[] = initialRecords.map((a, idx) => ({
+      key: a.id,
+      id: a.id,
+      nombre: str(a.nombre),
+      docente_id: str(a.docente_id),
+      horas: Number(a.horas) || 6,
+      franja: str(a.franja) || FRANJAS_777[idx % 3]!,
+    }));
+    return base;
+  });
+  const [seq, setSeq] = useState(0);
+
+  const catalogoHc = useMemo(() => {
+    const oficiales = index ? index.asignaturasDe('hc').map((a) => a.nombre) : [];
+    const existentes = [
+      ...s.plan.asignaturas.filter((a) => a.id === 'ele' || a.id === 'dif').map((a) => a.nombre),
+      ...s.assignments.filter((a) => a.asignatura === 'ele').map((a) => str(a.nombre)),
+    ];
+    return [...new Set([...oficiales, ...existentes].map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [index, s.plan.asignaturas, s.assignments]);
+
+  const docentes = useMemo(
+    () => s.teachers.slice().sort((a, b) => str(a.nombre).localeCompare(str(b.nombre), 'es')),
+    [s.teachers],
+  );
+
+  const grupos = useMemo(
+    () =>
+      [...FRANJAS_777, FRANJA_OPT_2H].map((franja) => ({
+        franja,
+        horas: franja === FRANJA_OPT_2H ? 2 : 6,
+        items: filas.filter((f) => f.franja === franja),
+      })),
+    [filas],
+  );
+
+  const conflictos = useMemo(() => validarFranjasElectivos(grupos), [grupos]);
+  const conflictoSet = useMemo(() => new Set(conflictos.map((c) => `${c.franja}|${c.docente_id}`)), [conflictos]);
+
+  const addFila = (franja: string, horas: number, nombre = '') => {
+    const k = `n_${seq + 1}`;
+    setSeq((n) => n + 1);
+    setFilas((prev) => [...prev, { key: k, nombre, docente_id: '', horas, franja }]);
+  };
+  const patchFila = (key: string, patch: Partial<FilaElectivo>) =>
+    setFilas((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+  const removeFila = (key: string) => setFilas((prev) => prev.filter((f) => f.key !== key));
+
+  const completar7 = () => {
+    const usados = filas.map((f) => f.nombre);
+    const extras: FilaElectivo[] = [];
+    let localSeq = seq;
+    for (const franja of FRANJAS_777) {
+      const faltan = Math.max(0, 7 - filas.filter((f) => f.franja === franja).length);
+      if (!faltan) continue;
+      const nombres = sugerirElectivosHc(catalogoHc, [...usados, ...extras.map((x) => x.nombre)], faltan);
+      for (let i = 0; i < faltan; i++) {
+        localSeq++;
+        extras.push({
+          key: `n_${localSeq}`,
+          nombre: nombres[i] ?? '',
+          docente_id: '',
+          horas: 6,
+          franja,
+        });
+      }
+    }
+    setSeq(localSeq);
+    if (extras.length) setFilas((prev) => [...prev, ...extras]);
+  };
+
+  const autoRepartir = () => {
+    const de6 = filas.filter((f) => f.franja !== FRANJA_OPT_2H);
+    const mapa = distributeElectives(
+      de6.map((f) => ({ id: f.key, docente_id: f.docente_id, horas: f.horas })),
+      3,
+    );
+    setFilas((prev) => prev.map((f) => (mapa.has(f.key) ? { ...f, franja: mapa.get(f.key)! } : f)));
+  };
+
+  const toggleCurso = (id: string) =>
+    setCursos((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const aplicar = async () => {
+    if (conflictos.length > 0 || !cursos.length) return;
+    const ops: MutateOp[] = [];
+    const keptIds = new Set<string>();
+    const byId = new Map(initialRecords.map((a) => [a.id, a]));
+    for (const f of filas) {
+      if (!f.nombre.trim() && !f.docente_id && !f.id) continue;
+      if (f.id && byId.has(f.id)) {
+        keptIds.add(f.id);
+        const orig = byId.get(f.id)!;
+        ops.push({
+          table: 'staffing_assignments',
+          op: 'upsert',
+          id: f.id,
+          expectedRev: orig.rev,
+          data: {
+            ...assignmentData(orig),
+            asignatura: 'ele',
+            nombre: f.nombre.trim(),
+            docente_id: f.docente_id,
+            horas: f.horas,
+            franja: f.franja,
+            cursos: arr(orig.cursos).length ? arr(orig.cursos) : cursos,
+          },
+        });
+      } else {
+        ops.push({
+          table: 'staffing_assignments',
+          op: 'upsert',
+          id: newId('sta_'),
+          expectedRev: 0,
+          data: {
+            anio: s.anio,
+            asignatura: 'ele',
+            tipo: 'SR',
+            nombre: f.nombre.trim(),
+            docente_id: f.docente_id,
+            horas: f.horas,
+            franja: f.franja,
+            cursos,
+          },
+        });
+      }
+    }
+    for (const id of initialIds) {
+      if (!keptIds.has(id)) {
+        const orig = byId.get(id)!;
+        ops.push({ table: 'staffing_assignments', op: 'delete', id, expectedRev: orig.rev });
+      }
+    }
+    if (await s.mutate(ops, 'Electivos 7 + 7 + 7 guardados.')) onClose();
+  };
+
+  return (
+    <Modal title={`Asistente Electivos 7 + 7 + 7 (${s.anio})`} onClose={onClose} wide>
+      <div className="form">
+        <Note>
+          Configure 3 franjas simultáneas de 6 h (hasta 7 opciones por franja) más un electivo opcional de 2 h. Los nombres se sugieren desde el catálogo oficial MINEDUC (HC).
+        </Note>
+        <div className="field">
+          <span className="field-label">Cursos participantes ({cursos.length})</span>
+          <div className="chips-row" role="group" aria-label="Cursos participantes">
+            {s.plan.cursos.map((c) => (
+              <button key={c.id} type="button" className={`chip ${cursos.includes(c.id) ? 'active' : ''}`} aria-pressed={cursos.includes(c.id)} onClick={() => toggleCurso(c.id)}>
+                {c.nombre}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="m-actions m-actions--left">
+          <button type="button" className="m-btn m-btn--sm" onClick={completar7}>
+            <Plus size={14} aria-hidden="true" /> Completar 7 por franja
+          </button>
+          <button type="button" className="m-btn m-btn--sm" onClick={autoRepartir} disabled={!filas.length}>
+            <Shuffle size={14} aria-hidden="true" /> Auto-repartir sin repetir docente
+          </button>
+        </div>
+        {conflictos.length ? (
+          <div className="alert error" role="alert">
+            <strong>Docente repetido en la misma franja:</strong>{' '}
+            {conflictos
+              .map((c) => `${s.codes.get(c.docente_id) ?? teacherLabel(s, c.docente_id)} en ${c.franja} (${c.veces}×)`)
+              .join(' · ')}
+          </div>
+        ) : null}
+        <datalist id="m-ele-catalogo">
+          {catalogoHc.map((nom) => (
+            <option key={nom} value={nom} />
+          ))}
+        </datalist>
+        <div className="m-ele-grid">
+          {grupos.map((g) => (
+            <div key={g.franja} className="m-mini">
+              <div className="m-panel__head">
+                <strong>
+                  {g.franja} · {g.horas} h ({g.items.length}{g.franja === FRANJA_OPT_2H ? ' opcional' : '/7'})
+                </strong>
+                <button type="button" className="m-btn m-btn--sm" onClick={() => addFila(g.franja, g.horas)}>
+                  <Plus size={13} aria-hidden="true" /> Opción
+                </button>
+              </div>
+              {g.items.length ? (
+                <div className="m-ele-rows">
+                  {g.items.map((it) => {
+                    const conf = !!it.docente_id && conflictoSet.has(`${it.franja}|${it.docente_id}`);
+                    return (
+                      <div key={it.key} className={`m-ele-row ${conf ? 'is-conflict' : ''}`}>
+                        <input
+                          className="m-input m-input--sm"
+                          list="m-ele-catalogo"
+                          aria-label={`Nombre del electivo en ${it.franja}`}
+                          placeholder="Asignatura electiva HC…"
+                          value={it.nombre}
+                          onChange={(e) => patchFila(it.key, { nombre: e.target.value })}
+                        />
+                        <select
+                          className="m-input m-input--sm"
+                          aria-label={`Docente de ${it.nombre || it.franja}`}
+                          value={it.docente_id}
+                          onChange={(e) => patchFila(it.key, { docente_id: e.target.value })}
+                        >
+                          <option value="">Sin docente</option>
+                          {docentes.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {s.codes.get(t.id) || str(t.nombre)}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="button" className="m-icon-btn" aria-label={`Quitar ${it.nombre || 'opción'}`} onClick={() => removeFila(it.key)}>
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="small muted">Sin opciones todavía.</p>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="row end">
+          <button type="button" className="ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" onClick={() => void aplicar()} disabled={conflictos.length > 0 || !cursos.length}>
+            Aplicar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+const teacherLabel = (s: Staffing, id: string) => str(s.teacherById.get(id)?.nombre) || id;

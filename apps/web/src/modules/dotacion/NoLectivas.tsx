@@ -1,7 +1,7 @@
 /** Actividades no lectivas fijas del año (consejo, reuniones, colaborativo PIE, atención de apoderados). */
 import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { ACTIVIDAD_TIPOS, actividadTipoLabel, DIAS, destinoLabel, diasLabel, type Actividad, type ActividadTipo } from '../../lib/horarioDocente';
+import { ACTIVIDAD_TIPOS, actividadTipoLabel, DIAS, destinoLabel, diasLabel, normalizeActividadTipo, type Actividad, type ActividadTipo } from '../../lib/horarioDocente';
 import { shortId } from '../../lib/mantenimiento';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
@@ -83,7 +83,7 @@ function ActividadEditor({ s, record, onClose }: { s: Staffing; record: Activida
   const [kind0, ...rest] = (record?.destino ?? 'todos').split(':');
   const [f, setF] = useState({
     titulo: record?.titulo ?? '',
-    tipo: (record?.tipo ?? 'consejo') as ActividadTipo,
+    tipo: (record ? normalizeActividadTipo(record.tipo) : 'consejo') as ActividadTipo,
     dias: record?.dias ?? [],
     ini: record?.ini ?? '',
     fin: record?.fin ?? '',

@@ -19,6 +19,12 @@ const HOUR_LABEL: Record<HourKey, string> = { sr_tit: 'SR titular', sr_cta: 'SR 
 export function TeacherEditor({ anio, record, users, onClose, preset, title }: { anio: number; record: Rec | null; users: Rec[]; onClose: () => void; preset?: { depto?: string }; title?: string }) {
   const { sync, run } = useApp();
   const h0 = record ? hoursOf(record) : null;
+  const jefHist0 =
+    record?.jef_hist && typeof record.jef_hist === 'object' && !Array.isArray(record.jef_hist)
+      ? Object.entries(record.jef_hist as Record<string, unknown>)
+          .sort((a, b) => b[0].localeCompare(a[0]))
+          .map(([y, c]) => ({ anio: y, curso: str(c) }))
+      : [];
   const [f, setF] = useState({
     nombre: str(record?.nombre),
     codigo: str(record?.codigo),
@@ -26,6 +32,12 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
     depto: str(record?.depto) || (preset?.depto ?? ''),
     ciclo: str(record?.ciclo),
     vacante: record?.vacante === true,
+    sep_funciones: record?.sep_funciones ? fmtN(Number(record.sep_funciones) || 0) : '',
+    contrato_anterior:
+      record?.contrato_anterior !== null && record?.contrato_anterior !== undefined && record?.contrato_anterior !== ''
+        ? fmtN(Number(record.contrato_anterior) || 0)
+        : '',
+    jef_hist: jefHist0,
     obs: str(record?.obs),
     otras: str(record?.otras),
     no_disponible: noDisponible(record ?? undefined),
@@ -34,10 +46,33 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   const parse = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(',', '.')));
   const horas = Object.fromEntries(Object.entries(f.horas).map(([k, v]) => [k, parse(v)])) as Record<HourKey, number>;
   const hoursOk = Object.values(horas).every((n) => Number.isFinite(n) && n >= 0 && n <= 44);
+  const sepFunciones = parse(f.sep_funciones);
+  const sepFuncionesOk = Number.isFinite(sepFunciones) && sepFunciones >= 0 && sepFunciones <= 44;
+  const contratoAnterior = f.contrato_anterior.trim() === '' ? null : parse(f.contrato_anterior);
+  const contratoAntOk = contratoAnterior === null || (Number.isFinite(contratoAnterior) && contratoAnterior >= 0 && contratoAnterior <= 44);
+  const jefYears = f.jef_hist.map((j) => j.anio.trim()).filter(Boolean);
+  const jefHistOk =
+    f.jef_hist.every((j) => j.anio.trim() === '' || /^20\d{2}$/.test(j.anio.trim())) &&
+    new Set(jefYears).size === jefYears.length;
   const total = contractTotal({ id: 'x', rev: 0, horas });
   const totalOk = total <= 60;
   const ndOk = f.no_disponible.every((x) => x.ini && x.fin && x.ini < x.fin);
   const setNd = (i: number, patch: Partial<NoDisponible>) => setF((x) => ({ ...x, no_disponible: x.no_disponible.map((y, k) => (k === i ? { ...y, ...patch } : y)) }));
+  const addNdRange = (ini: string, fin: string, motivo: string) =>
+    setF((x) => {
+      const next = [...x.no_disponible];
+      const key = (r: NoDisponible) => `${r.dia}|${r.ini}|${r.fin}`;
+      const seen = new Set(next.map(key));
+      for (let dia = 0; dia < 5 && next.length < 30; dia++) {
+        const row: NoDisponible = { dia, ini, fin, motivo };
+        if (seen.has(key(row))) continue;
+        seen.add(key(row));
+        next.push(row);
+      }
+      return { ...x, no_disponible: next };
+    });
+  const setJef = (i: number, patch: Partial<{ anio: string; curso: string }>) =>
+    setF((x) => ({ ...x, jef_hist: x.jef_hist.map((y, k) => (k === i ? { ...y, ...patch } : y)) }));
   const teachers = users.filter((u) => u.status !== 'inactive').sort((a, b) => `${str(a.apellidos)} ${str(a.nombres)}`.localeCompare(`${str(b.apellidos)} ${str(b.nombres)}`, 'es'));
   const linkUser = (id: string) => {
     const u = users.find((x) => x.id === id);
@@ -45,7 +80,28 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   };
   const save = async () => {
     const id = record?.id ?? newId('stt_');
-    const data = { ...(record ?? {}), anio, nombre: f.nombre.trim(), codigo: f.codigo.trim(), user_id: f.user_id, depto: f.depto.trim(), ciclo: f.ciclo.trim(), vacante: f.vacante, obs: f.obs, otras: f.otras, no_disponible: f.no_disponible, horas };
+    const jef_hist: Record<string, string> = {};
+    for (const j of f.jef_hist) {
+      const y = j.anio.trim();
+      if (/^20\d{2}$/.test(y) && j.curso.trim()) jef_hist[y] = j.curso.trim().slice(0, 60);
+    }
+    const data = {
+      ...(record ?? {}),
+      anio,
+      nombre: f.nombre.trim(),
+      codigo: f.codigo.trim(),
+      user_id: f.user_id,
+      depto: f.depto.trim(),
+      ciclo: f.ciclo.trim(),
+      vacante: f.vacante,
+      sep_funciones: sepFunciones,
+      contrato_anterior: contratoAnterior,
+      jef_hist,
+      obs: f.obs,
+      otras: f.otras,
+      no_disponible: f.no_disponible,
+      horas,
+    };
     const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Docente guardado.');
     if (ok) onClose();
   };
@@ -74,6 +130,31 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
           ))}
         </fieldset>
         {!hoursOk || !totalOk ? <div className="alert warn">Cada tipo de hora debe estar entre 0 y 44, y el total no puede superar 60.</div> : total > 44 ? <div className="alert warn">El contrato total supera las 44 horas semanales: revise la ficha.</div> : null}
+        <div className="row wrap">
+          <TextInput label="Horas SEP en funciones" value={f.sep_funciones} placeholder="0" onChange={(v) => setF((x) => ({ ...x, sep_funciones: v }))} />
+          <TextInput label="Contrato año anterior (h)" value={f.contrato_anterior} placeholder="Opcional" onChange={(v) => setF((x) => ({ ...x, contrato_anterior: v }))} />
+        </div>
+        {!sepFuncionesOk || !contratoAntOk ? <div className="alert warn">Las horas SEP en funciones y el contrato del año anterior deben estar entre 0 y 44.</div> : null}
+        <fieldset className="m-nd">
+          <legend>Historial de jefaturas por año</legend>
+          {f.jef_hist.map((j, i) => (
+            <div key={i} className="m-jef__row" role="group" aria-label={`Jefatura anterior ${i + 1}`}>
+              <input className="m-input m-input--num" aria-label="Año" placeholder="2026" maxLength={4} value={j.anio} onChange={(e) => setJef(i, { anio: e.target.value })} />
+              <input className="m-input" aria-label="Curso" placeholder="Ej.: 1° Medio A" maxLength={60} value={j.curso} onChange={(e) => setJef(i, { curso: e.target.value })} />
+              <button type="button" className="ghost danger" onClick={() => setF((y) => ({ ...y, jef_hist: y.jef_hist.filter((_, k) => k !== i) }))}>
+                Quitar
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setF((x) => ({ ...x, jef_hist: [...x.jef_hist, { anio: String(anio - 1), curso: '' }] }))}
+          >
+            Agregar jefatura anterior
+          </button>
+          {jefHistOk ? null : <div className="alert warn">Cada año del historial debe tener formato AAAA (2000–2099) y no repetirse.</div>}
+        </fieldset>
         <TextArea label="Otras funciones" value={f.otras} onChange={(v) => setF((x) => ({ ...x, otras: v }))} rows={2} />
         <fieldset className="m-nd">
           <legend>No disponible (los horarios no usan estas horas)</legend>
@@ -94,9 +175,17 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
               </button>
             </div>
           ))}
-          <button type="button" className="ghost" disabled={f.no_disponible.length >= 30} onClick={() => setF((x) => ({ ...x, no_disponible: [...x.no_disponible, { dia: 0, ini: '08:00', fin: '13:00', motivo: '' }] }))}>
-            Agregar horario no disponible
-          </button>
+          <div className="m-nd__acts">
+            <button type="button" className="ghost" disabled={f.no_disponible.length >= 30} onClick={() => setF((x) => ({ ...x, no_disponible: [...x.no_disponible, { dia: 0, ini: '08:00', fin: '13:00', motivo: '' }] }))}>
+              Agregar horario no disponible
+            </button>
+            <button type="button" className="ghost" disabled={f.no_disponible.length >= 30} onClick={() => addNdRange('08:00', '14:00', 'No disponible mañana')}>
+              No disp. mañana
+            </button>
+            <button type="button" className="ghost" disabled={f.no_disponible.length >= 30} onClick={() => addNdRange('14:30', '20:00', 'No disponible tarde')}>
+              No disp. tarde
+            </button>
+          </div>
           {ndOk ? null : <div className="alert warn">En cada horario, «Hasta» debe ser posterior a «Desde».</div>}
         </fieldset>
         <TextArea label="Observaciones" value={f.obs} onChange={(v) => setF((x) => ({ ...x, obs: v }))} rows={2} />
@@ -112,7 +201,7 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
             <button className="ghost" onClick={onClose}>
               Cancelar
             </button>
-            <button onClick={save} disabled={!f.nombre.trim() || !hoursOk || !totalOk || !ndOk}>
+            <button onClick={save} disabled={!f.nombre.trim() || !hoursOk || !totalOk || !sepFuncionesOk || !contratoAntOk || !jefHistOk || !ndOk}>
               Guardar
             </button>
           </div>
@@ -148,6 +237,7 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
     franja: record ? str(record.franja) : (preset?.franja ?? ''),
     horas_franja: record && record.horas_franja !== null && record.horas_franja !== undefined ? fmtN(Number(record.horas_franja) || 0) : '',
     espacio: str(record?.espacio),
+    bloque: record?.bloque === 1 || record?.bloque === 2 || record?.bloque === 3 ? String(record.bloque) : '',
   });
   const horas = Number(f.horas.replace(',', '.'));
   const horasFranja = f.horas_franja.trim() === '' ? null : Number(f.horas_franja.replace(',', '.'));
@@ -156,7 +246,20 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
   const toggle = (id: string) => setF((x) => ({ ...x, cursos: x.cursos.includes(id) ? x.cursos.filter((c) => c !== id) : [...x.cursos, id] }));
   const save = async () => {
     const id = record?.id ?? newId('sta_');
-    const data = { ...(record ?? {}), anio, asignatura: f.asignatura, nombre: f.nombre.trim(), tipo: f.tipo, horas, cursos: f.cursos, docente_id: f.docente_id, franja: f.franja.trim(), horas_franja: f.franja.trim() ? horasFranja : null, espacio: f.espacio };
+    const data = {
+      ...(record ?? {}),
+      anio,
+      asignatura: f.asignatura,
+      nombre: f.nombre.trim(),
+      tipo: f.tipo,
+      horas,
+      cursos: f.cursos,
+      docente_id: f.docente_id,
+      franja: f.franja.trim(),
+      horas_franja: f.franja.trim() ? horasFranja : null,
+      espacio: f.espacio,
+      bloque: f.bloque ? Number(f.bloque) : null,
+    };
     const ok = await run(() => sync.mutate([{ table: 'staffing_assignments', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Asignación guardada.');
     if (ok) onClose();
   };
@@ -205,6 +308,17 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
         <div className="row wrap">
           <TextInput label="Franja (electivos o grupos que van a la misma hora, opcional)" value={f.franja} onChange={(v) => setF((x) => ({ ...x, franja: v }))} />
           {f.franja.trim() ? <TextInput label="Horas de la franja en el horario (opcional)" value={f.horas_franja} onChange={(v) => setF((x) => ({ ...x, horas_franja: v }))} /> : null}
+          <Select
+            label="Largo de bloque (opcional)"
+            value={f.bloque}
+            placeholder="Según la asignatura"
+            onChange={(v) => setF((x) => ({ ...x, bloque: v }))}
+            options={[
+              { value: '1', label: '1 hora' },
+              { value: '2', label: '2 horas' },
+              { value: '3', label: '3 horas' },
+            ]}
+          />
           {spaces?.length ? <Select label="Sala (opcional)" value={f.espacio} placeholder="Según la asignatura o el curso" onChange={(v) => setF((x) => ({ ...x, espacio: v }))} options={spaces.map((e) => ({ value: e.id, label: e.nombre }))} /> : null}
         </div>
         <div className="row between">
