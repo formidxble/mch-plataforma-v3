@@ -83,15 +83,41 @@ export interface PrivacyFinding {
   count: number;
 }
 
-const CHECKS: { kind: string; label: string; scope: 'raw' | 'words'; re: RegExp }[] = [
-  { kind: 'rut', label: 'RUN o RUT', scope: 'raw', re: /\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dkK]\b/g },
+/** Dígito verificador del RUN (módulo 11): distingue un RUN sin puntos de una fecha o un número de guía. */
+function runValido(run: string): boolean {
+  const [num = '', dv = ''] = run.toUpperCase().split('-');
+  let sum = 0;
+  for (let i = num.length - 1, f = 2; i >= 0; i--, f = f === 7 ? 2 : f + 1) sum += Number(num[i]) * f;
+  const d = 11 - (sum % 11);
+  return dv === (d === 11 ? '0' : d === 10 ? 'K' : String(d));
+}
+
+interface Check {
+  kind: string;
+  label: string;
+  scope: 'raw' | 'words';
+  re: RegExp | RegExp[];
+  valid?: (m: string) => boolean;
+}
+
+const CHECKS: Check[] = [
+  // Con puntos, con etiqueta («RUT 12345678») o con guion y dígito verificador correcto. «Guia_20270315» no es un RUN.
+  { kind: 'rut', label: 'RUN o RUT', scope: 'raw', re: [/(?<!\d)\d{1,2}\.\d{3}\.\d{3}-?[\dkK](?![\dA-Za-z])/g, /\b(?:RUT|RUN|c[eé]dula)\b[^\d\n]{0,15}\d{7,8}-?[\dkK]?(?![\dA-Za-z])/gi] },
+  { kind: 'rut', label: 'RUN o RUT', scope: 'raw', re: /(?<!\d)(?<!\b(?:RUT|RUN|c[eé]dula)\b[^\d\n]{0,15})\d{7,8}-[\dkK](?![\dA-Za-z])/gi, valid: runValido },
   { kind: 'correo', label: 'Correo electrónico', scope: 'raw', re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
   { kind: 'telefono', label: 'Teléfono', scope: 'raw', re: /(?:\+?56\s?)?9\s?\d{4}\s?\d{4}\b/g },
   {
     kind: 'nee',
     label: 'Diagnóstico o término clínico / NEE (PIE, TEA, Conners, anamnesis, psicopedagógica)',
     scope: 'words',
-    re: /(?<![\p{L}\p{N}])(?:PIE|NEE|TEA|TDAH|TEL|asperger|autismo|d[eé]ficit atencional|diagn[oó]stico|informe psicol[oó]gico|psicopedag[oó]gic[oa]|conners|anamnesis|fonoaudi[oó]log[oa]|psiquiatr[aí]a?|wisc(?:-?[ivx0-9]+)?|terapeuta ocupacional|medicamento|neur[oó]log[oa])(?![\p{L}\p{N}])/giu,
+    re: [
+      // Las siglas que también son palabras comunes («pie de página», «Tel.», «tea») exigen mayúsculas o contexto.
+      /(?<![\p{L}\p{N}])(?:NEE|TEA|TDAH|TEL(?!\s*[.:+(\d]))(?![\p{L}\p{N}])/gu,
+      /(?<![\p{L}\p{N}])(?:[Ii]nforme|INFORME|[Pp]rograma|[Ee]quipo|EQUIPO|[Ee]studiantes?|[Aa]lumn[oa]s?|[Aa]poyo|[Cc]oordinaci[oó]n|[Aa]ula|[Nn][oó]mina)\s+(?:del?\s+|con\s+)?PIE(?![\p{L}\p{N}])/gu,
+      /(?<![\p{L}\p{N}])(?:informe|programa)\s+pie(?![\p{L}\p{N}])/gu,
+      /(?<![\p{L}\p{N}])diagn[oó]stico\s+(?:m[eé]dico|cl[ií]nico|psicol[oó]gico|psiqui[aá]trico|neurol[oó]gico|fonoaudiol[oó]gico|de\s+(?:TEA|TDAH|TEL|trastorno|autismo|asperger|d[eé]ficit|discapacidad|dislexia))(?![\p{L}\p{N}])/giu,
+      /(?<![\p{L}\p{N}])(?:asperger|autismo|d[eé]ficit atencional|informe psicol[oó]gico|psicopedag[oó]gic[oa]|conners|anamnesis|fonoaudi[oó]log[oa]|psiquiatr[aí]a?|wisc(?:-?[ivx0-9]+)?|terapeuta ocupacional|medicamento|neur[oó]log[oa])(?![\p{L}\p{N}])/giu,
+    ],
   },
   {
     kind: 'plan_nee',
@@ -105,6 +131,18 @@ const CHECKS: { kind: string; label: string; scope: 'raw' | 'words'; re: RegExp 
     scope: 'words',
     re: /(?<![\p{L}\p{N}])(?:ficha (?:de )?(?:retroalimentaci[oó]n|observaci[oó]n)|pauta (?:de )?(?:observaci[oó]n|retroalimentaci[oó]n)|observaci[oó]n (?:de )?aula|retroalimentaci[oó]n (?:de )?(?:aula|docente|clases?)|acompa[nñ]amiento al aula)(?![\p{L}\p{N}])/giu,
   },
+  {
+    kind: 'nomina',
+    label: 'Nómina o lista de curso',
+    scope: 'words',
+    re: /(?<![\p{L}\p{N}])(?:n[oó]mina\s+(?:de\s+(?:los\s+|las\s+)?)?(?:estudiantes|alumn[oa]s|curso|apoderados|matr[ií]cula)|list(?:a|ado)\s+(?:del?\s+)(?:los\s+|las\s+)?(?:curso|estudiantes|alumn[oa]s))(?![\p{L}\p{N}])/giu,
+  },
+  {
+    kind: 'certificado',
+    label: 'Certificado o informe de un estudiante (notas, estudios, personalidad)',
+    scope: 'words',
+    re: /(?<![\p{L}\p{N}])(?:certificado\s+(?:anual|de\s+(?:estudios|notas|alumno\s+regular|matr[ií]cula))|informe\s+de\s+(?:notas|calificaciones|personalidad))(?![\p{L}\p{N}])/giu,
+  },
   { kind: 'ficha', label: 'Campos de ficha personal (nombre del estudiante, apoderado, dirección)', scope: 'words', re: /(?<![\p{L}\p{N}])(?:nombre del (?:estudiante|alumno|alumna)|apoderad[oa]|direcci[oó]n|fecha de nacimiento)\s*:/giu },
 ];
 
@@ -113,8 +151,11 @@ export function privacyCheck(text: string, fileName = ''): PrivacyFinding[] {
   const rawTarget = [fileName.replace(/_/g, ' '), text].filter(Boolean).join('\n');
   const cleanName = fileName.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[_.\-/\\]+/g, ' ');
   const wordTarget = [cleanName, text].filter(Boolean).join('\n');
-  return CHECKS.map((c) => {
+  const found = new Map<string, PrivacyFinding>();
+  for (const c of CHECKS) {
     const haystack = c.scope === 'raw' ? rawTarget : wordTarget;
-    return { kind: c.kind, label: c.label, count: (haystack.match(c.re) ?? []).length };
-  }).filter((f) => f.count > 0);
+    const count = [c.re].flat().reduce((n, re) => n + (haystack.match(re) ?? []).filter((m) => !c.valid || c.valid(m)).length, 0);
+    if (count > 0) found.set(c.kind, { kind: c.kind, label: c.label, count: count + (found.get(c.kind)?.count ?? 0) });
+  }
+  return [...found.values()];
 }

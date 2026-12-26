@@ -29,11 +29,11 @@ const TIPO_BLOQUE: Record<string, string> = {
   NOLECT: 'no_lectivo',
   COLAB: 'colaborativo',
   COLACION: 'colacion',
-  CODOC: 'pie',
-  AULAREC: 'pie',
+  CODOC: 'codocencia',
+  AULAREC: 'recurso',
   APOD: 'apod',
-  GESTION: 'coord',
-  TURNO: 'coord',
+  GESTION: 'gestion',
+  TURNO: 'turno',
   OTRO: 'coord',
 };
 const TIPO_ACTIVIDAD: Record<string, string> = {

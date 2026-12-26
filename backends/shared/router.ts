@@ -12,7 +12,6 @@ import { claimsForYear, isAdmin, verifyJwt, type SessionClaims } from './jwt_aut
 import { closingInProgress, currentAuditBook, resolveActiveYear, santiagoYear } from './school_year';
 import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
 import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type RecordFilter } from './sheets_engine';
-import { invalidateSessionVerCache } from './session_revocation';
 import type { HmacSha256, PropertyStore } from './types';
 
 export interface ApiSuccess {
@@ -83,6 +82,11 @@ export interface RouterConfig {
    * convertir un PIN en hash). Puede lanzar `VALIDATION_ERROR`.
    */
   prepareOps?: (user: SessionClaims, ctx: AccessContext) => MutateOp[];
+  /**
+   * Regla que depende de otros registros. Recibe las operaciones finales y devuelve la comprobación que se ejecuta
+   * dentro del lock con los datos vigentes (`current`), o `undefined` si no aplica. `previous` lee el libro anterior.
+   */
+  lockedCheck?: (ops: MutateOp[], previous: (table: string) => HeadlessRecord[]) => ((current: AccessContext['current']) => void) | undefined;
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
   /** `current`: registros vigentes de otras tablas del mismo libro, por si el acceso a un registro depende de otro. */
   recordFilter?: (user: SessionClaims, current: AccessContext['current']) => RecordFilter | undefined;
@@ -208,6 +212,8 @@ export function createRouter(cfg: RouterConfig) {
         backupFolder: !!props.get('BACKUP_FOLDER_ID'),
         closing: closingInProgress(props, now),
         jwt: true,
+        // Sin `DB_CORE_ID` este servicio no puede comprobar cuentas desactivadas hasta que venza el token.
+        sessionCheck: !!props.get('DB_CORE_ID'),
       },
     };
   }
@@ -263,8 +269,8 @@ export function createRouter(cfg: RouterConfig) {
     };
     guard(user, access);
     const finalOps = cfg.prepareOps ? cfg.prepareOps(user, access) : (ops as MutateOp[]);
-    const result = hb.mutate(finalOps, { userId: user.sub });
-    if (tables.includes('users')) invalidateSessionVerCache(cfg.deps.cache);
+    const check = cfg.lockedCheck?.(finalOps, (table) => previousRows(book, table, payload.year));
+    const result = hb.mutate(finalOps, { userId: user.sub }, check ? () => check(currentReader(hb).current) : undefined);
     audit(user, result);
     return { ok: true, rev: result.rev, data: { results: result.results } };
   }
@@ -279,6 +285,14 @@ export function createRouter(cfg: RouterConfig) {
       book = b;
     }
     return book as BookDef;
+  }
+
+  /** Registros del libro del año anterior (vacío si no existe): lo agendado antes del cierre sigue rigiendo. */
+  function previousRows(book: BookDef, table: string, rawYear: unknown): HeadlessRecord[] {
+    if (book.sharding !== 'yearly') return [];
+    const year = resolveYear(rawYear) - 1;
+    if (!cfg.deps.props.get(bookPropertyKey(book, year))) return [];
+    return openBook(book, year).sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? [];
   }
 
   function currentReader(hb: HeadlessBook): { current: AccessContext['current']; currentByIds: AccessContext['currentByIds'] } {

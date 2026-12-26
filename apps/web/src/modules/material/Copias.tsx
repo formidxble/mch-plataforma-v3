@@ -245,9 +245,9 @@ function StatusCell({ r }: { r: Rec }) {
 }
 
 function QueueActions({ r, onCopy }: { r: Rec; onCopy: () => void }) {
-  const { sync, run } = useApp();
+  const { queue: enviar } = useApp();
   const next = nextStatus(r.status || 'pendiente');
-  const set = (status: string, note = str(r.status_note)) => run(() => sync.mutate([{ table: 'copy_requests', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...r, status, status_note: note } }]), `Solicitud: ${statusLabel(status).toLowerCase()}.`);
+  const set = (status: string, note = str(r.status_note)) => enviar([{ table: 'copy_requests', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...r, status, status_note: note } }], { okText: `Solicitud: ${statusLabel(status).toLowerCase()}.` });
   const reject = () => {
     const note = window.prompt('Motivo del rechazo (se le mostrará a quien solicitó):', '');
     if (note !== null) void set('rechazada', note.trim());
@@ -317,7 +317,7 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
     setF((prev) => ({
       ...prev,
       recurso: displayName(found),
-      enlace: driveLinks(found)?.open ?? prev.enlace,
+      enlace: driveLinks(found)?.open ?? '',
       curso: prev.curso || (matchedCourse ? str(matchedCourse.name) : str(found.curso_label)),
     }));
   };

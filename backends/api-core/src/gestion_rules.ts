@@ -86,6 +86,20 @@ function timeMin(v: string): number {
   return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
 }
 
+/** La persona cubre directamente o reemplaza a quien fue asignado. */
+export function coversFor(u: { sub: string; replacesUserId: string | null }, id: unknown): boolean {
+  return typeof id === 'string' && id !== '' && (id === u.sub || (!!u.replacesUserId && id === u.replacesUserId));
+}
+
+/**
+ * Material y cobertura del mismo bloque el mismo día. El bloque se repite cada semana, así que la fecha manda;
+ * un material sin fecha (solicitudes antiguas) vale para todas.
+ */
+export function sameBlock(material: Record<string, unknown>, cover: Record<string, unknown>): boolean {
+  const id = str(material.block_id);
+  return id !== '' && id === str(cover.block_id) && (!str(material.date) || str(material.date) === str(cover.date));
+}
+
 /**
  * Valida formato y solapamiento horario de `space_bookings` en el servidor (evita doble reserva
  * simultánea del mismo espacio). Respeta registros históricos/mínimos sin `start`/`end`.
@@ -95,7 +109,7 @@ export function validateSpaceBookingOverlaps(ops: MutateOp[], existing: Map<stri
   if (bookingOps.length === 0) return;
 
   const active = new Map<string, Record<string, unknown>>();
-  for (const [id, rec] of existing) active.set(id, rec);
+  for (const [id, rec] of existing) if (rec.anulada !== true) active.set(id, rec);
 
   // Primero aplicamos eliminaciones y reemplazos del propio lote para permitir mover una reserva en 1 paso.
   for (const op of bookingOps) {
@@ -105,6 +119,10 @@ export function validateSpaceBookingOverlaps(ops: MutateOp[], existing: Map<stri
     }
     if (!op.data) continue;
     const d = op.data;
+    if (d.anulada === true) {
+      active.delete(op.id);
+      continue;
+    }
     const date = str(d.date);
     const spaceId = str(d.space_id);
     if (!validDate(date)) throw validation('Fecha de reserva inválida (AAAA-MM-DD)', { field: 'date' });

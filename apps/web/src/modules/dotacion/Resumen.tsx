@@ -242,7 +242,8 @@ export function LinkUsers({ onClose }: { onClose: () => void }) {
       const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = t;
       return { table: 'staffing_teachers', op: 'upsert' as const, id: teacherId, expectedRev: t.rev, data: { ...rest, user_id: userId } };
     });
-    if (await s.mutate(ops, `${links.length} docentes vinculados.`)) onClose();
+    s.commit(ops, `${links.length} docentes vinculados.`);
+    onClose();
   };
   return (
     <Modal title="Vincular IDs con la plataforma" onClose={onClose} wide>

@@ -1,18 +1,25 @@
 /**
- * Revocación inmediata de JWT mediante `session_ver` (docs/05 §1).
+ * Revocación de JWT mediante `session_ver` (docs/05 §1).
  *
  * Lee un mapa compacto `{ [userId]: minSessionVer }` desde `CacheService` (TTL 120 s).
  * - Si un usuario está inactivo o eliminado, su versión mínima es `Number.MAX_SAFE_INTEGER`.
- * - Cuando `API_CORE` modifica `users`, invalida la caché local (`invalidateSessionVerCache`) para
- *   que la revocación sea inmediata en `API_CORE`; en los demás servicios tarda máximo 120 s
- *   si tienen `DB_CORE_ID` configurado.
+ * - En `API_CORE` es inmediata: el motor invalida el mapa en cada escritura de `users`.
+ * - `API_LIBRO` y `API_MATERIAL` tienen su propia caché y leen `DB_CORE` si tienen `DB_CORE_ID`: allí tarda como
+ *   máximo 120 s. Sin esa propiedad no se comprueba (lo informa `admin.diagnostico` en `sessionCheck`).
+ * - Si `DB_CORE` no responde se usa el último mapa conocido; si no hay ninguno, la solicitud se rechaza.
  */
 import { bookPropertyKey, type HeadlessSchema } from './schema';
 import type { CacheStore, CellValue, PropertyStore, SheetsApi } from './types';
-import { columnRange, quoteSheet } from './a1';
+import { columnRange } from './a1';
+import { ApiError } from './errors';
 
 export const SESSION_VER_CACHE_KEY = 'mch:sver_map';
 export const SESSION_VER_TTL_SECONDS = 120;
+/** Último mapa leído, para seguir comprobando si `DB_CORE` falla un momento. */
+const LAST_KNOWN_KEY = 'mch:sver_last';
+const LAST_KNOWN_TTL_SECONDS = 6 * 60 * 60;
+/** Cambia con cada escritura de `users`: una lectura que empezó antes no se guarda en caché. */
+const GENERATION_KEY = 'mch:sver_gen';
 const REVOKED_VER = Number.MAX_SAFE_INTEGER;
 
 function cell(row: CellValue[] | undefined, idx = 0): CellValue {
@@ -20,7 +27,9 @@ function cell(row: CellValue[] | undefined, idx = 0): CellValue {
 }
 
 export function invalidateSessionVerCache(cache: CacheStore): void {
+  cache.put(GENERATION_KEY, `${Date.now()}-${Math.random()}`, LAST_KNOWN_TTL_SECONDS);
   cache.remove(SESSION_VER_CACHE_KEY);
+  cache.remove(LAST_KNOWN_KEY);
 }
 
 export function makeMinSessionVer(
@@ -54,11 +63,14 @@ export function makeMinSessionVer(
       ...usersTable.payloadColumns.map((c) => columnRange('users', usersTable.col[c]!)),
     ];
 
+    const generation = deps.cache.get(GENERATION_KEY);
     let parts;
     try {
       parts = deps.sheets.batchGet(coreId, ranges);
     } catch {
-      return null;
+      const last = deps.cache.get(LAST_KNOWN_KEY);
+      if (last) return JSON.parse(last) as Record<string, number>;
+      throw new ApiError('UPSTREAM_ERROR', 'No se pudo comprobar su sesión. Intente de nuevo en unos segundos.');
     }
 
     const ids = parts[0]?.values ?? [];
@@ -90,10 +102,10 @@ export function makeMinSessionVer(
       map[id] = ver;
     }
 
-    // No llamar a `quoteSheet` sin necesidad; mantenemos import usado en caso de diagnóstico futuro.
-    void quoteSheet;
+    if (deps.cache.get(GENERATION_KEY) !== generation) return map;
     try {
       deps.cache.put(SESSION_VER_CACHE_KEY, JSON.stringify(map), SESSION_VER_TTL_SECONDS);
+      deps.cache.put(LAST_KNOWN_KEY, JSON.stringify(map), LAST_KNOWN_TTL_SECONDS);
     } catch {
       /* si excede límite de caché, igual se devuelve el mapa recién leído */
     }

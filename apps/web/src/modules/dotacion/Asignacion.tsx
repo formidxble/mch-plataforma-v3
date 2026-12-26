@@ -416,7 +416,8 @@ function RenameFranja({ s, name, onClose }: { s: Staffing; name: string; onClose
     const n = v.trim();
     if (!n || n === name) return onClose();
     const ops: MutateOp[] = s.assignments.filter((a) => a.franja === name).map((a) => ({ table: 'staffing_assignments', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...assignmentData(a), franja: n } }));
-    if (await s.mutate(ops, 'Franja renombrada.')) onClose();
+    s.commit(ops, 'Franja renombrada.');
+    onClose();
   };
   return (
     <Modal title="Renombrar franja" onClose={onClose}>
@@ -449,7 +450,8 @@ function DistributeElectives({ s, mode, onClose }: { s: Staffing; mode: 'reorgan
   }
   const apply = async () => {
     const ops: MutateOp[] = pool.filter((a) => a.franja !== plan.get(a.id)).map((a) => ({ table: 'staffing_assignments', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...assignmentData(a), franja: plan.get(a.id)! } }));
-    if (await s.mutate(ops, `Electivos repartidos en ${byFranja.size} franjas.`)) onClose();
+    s.commit(ops, `Electivos repartidos en ${byFranja.size} franjas.`);
+    onClose();
   };
   return (
     <Modal title={mode === 'reorganizar' ? `Reorganizar Electivos ${s.anio} (7 + 7 + 7)` : 'Repartir electivos'} onClose={onClose} wide>
@@ -516,9 +518,11 @@ const FRANJA_OPT_2H = 'Electivo 2 h';
  */
 function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34: string[]; onClose: () => void }) {
   const { index } = useCatalog();
-  const initialRecords = useMemo(() => s.assignments.filter((a) => a.asignatura === 'ele'), [s.assignments]);
+  // Foto al abrir: lo que otra persona agregue después no se toca, y lo que edite da conflicto en vez de pisarse.
+  const [initialRecords] = useState(() => s.assignments.filter((a) => a.asignatura === 'ele'));
   const initialIds = useMemo(() => new Set(initialRecords.map((a) => a.id)), [initialRecords]);
   const [cursos, setCursos] = useState<string[]>(() => (cursos34.length ? cursos34 : s.plan.cursos.map((c) => c.id)));
+  const [cursosCambiados, setCursosCambiados] = useState(false);
   const [filas, setFilas] = useState<FilaElectivo[]>(() => {
     const base: FilaElectivo[] = initialRecords.map((a, idx) => ({
       key: a.id,
@@ -555,8 +559,14 @@ function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34
       })),
     [filas],
   );
+  /** Electivos en franjas con otro nombre: se muestran para no pasarlos por alto. */
+  const otras = useMemo(() => {
+    const conocidas = new Set<string>([...FRANJAS_777, FRANJA_OPT_2H]);
+    return [...new Set(filas.map((f) => f.franja).filter((x) => !conocidas.has(x)))].map((franja) => ({ franja, horas: 6, items: filas.filter((f) => f.franja === franja) }));
+  }, [filas]);
+  const visibles = useMemo(() => [...grupos, ...otras], [grupos, otras]);
 
-  const conflictos = useMemo(() => validarFranjasElectivos(grupos), [grupos]);
+  const conflictos = useMemo(() => validarFranjasElectivos(visibles), [visibles]);
   const conflictoSet = useMemo(() => new Set(conflictos.map((c) => `${c.franja}|${c.docente_id}`)), [conflictos]);
 
   const addFila = (franja: string, horas: number, nombre = '') => {
@@ -600,8 +610,10 @@ function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34
     setFilas((prev) => prev.map((f) => (mapa.has(f.key) ? { ...f, franja: mapa.get(f.key)! } : f)));
   };
 
-  const toggleCurso = (id: string) =>
+  const toggleCurso = (id: string) => {
+    setCursosCambiados(true);
     setCursos((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const aplicar = async () => {
     if (conflictos.length > 0 || !cursos.length) return;
@@ -613,21 +625,19 @@ function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34
       if (f.id && byId.has(f.id)) {
         keptIds.add(f.id);
         const orig = byId.get(f.id)!;
-        ops.push({
-          table: 'staffing_assignments',
-          op: 'upsert',
-          id: f.id,
-          expectedRev: orig.rev,
-          data: {
-            ...assignmentData(orig),
-            asignatura: 'ele',
-            nombre: f.nombre.trim(),
-            docente_id: f.docente_id,
-            horas: f.horas,
-            franja: f.franja,
-            cursos: arr(orig.cursos).length ? arr(orig.cursos) : cursos,
-          },
-        });
+        const antes = assignmentData(orig);
+        const data = {
+          ...antes,
+          asignatura: 'ele',
+          nombre: f.nombre.trim(),
+          docente_id: f.docente_id,
+          horas: f.horas,
+          franja: f.franja,
+          cursos: !cursosCambiados && arr(orig.cursos).length ? arr(orig.cursos) : cursos,
+        };
+        // Solo se envía lo que cambió.
+        if (JSON.stringify(data) === JSON.stringify(antes)) continue;
+        ops.push({ table: 'staffing_assignments', op: 'upsert', id: f.id, expectedRev: orig.rev, data });
       } else {
         ops.push({
           table: 'staffing_assignments',
@@ -653,7 +663,8 @@ function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34
         ops.push({ table: 'staffing_assignments', op: 'delete', id, expectedRev: orig.rev });
       }
     }
-    if (await s.mutate(ops, 'Electivos 7 + 7 + 7 guardados.')) onClose();
+    s.commit(ops, 'Electivos 7 + 7 + 7 guardados.');
+    onClose();
   };
 
   return (
@@ -694,11 +705,11 @@ function AsistenteElectivos777({ s, cursos34, onClose }: { s: Staffing; cursos34
           ))}
         </datalist>
         <div className="m-ele-grid">
-          {grupos.map((g) => (
+          {visibles.map((g) => (
             <div key={g.franja} className="m-mini">
               <div className="m-panel__head">
                 <strong>
-                  {g.franja} · {g.horas} h ({g.items.length}{g.franja === FRANJA_OPT_2H ? ' opcional' : '/7'})
+                  {g.franja} · {g.horas} h ({g.items.length}{g.franja === FRANJA_OPT_2H ? ' opcional' : otras.some((o) => o.franja === g.franja) ? ' en otra franja' : '/7'})
                 </strong>
                 <button type="button" className="m-btn m-btn--sm" onClick={() => addFila(g.franja, g.horas)}>
                   <Plus size={13} aria-hidden="true" /> Opción

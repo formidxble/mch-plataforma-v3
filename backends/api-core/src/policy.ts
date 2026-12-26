@@ -20,10 +20,10 @@
  */
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
-import type { AccessContext } from '../../shared/router';
+import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
-import { normBirthday, normHours, prepareSuspension, validateSpaceBookingOverlaps } from './gestion_rules';
+import { coversFor, normBirthday, normHours, prepareSuspension, sameBlock, validateSpaceBookingOverlaps } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
   'users',
@@ -112,11 +112,23 @@ export function coreRecordFilter(u: SessionClaims): RecordFilter {
       case 'leave_requests':
         return gestion || r.user_id === u.sub ? r : null;
       case 'absences':
-        return gestion || r.user_id === u.sub ? r : omit(r, ['note']);
+        return gestion || r.user_id === u.sub ? r : absenceForStaff(u, r);
       default:
         return r;
     }
   };
+}
+
+/** Ausencia ajena: todos ven quién falta y quién cubre; el material, solo quien cubre ese bloque ese día. */
+function absenceForStaff(u: SessionClaims, r: HeadlessRecord): HeadlessRecord {
+  const out = omit(r, ['note']);
+  if (coversFor(u, r.replacement_user_id)) return out;
+  const covers = Array.isArray(r.block_coverages) ? (r.block_coverages as Record<string, unknown>[]) : [];
+  if (covers.length > 0) out.block_coverages = covers.map((c) => (c.material && !coversFor(u, c.user_id) ? { ...c, material: null } : c));
+  if (Array.isArray(r.block_materials)) {
+    out.block_materials = (r.block_materials as Record<string, unknown>[]).filter((m) => covers.some((c) => coversFor(u, c.user_id) && sameBlock(m, c)));
+  }
+  return out;
 }
 
 function ownRowOpAllowed(u: SessionClaims, table: string, op: MutateOp, current: Map<string, HeadlessRecord>): boolean {
@@ -139,6 +151,15 @@ function ownRowOpAllowed(u: SessionClaims, table: string, op: MutateOp, current:
 
 export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
+  // Una sola lectura por tabla con todos los ids que habrá que comprobar (el lector los recuerda).
+  const needed = new Map<string, string[]>();
+  for (const op of ctx.ops ?? []) {
+    const perms = WRITE_PERM[op.table];
+    const byPerm = !!perms && anyPerm(u, perms);
+    const scoped = byPerm && op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports');
+    if (scoped || (!byPerm && OWN_ROWS.has(op.table))) needed.set(op.table, [...(needed.get(op.table) ?? []), op.id]);
+  }
+  for (const [table, ids] of needed) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
     const perms = WRITE_PERM[op.table];
     if (perms && anyPerm(u, perms)) {
@@ -187,12 +208,40 @@ export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
 /** Tablas en que `admin.importBatch` acepta `revive: true` (restaurar un respaldo de la dotación borrada). */
 export const CORE_REVIVE_TABLES = ['staffing_config', 'staffing_teachers', 'staffing_assignments', 'staffing_sessions'];
 
+/** Choques de reservas: se comprueban dentro del lock, con lo vigente y lo reservado en el libro anterior. */
+export const coreLockedCheck: RouterConfig['lockedCheck'] = (ops, previous) => {
+  if (!ops.some((o) => o.table === 'space_bookings' && o.op === 'upsert')) return undefined;
+  const before = previous('space_bookings');
+  return (current) => {
+    const rows = new Map(before.map((r) => [r.id, r]));
+    // Con el mismo id manda el libro activo (la copia que continúa o anula lo del año cerrado).
+    for (const [id, r] of current('space_bookings')) rows.set(id, r);
+    validateSpaceBookingOverlaps(ops, rows);
+  };
+};
+
+function leaveFileIds(data: unknown): string[] {
+  const mats = (data as Record<string, unknown> | undefined)?.block_materials;
+  if (!Array.isArray(mats)) return [];
+  return mats.flatMap((m) => {
+    const atts = (m as Record<string, unknown> | null)?.attachments;
+    return Array.isArray(atts) ? atts.map((a) => (a as Record<string, unknown> | null)?.fileId).filter((id): id is string => typeof id === 'string' && id !== '') : [];
+  });
+}
+
+/** Nadie puede adjuntar a su solicitud un archivo de la solicitud de otra persona (y con eso descargarlo). */
+function assertOwnLeaveFiles(u: SessionClaims, ops: MutateOp[], current: Map<string, HeadlessRecord>): void {
+  if (anyPerm(u, ['core.gestion_edit'])) return;
+  const foreign = new Set([...current.values()].filter((r) => r.user_id !== u.sub).flatMap(leaveFileIds));
+  for (const o of ops) {
+    if (o.table === 'leave_requests' && o.op === 'upsert' && leaveFileIds(o.data).some((id) => foreign.has(id))) throw validation('Un adjunto pertenece a otra solicitud', { id: o.id });
+  }
+}
+
 /** Normaliza y valida cursos sin clases, los datos del personal (cumpleaños `MM-DD`, horas) y la dotación. */
 export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
   const ops = ctx.ops ?? [];
-  if (ops.some((o) => o.table === 'space_bookings' && o.op === 'upsert')) {
-    validateSpaceBookingOverlaps(ops, ctx.current('space_bookings'));
-  }
+  if (ops.some((o) => o.table === 'leave_requests' && o.op === 'upsert' && leaveFileIds(o.data).length > 0)) assertOwnLeaveFiles(_u, ops, ctx.current('leave_requests'));
   // Docentes vigentes más los que se crean o modifican en el mismo lote (para validar `docente_id`).
   let teachers: Map<string, HeadlessRecord> | null = null;
   const teacherMap = () => {

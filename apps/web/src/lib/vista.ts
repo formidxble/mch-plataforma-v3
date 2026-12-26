@@ -7,6 +7,15 @@ import { todayIso } from './dates';
 
 type Listener = () => void;
 
+/** Al cerrar sesión, la siguiente persona parte de cero aunque no se recargue la página. */
+const resets = new Set<() => void>();
+export function onLogout(fn: () => void): void {
+  resets.add(fn);
+}
+export function resetVista(): void {
+  for (const fn of resets) fn();
+}
+
 function store<T extends string>(key: string, initial: () => T) {
   const listeners = new Set<Listener>();
   let value: T = ((): T => {
@@ -16,6 +25,10 @@ function store<T extends string>(key: string, initial: () => T) {
       return initial();
     }
   })();
+  onLogout(() => {
+    value = initial();
+    for (const l of listeners) l();
+  });
   return {
     get: () => value,
     set(v: T) {

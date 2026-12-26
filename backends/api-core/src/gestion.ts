@@ -11,6 +11,7 @@ import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
+import { coversFor, sameBlock } from './gestion_rules';
 import { coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,13 +91,9 @@ function canReadLeaveAttachment(u: SessionClaims, row: HeadlessRecord, table: 'l
   const matchingMats = mats.filter((m) => materialHasFile(m, fileId));
   if (matchingCovers.length === 0 && matchingMats.length === 0) return false;
   if (isStaffManager || isOwner) return true;
-  const matchesUser = (id: unknown) => typeof id === 'string' && id !== '' && (id === u.sub || (!!u.replacesUserId && id === u.replacesUserId));
-  if (matchesUser(row.replacement_user_id)) return true;
-  if (matchingCovers.some((c) => matchesUser(c.user_id))) return true;
-  return matchingMats.some((m) => {
-    const blockId = str(m.block_id);
-    return blockId !== '' && covers.some((c) => matchesUser(c.user_id) && str(c.block_id) === blockId);
-  });
+  if (coversFor(u, row.replacement_user_id)) return true;
+  if (matchingCovers.some((c) => coversFor(u, c.user_id))) return true;
+  return matchingMats.some((m) => covers.some((c) => coversFor(u, c.user_id) && sameBlock(m, c)));
 }
 
 export function coreGestionActions(drive?: () => DriveApi): Record<string, ActionDef> {
@@ -183,9 +180,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
           const mode = ctx.payload.replacementMode ?? 'blocks';
           if (mode !== 'blocks' && mode !== 'full_period' && mode !== 'none') throw validation('replacementMode inválido', { field: 'replacementMode' });
           const coverages = Array.isArray(ctx.payload.blockCoverages) ? (ctx.payload.blockCoverages as Record<string, unknown>[]) : [];
-          const materials = new Map(
-            (Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : []).map((m) => [str(m.block_id), m]),
-          );
+          const materials = Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : [];
           ops.push({
             table: 'absences',
             op: 'upsert',
@@ -208,7 +203,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
                 start: str(c.start),
                 end: str(c.end),
                 user_id: str(c.user_id),
-                material: materials.get(str(c.block_id)) ?? null,
+                material: materials.find((m) => sameBlock(m, c)) ?? null,
               })),
             },
           });

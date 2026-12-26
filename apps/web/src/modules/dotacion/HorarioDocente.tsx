@@ -387,10 +387,13 @@ function BlockEditor({ s, t, record, onClose }: { s: Staffing; t: Rec; record: T
       sala: f.sala,
     };
     const next = record ? blocks.map((x) => (x.id === record.id ? b : x)) : [...blocks, b];
-    if (await s.mutate([teacherOp(t, { bloques: next })], record ? 'Bloque guardado.' : 'Bloque agregado.')) onClose();
+    s.commit([teacherOp(t, { bloques: next })], record ? 'Bloque guardado.' : 'Bloque agregado.');
+    onClose();
   };
   const remove = async () => {
-    if (record && (await s.mutate([teacherOp(t, { bloques: blocks.filter((x) => x.id !== record.id) })], 'Bloque quitado.'))) onClose();
+    if (!record) return;
+    s.commit([teacherOp(t, { bloques: blocks.filter((x) => x.id !== record.id) })], 'Bloque quitado.');
+    onClose();
   };
   const crearLV = async () => {
     const nuevos = crearBloquesSemana(
@@ -403,7 +406,8 @@ function BlockEditor({ s, t, record, onClose }: { s: Staffing; t: Rec; record: T
       window.alert('Ya existen esos bloques de lunes a viernes o se alcanzó el máximo de 60 bloques.');
       return;
     }
-    if (await s.mutate([teacherOp(t, { bloques: [...blocks, ...nuevos] })], `${nuevos.length} bloques creados (L–V).`)) onClose();
+    s.commit([teacherOp(t, { bloques: [...blocks, ...nuevos] })], `${nuevos.length} bloques creados (L–V).`);
+    onClose();
   };
   const pick = (tipo: BloqueTipo) =>
     setF((x) => ({

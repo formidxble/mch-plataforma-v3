@@ -122,7 +122,7 @@ export function CambiarFija({ m, date, space, onChangeDay, onEditAll, onDone, on
 
 /** Nuevo taller extraescolar, reforzamiento o edición de reunión fija en todas las semanas (`weekly_matrix`). */
 export function RoutineForm({ date, record = null, onClose }: { date: string; record?: Rec | null; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const core = useTables(['spaces']);
   const [f, setF] = useState(() => ({ category: str(record?.category) || 'TALLER_ACLE', title: str(record?.title), start: str(record?.start), end: str(record?.end), space_id: str(record?.space_id) }));
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -130,8 +130,8 @@ export function RoutineForm({ date, record = null, onClose }: { date: string; re
   const save = async () => {
     if (!valid) return;
     const data = record ? { ...record, ...f, title: f.title.trim() } : { ...f, title: f.title.trim(), day: isoWeekday(date), group: '', valid_from: '', valid_to: '', participant_ids: [], excluded_dates: [] };
-    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Cambiada en todas las semanas.' : 'Actividad permanente agregada.');
-    if (ok) onClose();
+    commit([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }], record ? 'Cambiada en todas las semanas.' : 'Actividad permanente agregada.');
+    onClose();
   };
   return (
     <Modal title={`${record ? str(record.title) : 'Taller o reforzamiento'} · todos los ${DAYS[isoWeekday(date)]?.toLowerCase() ?? ''}`} onClose={onClose}>

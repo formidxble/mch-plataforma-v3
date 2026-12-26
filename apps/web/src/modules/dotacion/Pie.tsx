@@ -362,7 +362,8 @@ function AssignPie({ s, row, onClose }: { s: Staffing; row: PieRow; onClose: () 
       const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = prev ?? ({} as Rec);
       ops.push({ table: 'staffing_assignments', op: 'upsert', id: prev?.id ?? newId('sta_'), expectedRev: prev?.rev ?? 0, data: { ...rest, anio: s.anio, asignatura: 'pie', cursos: [row.curso.id], docente_id: r.docente, horas: h, tipo: 'PIE' } });
     }
-    if (await s.mutate(ops, 'Apoyo PIE guardado.')) onClose();
+    s.commit(ops, 'Apoyo PIE guardado.');
+    onClose();
   };
   return (
     <Modal title={`Apoyo PIE · ${row.curso.nombre}`} onClose={onClose} wide>

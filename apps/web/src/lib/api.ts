@@ -77,6 +77,8 @@ export function friendlyError(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Ocurrió un error inesperado.';
   switch (err.code) {
     case 'CONFLICT':
+      // Un choque con motivo propio («El espacio ya está reservado…») se dice tal cual.
+      if (err.message && !Array.isArray(err.details?.conflicts) && !/fue modificado por otro usuario/.test(err.message)) return err.message;
       return 'Otra persona modificó este registro. Se actualizaron los datos: revise y vuelva a guardar.';
     case 'FORBIDDEN':
       return 'No tiene permiso para esta acción.';

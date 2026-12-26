@@ -8,7 +8,7 @@ import { can } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import type { Rec } from '../../../lib/sync';
-import { useViewProfile } from '../../../lib/vista';
+import { onLogout, useViewProfile } from '../../../lib/vista';
 import { useBooks } from '../../../ui/books';
 import { str, useApp, useTables } from '../../../ui/context';
 import { navigate } from '../../../ui/router';
@@ -33,6 +33,11 @@ export function setVerComo(id: string) {
   }
   for (const l of listeners) l();
 }
+
+onLogout(() => {
+  verComo = '';
+  for (const l of listeners) l();
+});
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

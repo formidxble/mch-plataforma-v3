@@ -17,7 +17,7 @@ import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
 import { useSelectedDay } from '../../../lib/vista';
 import { YearNotice } from '../../../ui/books';
-import { byId, str, studentName, useApp, useTables } from '../../../ui/context';
+import { byId, str, studentName, useApp, useOnce, useTables } from '../../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Status } from '../../../ui/kit';
 import { DayBar, stepWorkday } from '../DayBar';
 import { allRequestAttachments, AttachmentChips, formatBytes, type LeaveAttachment } from '../leaveAttachments';
@@ -329,7 +329,7 @@ export function MiSemana() {
 const isReservable = (x: Rec) => x.reservable === true || x.reservable === 'true' || x.reservable === 'SI' || x.reservable === 1;
 
 export function PedirEspacio() {
-  const { user, sync, run, toast } = useApp();
+  const { user, sync, run, toast, queue } = useApp();
   const { me } = useMe();
   const [date, setDate] = useSelectedDay();
   const d = useDocenteData([date]);
@@ -340,6 +340,9 @@ export function PedirEspacio() {
   const [selKey, setSelKey] = useState('');
   const [form, setForm] = useState({ course: '', group: '', subject: '', activity: '', resources: '' });
   const [warned, setWarned] = useState('');
+  // Id fijo hasta que se confirma: un doble clic o un reintento no duplica la reserva.
+  const [bookingId, setBookingId] = useState(() => newId('res_'));
+  const [sending, once] = useOnce();
   const space = spaces.find((x) => x.id === spaceId) ?? spaces[0];
   // Al cambiar de día o de espacio se limpia la selección.
   const key = `${date}|${space?.id ?? ''}`;
@@ -362,7 +365,7 @@ export function PedirEspacio() {
   const mineCourses = myCourses(d.blocks, d.courses, me);
   const myBookings = d.bookings.filter((x) => x.user_id === me && str(x.date) >= today).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
 
-  const cancel = (r: Rec) => window.confirm('¿Anular la reserva?') && void run(() => sync.mutate([{ table: 'space_bookings', op: 'delete', id: r.id, expectedRev: r.rev }]), 'Reserva anulada.');
+  const cancel = (r: Rec) => window.confirm('¿Anular la reserva?') && void queue([{ table: 'space_bookings', op: 'delete', id: r.id, expectedRev: r.rev }], { okText: 'Reserva anulada.' });
   const reserve = async () => {
     if (!space || !range || 'error' in range) return;
     if (!form.course) return toast('Elige el curso', 'error');
@@ -402,8 +405,9 @@ export function PedirEspacio() {
       resources: form.resources.trim(),
       user_id: me,
     };
-    const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id: newId('res_'), expectedRev: 0, data }]), 'Reserva guardada.');
+    const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id: bookingId, expectedRev: 0, data }]), 'Reserva guardada.');
     if (ok) {
+      setBookingId(newId('res_'));
       setSel([]);
       setForm({ course: '', group: '', subject: '', activity: '', resources: '' });
       setWarned('');
@@ -522,7 +526,7 @@ export function PedirEspacio() {
                 <small>Si quieres reservar igual, vuelve a pulsar el botón.</small>
               </div>
             ) : null}
-            <button className="btn dark wide" onClick={() => void reserve()}>
+            <button className="btn dark wide" disabled={sending} onClick={() => void once(reserve)}>
               <Check size={15} aria-hidden="true" /> Reservar
             </button>
           </div>
@@ -594,7 +598,7 @@ interface MatEntry {
 const EMPTY_MAT: MatEntry = { t: '', l: '', atts: [] };
 
 export function PermisoDocente() {
-  const { user, sync, run, call, toast } = useApp();
+  const { user, sync, run, call, toast, queue } = useApp();
   const { me } = useMe();
   const today = todayIso();
   const next = stepWorkday(today, 1);
@@ -603,7 +607,9 @@ export function PermisoDocente() {
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
   const [mat, setMat] = useState<Record<string, MatEntry>>({});
-  const [uploadingKey, setUploadingKey] = useState('');
+  const [uploads, setUploads] = useState<ReadonlySet<string>>(new Set());
+  const [requestId, setRequestId] = useState(() => newId('req_'));
+  const [sending, once] = useOnce();
   const [dupOk, setDupOk] = useState('');
   const set = (k: keyof typeof f) => (v: string) => {
     setF((x) => ({ ...x, [k]: v }));
@@ -622,7 +628,7 @@ export function PermisoDocente() {
   const uploadFile = async (tramoKey: string, file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_UPLOAD_BYTES) return fail(`El archivo supera el máximo permitido (${formatBytes(MAX_UPLOAD_BYTES)}).`);
-    setUploadingKey(tramoKey);
+    setUploads((x) => new Set(x).add(tramoKey));
     try {
       const dataBase64 = await fileToBase64(file);
       const uploaded = await run(
@@ -641,7 +647,7 @@ export function PermisoDocente() {
         });
       }
     } finally {
-      setUploadingKey('');
+      setUploads((x) => new Set([...x].filter((k) => k !== tramoKey)));
     }
   };
 
@@ -654,7 +660,7 @@ export function PermisoDocente() {
 
   const submit = async () => {
     if (!d.ready) return fail('Espera a que carguen los datos del período');
-    if (uploadingKey) return fail('Espera a que termine la subida del archivo');
+    if (uploads.size) return fail('Espera a que termine la subida del archivo');
     if (!f.date || f.date < today) return fail('Elige una fecha desde hoy en adelante');
     if (f.kind === 'permiso' && !f.reason.trim()) return fail('Cuéntanos el motivo del permiso');
     const missing = list.filter((t) => !hasMat(t.key));
@@ -675,14 +681,15 @@ export function PermisoDocente() {
       }));
     });
     const data = { user_id: me, status: 'pendiente', kind: f.kind, date_from: f.date, date_to: to || f.date, jornada, reason: f.reason.trim().slice(0, 200), block_materials };
-    const ok = await run(() => sync.mutate([{ table: 'leave_requests', op: 'upsert', id: newId('req_'), expectedRev: 0, data }]), 'Solicitud enviada a UTP.');
+    const ok = await run(() => sync.mutate([{ table: 'leave_requests', op: 'upsert', id: requestId, expectedRev: 0, data }]), 'Solicitud enviada a UTP.');
     if (ok) {
+      setRequestId(newId('req_'));
       setF({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
       setMat({});
       window.scrollTo(0, 0);
     }
   };
-  const withdraw = (r: Rec) => window.confirm('¿Retirar la solicitud?') && void run(() => sync.mutate([{ table: 'leave_requests', op: 'delete', id: r.id, expectedRev: r.rev }]), 'Solicitud retirada.');
+  const withdraw = (r: Rec) => window.confirm('¿Retirar la solicitud?') && void queue([{ table: 'leave_requests', op: 'delete', id: r.id, expectedRev: r.rev }], { okText: 'Solicitud retirada.' });
 
   return (
     <section className="page org docente">
@@ -755,13 +762,13 @@ export function PermisoDocente() {
                   <textarea aria-label={`Indicaciones para ${label}`} rows={2} maxLength={600} placeholder="¿Qué deben hacer? Ej.: guía págs. 34–36, en parejas; entregar al final" value={m.t} onChange={(e) => upd({ t: e.target.value })} />
                   <input aria-label={`Enlace para ${label}`} className="sp-link" maxLength={400} placeholder="o pega un enlace (Drive, Classroom…)" value={m.l} onChange={(e) => upd({ l: e.target.value })} />
                   <div className="sp-att-row">
-                    <label className={`btn sm sp-file-btn${uploadingKey === t.key ? ' busy' : ''}`}>
+                    <label className={`btn sm sp-file-btn${uploads.has(t.key) ? ' busy' : ''}`}>
                       <Paperclip size={13} aria-hidden="true" />
-                      <span>{uploadingKey === t.key ? 'Subiendo…' : 'Adjuntar archivo'}</span>
+                      <span>{uploads.has(t.key) ? 'Subiendo…' : 'Adjuntar archivo'}</span>
                       <input
                         type="file"
                         aria-label={`Adjuntar archivo para ${label}`}
-                        disabled={uploadingKey === t.key}
+                        disabled={uploads.has(t.key)}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
@@ -779,8 +786,8 @@ export function PermisoDocente() {
         ) : (
           <p className="muted sm">No tienes clases en ese período: no hay bloques que cubrir.</p>
         )}
-        <button className={ready < list.length ? 'btn dark wide falta' : 'btn dark wide'} disabled={!!uploadingKey} onClick={() => void submit()}>
-          <Check size={15} aria-hidden="true" /> Enviar solicitud a UTP
+        <button className={ready < list.length ? 'btn dark wide falta' : 'btn dark wide'} disabled={uploads.size > 0 || sending} onClick={() => void once(submit)}>
+          <Check size={15} aria-hidden="true" /> {sending ? 'Enviando…' : 'Enviar solicitud a UTP'}
         </button>
       </div>
       <div className="card g-card">

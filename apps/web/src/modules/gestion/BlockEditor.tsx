@@ -47,7 +47,7 @@ export function BlockEditor({
   days?: string[];
   onClose: () => void;
 }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const [f, setF] = useState({
     user_id: str(record?.user_id) || defaults?.user_id || '',
     type: str(record?.type) || 'clase',
@@ -91,13 +91,13 @@ export function BlockEditor({
   const save = async () => {
     if (badTime) return;
     const data = { ...(record ? ownFields(record) : {}), user_id: f.user_id, type: f.type, day: Number(f.day), start: f.start, end: f.end, course_id: f.course_id, space_id: f.space_id, subject: f.subject.trim() };
-    const ok = await run(() => sync.mutate([{ table: 'schedule_blocks', op: 'upsert', id: record?.id ?? newId('blk_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Bloque actualizado.' : 'Bloque creado.');
-    if (ok) onClose();
+    commit([{ table: 'schedule_blocks', op: 'upsert', id: record?.id ?? newId('blk_'), expectedRev: record?.rev ?? 0, data }], record ? 'Bloque actualizado.' : 'Bloque creado.');
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar este bloque del horario?')) return;
-    const ok = await run(() => sync.mutate([{ table: 'schedule_blocks', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Bloque eliminado.');
-    if (ok) onClose();
+    commit([{ table: 'schedule_blocks', op: 'delete', id: record.id, expectedRev: record.rev }], 'Bloque eliminado.');
+    onClose();
   };
 
   return (

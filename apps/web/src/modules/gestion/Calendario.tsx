@@ -222,7 +222,12 @@ export function Calendario() {
                         x.stopPropagation();
                         setForm({ record: e, defaults: { date } });
                       }}
-                      onKeyDown={(k) => k.key === 'Enter' && setForm({ record: e, defaults: { date } })}
+                      onKeyDown={(k) => {
+                        if (k.key !== 'Enter' && k.key !== ' ') return;
+                        k.preventDefault();
+                        k.stopPropagation();
+                        setForm({ record: e, defaults: { date } });
+                      }}
                     >
                       {showTime ? <span className="evh">{time.replace('-', '–')}</span> : null}
                       <b>{str(e.title)}</b>

@@ -13,7 +13,7 @@ import { formatDate, todayIso } from '../../lib/dates';
 import { shortName } from '../../lib/semana';
 import { type Rec } from '../../lib/sync';
 import { useBooks } from '../../ui/books';
-import { personName, str, useApp, useTables } from '../../ui/context';
+import { personName, str, useApp, useOnce, useTables } from '../../ui/context';
 import { ExternalLink, Modal, Select, TextArea } from '../../ui/kit';
 import { ABSENCE_REASONS } from './Ausencia';
 import { kindLabel, workdays } from './common';
@@ -68,6 +68,7 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
   const users = core.data.users ?? [];
   const usersMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const person = usersMap.get(str(request.user_id));
+  const [busy, once] = useOnce();
   const [decision, setDecision] = useState<'aprobada' | 'rechazada'>('aprobada');
   const [resolution, setResolution] = useState('');
   const [mode, setMode] = useState('blocks');
@@ -239,7 +240,7 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={submit} disabled={decision === 'aprobada' && mode === 'full_period' && !replacement}>
+          <button onClick={() => void once(submit)} disabled={busy || (decision === 'aprobada' && mode === 'full_period' && !replacement)}>
             Confirmar
           </button>
         </div>

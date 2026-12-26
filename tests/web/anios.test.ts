@@ -66,13 +66,14 @@ describe('cambios sobre un libro cerrado', () => {
   beforeEach(async () => {
     books = { 2026: [licencia], 2027: [] };
     sent = [];
+    let globalRev = 5;
     const api = new ApiClient(
       async (_service, raw) => {
         const { action, payload } = JSON.parse(raw) as { action: string; payload: { year: number; ops: MutateOp[] } };
         if (action === 'sync') return JSON.stringify({ ok: true, data: { unchanged: false, full: true, rev: 5, changes: { absences: { upserts: books[payload.year], deletes: [] } } } });
         sent.push(payload);
         const results = payload.ops.map((o) => {
-          const rev = o.expectedRev + 1;
+          const rev = ++globalRev;
           return { id: o.id, table: o.table, op: o.op, status: 'applied', rev, ...(o.op === 'upsert' ? { record: { ...o.data, id: o.id, rev } } : {}) };
         });
         return JSON.stringify({ ok: true, data: { results } });

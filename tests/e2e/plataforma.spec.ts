@@ -562,7 +562,7 @@ test.describe('impresión y copias', () => {
     await expect(page.getByText('No hay solicitudes en esta lista.')).toBeVisible();
     await page.getByRole('button', { name: 'Listas' }).click();
     await expect(page.getByRole('row', { name: /Guía de fracciones/ }).getByText('Lista para retirar')).toBeVisible();
-    expect(backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ status: 'lista', handled_by: 'usr_utp', copias: 32 });
+    await expect.poll(() => backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ status: 'lista', handled_by: 'usr_utp', copias: 32 });
   });
 });
 

@@ -2,10 +2,15 @@
  * Service Worker estrictamente para activos estáticos del mismo origen.
  * Nunca intercepta llamadas a APIs externas ni almacena respuestas con datos personales.
  */
-const CACHE = 'mch-static-v1';
+const PREFIX = 'mch-static-';
+const CACHE = `${PREFIX}v2`;
 const BASE = self.registration.scope;
 
-const STATIC_EXT = /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?|webmanifest|json)$/i;
+const STATIC_EXT = /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
+/** Lista cerrada de lo que se puede guardar, relativa a la raíz de la plataforma. Todo lo demás va directo a la red. */
+const PAGES = new Set(['', 'index.html']);
+const IMAGES = new Set(['icon-192.png', 'favicon-32.png', 'escudo.png', 'apple-touch-icon.png']);
+const DOCS = new Set(['manifest.webmanifest', 'catalogo/oa-catalog.json']);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,7 +25,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -33,11 +38,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.href.startsWith(BASE)) return;
 
-  const path = url.pathname;
-  const isNav = req.mode === 'navigate' || path.endsWith('/') || path.endsWith('/index.html');
-  const isHashedAsset = path.includes('/assets/') && STATIC_EXT.test(path);
-  const isImage = /\.png$/i.test(path);
-  const isStaticDoc = path.endsWith('/manifest.webmanifest') || path.includes('/catalogo/oa-catalog.json');
+  const path = url.pathname.slice(new URL(BASE).pathname.length);
+  const isNav = PAGES.has(path);
+  const isHashedAsset = path.startsWith('assets/') && STATIC_EXT.test(path);
+  const isImage = IMAGES.has(path);
+  const isStaticDoc = DOCS.has(path);
 
   if (!isNav && !isHashedAsset && !isImage && !isStaticDoc) return;
 

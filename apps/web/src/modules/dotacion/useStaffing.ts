@@ -37,13 +37,15 @@ export interface Staffing {
   saveConfigFields: (change: (cfg: Rec | undefined) => Record<string, unknown>, okText?: string) => Promise<boolean>;
   /** Cambios de asignaciones o docentes en una sola operación. */
   mutate: (ops: MutateOp[], okText?: string) => Promise<boolean>;
+  /** Para ventanas que se cierran en el acto (ver `AppCtx.commit`). */
+  commit: (ops: MutateOp[], okText?: string) => void;
 }
 
 /** Año elegido en «Año, respaldo y plataforma» (dura la sesión, como en la plataforma anterior). */
 const YEAR_KEY = 'mch.mant.anio';
 
 export function useStaffing(): Staffing {
-  const { sync, queue } = useApp();
+  const { sync, queue, commit } = useApp();
   const t = useTables(['staffing_config', 'staffing_teachers', 'staffing_assignments', 'users']);
   // Aparte: si API_CORE aún no tiene la tabla (antes de 0.9.0), las demás pantallas siguen funcionando.
   const ts = useTables(['staffing_sessions']);
@@ -113,7 +115,7 @@ export function useStaffing(): Staffing {
     await Promise.all([refreshMain(), refreshSessions()]);
   }, [refreshMain, refreshSessions]);
 
-  return { loading: t.loading, error: t.error, refresh, years, yearsWithData, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate };
+  return { loading: t.loading, error: t.error, refresh, years, yearsWithData, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate, commit };
 }
 
 /** Nombre completo del docente (o «Sin docente»). */

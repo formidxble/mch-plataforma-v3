@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { coreAuthActions } from '../../backends/api-core/src/auth';
 import { coreGestionActions, LEAVE_ATTACHMENTS_FOLDER_PROP } from '../../backends/api-core/src/gestion';
-import { coreAuthorize, corePrepareOps, coreRecordFilter } from '../../backends/api-core/src/policy';
+import { coreAuthorize, coreLockedCheck, corePrepareOps, coreRecordFilter } from '../../backends/api-core/src/policy';
 import { signJwt } from '../../backends/shared/jwt_auth';
 import { createRouter, type ApiFailure, type ApiSuccess } from '../../backends/shared/router';
 import { makeMinSessionVer } from '../../backends/shared/session_revocation';
@@ -30,6 +30,7 @@ function makeRouter() {
     authorize: coreAuthorize,
     recordFilter: coreRecordFilter,
     prepareOps: corePrepareOps,
+    lockedCheck: coreLockedCheck,
     actions: { ...coreAuthActions(() => noGoogle), ...coreGestionActions(() => env.drive) },
     logger: { error: () => {}, warn: () => {} },
   });
@@ -304,5 +305,115 @@ describe('adjuntos de permisos docentes (leave.uploadAttachment / leave.getAttac
     expect(assigned.ok).toBe(true);
     expect(post('leave.getAttachment', { fileId: meta2.fileId }, covTok).ok).toBe(true);
     expect((post('leave.getAttachment', { fileId: meta2.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
+  });
+});
+
+const libroGestion = (year: number) => new HeadlessBook(env.schema.books.DB_GESTION!, env.props.get(`DB_GESTION_${year}_ID`)!, env, env.schema.engine);
+const reserva = (id: string, user: string, start: string, end: string, extra: Record<string, unknown> = {}) => ({ table: 'space_bookings', op: 'upsert' as const, id, expectedRev: 0, data: { space_id: 'spc_lab', date: '2027-04-10', start, end, user_id: user, ...extra } });
+
+describe('reservas: comprobación dentro del bloqueo', () => {
+  it('dos solicitudes simultáneas por el mismo espacio y horario: solo una queda', () => {
+    const docTok = tokenFor('usr_doc', 'docente', []);
+    const otherTok = tokenFor('usr_other', 'docente', []);
+    // La segunda solicitud entra completa justo antes de que la primera tome el bloqueo.
+    const original = env.lock.withLock.bind(env.lock);
+    let segunda: ReturnType<typeof post> | undefined;
+    env.lock.withLock = ((ms: number, fn: () => unknown) => {
+      if (!segunda) {
+        segunda = { ok: false } as ReturnType<typeof post>;
+        segunda = post('mutate', { ops: [reserva('res_b', 'usr_other', '08:30', '10:00')] }, otherTok);
+      }
+      return original(ms, fn);
+    }) as typeof env.lock.withLock;
+    const primera = post('mutate', { ops: [reserva('res_a', 'usr_doc', '08:00', '09:30')] }, docTok) as ApiFailure;
+    expect(segunda!.ok).toBe(true);
+    expect(primera.ok).toBe(false);
+    expect(primera.error).toMatchObject({ code: 'CONFLICT', message: 'El espacio ya está reservado en ese horario.' });
+  });
+
+  it('una reserva anulada no bloquea y una del libro anterior sí, salvo que el activo la anule', () => {
+    const tok = tokenFor('usr_doc', 'docente', []);
+    const activo = 2026;
+    libroGestion(activo).mutate([reserva('res_x', 'usr_other', '08:00', '09:30', { anulada: true, libro_origen: activo - 1 })], { userId: 'usr_other' });
+    expect(post('mutate', { ops: [reserva('res_y', 'usr_doc', '08:00', '09:30')] }, tok).ok).toBe(true);
+
+    bootstrapService(env, 'API_CORE', activo - 1);
+    libroGestion(activo - 1).mutate([reserva('res_x', 'usr_other', '10:00', '11:30'), reserva('res_v', 'usr_other', '12:00', '13:30')], { userId: 'usr_other' });
+    env.props.set('ACTIVE_YEAR', String(activo));
+    expect(post('mutate', { ops: [reserva('res_z', 'usr_doc', '10:00', '11:30')] }, tok).ok).toBe(true);
+    expect((post('mutate', { ops: [reserva('res_w', 'usr_doc', '12:00', '13:30')] }, tok) as ApiFailure).error.code).toBe('CONFLICT');
+  });
+});
+
+describe('material de permisos por fecha y bloque', () => {
+  const mat = (date: string, instructions: string, fileId = '') => ({ block_id: 'blk_1', date, instructions, ...(fileId ? { attachments: [{ fileId, name: 'x.pdf', mimeType: 'application/pdf', size: 1 }] } : {}) });
+  const lunes = ['2027-05-03', '2027-05-10'];
+
+  it('cada semana recibe su material, y solo lo ve quien cubre ese día', () => {
+    const utp = tokenFor('usr_utp', 'directivo_utp', ['core.gestion_edit']);
+    const doc = tokenFor('usr_doc', 'docente', []);
+    const up = lunes.map((_, i) => (post('leave.uploadAttachment', { name: `g${i}.pdf`, mimeType: 'application/pdf', dataBase64: PDF_B64 }, doc) as ApiSuccess).data as { fileId: string });
+    const req = post('mutate', { ops: [{ table: 'leave_requests', op: 'upsert', id: 'req_s', expectedRev: 0, data: { user_id: 'usr_doc', kind: 'permiso', date_from: lunes[0], date_to: lunes[1], status: 'pendiente', block_materials: lunes.map((d, i) => mat(d, `semana ${i + 1}`, up[i]!.fileId)) } }] }, doc) as ApiSuccess;
+    const cov = (date: string, user_id: string) => ({ date, block_id: 'blk_1', start: '08:00', end: '09:30', user_id });
+    const res = post('leave.resolve', { id: 'req_s', expectedRev: req.rev, decision: 'aprobada', replacementMode: 'blocks', blockCoverages: [cov(lunes[0]!, 'usr_cov'), cov(lunes[1]!, 'usr_other')] }, utp) as ApiSuccess;
+    const abs = (res.data as { results: { table: string; record: { block_coverages: { material: { instructions: string } }[] } }[] }).results.find((r) => r.table === 'absences')!.record;
+    expect(abs.block_coverages.map((c) => c.material.instructions)).toEqual(['semana 1', 'semana 2']);
+
+    const cubre = tokenFor('usr_cov', 'docente', []);
+    expect(post('leave.getAttachment', { fileId: up[0]!.fileId }, cubre).ok).toBe(true);
+    expect(post('leave.getAttachment', { fileId: up[1]!.fileId }, cubre).ok).toBe(false);
+
+    const ver = (tok: string) => ((post('sync', { tables: ['absences'], sinceRev: 0 }, tok) as ApiSuccess).data as { changes: { absences: { upserts: { block_coverages: { user_id: string; material: unknown }[]; block_materials: { date: string }[] }[] } } }).changes.absences.upserts[0]!;
+    expect(ver(cubre).block_materials.map((m) => m.date)).toEqual([lunes[0]]);
+    expect(ver(cubre).block_coverages.map((c) => [c.user_id, !!c.material])).toEqual([['usr_cov', true], ['usr_other', false]]);
+    const ajeno = ver(tokenFor('usr_x', 'docente', []));
+    expect(ajeno.block_materials).toEqual([]);
+    expect(JSON.stringify(ajeno)).not.toContain(up[0]!.fileId);
+    expect(ver(utp).block_materials).toHaveLength(2);
+  });
+
+  it('no deja adjuntar a la solicitud propia un archivo de la de otra persona', () => {
+    const doc = tokenFor('usr_doc', 'docente', []);
+    const otro = tokenFor('usr_other', 'docente', []);
+    const f = (post('leave.uploadAttachment', { name: 'g.pdf', mimeType: 'application/pdf', dataBase64: PDF_B64 }, doc) as ApiSuccess).data as { fileId: string };
+    const pedir = (id: string, user: string, tok: string) => post('mutate', { ops: [{ table: 'leave_requests', op: 'upsert', id, expectedRev: 0, data: { user_id: user, kind: 'permiso', date_from: lunes[0], date_to: lunes[0], status: 'pendiente', block_materials: [mat(lunes[0]!, 'x', f.fileId)] } }] }, tok);
+    expect(pedir('req_a', 'usr_doc', doc).ok).toBe(true);
+    expect((pedir('req_b', 'usr_other', otro) as ApiFailure).error.code).toBe('VALIDATION_ERROR');
+    expect(post('leave.getAttachment', { fileId: f.fileId }, otro).ok).toBe(false);
+  });
+});
+
+describe('revocación: importaciones y fallas de lectura', () => {
+  it('escribir `users` fuera de `mutate` también revoca al instante', () => {
+    const tok = tokenFor('usr_doc', 'docente', []);
+    expect(post('sync', { tables: ['courses'], sinceRev: 0 }, tok).ok).toBe(true);
+    const rec = coreBook().sync({ sinceRev: 0, tables: ['users'] }).changes.users!.upserts.find((u) => u.id === 'usr_doc')!;
+    coreBook().mutate([{ table: 'users', op: 'upsert', id: 'usr_doc', expectedRev: rec.rev, data: { ...rec, status: 'inactive' } }], { userId: 'usr_admin' });
+    expect((post('sync', { tables: ['courses'], sinceRev: 0 }, tok) as ApiFailure).error.code).toBe('AUTH_INVALID');
+  });
+
+  it('si DB_CORE no responde usa el último mapa conocido y, sin él, no deja pasar', () => {
+    const min = makeMinSessionVer(env, env.schema);
+    expect(min('usr_doc')).toBe(0);
+    env.cache.remove('mch:sver_map');
+    const original = env.sheets.batchGet.bind(env.sheets);
+    env.sheets.batchGet = () => {
+      throw new Error('cuota');
+    };
+    expect(min('usr_doc')).toBe(0);
+    env.cache.remove('mch:sver_last');
+    expect(() => min('usr_doc')).toThrow('No se pudo comprobar su sesión');
+    env.sheets.batchGet = original;
+    expect(min('usr_doc')).toBe(0);
+  });
+});
+
+describe('autorización de filas propias', () => {
+  it('diez reservas propias se comprueban con una sola lectura por tabla', () => {
+    const tok = tokenFor('usr_doc', 'docente', []);
+    const lote = Array.from({ length: 10 }, (_, i) => reserva(`res_${i}`, 'usr_doc', `${String(8 + i).padStart(2, '0')}:00`, `${String(8 + i).padStart(2, '0')}:45`));
+    const antes = env.sheets.calls.batchGet;
+    expect(post('mutate', { ops: lote }, tok).ok).toBe(true);
+    expect(env.sheets.calls.batchGet - antes).toBeLessThanOrEqual(6);
   });
 });

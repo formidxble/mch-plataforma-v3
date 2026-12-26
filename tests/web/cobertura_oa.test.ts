@@ -48,6 +48,24 @@ describe('cobertura OA y verificador ampliado de privacidad', () => {
     expect(JSON.stringify(found)).not.toContain('demo@example.cl');
   });
 
+  it('no confunde términos comunes ni fechas con datos personales', () => {
+    expect(privacyCheck('Nota al pie de página. Prueba de diagnóstico de Lenguaje. Tel. de la biblioteca. Vocabulario: tea, coffee.', 'Guia_20270315.pdf')).toEqual([]);
+    expect(privacyCheck('Los estudiantes de pie leen en voz alta.')).toEqual([]);
+  });
+
+  it('detecta informes PIE, diagnósticos clínicos, nóminas, certificados y RUN sin puntos', () => {
+    const kinds = (t: string, n = '') => privacyCheck(t, n).map((f) => f.kind);
+    expect(kinds('Informe PIE del primer semestre')).toEqual(['nee']);
+    expect(kinds('', 'informe_pie_4B.docx')).toEqual(['nee']);
+    expect(kinds('Diagnóstico de TEA y TEL mixto')).toEqual(['nee']);
+    expect(kinds('Nómina de estudiantes 4° básico')).toEqual(['nomina']);
+    expect(kinds('', 'Lista_de_curso_2027.xlsx')).toEqual(['nomina']);
+    expect(kinds('Certificado anual de estudios')).toEqual(['certificado']);
+    expect(kinds(['12345678', '5'].join('-'))).toEqual(['rut']);
+    expect(kinds(['12345678', '4'].join('-'))).toEqual([]);
+    expect(kinds(`RUT: ${'1234' + '5678'}`)).toEqual(['rut']);
+  });
+
   it('no marca falsos positivos en guías pedagógicas limpias', () => {
     expect(privacyCheck('Guía de fracciones equivalentes para 4° Básico.', 'Guia_U2_Fracciones_4B.docx')).toEqual([]);
     expect(privacyCheck('Retroalimentación grupal de cierre en pizarra.', 'Clase_04_Ecuaciones.pptx')).toEqual([]);

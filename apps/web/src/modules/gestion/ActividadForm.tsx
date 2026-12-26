@@ -50,7 +50,7 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
 }
 
 export function ActividadForm({ record, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
-  const { user, info, sync, run } = useApp();
+  const { user, info, commit } = useApp();
   const core = useTables(['courses', 'spaces', 'users']);
   const ev = useTables(['evaluations'], { enabled: canAny(user, ['libro.course_events', 'libro.view_fichas']) });
   const [f, setF] = useState(() => ({
@@ -121,18 +121,18 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
   const save = async () => {
     setTried(true);
     if (!valid) return;
-    const ok = await run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: record?.id ?? newId('cal_'), expectedRev: record?.rev ?? 0, data: data() }]), record ? 'Actividad guardada.' : 'Actividad agregada.');
-    if (ok) onClose();
+    commit([{ table: 'calendar_events', op: 'upsert', id: record?.id ?? newId('cal_'), expectedRev: record?.rev ?? 0, data: data() }], record ? 'Actividad guardada.' : 'Actividad agregada.');
+    onClose();
   };
   const duplicate = async () => {
     if (!valid) return;
-    const ok = await run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: newId('cal_'), expectedRev: 0, data: { ...data(), date: addDays(f.date, 7) } }]), `Duplicada para el ${dayMonth(addDays(f.date, 7))}.`);
-    if (ok) onClose();
+    commit([{ table: 'calendar_events', op: 'upsert', id: newId('cal_'), expectedRev: 0, data: { ...data(), date: addDays(f.date, 7) } }], `Duplicada para el ${dayMonth(addDays(f.date, 7))}.`);
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar esta actividad?')) return;
-    const ok = await run(() => sync.mutate([{ table: 'calendar_events', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Actividad eliminada.');
-    if (ok) onClose();
+    commit([{ table: 'calendar_events', op: 'delete', id: record.id, expectedRev: record.rev }], 'Actividad eliminada.');
+    onClose();
   };
   const row = (i: number, patch: Partial<{ hora: string; curso: string; act: string; lugar: string; sub: string }>) => setRows((rs) => rs.map((r, j) => (j === i ? ({ ...r, ...patch } as DetailRow) : r)));
   const move = (i: number, d: -1 | 1) =>

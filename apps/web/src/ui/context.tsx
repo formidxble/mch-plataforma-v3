@@ -30,6 +30,11 @@ export interface AppCtx {
   run: <T>(fn: () => Promise<T>, okText?: string) => Promise<T | undefined>;
   /** Mutación optimista (0 ms percibidos) con rollback y toast si falla o hay conflicto `409`. */
   queue: (ops: MutateOp[], opts?: { year?: number; okText?: string; delayMs?: number }) => Promise<MutateResultItem[] | undefined>;
+  /**
+   * Guarda desde un formulario que se cierra en el acto. Si el servidor lo rechaza, el contenido no se pierde: queda un
+   * aviso con «Guardar mi versión» y «Descartar».
+   */
+  commit: (ops: MutateOp[], okText?: string) => void;
   call: <T = Record<string, unknown>>(service: Service, action: string, payload?: Record<string, unknown>) => Promise<T>;
 }
 
@@ -50,7 +55,8 @@ export function useToasts() {
   const seq = useRef(0);
   const push = useCallback((text: string, kind: Toast['kind'] = 'info') => {
     const id = ++seq.current;
-    setToasts((t) => [...t.slice(-3), { id, kind, text }]);
+    // El mismo aviso no se apila: reemplaza al anterior.
+    setToasts((t) => [...t.filter((x) => x.text !== text || x.kind !== kind).slice(-3), { id, kind, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 4000);
   }, []);
   return { toasts, push };
@@ -67,6 +73,24 @@ export function makeRun(toast: AppCtx['toast']): AppCtx['run'] {
       return undefined;
     }
   };
+}
+
+/** Evita envíos repetidos en lo que debe esperar al servidor: mientras corre, otra llamada no hace nada. */
+export function useOnce(): [boolean, (fn: () => Promise<unknown>) => Promise<void>] {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const once = useCallback(async (fn: () => Promise<unknown>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }, []);
+  return [busy, once];
 }
 
 export interface TablesState {
@@ -112,6 +136,7 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
     return sync.watch(list, {
       ...(opts.year !== undefined ? { year: opts.year } : {}),
       onError: (err) => setError(friendlyError(err)),
+      onOk: () => setError(null),
     });
   }, [refresh, sync, key, opts.year, enabled]);
 

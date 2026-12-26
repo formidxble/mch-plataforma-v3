@@ -89,7 +89,13 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
     setMover(false);
     setPlazo('');
     setMotivo('');
-    void queue([op], { okText: 'Plazo actualizado.' });
+    void queue([op], { okText: 'Plazo actualizado.' }).then((ok) => {
+      if (ok) return;
+      // No se guardó: se devuelve lo escrito.
+      setPlazo(plazo);
+      setMotivo(motivo);
+      setMover(true);
+    });
   };
   return (
     <li className="ent-cita ent-acu">

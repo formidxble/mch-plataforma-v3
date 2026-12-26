@@ -647,7 +647,7 @@ function HistorialModal({ onClose }: { onClose: () => void }) {
 /* ---------- edición de filas ---------- */
 
 function RowEditor({ table, record, users, spaces, spaceMap, onClose }: { table: string; record: Rec | null; users: Rec[]; spaces: Rec[]; spaceMap: Map<string, Rec>; onClose: () => void }) {
-  const { sync, run, toast } = useApp();
+  const { toast, commit } = useApp();
   const [f, setF] = useState<Record<string, unknown>>(() => ({ ...(record ?? {}) }));
   const v = (k: string) => str(f[k]);
   const set = (k: string) => (x: unknown) => setF((p) => ({ ...p, [k]: x }));
@@ -680,13 +680,13 @@ function RowEditor({ table, record, users, spaces, spaceMap, onClose }: { table:
     const data = { ...f };
     delete data.id;
     delete data.rev;
-    const ok = await run(() => sync.mutate([{ table, op: 'upsert', id: record?.id ?? newId(ID_PREFIX[table] ?? `${table.slice(0, 3)}_`), expectedRev: record?.rev ?? 0, data }]), 'Guardado.');
-    if (ok) onClose();
+    commit([{ table, op: 'upsert', id: record?.id ?? newId(ID_PREFIX[table] ?? `${table.slice(0, 3)}_`), expectedRev: record?.rev ?? 0, data }], 'Guardado.');
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar este registro? Queda marcado como eliminado en la Hoja.')) return;
-    const ok = await run(() => sync.mutate([{ table, op: 'delete', id: record.id, expectedRev: record.rev }]), 'Eliminado.');
-    if (ok) onClose();
+    commit([{ table, op: 'delete', id: record.id, expectedRev: record.rev }], 'Eliminado.');
+    onClose();
   };
 
   return (

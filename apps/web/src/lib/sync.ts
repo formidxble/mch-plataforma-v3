@@ -4,7 +4,8 @@
  * - Suscripción granular por `(libro, año, tabla)` para no recalcular pantallas ajenas.
  * - Coalescing de `sync` en microtask y polling compartido por libro (`watch`).
  * - Cola optimista (`queueMutate`) con overlay provisional (0 ms percibidos), coalescing de clics
- *   repetidos, encadenamiento de `expectedRev` y rollback limpio ante `CONFLICT` (409) o error de red.
+ *   repetidos, encadenamiento de `expectedRev` y rollback limpio ante `CONFLICT` (409).
+ * - Un error de red no revierte nada: el cambio queda en cola (también tras recargar) y se reintenta solo.
  * - `mutate` con `expectedRev`; ante `CONFLICT` se resincroniza para mostrar el dato vigente.
  */
 import schemaJson from '../../../../schemas/headless-tables.json' with { type: 'json' };
@@ -60,10 +61,14 @@ export function applySync(state: BookState, tables: string[], res: SyncResponse)
   const next: BookState = { rev: { ...state.rev }, tables: { ...state.tables } };
   if (!res.unchanged) {
     for (const t of tables) {
+      // Respuesta más antigua que lo ya sincronizado: no aporta nada.
+      if (res.rev < (state.rev[t] ?? 0)) continue;
       const ch = res.changes[t];
       if (res.full) {
         const fresh: Record<string, Rec> = {};
         for (const r of ch?.upserts ?? []) fresh[r.id] = r;
+        // Lo confirmado por una escritura posterior a esta lectura se conserva.
+        for (const r of Object.values(state.tables[t] ?? {})) if (r.rev > res.rev) fresh[r.id] = r;
         next.tables[t] = fresh;
         continue;
       }
@@ -77,7 +82,7 @@ export function applySync(state: BookState, tables: string[], res: SyncResponse)
       next.tables[t] = tbl;
     }
   }
-  for (const t of tables) next.rev[t] = res.rev;
+  for (const t of tables) next.rev[t] = Math.max(res.rev, state.rev[t] ?? 0);
   return next;
 }
 
@@ -98,13 +103,18 @@ export interface MutateResultItem {
   record?: Rec;
 }
 
-/** Aplica el resultado de `mutate` sin mover el `rev` de sincronización (otros cambios pueden faltar). */
+/**
+ * Aplica el resultado de `mutate` sin mover el `rev` de sincronización (otros cambios pueden faltar).
+ * Una confirmación atrasada no pisa lo que ya llegó por `sync` con una revisión igual o posterior.
+ */
 export function applyMutation(state: BookState, results: MutateResultItem[]): BookState {
   const next: BookState = { rev: { ...state.rev }, tables: { ...state.tables } };
   for (const r of results) {
+    if (r.rev <= (state.rev[r.table] ?? 0)) continue;
     // Mientras ambas referencias coinciden, la tabla todavía pertenece al estado anterior.
     if (next.tables[r.table] === state.tables[r.table]) next.tables[r.table] = { ...state.tables[r.table] };
     const tbl = next.tables[r.table]!;
+    if (r.rev < (tbl[r.id]?.rev ?? 0)) continue;
     if (r.op === 'delete') delete tbl[r.id];
     else if (r.record) tbl[r.id] = r.record;
   }
@@ -138,9 +148,13 @@ export interface QueueMutateOptions {
 export interface WatchOptions {
   year?: number;
   onError?: (err: unknown) => void;
+  /** La sincronización periódica volvió a funcionar. */
+  onOk?: () => void;
 }
 
 const DEFAULT_QUEUE_DELAY_MS = 250;
+/** Espera entre reintentos de una escritura sin respuesta (la última se repite). */
+const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const REFRESH_MS = 120_000;
 const SYSTEM_COPY_FIELDS = ['updated_at', 'updated_by', 'deleted_at', 'schema_v'] as const;
 
@@ -189,6 +203,18 @@ interface WriteBuffer {
   waiters: Set<QueuedWaiter>;
 }
 
+/** Cambios que se guardan o se rechazan juntos: comparten alguna llamada a `queueMutate`. */
+interface WriteUnit {
+  entries: Map<string, QueuedOpEntry>;
+  waiters: Set<QueuedWaiter>;
+}
+
+/** Cambio pendiente guardado en la caché local para recuperarlo tras recargar la página. */
+interface StoredUnit {
+  year: number | null;
+  ops: MutateOp[];
+}
+
 interface InFlightWrite {
   key: string;
   loc: TableLocation;
@@ -196,9 +222,15 @@ interface InFlightWrite {
   entries: Map<string, QueuedOpEntry>;
   waiters: Set<QueuedWaiter>;
   promise: Promise<void>;
+  /** Error de red del último intento; `null` mientras no falle. */
+  stalled: unknown;
+  /** Adelanta el próximo reintento. */
+  wake: (() => void) | null;
+  onStall: Set<(err: unknown) => void>;
 }
 
 interface WatcherEntry {
+  onOk?: () => void;
   tables: string[];
   onError?: (err: unknown) => void;
 }
@@ -224,6 +256,43 @@ function buildProvisional(op: MutateOp, base: Rec | undefined): Rec | undefined 
   out.id = op.id;
   out.rev = base?.rev ?? op.expectedRev;
   return out as Rec;
+}
+
+/** Fallas en que el servidor no llegó a procesar el cambio (o no se sabe): se reintenta sin revertir. */
+function isRetryable(err: unknown): boolean {
+  return err instanceof ApiError && (err.code === 'UPSTREAM_ERROR' || err.code === 'RATE_LIMIT');
+}
+
+/** Agrupa entradas que comparten alguna llamada: un intercambio A+B nunca se envía a medias. */
+function unitsOf(entries: Map<string, QueuedOpEntry>): WriteUnit[] {
+  const units: WriteUnit[] = [];
+  for (const [k, e] of entries) {
+    const linked = units.filter((u) => e.waiters.some((w) => u.waiters.has(w)));
+    const unit = linked[0] ?? { entries: new Map<string, QueuedOpEntry>(), waiters: new Set<QueuedWaiter>() };
+    if (linked.length === 0) units.push(unit);
+    for (const other of linked.slice(1)) {
+      for (const [ok, oe] of other.entries) unit.entries.set(ok, oe);
+      for (const w of other.waiters) unit.waiters.add(w);
+      units.splice(units.indexOf(other), 1);
+    }
+    unit.entries.set(k, e);
+    for (const w of e.waiters) unit.waiters.add(w);
+  }
+  return units;
+}
+
+const NOT_CONTENT = new Set<string>([...SYSTEM_COPY_FIELDS, 'id', 'rev']);
+
+/** Igualdad de contenido sin depender del orden de los campos; vacío, nulo y ausente equivalen. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const empty = (v: unknown) => v === undefined || v === null || v === '';
+  if (empty(a) || empty(b)) return empty(a) && empty(b);
+  if (typeof a !== 'object' || typeof b !== 'object') return a === b;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameValue(x[k], y[k]));
 }
 
 export class SyncClient {
@@ -252,11 +321,20 @@ export class SyncClient {
   private readonly watchers = new Map<string, BookWatcher>();
   private lifecycleCleanup: (() => void) | null = null;
   private generation = 0;
+  /** Revisiones que avanzaron por cambios propios: un formulario abierto antes sigue siendo válido. */
+  private readonly ownRevs = new Map<string, Map<number, number>>();
+  /** Revisión en que se confirmó cada eliminación propia, para que una lectura anterior no la reviva. */
+  private readonly ownDeletes = new Map<string, number>();
+  private queueRestored = false;
+  /** Aviso (una vez por corte) de que hay cambios esperando conexión. */
+  onStalled: ((err: unknown) => void) | null = null;
 
   constructor(
     private readonly api: ApiClient,
     private readonly store: KvStore,
     private readonly activeYear: () => number,
+    /** Dueño de la cola guardada; sin él, la cola vive solo en memoria. */
+    private readonly queueOwner?: string,
   ) {}
 
   private key(book: string, year: number | null): string {
@@ -376,7 +454,7 @@ export class SyncClient {
   watch(tables: string[], opts: WatchOptions = {}): () => void {
     if (tables.length === 0) return () => {};
     const { loc, key, year } = this.resolve(tables, opts.year);
-    const entry: WatcherEntry = { tables: [...new Set(tables)], ...(opts.onError ? { onError: opts.onError } : {}) };
+    const entry: WatcherEntry = { tables: [...new Set(tables)], ...(opts.onError ? { onError: opts.onError } : {}), ...(opts.onOk ? { onOk: opts.onOk } : {}) };
     let watcher = this.watchers.get(key);
     if (!watcher) {
       const fire = () => {
@@ -384,11 +462,14 @@ export class SyncClient {
         const w = this.watchers.get(key);
         if (!w || w.entries.size === 0) return;
         const union = [...new Set([...w.entries].flatMap((x) => x.tables))];
-        void this.sync(union, w.year !== null ? { year: w.year } : {}).catch((err: unknown) => {
-          const cur = this.watchers.get(key);
-          if (!cur) return;
-          for (const item of cur.entries) item.onError?.(err);
-        });
+        void this.sync(union, w.year !== null ? { year: w.year } : {}).then(
+          () => {
+            for (const item of this.watchers.get(key)?.entries ?? []) item.onOk?.();
+          },
+          (err: unknown) => {
+            for (const item of this.watchers.get(key)?.entries ?? []) item.onError?.(err);
+          },
+        );
       };
       const timer = setInterval(fire, REFRESH_MS);
       const onVisible = () => fire();
@@ -409,7 +490,10 @@ export class SyncClient {
     };
   }
 
-  /** Registra handlers de cierre/ocultamiento de pestaña para vaciar la cola optimista y evitar perder cambios. */
+  /**
+   * Vacía la cola al ocultar o cerrar la pestaña y al recuperar la conexión. Al cerrar, el envío es de mejor
+   * esfuerzo: el navegador puede cortarlo, por eso además se avisa antes de salir y la cola queda guardada.
+   */
   installLifecycle(): () => void {
     if (this.lifecycleCleanup) return this.lifecycleCleanup;
     if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
@@ -425,10 +509,13 @@ export class SyncClient {
         e.returnValue = '';
       }
     };
+    const onOnline = () => this.retryNow();
+    window.addEventListener('online', onOnline);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('beforeunload', onBeforeUnload);
     this.lifecycleCleanup = () => {
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('beforeunload', onBeforeUnload);
@@ -439,20 +526,82 @@ export class SyncClient {
 
   /** Descarta buffers y timers pendientes (p. ej. al cerrar sesión en equipos compartidos). */
   cancelPending(): void {
-    this.generation++;
-    for (const buf of this.writeBuffers.values()) {
-      if (buf.timer) clearTimeout(buf.timer);
-      const err = new Error('Sesión cerrada.');
-      for (const w of buf.waiters) w.reject(err);
-    }
-    this.writeBuffers.clear();
-    this.writeInFlight.clear();
+    this.dropWrites(new Error('Sesión cerrada.'));
     for (const w of this.watchers.values()) {
       clearInterval(w.timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', w.onVisible);
     }
     this.watchers.clear();
     this.bumpActivity();
+  }
+
+  /** Rechaza todo lo pendiente, incluido lo que está en vuelo: ninguna promesa queda sin respuesta. */
+  private dropWrites(err: Error): void {
+    this.generation++;
+    const lots = [...this.writeBuffers.values(), ...this.writeInFlight.values()];
+    for (const buf of this.writeBuffers.values()) if (buf.timer) clearTimeout(buf.timer);
+    const flights = [...this.writeInFlight.values()];
+    this.writeBuffers.clear();
+    this.writeInFlight.clear();
+    for (const fl of flights) {
+      fl.wake?.();
+      for (const fn of fl.onStall) fn(err);
+    }
+    for (const lot of lots) for (const w of lot.waiters) w.reject(err);
+  }
+
+  /** «Descartar» en el pie del menú: olvida los cambios sin guardar y vuelve a mostrar lo que tiene el servidor. */
+  discardPending(): void {
+    const keys = [...new Set([...this.writeBuffers.keys(), ...this.writeInFlight.keys()])];
+    this.dropWrites(new Error('Cambios descartados.'));
+    this.saveQueue();
+    this.version++;
+    for (const k of keys) this.notifyTables(k);
+    this.bumpActivity();
+  }
+
+  /** Cambios que no se han podido enviar por falta de conexión, con el último error. */
+  stalledWrites(): { count: number; error: unknown } | null {
+    const fl = [...this.writeInFlight.values()].find((f) => f.stalled !== null);
+    return fl ? { count: this.pendingWrites(), error: fl.stalled } : null;
+  }
+
+  /** Reintenta de inmediato lo que espera conexión. */
+  retryNow(): void {
+    for (const fl of this.writeInFlight.values()) fl.wake?.();
+  }
+
+  private queueStoreKey(): string {
+    return `cola:${this.queueOwner}`;
+  }
+
+  /** Guarda la cola en la caché local (se borra completa en `logout`, como el resto). */
+  private saveQueue(): void {
+    if (!this.queueOwner || !this.queueRestored) return;
+    const stored: StoredUnit[] = [];
+    for (const lot of [...this.writeInFlight.values(), ...this.writeBuffers.values()]) {
+      for (const u of unitsOf(lot.entries)) stored.push({ year: lot.year, ops: [...u.entries.values()].map((e) => e.op) });
+    }
+    void this.store.set(this.queueStoreKey(), stored).catch(() => {});
+  }
+
+  /** Vuelve a encolar lo que quedó sin enviar al recargar la página. Devuelve cuántos cambios recuperó. */
+  async restoreQueue(onError?: (err: unknown) => void): Promise<number> {
+    if (!this.queueOwner || this.queueRestored) return 0;
+    const gen = this.generation;
+    let count = 0;
+    const stored = await this.store.get<StoredUnit[]>(this.queueStoreKey()).catch(() => undefined);
+    if (gen !== this.generation) return 0;
+    for (const u of stored ?? []) {
+      const year = u.year ?? undefined;
+      await this.ensureLoaded(this.resolve([...new Set(u.ops.map((o) => o.table))], year).key);
+      if (gen !== this.generation) return 0;
+      count += u.ops.length;
+      this.queueMutate(u.ops, { ...(year !== undefined ? { year } : {}), ...(onError ? { onError } : {}) }).catch(() => {});
+    }
+    this.queueRestored = true;
+    this.saveQueue();
+    return count;
   }
 
   dispose(): void {
@@ -719,7 +868,7 @@ export class SyncClient {
         return;
       }
 
-      const next = applySync(current, tables, data);
+      const next = applySync(current, tables, this.withoutOwnDeletes(key, tables, data));
       const touched = new Set<string>(newlySynced);
       for (const t of tables) {
         if (data.full) {
@@ -740,6 +889,78 @@ export class SyncClient {
     return p;
   }
 
+  /** Una lectura iniciada antes de una eliminación propia todavía trae el registro: se descarta. */
+  private withoutOwnDeletes(key: string, tables: string[], res: SyncResponse): SyncResponse {
+    if (this.ownDeletes.size === 0) return res;
+    const changes = { ...res.changes };
+    for (const t of tables) {
+      const ch = changes[t];
+      if (ch) changes[t] = { ...ch, upserts: ch.upserts.filter((r) => r.rev >= (this.ownDeletes.get(`${key}|${opKey(t, r.id)}`) ?? 0)) };
+    }
+    return { ...res, changes };
+  }
+
+  /** Lectura posterior a un conflicto: no reutiliza una que ya estuviera en curso, que puede ser anterior. */
+  private async resync(loc: TableLocation, key: string, year: number | null, tables: string[]): Promise<boolean> {
+    try {
+      await this.executeSync(loc, key, year, tables, sinceRevFor(this.states.get(key) ?? emptyState(), tables), false);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Aplica y recuerda el resultado de una escritura propia. */
+  private confirm(key: string, ops: MutateOp[], results: MutateResultItem[]): void {
+    const expected = new Map(ops.map((o) => [opKey(o.table, o.id), o.expectedRev]));
+    for (const r of results) {
+      const k = opKey(r.table, r.id);
+      this.advance(key, k, expected.get(k), r.rev);
+      if (r.op === 'delete') this.ownDeletes.set(`${key}|${k}`, r.rev);
+      else this.ownDeletes.delete(`${key}|${k}`);
+    }
+    const next = applyMutation(this.states.get(key) ?? emptyState(), results);
+    this.states.set(key, next);
+    this.version++;
+    void this.store.set(key, next);
+  }
+
+  private advance(key: string, k: string, from: number | undefined, to: number): void {
+    if (from === undefined || to <= from) return;
+    const id = `${key}|${k}`;
+    const chain = this.ownRevs.get(id) ?? new Map<number, number>();
+    chain.set(from, to);
+    this.ownRevs.set(id, chain);
+  }
+
+  /** Lleva `expectedRev` hasta la última revisión propia. Un cambio ajeno intermedio sigue dando `409`. */
+  private withOwnRev(key: string, op: MutateOp): MutateOp {
+    const chain = this.ownRevs.get(`${key}|${opKey(op.table, op.id)}`);
+    let rev = op.expectedRev;
+    for (let next = chain?.get(rev); next !== undefined; next = chain?.get(rev)) rev = next;
+    return rev === op.expectedRev ? op : { ...op, expectedRev: rev };
+  }
+
+  /**
+   * Tras un conflicto y con los datos al día: si el servidor ya tiene exactamente lo pedido (p. ej. el primer envío
+   * se aplicó y se perdió la respuesta), el cambio está hecho y no hay nada que avisar.
+   */
+  private alreadyDone(key: string, ops: MutateOp[]): MutateResultItem[] | null {
+    const out: MutateResultItem[] = [];
+    for (const op of ops) {
+      const cur = this.states.get(key)?.tables[op.table]?.[op.id];
+      if (op.op === 'delete') {
+        if (cur) return null;
+        out.push({ table: op.table, id: op.id, op: 'delete', status: 'noop', rev: op.expectedRev });
+        continue;
+      }
+      const content = Object.keys(op.data ?? {}).some((f) => !NOT_CONTENT.has(f));
+      if (!cur || !content || !Object.entries(op.data ?? {}).every(([f, v]) => NOT_CONTENT.has(f) || sameValue(v, cur[f]))) return null;
+      out.push({ table: op.table, id: op.id, op: 'upsert', status: 'applied', rev: cur.rev, record: cur });
+    }
+    return out;
+  }
+
   /** Solo la caché local, sin red (para pintar al instante). */
   async warm(tables: string[], opts: { year?: number } = {}): Promise<void> {
     if (tables.length === 0) return;
@@ -757,13 +978,14 @@ export class SyncClient {
    * - Actualiza el overlay en memoria al instante y notifica solo las tablas afectadas.
    * - Fusiona clics repetidos sobre el mismo `(table, id)` durante `delayMs` (250 ms por defecto).
    * - Encadena `expectedRev` automáticamente si llega otro clic mientras el lote anterior está en vuelo.
-   * - Revierte limpiamente solo el lote fallido (y ops dependientes en buffer) ante error o `CONFLICT` (409).
+   * - Ante `CONFLICT` (409) u otro rechazo revierte solo la llamada afectada, completa, y lo que dependía de ella.
+   * - Ante un corte de red conserva el cambio y lo reintenta.
    */
   queueMutate(input: MutateOp[], opts: QueueMutateOptions = {}): Promise<MutateResultItem[]> {
     if (input.length === 0) return Promise.resolve([]);
     const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
-    const ops = year !== null && year === this.activeYear() ? this.continueClosed(input) : input;
+    const ops = (year !== null && year === this.activeYear() ? this.continueClosed(input) : input).map((o) => this.withOwnRev(key, o));
     const delayMs = opts.delayMs ?? DEFAULT_QUEUE_DELAY_MS;
 
     let buf = this.writeBuffers.get(key);
@@ -854,6 +1076,7 @@ export class SyncClient {
       if (buf.timer) clearTimeout(buf.timer);
       this.writeBuffers.delete(key);
     }
+    this.saveQueue();
     return promise;
   }
 
@@ -878,111 +1101,169 @@ export class SyncClient {
       entries: buf.entries,
       waiters: buf.waiters,
       promise: Promise.resolve(),
+      stalled: null,
+      wake: null,
+      onStall: new Set(),
     };
     this.writeInFlight.set(key, flight);
     this.bumpActivity();
-
-    const ops = [...flight.entries.values()].map((e) => e.op);
-    const tables = [...new Set(ops.map((o) => o.table))];
-
-    flight.promise = (async () => {
-      const gen = this.generation;
-      try {
-        await this.ensureLoaded(key);
-        if (gen !== this.generation) return;
-        const req = this.track(this.api.call<{ results: MutateResultItem[] }>(flight.loc.service, 'mutate', { ops, ...(flight.year !== null ? { year: flight.year } : {}) }));
-        this.record({ kind: 'mutate', tables, count: ops.length }, req);
-        const { data } = await req;
-        if (gen !== this.generation) return;
-        const confirmed = applyMutation(this.states.get(key) ?? emptyState(), data.results);
-        this.writeInFlight.delete(key);
-        this.states.set(key, confirmed);
-        this.version++;
-        void this.store.set(key, confirmed);
-
-        // Encadenar expectedRev de cualquier op pendiente en el siguiente buffer para los mismos registros.
-        const nextBuf = this.writeBuffers.get(key);
-        const resultByKey = new Map<string, MutateResultItem>();
-        for (const r of data.results) {
-          const k = opKey(r.table, r.id);
-          resultByKey.set(k, r);
-          const pending = nextBuf?.entries.get(k);
-          if (pending) {
-            pending.op.expectedRev = r.rev;
-            pending.dependsOnInFlight = false;
-            if (pending.record) pending.record = { ...pending.record, rev: r.rev };
-          }
-        }
-
-        this.notifyTables(key, tables);
-        this.bumpActivity();
-        for (const w of flight.waiters) {
-          w.resolve([...w.keys].map((k) => resultByKey.get(k)).filter((x): x is MutateResultItem => !!x));
-        }
-
-        // Si llegaron clics mientras este lote estaba en vuelo, enviar el siguiente de inmediato.
-        if (nextBuf && nextBuf.entries.size > 0 && !nextBuf.timer) {
-          void this.dispatchBuffer(key);
-        }
-      } catch (err) {
-        if (gen !== this.generation) return;
-        this.writeInFlight.delete(key);
-        const affectedTables = new Set<string>(tables);
-        const cancelledWaiters = new Set<QueuedWaiter>();
-        const nextBuf = this.writeBuffers.get(key);
-        if (nextBuf) {
-          for (const k of flight.entries.keys()) {
-            const dep = nextBuf.entries.get(k);
-            if (!dep || !dep.dependsOnInFlight) continue;
-            affectedTables.add(dep.op.table);
-            nextBuf.entries.delete(k);
-            for (const w of dep.waiters) {
-              w.keys.delete(k);
-              cancelledWaiters.add(w);
-            }
-          }
-          if (nextBuf.entries.size === 0 && nextBuf.waiters.size === 0) {
-            if (nextBuf.timer) clearTimeout(nextBuf.timer);
-            this.writeBuffers.delete(key);
-          }
-        }
-
-        // Revertir visualmente el lote fallido (y ops dependientes).
-        this.version++;
-        this.notifyTables(key, affectedTables);
-        this.bumpActivity();
-
-        if (err instanceof ApiError && err.code === 'CONFLICT') {
-          await this.sync(tables, flight.year !== null ? { year: flight.year } : {}).catch(() => {});
-        }
-        for (const w of flight.waiters) {
-          w.onError?.(err);
-          w.reject(err);
-        }
-        for (const w of cancelledWaiters) {
-          if (flight.waiters.has(w)) continue;
-          nextBuf?.waiters.delete(w);
-          w.onError?.(err);
-          w.reject(err);
-        }
-        const remaining = this.writeBuffers.get(key);
-        if (remaining && remaining.entries.size > 0 && !remaining.timer) {
-          void this.dispatchBuffer(key);
-        }
-      }
-    })();
-
+    flight.promise = this.runFlight(flight);
     await flight.promise;
   }
 
-  private async flushKey(key: string): Promise<void> {
+  private send(loc: TableLocation, year: number | null, ops: MutateOp[]): Promise<{ data: { results: MutateResultItem[] } }> {
+    const req = this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
+    this.record({ kind: 'mutate', tables: [...new Set(ops.map((o) => o.table))], count: ops.length }, req);
+    return req;
+  }
+
+  private async runFlight(flight: InFlightWrite): Promise<void> {
+    const { key, loc, year } = flight;
+    const gen = this.generation;
+    const lots: WriteUnit[][] = [unitsOf(flight.entries)];
+    let attempt = 0;
+    await this.ensureLoaded(key).catch(() => {});
+    while (lots.length > 0) {
+      if (gen !== this.generation) return;
+      const lot = lots.shift()!;
+      const ops = lot.flatMap((u) => [...u.entries.values()].map((e) => e.op));
+      try {
+        const { data } = await this.send(loc, year, ops);
+        if (gen !== this.generation) return;
+        attempt = 0;
+        flight.stalled = null;
+        this.settle(flight, lot, ops, data.results);
+      } catch (err) {
+        if (gen !== this.generation) return;
+        if (isRetryable(err)) {
+          lots.unshift(lot);
+          await this.stall(flight, err, attempt++);
+          continue;
+        }
+        attempt = 0;
+        flight.stalled = null;
+        let rest = lot;
+        let bad = lot.length === 1 ? lot : [];
+        if (err instanceof ApiError && err.code === 'CONFLICT') {
+          const fresh = await this.resync(loc, key, year, [...new Set(ops.map((o) => o.table))]);
+          if (gen !== this.generation) return;
+          const conflicts = Array.isArray(err.details?.conflicts) ? (err.details.conflicts as { table: string; id: string }[]) : [];
+          const keys = new Set(conflicts.map((c) => opKey(c.table, c.id)));
+          if (keys.size > 0) bad = lot.filter((u) => [...u.entries.keys()].some((k) => keys.has(k)));
+          for (const u of fresh ? bad : []) {
+            const own = [...u.entries.values()].map((e) => e.op);
+            const done = this.alreadyDone(key, own);
+            if (!done) continue;
+            this.settle(flight, [u], own, done);
+            bad = bad.filter((x) => x !== u);
+            rest = rest.filter((x) => x !== u);
+          }
+        }
+        this.fail(flight, bad, err);
+        rest = rest.filter((u) => !bad.includes(u));
+        // Si el servidor no dijo cuál falló, se envía cada cambio por separado: uno malo no arrastra al resto.
+        if (rest.length === lot.length) lots.unshift(...rest.map((u) => [u]));
+        else if (rest.length > 0) lots.unshift(rest);
+      }
+    }
+    this.writeInFlight.delete(key);
+    this.saveQueue();
+    this.bumpActivity();
+    // Si llegaron clics mientras este lote estaba en vuelo, enviar el siguiente de inmediato.
+    const next = this.writeBuffers.get(key);
+    if (next && next.entries.size > 0 && !next.timer) void this.dispatchBuffer(key);
+  }
+
+  /** Espera antes de reintentar; vuelve antes si regresa la conexión o alguien pide guardar ya. */
+  private stall(flight: InFlightWrite, err: unknown, attempt: number): Promise<void> {
+    const first = flight.stalled === null;
+    flight.stalled = err;
+    for (const fn of [...flight.onStall]) fn(err);
+    flight.onStall.clear();
+    if (first) this.onStalled?.(err);
+    this.bumpActivity();
+    return new Promise((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        flight.wake = null;
+        resolve();
+      };
+      const timer = setTimeout(wake, RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+      flight.wake = wake;
+    });
+  }
+
+  private settle(flight: InFlightWrite, units: WriteUnit[], ops: MutateOp[], results: MutateResultItem[]): void {
+    this.confirm(flight.key, ops, results);
+    // Encadenar expectedRev de cualquier op pendiente en el siguiente buffer para los mismos registros.
+    const nextBuf = this.writeBuffers.get(flight.key);
+    const byKey = new Map(results.map((r) => [opKey(r.table, r.id), r]));
+    for (const [k, r] of byKey) {
+      const pending = nextBuf?.entries.get(k);
+      if (!pending) continue;
+      pending.op = { ...pending.op, expectedRev: r.rev };
+      pending.dependsOnInFlight = false;
+      if (pending.record) pending.record = { ...pending.record, rev: r.rev };
+    }
+    this.release(flight, units);
+    this.notifyTables(flight.key, new Set(ops.map((o) => o.table)));
+    this.bumpActivity();
+    for (const u of units) for (const w of u.waiters) w.resolve([...w.keys].map((k) => byKey.get(k)).filter((x): x is MutateResultItem => !!x));
+  }
+
+  /** Revierte las unidades rechazadas y, completas, las que esperaban en el buffer y dependían de ellas. */
+  private fail(flight: InFlightWrite, units: WriteUnit[], err: unknown): void {
+    if (units.length === 0) return;
+    const failedKeys = new Set(units.flatMap((u) => [...u.entries.keys()]));
+    const touched = new Set(units.flatMap((u) => [...u.entries.values()].map((e) => e.op.table)));
+    const rejected = new Set(units.flatMap((u) => [...u.waiters]));
+    this.release(flight, units);
+    const buf = this.writeBuffers.get(flight.key);
+    if (buf) {
+      for (const u of unitsOf(buf.entries)) {
+        if (![...u.entries].some(([k, e]) => e.dependsOnInFlight && failedKeys.has(k))) continue;
+        for (const [k, e] of u.entries) {
+          buf.entries.delete(k);
+          touched.add(e.op.table);
+        }
+        for (const w of u.waiters) {
+          buf.waiters.delete(w);
+          rejected.add(w);
+        }
+      }
+      if (buf.entries.size === 0) {
+        if (buf.timer) clearTimeout(buf.timer);
+        this.writeBuffers.delete(flight.key);
+      }
+    }
+    this.version++;
+    this.notifyTables(flight.key, touched);
+    this.bumpActivity();
+    for (const w of rejected) {
+      w.onError?.(err);
+      w.reject(err);
+    }
+  }
+
+  private release(flight: InFlightWrite, units: WriteUnit[]): void {
+    for (const u of units) {
+      for (const k of u.entries.keys()) flight.entries.delete(k);
+      for (const w of u.waiters) flight.waiters.delete(w);
+    }
+    this.saveQueue();
+  }
+
+  /** Vacía la cola de un libro. Con `failFast`, un corte de red se informa en vez de esperar la reconexión. */
+  private async flushKey(key: string, failFast = false): Promise<void> {
     while (this.writeBuffers.has(key) || this.writeInFlight.has(key)) {
       const fl = this.writeInFlight.get(key);
-      if (fl) {
-        await fl.promise;
+      if (!fl) {
+        void this.dispatchBuffer(key);
         continue;
       }
-      await this.dispatchBuffer(key);
+      const stalled = failFast ? new Promise<never>((_, reject) => fl.onStall.add(reject)) : null;
+      fl.wake?.();
+      await (stalled ? Promise.race([fl.promise, stalled]) : fl.promise);
     }
   }
 
@@ -995,22 +1276,28 @@ export class SyncClient {
   async mutate(input: MutateOp[], opts: { year?: number } = {}): Promise<MutateResultItem[]> {
     const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
+    const gen = this.generation;
     await this.ensureLoaded(key);
     // Respetar el orden si hay cambios optimistas pendientes sobre el mismo libro.
-    if (this.writeBuffers.has(key) || this.writeInFlight.has(key)) {
-      await this.flushKey(key);
-    }
-    const ops = year !== null && year === this.activeYear() ? this.continueClosed(input) : input;
+    await this.flushKey(key, true);
+    if (gen !== this.generation) throw new Error('Sesión cerrada.');
+    const ops = (year !== null && year === this.activeYear() ? this.continueClosed(input) : input).map((o) => this.withOwnRev(key, o));
     try {
-      const gen = this.generation;
-      const req = this.track(this.api.call<{ results: MutateResultItem[] }>(loc.service, 'mutate', { ops, ...(year !== null ? { year } : {}) }));
-      this.record({ kind: 'mutate', tables, count: ops.length }, req);
-      const { data } = await req;
+      const { data } = await this.send(loc, year, ops);
       if (gen !== this.generation) return data.results;
-      this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), data.results), tables, true);
+      this.confirm(key, ops, data.results);
+      this.notifyTables(key, tables);
       return data.results;
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'CONFLICT') await this.sync(tables, opts).catch(() => {});
+      if (!(err instanceof ApiError) || err.code !== 'CONFLICT' || gen !== this.generation) throw err;
+      if (!(await this.resync(loc, key, year, tables)) || gen !== this.generation) throw err;
+      const done = this.alreadyDone(key, ops);
+      if (done) return done;
+      // Ya se avisó: guardar de nuevo desde el mismo formulario parte de la revisión vigente.
+      for (const op of ops) {
+        const cur = this.states.get(key)?.tables[op.table]?.[op.id];
+        if (cur) this.advance(key, opKey(op.table, op.id), op.expectedRev, cur.rev);
+      }
       throw err;
     }
   }

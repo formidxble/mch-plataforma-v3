@@ -19,7 +19,7 @@ type Accion = { que: 'cambiar' | 'no_asistio' | 'cancelar' | 'correo'; cita: Rec
 
 /** Acciones de una cita según su estado. */
 export function AccionesCita({ a, d }: { a: Rec; d: Datos }) {
-  const { user, sync, run } = useApp();
+  const { user, queue } = useApp();
   const [accion, setAccion] = useState<Accion['que'] | ''>('');
   const cerrar = () => setAccion('');
   if (!can(user, 'libro.create_events')) return null;
@@ -56,7 +56,7 @@ export function AccionesCita({ a, d }: { a: Rec; d: Datos }) {
         </button>
       ) : null}
       {puedeReabrirCita(a) ? (
-        <button className="ghost small" onClick={() => void run(() => sync.mutate([opReabrirCita(a, user.id, Date.now())]), 'Cita reabierta.')}>
+        <button className="ghost small" onClick={() => void queue([opReabrirCita(a, user.id, Date.now())], { okText: 'Cita reabierta.' })}>
           Reabrir
         </button>
       ) : null}

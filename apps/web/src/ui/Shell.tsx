@@ -8,6 +8,7 @@ import { SideStatus } from '../modules/gestion/AccionesPendientes';
 import { Hoy } from '../modules/gestion/Hoy';
 import { useMaterialBadges } from '../modules/material/navBadges';
 import { useApp, useTables } from './context';
+import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal } from './kit';
 import { match, navigate, useRoute } from './router';
@@ -329,7 +330,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           </div>
         </nav>
         <main className="content" id="contenido">
-          <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items, viewProfile)}</Suspense>
+          <ErrorBoundary resetKey={path}>
+            <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items, viewProfile)}</Suspense>
+          </ErrorBoundary>
         </main>
       </div>
       {palette ? <Palette items={menuItems} onClose={() => setPalette(false)} /> : null}

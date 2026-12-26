@@ -224,7 +224,7 @@ function WeekGrid({ ms, today, place, open }: ViewProps) {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Rec | null; defaults?: { day: number; category: string }; spaces: Rec[]; users: Rec[]; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const [f, setF] = useState({
     title: str(record?.title),
     category: str(record?.category) || defaults?.category || 'TALLER_ACLE',
@@ -299,27 +299,24 @@ function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Re
       excluded_dates: [...new Set(excluded)].sort(),
       participant_ids: [...new Set(participants)],
     };
-    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Actividad actualizada.' : 'Actividad creada.');
-    if (ok) onClose();
+    commit([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }], record ? 'Actividad actualizada.' : 'Actividad creada.');
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm(`¿Eliminar «${str(record.title)}» de la matriz semanal?`)) return;
-    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Actividad eliminada.');
-    if (ok) onClose();
+    commit([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }], 'Actividad eliminada.');
+    onClose();
   };
   const finishFromDate = async () => {
     if (!record || !DATE_RE.test(endDate)) return;
     const next = endFrom(record, endDate);
     if (!next) {
-      const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }]), 'No alcanzó a hacerse: eliminada.');
-      if (ok) onClose();
+      commit([{ table: 'weekly_matrix', op: 'delete', id: record.id, expectedRev: record.rev }], 'No alcanzó a hacerse: eliminada.');
+      onClose();
       return;
     }
-    const ok = await run(
-      () => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record.id, expectedRev: record.rev, data: next }]),
-      `Deja de hacerse desde el ${dayMonth(endDate)}.`,
-    );
-    if (ok) onClose();
+    commit([{ table: 'weekly_matrix', op: 'upsert', id: record.id, expectedRev: record.rev, data: next }], `Deja de hacerse desde el ${dayMonth(endDate)}.`);
+    onClose();
   };
 
   if (ending && record) {
@@ -359,6 +356,17 @@ function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Re
           <TextInput label="Desde (vacío = desde siempre)" type="date" value={f.valid_from} onChange={set('valid_from')} />
           <TextInput label="Hasta (vacío = sin término)" type="date" value={f.valid_to} onChange={set('valid_to')} error={errors.valid_to} />
         </div>
+        <label className="field">
+          <span>Agregar una semana en que no se hace</span>
+          <input
+            type="date"
+            value=""
+            onChange={(e) => {
+              const d = e.target.value;
+              if (DATE_RE.test(d) && !excluded.includes(d)) set('excluded')([...excluded, d].sort().join(', '));
+            }}
+          />
+        </label>
         <TextInput label="Semanas en que no se hace (fechas AAAA-MM-DD, separadas por coma)" value={f.excluded} onChange={set('excluded')} placeholder="Ej.: 2026-12-16" error={errors.excluded} />
         <div className="field mat-parts">
           <label>Participantes ({participants.length})</label>

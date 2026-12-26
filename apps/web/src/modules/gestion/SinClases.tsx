@@ -51,7 +51,7 @@ export function SinClases() {
 }
 
 export function SuspensionEditor({ record, courses, onClose }: { record: Rec | null; courses: Rec[]; onClose: () => void }) {
-  const { info, sync, run } = useApp();
+  const { info, commit } = useApp();
   const today = isClosedDate(todayIso(), info.activeYear) ? `${info.activeYear}-01-01` : todayIso();
   const [f, setF] = useState({
     date_from: str(record?.date_from) || today,
@@ -68,13 +68,13 @@ export function SuspensionEditor({ record, courses, onClose }: { record: Rec | n
   const valid = !closed && /^\d{4}-\d{2}-\d{2}$/.test(f.date_from) && f.date_to >= f.date_from && f.courses.length > 0 && f.reason.trim() !== '';
   const save = async () => {
     const data = { ...(record ?? {}), ...f, reason: f.reason.trim() };
-    const ok = await run(() => sync.mutate([{ table: 'class_suspensions', op: 'upsert', id: record?.id ?? newId('sus_'), expectedRev: record?.rev ?? 0, data }]), 'Guardado.');
-    if (ok) onClose();
+    commit([{ table: 'class_suspensions', op: 'upsert', id: record?.id ?? newId('sus_'), expectedRev: record?.rev ?? 0, data }], 'Guardado.');
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar este registro de cursos sin clases?')) return;
-    const ok = await run(() => sync.mutate([{ table: 'class_suspensions', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Eliminado.');
-    if (ok) onClose();
+    commit([{ table: 'class_suspensions', op: 'delete', id: record.id, expectedRev: record.rev }], 'Eliminado.');
+    onClose();
   };
   return (
     <Modal title={record ? 'Editar cursos sin clases' : 'Agregar cursos sin clases'} onClose={onClose} wide>

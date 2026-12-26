@@ -58,7 +58,7 @@ export function libroFileActions(drive: () => DriveApi): Record<string, ActionDe
     checkUpload(u, p, ctx) {
       const op = opFor(p);
       const acc = access(ctx, op);
-      if (acc.current('evidences').has(op.id)) throw validation('La evidencia ya existe', { id: op.id });
+      if (acc.currentByIds('evidences', [op.id]).has(op.id)) throw validation('La evidencia ya existe', { id: op.id });
       if (!libroAuthorize(u as SessionClaims, acc)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
       libroPrepareOps(u, acc); // valida confidencialidad
     },

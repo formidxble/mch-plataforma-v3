@@ -85,7 +85,7 @@ function OriginNote({ origin, active, editable }: ReturnType<typeof useOrigin>) 
 
 /** Se guarda siempre en el libro activo: lo que venía de un libro cerrado sigue ahí como copia (`SyncClient.mutate`). */
 export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; onClose: () => void }) {
-  const { sync, run, toast } = useApp();
+  const { sync, toast, commit } = useApp();
   const core = useTables(['courses']);
   const from = useOrigin(record);
   const active = users.filter((u) => u.status !== 'inactive');
@@ -146,9 +146,8 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
       course_rules: samePerson && Array.isArray(base.course_rules) ? base.course_rules : [],
     };
     const id = record?.id ?? newId('abs_');
-    const res = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }]), record ? 'Ausencia guardada.' : 'Ausencia registrada.');
-    if (!res) return;
-    const saved = res[0]?.record as Rec | undefined;
+    commit([{ table: 'absences', op: 'upsert', id, expectedRev: record?.rev ?? 0, data: out }], record ? 'Ausencia guardada.' : 'Ausencia registrada.');
+    const saved = sync.get('absences', id);
     if (!record && f.kind === 'licencia' && saved) setReemplazo(saved);
     else onClose();
   };
@@ -261,8 +260,8 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
               className="btn danger"
               onClick={async () => {
                 if (!window.confirm('¿Eliminar la ausencia?')) return;
-                const ok = await run(() => sync.mutate([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Ausencia eliminada.');
-                if (ok) onClose();
+                commit([{ table: 'absences', op: 'delete', id: record.id, expectedRev: record.rev }], 'Ausencia eliminada.');
+                onClose();
               }}
             >
               Eliminar
@@ -285,7 +284,7 @@ type Modo = 'blocks' | 'full_period' | 'sin_reemplazo';
  * (por bloques en «Hoy», una persona todo el período o sin reemplazo).
  */
 export function ReplacementModal({ absence, users, isNew, onClose }: { absence: Rec; users: Rec[]; isNew?: boolean; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const [, setDay] = useSelectedDay();
   const [editing, setEditing] = useState(false);
   const origin = useOrigin(absence);
@@ -326,8 +325,8 @@ export function ReplacementModal({ absence, users, isNew, onClose }: { absence: 
       data.replacement_user_id = '';
       data.replacement_name = '';
     }
-    const ok = await run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }]), 'Reemplazo guardado.');
-    if (ok) onClose();
+    commit([{ table: 'absences', op: 'upsert', id: absence.id, expectedRev: absence.rev, data }], 'Reemplazo guardado.');
+    onClose();
   };
   const OPTIONS: { value: Modo; title: string; help: string }[] = [
     { value: 'blocks', title: 'Se cubre por bloques en «Hoy»', help: 'Cada día aparece en «Hoy» con sus bloques para asignar quién toma cada curso.' },

@@ -322,13 +322,10 @@ function BloqueCelda({ c, codes, motivo, disabled, onOpen }: { c: CeldaCurso; co
 }
 
 function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesion; motivo: string | undefined; onClose: () => void; onMove: () => void }) {
-  const [busy, setBusy] = useState(false);
   const u = s.units.find((y) => y.key === x.unidad);
-  const guardar = async (ops: Parameters<Staffing['mutate']>[0], ok: string) => {
-    setBusy(true);
-    const r = await s.mutate(ops, ok);
-    setBusy(false);
-    if (r) onClose();
+  const guardar = (ops: Parameters<Staffing['mutate']>[0], ok: string) => {
+    s.commit(ops, ok);
+    onClose();
   };
   const separar = () => {
     if (x.len < 2) return;
@@ -350,19 +347,19 @@ function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesio
         </p>
         {motivo ? <div className="alert warn">{motivo}</div> : null}
         <div className="row between wrap">
-          <button className="ghost danger" disabled={busy} onClick={() => void guardar([borrarSesionOp(x)], 'Bloque quitado.')}>
+          <button className="ghost danger" onClick={() => void guardar([borrarSesionOp(x)], 'Bloque quitado.')}>
             Quitar
           </button>
           <div className="row wrap">
             {x.len >= 2 ? (
-              <button className="ghost" disabled={busy} onClick={separar}>
+              <button className="ghost" onClick={separar}>
                 {x.len === 2 ? 'Separar bloque doble (1+1)' : `Separar en ${x.len} bloques de 1 h`}
               </button>
             ) : null}
-            <button className="ghost" disabled={busy} onClick={() => void guardar([sesionOp(s.anio, { ...x, fijo: !x.fijo }, x)], x.fijo ? 'Bloque liberado.' : 'Bloque fijado.')}>
+            <button className="ghost" onClick={() => void guardar([sesionOp(s.anio, { ...x, fijo: !x.fijo }, x)], x.fijo ? 'Bloque liberado.' : 'Bloque fijado.')}>
               {x.fijo ? 'Soltar' : 'Fijar'}
             </button>
-            <button disabled={busy} onClick={onMove}>
+            <button onClick={onMove}>
               Mover
             </button>
           </div>
@@ -451,7 +448,7 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
             <div className="row wrap">
               <label className="m-field">
                 <span className="m-field__label">Alcance</span>
-                <select className="m-input" value={alcance} disabled={busy} onChange={(e) => setAlcance(e.target.value as AlcanceGen)}>
+                <select className="m-input" value={alcance} onChange={(e) => setAlcance(e.target.value as AlcanceGen)}>
                   <option value="todos">Todos los cursos</option>
                   {curso.ciclo ? <option value="ciclo">Este ciclo ({curso.ciclo})</option> : null}
                   <option value="curso">Solo {curso.nombre}</option>
@@ -459,7 +456,7 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
               </label>
               <label className="m-field">
                 <span className="m-field__label">Profundidad de búsqueda</span>
-                <select className="m-input" value={modo} disabled={busy} onChange={(e) => setModo(e.target.value as GenerarModo)}>
+                <select className="m-input" value={modo} onChange={(e) => setModo(e.target.value as GenerarModo)}>
                   {(Object.keys(GENERAR_MODOS) as GenerarModo[]).map((k) => (
                     <option key={k} value={k}>
                       {GENERAR_MODOS[k].label}
@@ -469,7 +466,7 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
               </label>
             </div>
             <label className="m-check">
-              <input type="checkbox" checked={rehacer} disabled={busy} onChange={(e) => setRehacer(e.target.checked)} /> Rehacer también los bloques ya ubicados que no están fijados
+              <input type="checkbox" checked={rehacer} onChange={(e) => setRehacer(e.target.checked)} /> Rehacer también los bloques ya ubicados que no están fijados
             </label>
             {busy && progreso ? (
               <div className="m-gen-prog" role="status">
@@ -499,7 +496,7 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
             </button>
           )}
           {res ? null : (
-            <button onClick={() => void go()} disabled={busy}>
+            <button onClick={() => void go()}>
               {problem ? 'Reintentar' : busy ? 'Buscando…' : 'Generar'}
             </button>
           )}

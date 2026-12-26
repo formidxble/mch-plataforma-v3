@@ -422,7 +422,7 @@ test.describe('mantenimiento', () => {
     await ficha.getByRole('group', { name: 'No disponible 1' }).getByLabel('Día').selectOption('4');
     await ficha.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByRole('row', { name: /Ana María Prueba Ejemplo/ })).toContainText('Vi 08:00–13:00');
-    expect(ana()).toMatchObject({ fet: { dias_max: 4 }, no_disponible: [{ dia: 4, ini: '08:00', fin: '13:00' }] });
+    await expect.poll(ana).toMatchObject({ fet: { dias_max: 4 }, no_disponible: [{ dia: 4, ini: '08:00', fin: '13:00' }] });
 
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Exportar a FET (.fet)' }).click();

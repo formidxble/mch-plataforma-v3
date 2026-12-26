@@ -19,6 +19,7 @@
  * puede saltarse filas en `sync`. Las altas huérfanas que queden se resuelven leyendo la última fila de
  * cada `id` (última escritura gana) y quedan para la compactación semanal.
  */
+import { invalidateSessionVerCache } from './session_revocation';
 import { columnLetter, columnRange, parseRowSpan, quoteSheet, rowRange } from './a1';
 import { CACHE_TTL_SECONDS, getLarge, putLarge, removeLarge } from './cache';
 import { ApiError, validation } from './errors';
@@ -362,10 +363,20 @@ export class HeadlessBook {
 
   // ───────────────────────────── Escritura: mutate(ops) ─────────────────────────────
 
-  mutate(ops: MutateOp[], actor: Actor): MutateResult {
+  /**
+   * `check` se ejecuta dentro del lock, justo antes de escribir: es el lugar de las reglas que dependen de otros
+   * registros (dos reservas simultáneas del mismo espacio tienen ids distintos y `expectedRev` no las detecta).
+   */
+  mutate(ops: MutateOp[], actor: Actor, check?: () => void): MutateResult {
     if (!actor || typeof actor.userId !== 'string' || actor.userId === '') throw validation('Falta el autor de la mutación');
     const prepared = this.prepare(ops);
-    return this.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => this.commit(prepared, actor));
+    return this.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
+      check?.();
+      const result = this.commit(prepared, actor);
+      // Toda escritura de cuentas (edición, importación, ingreso) pasa por aquí: la revocación es inmediata.
+      if (this.book.key === 'DB_CORE' && prepared.some((p) => p.table.name === 'users')) invalidateSessionVerCache(this.deps.cache);
+      return result;
+    });
   }
 
   /** Validación y serialización fuera del lock (barata y sin E/S). */

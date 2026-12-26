@@ -155,8 +155,10 @@ function Malla({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (pinnedId) setPinnedId('');
-      else if (hoveredId) setHoveredId('');
+      if (pinnedId) {
+        setPinnedId('');
+        setHoveredId('');
+      } else if (hoveredId) setHoveredId('');
       else if (stdId) setStd('');
     };
     window.addEventListener('keydown', onKey);
@@ -238,6 +240,7 @@ function Malla({
 
   const focusOaAndScroll = (oaId: string) => {
     setPinnedId(oaId);
+    setHoveredId('');
     requestAnimationFrame(() => {
       cardRefs.current.get(oaId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     });
@@ -305,7 +308,7 @@ function Malla({
           {target ? (
             <label className="mt-inline-field">
               <span>Iluminar Estándar ({testName(target, index)}):</span>
-              <select value={stdId} onChange={(e) => (setStd(e.target.value), setPinnedId(''))}>
+              <select value={stdId} onChange={(e) => (setStd(e.target.value), setPinnedId(''), setHoveredId(''))}>
                 <option value="">— Selecciona un estándar para ver sus OA requeridos —</option>
                 {target.standards.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -348,7 +351,7 @@ function Malla({
               <span className="mt-badge navy">
                 <Pin size={11} aria-hidden="true" /> Foco fijado: {index.cursoName(pinnedOa.curso)} · {pinnedOa.codigo}
               </span>
-              <button type="button" className="mt-btn xs" onClick={() => setPinnedId('')}>
+              <button type="button" className="mt-btn xs" onClick={() => (setPinnedId(''), setHoveredId(''))}>
                 <X size={12} aria-hidden="true" /> Liberar foco (Esc)
               </button>
             </div>
@@ -406,7 +409,10 @@ function Malla({
                           onMouseLeave={() => {
                             if (!pinnedId) setHoveredId((prev) => (prev === o.id ? '' : prev));
                           }}
-                          onClick={() => setPinnedId((prev) => (prev === o.id ? '' : o.id))}
+                          onClick={() => {
+                            setPinnedId((prev) => (prev === o.id ? '' : o.id));
+                            setHoveredId('');
+                          }}
                         >
                           <span className="mt-malla-oa-top">
                             <strong className="mono">{o.codigo}</strong>

@@ -3217,7 +3217,7 @@ i.gapdot {
 @media (max-width: 1100px) {
   .mt-map-layout,
   .mt-ladder-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mt-form-grid.c6 {
     grid-template-columns: repeat(3, minmax(0, 1fr));

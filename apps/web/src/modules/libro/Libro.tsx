@@ -376,7 +376,7 @@ function Estudiantes() {
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 function Estudiante({ id }: { id: string }) {
-  const { user, info, run, sync } = useApp();
+  const { user, info, queue } = useApp();
   const tables = visibleTables(user);
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);
@@ -505,7 +505,7 @@ function Estudiante({ id }: { id: string }) {
                           disabled={!can(user, 'libro.create_events')}
                           aria-label="Marcar como cumplido"
                           title="Marcar como cumplido"
-                          onClick={() => void run(() => sync.mutate([opAcuerdo(a, 'cumplido', user.id, Date.now())]), 'Acuerdo cumplido.')}
+                          onClick={() => void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' })}
                         >
                           <Circle size={18} aria-hidden="true" />
                         </button>

@@ -17,7 +17,7 @@ export function Dot({ type }: { type: HourType }) {
 const HOUR_LABEL: Record<HourKey, string> = { sr_tit: 'SR titular', sr_cta: 'SR contrata', sep_tit: 'SEP titular', sep_cta: 'SEP contrata', pie_tit: 'PIE titular', pie_cta: 'PIE contrata' };
 
 export function TeacherEditor({ anio, record, users, onClose, preset, title }: { anio: number; record: Rec | null; users: Rec[]; onClose: () => void; preset?: { depto?: string }; title?: string }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const h0 = record ? hoursOf(record) : null;
   const jefHist0 =
     record?.jef_hist && typeof record.jef_hist === 'object' && !Array.isArray(record.jef_hist)
@@ -102,13 +102,13 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
       no_disponible: f.no_disponible,
       horas,
     };
-    const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Docente guardado.');
-    if (ok) onClose();
+    commit([{ table: 'staffing_teachers', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }], 'Docente guardado.');
+    onClose();
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Quitar a este docente de la dotación del año? Sus asignaciones quedan sin docente.')) return;
-    const ok = await run(() => sync.mutate([{ table: 'staffing_teachers', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Docente quitado.');
-    if (ok) onClose();
+    commit([{ table: 'staffing_teachers', op: 'delete', id: record.id, expectedRev: record.rev }], 'Docente quitado.');
+    onClose();
   };
   return (
     <Modal title={title ?? (record ? 'Ficha del docente' : 'Nuevo docente')} onClose={onClose} wide>
@@ -226,7 +226,7 @@ export interface TeacherOption {
 }
 
 export function AssignmentEditor({ anio, record, preset, teachers, courses, subjects, spaces, onClose }: { anio: number; record: Rec | null; preset?: AssignmentPreset; teachers: TeacherOption[]; courses: Pick<Curso, 'id' | 'nombre' | 'ciclo'>[]; subjects: Pick<Asignatura, 'id' | 'nombre'>[]; spaces?: Pick<Espacio, 'id' | 'nombre'>[]; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const [f, setF] = useState({
     asignatura: str(record?.asignatura) || preset?.asignatura || 'len',
     nombre: str(record?.nombre),
@@ -260,13 +260,13 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
       espacio: f.espacio,
       bloque: f.bloque ? Number(f.bloque) : null,
     };
-    const ok = await run(() => sync.mutate([{ table: 'staffing_assignments', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Asignación guardada.');
-    if (ok) onClose();
+    commit([{ table: 'staffing_assignments', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }], 'Asignación guardada.');
+    onClose();
   };
   const remove = async () => {
     if (!record) return;
-    const ok = await run(() => sync.mutate([{ table: 'staffing_assignments', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Asignación eliminada.');
-    if (ok) onClose();
+    commit([{ table: 'staffing_assignments', op: 'delete', id: record.id, expectedRev: record.rev }], 'Asignación eliminada.');
+    onClose();
   };
   return (
     <Modal title={record ? 'Editar asignación' : 'Nueva asignación'} onClose={onClose} wide>

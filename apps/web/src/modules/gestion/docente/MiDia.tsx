@@ -85,7 +85,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                   cov?.material && typeof cov.material === 'object'
                     ? (cov.material as Record<string, unknown>)
                     : Array.isArray(a.block_materials)
-                      ? ((a.block_materials as Rec[]).find((m) => str(m.block_id) === str(b.id)) ?? null)
+                      ? ((a.block_materials as Rec[]).find((m) => str(m.block_id) === str(b.id) && (!str(m.date) || str(m.date) === date)) ?? null)
                       : null;
                 const mat = rawMat && typeof rawMat === 'object' ? (rawMat as Record<string, unknown>) : null;
                 const matText = mat ? str(mat.instructions) || str(mat.text) : '';
