@@ -253,3 +253,146 @@ dialog.modal button.cob-fila.g-gris {
 .ciclo-fila.sel small {
   font-weight: 600;
 }
+.ciclo-shared {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ciclo-shared h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--navy);
+}
+.ciclo-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ciclo-tbl th,
+.ciclo-tbl td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ciclo-tbl thead th {
+  background: var(--soft);
+  font-size: 12px;
+  color: var(--navy);
+}
+
+/* ---------- Planeación de la semana y solicitudes en Hoy ---------- */
+.plan-list li.plan-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.plan-chk {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  cursor: pointer;
+}
+.plan-chk input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--navy);
+}
+.plan-body {
+  min-width: 0;
+  flex: 1;
+}
+.plan-late-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line-strong, #cbd5e1);
+}
+.plan-late-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--navy);
+}
+.plan-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--navy-3);
+  color: #fff;
+  font-size: 13px;
+}
+.plan-undo button.lnk {
+  color: var(--gold);
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  box-shadow: none;
+}
+.sol-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sol-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+/* ---------- Adjuntos de permisos ---------- */
+.att-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  color: var(--navy);
+  font-size: 12px;
+}
+.att-name small,
+.att-btn small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.att-btn,
+.att-del {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.att-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.att-del {
+  color: #be123c;
+  padding-left: 2px;
+}

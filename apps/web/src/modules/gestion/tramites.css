@@ -1418,6 +1418,9 @@ button.pend-i.k-d {
 button.pend-i.k-s {
   border-left-color: var(--gold);
 }
+button.pend-i.k-c {
+  border-left-color: #c2570c;
+}
 .pend-i b {
   font-size: 14px;
 }

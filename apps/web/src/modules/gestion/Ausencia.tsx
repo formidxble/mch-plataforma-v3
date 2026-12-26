@@ -6,7 +6,8 @@
 import { AlertTriangle, Check as CheckIcon, User } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { calendarDays, workDays } from '../../lib/ausencias';
-import { absenceKind, affectedBlocks, type CoverageData, jornadaText, modeOf, noClassesReason } from '../../lib/cobertura';
+import { shortList } from '../../lib/choques';
+import { absenceKind, affectedBlocks, type CoverageData, jornadaText, modeOf, noClassesReason, replacementConflicts } from '../../lib/cobertura';
 import { canContinue, isClosedDate, isClosedYear } from '../../lib/anios';
 import { addDays, isoWeekday, todayIso } from '../../lib/dates';
 import { dayMonth2 } from '../../lib/ausencias';
@@ -296,6 +297,22 @@ export function ReplacementModal({ absence, users, isNew, onClose }: { absence: 
   const lic = absence.kind === 'licencia';
   const from = str(absence.date_from);
   const to = str(absence.date_to) || from;
+  const core = useTables(['courses']);
+  const g = useBooks(['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'space_bookings'], [from]);
+  const selectedUser = mode === 'full_period' ? userByName(users, name) : undefined;
+  const repConflicts = useMemo(() => {
+    if (!selectedUser || !g.ready) return [];
+    const data: CoverageData = {
+      users,
+      blocks: g.data.schedule_blocks ?? [],
+      courses: core.data.courses ?? [],
+      absences: g.data.absences ?? [],
+      suspensions: g.data.class_suspensions ?? [],
+      matrix: g.data.weekly_matrix ?? [],
+      bookings: g.data.space_bookings ?? [],
+    };
+    return replacementConflicts(data, absence, selectedUser.id);
+  }, [selectedUser, g.ready, g.data, core.data.courses, users, absence]);
 
   if (editing) return <AbsenceEditor record={absence} users={users} defaultDate={from} onClose={onClose} />;
 
@@ -357,20 +374,30 @@ export function ReplacementModal({ absence, users, isNew, onClose }: { absence: 
           ))}
         </div>
         {mode === 'full_period' ? (
-          <Fld label="Nombre de quien reemplaza">
-            {(id) => (
-              <>
-                <input id={id} list={`${id}-dl`} value={name} disabled={!origin.editable} autoComplete="off" placeholder="Ej.: reemplazante contratado" onChange={(e) => setName(e.target.value)} />
-                <datalist id={`${id}-dl`}>
-                  {users
-                    .filter((u) => u.status !== 'inactive' && u.id !== absence.user_id)
-                    .map((u) => (
-                      <option key={u.id} value={fullName(u)} />
-                    ))}
-                </datalist>
-              </>
-            )}
-          </Fld>
+          <>
+            <Fld label="Nombre de quien reemplaza">
+              {(id) => (
+                <>
+                  <input id={id} list={`${id}-dl`} value={name} disabled={!origin.editable} autoComplete="off" placeholder="Ej.: reemplazante contratado" onChange={(e) => setName(e.target.value)} />
+                  <datalist id={`${id}-dl`}>
+                    {users
+                      .filter((u) => u.status !== 'inactive' && u.id !== absence.user_id)
+                      .map((u) => (
+                        <option key={u.id} value={fullName(u)} />
+                      ))}
+                  </datalist>
+                </>
+              )}
+            </Fld>
+            {repConflicts.length ? (
+              <div className="alert warn note-wide" role="status">
+                <AlertTriangle size={16} aria-hidden="true" />
+                <span>
+                  <b>Conflictos horarios detectados:</b> {shortList(repConflicts).join(' · ')}
+                </span>
+              </div>
+            ) : null}
+          </>
         ) : null}
       </div>
       <ModalFoot

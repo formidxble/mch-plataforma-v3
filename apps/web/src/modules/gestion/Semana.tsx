@@ -13,47 +13,27 @@ import { SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
 import { bulletin, MONTHS, overrideOf, SECTION_IDS, sectionOf, shortName, weekModel, type WeekDay } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
-import { newId, type Rec } from '../../lib/sync';
+import { type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { ActividadForm, Seg, type ActividadDefaults } from './ActividadForm';
-import { CambiarFija, type Undoable } from './CambiarFija';
+import { ActividadForm, type ActividadDefaults } from './ActividadForm';
+import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { DayBar, nextWorkday, stepWorkday } from './DayBar';
 import { RepetidosModal } from './Repetidos';
-import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard, type Names } from './SemanaCards';
+import { CRONO_KEY, readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
+import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
 import './semana.css';
+
+export { readChrono, useNames, WEEK_TABLES, workWeek };
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 type Band = 'INFO' | 'ESTUDIANTES' | 'FUNCIONARIOS' | 'REF' | 'TAL' | 'CRONO';
-const CRONO_KEY = 'mch:sem-crono';
-
-/** Orden cronológico (se recuerda en la pestaña y lo usa también el PDF carta). */
-export function readChrono(): boolean {
-  try {
-    return sessionStorage.getItem(CRONO_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export const WEEK_TABLES = ['calendar_events', 'weekly_matrix', 'absences', 'school_weeks', 'class_suspensions'];
-/** Lunes a viernes de la semana: cada día usa el libro de su año. */
-export const workWeek = (monday: string): string[] => [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
-
-export function useNames(): Names & { users: Map<string, Rec> } {
-  const core = useTables(['users', 'courses', 'spaces']);
-  return useMemo(() => {
-    const spaces = byId(core.data.spaces ?? []);
-    const courses = byId(core.data.courses ?? []);
-    return { space: (id: string) => str(spaces.get(id)?.name), course: (id: string) => str(courses.get(id)?.name) || id, users: byId(core.data.users ?? []) };
-  }, [core.data]);
-}
 
 export function Semana() {
-  const { user, sync, run, toast } = useApp();
+  const { user, sync, queue, toast } = useApp();
   const [date, setDate] = useSelectedDay();
   const monday = mondayOf(date);
   const core = useTables(['users', 'courses', 'spaces']);
@@ -98,16 +78,29 @@ export function Semana() {
   const edit = editing && editable;
   const byEvent = byId(events);
 
-  const save = (e: Rec, patch: Record<string, unknown>, okText: string) => run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: e.rev, data: { ...e, ...patch } }]), okText);
-  const remove = async (e: Rec) => {
-    const res = await run(() => sync.mutate([{ table: 'calendar_events', op: 'delete', id: e.id, expectedRev: e.rev }]));
-    if (res?.[0]) setUndo({ table: 'calendar_events', rec: e, rev: res[0].rev, text: `Eliminado: ${str(e.title).slice(0, 40)}` });
+  const showUndo = (entry: Undoable) => {
+    setUndo(entry);
+    entry.pending?.then((res) => {
+      const nextRev = res?.[0]?.rev;
+      if (nextRev === undefined) setUndo((u) => (u === entry ? null : u));
+      else setUndo((u) => (u === entry ? { ...u, rev: nextRev } : u));
+    });
   };
-  const restore = async () => {
+  const save = (e: Rec, patch: Record<string, unknown>, okText: string) => {
+    const latest = sync.get('calendar_events', e.id) ?? e;
+    void queue([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: latest.rev, data: { ...latest, ...patch } }], { okText });
+  };
+  const remove = (e: Rec) => {
+    const latest = sync.get('calendar_events', e.id) ?? e;
+    const pending = queue([{ table: 'calendar_events', op: 'delete', id: e.id, expectedRev: latest.rev }], { delayMs: 0 });
+    showUndo({ table: 'calendar_events', rec: latest, rev: latest.rev, text: `Eliminado: ${str(e.title).slice(0, 40)}`, pending });
+  };
+  const restore = () => {
     if (!undo) return;
     const { table, rec, rev } = undo;
     setUndo(null);
-    await run(() => sync.mutate([{ table, op: 'upsert', id: rec.id, expectedRev: rev, data: rec }]), table === 'calendar_events' ? 'Actividad restaurada.' : 'Cambio deshecho.');
+    const expectedRev = sync.get(table, rec.id)?.rev ?? rev;
+    void queue([{ table, op: 'upsert', id: rec.id, expectedRev, data: rec }], { okText: table === 'calendar_events' ? 'Actividad restaurada.' : 'Cambio deshecho.' });
   };
   const onLine = (date: string) => (fixedOpen(date) ? (m: Rec) => setFija({ m, date }) : undefined);
   const weekDates = new Set(model.days.map((d) => d.date));
@@ -352,7 +345,7 @@ export function Semana() {
           m={fija.m}
           date={fija.date}
           space={names.space(str(fija.m.space_id))}
-          onDone={setUndo}
+          onDone={showUndo}
           onClose={() => setFija(null)}
           onChangeDay={() => {
             const o = overrideOf(fija.m, fija.date);
@@ -460,72 +453,6 @@ function BirthdayForm({ user, users, monday, onClose }: { user: Rec | null; user
         ) : null}
         <span className="grow" />
         <button type="button" className="btn dark" disabled={!valid} onClick={() => void write(`${month.padStart(2, '0')}-${day.padStart(2, '0')}`, 'Cumpleaños guardado.')}>
-          Guardar
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-/** Nuevo taller extraescolar o reforzamiento semanal (actividad permanente en `weekly_matrix`). */
-function RoutineForm({ date, record = null, onClose }: { date: string; record?: Rec | null; onClose: () => void }) {
-  const { sync, run } = useApp();
-  const core = useTables(['spaces']);
-  const [f, setF] = useState(() => ({ category: str(record?.category) || 'TALLER_ACLE', title: str(record?.title), start: str(record?.start), end: str(record?.end), space_id: str(record?.space_id) }));
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const valid = f.title.trim() !== '' && /^\d{2}:\d{2}$/.test(f.start) && /^\d{2}:\d{2}$/.test(f.end) && f.end > f.start;
-  const save = async () => {
-    if (!valid) return;
-    const data = record ? { ...record, ...f, title: f.title.trim() } : { ...f, title: f.title.trim(), day: isoWeekday(date), group: '', valid_from: '', valid_to: '', participant_ids: [], excluded_dates: [] };
-    const ok = await run(() => sync.mutate([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }]), record ? 'Cambiada en todas las semanas.' : 'Actividad permanente agregada.');
-    if (ok) onClose();
-  };
-  return (
-    <Modal title={`${record ? str(record.title) : 'Taller o reforzamiento'} · todos los ${DAYS[isoWeekday(date) - 1]?.toLowerCase() ?? ''}`} onClose={onClose}>
-      <div className="act-form">
-        {f.category === 'REUNION_FIJA' ? null : (
-          <Seg
-            label="Tipo"
-            value={f.category}
-            onChange={set('category')}
-            options={[
-              { value: 'TALLER_ACLE', label: 'Taller extraescolar' },
-              { value: 'REFORZAMIENTO', label: 'Reforzamiento' },
-            ]}
-          />
-        )}
-        <label className="fld">
-          <span className="fld-l">Nombre</span>
-          <input value={f.title} onChange={(e) => set('title')(e.target.value)} placeholder="Ej.: Ajedrez - 2° ciclo" />
-        </label>
-        <div className="fld-2">
-          <label className="fld">
-            <span className="fld-l">Inicio</span>
-            <input type="time" value={f.start} onChange={(e) => set('start')(e.target.value)} />
-          </label>
-          <label className="fld">
-            <span className="fld-l">Término</span>
-            <input type="time" value={f.end} onChange={(e) => set('end')(e.target.value)} />
-          </label>
-        </div>
-        <label className="fld">
-          <span className="fld-l">Lugar</span>
-          <select value={f.space_id} onChange={(e) => set('space_id')(e.target.value)}>
-            <option value="">Sin lugar</option>
-            {(core.data.spaces ?? [])
-              .slice()
-              .sort((a, b) => str(a.name).localeCompare(str(b.name), 'es'))
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {str(x.name)}
-                </option>
-              ))}
-          </select>
-        </label>
-      </div>
-      <div className="modal-foot">
-        <span className="grow" />
-        <button type="button" className="btn dark" disabled={!valid} onClick={() => void save()}>
           Guardar
         </button>
       </div>

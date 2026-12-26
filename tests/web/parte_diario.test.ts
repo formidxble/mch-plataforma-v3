@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { courseShort, parteDiario, parteHtml, parteText, type ParteInput } from '../../apps/web/src/lib/parteDiario';
+import { cancelledRoutineReason, courseShort, parteDiario, parteHtml, parteText, type ParteInput } from '../../apps/web/src/lib/parteDiario';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const DAY = '2026-10-14'; // miércoles
@@ -52,5 +52,56 @@ describe('parte diario', () => {
     const html = parteHtml('Parte', 'Hoy', [{ title: 'Actividades del día', rows: [{ who: '08:00', lines: [{ text: '<img src=x> & "acto"' }] }] }]);
     expect(html).toContain('&lt;img src=x&gt; &amp; &quot;acto&quot;');
     expect(html).not.toContain('<img');
+  });
+
+  it('marca talleres y reforzamientos cancelados por feriado, mención explícita o choque de espacio', () => {
+    const ajedrez = rec({ id: 'mtx_1', category: 'TALLER_ACLE', day: 3, start: '15:00', end: '16:30', title: 'Taller de Ajedrez', space_id: 'spc_cra' });
+    const refMat = rec({ id: 'mtx_2', category: 'REFORZAMIENTO', day: 3, start: '16:00', end: '17:00', title: 'Reforzamiento Matemática', space_id: 'spc_1' });
+    expect(cancelledRoutineReason(ajedrez, [rec({ id: 'e1', date: DAY, title: 'Feriado legal' })], DAY)).toBe('Feriado legal');
+    expect(cancelledRoutineReason(ajedrez, [rec({ id: 'e2', date: DAY, title: 'Reunión general: sin talleres ACLE' })], DAY)).toBe('Reunión general: sin talleres ACLE');
+    expect(cancelledRoutineReason(ajedrez, [rec({ id: 'e3', date: DAY, title: 'Ajedrez suspendido por acto' })], DAY)).toBe('Ajedrez suspendido por acto');
+    expect(cancelledRoutineReason(ajedrez, [rec({ id: 'e4', date: DAY, title: 'Charla vocacional', time: '15:30-16:15', space_id: 'spc_cra' })], DAY)).toBe('Charla vocacional');
+    expect(cancelledRoutineReason(refMat, [rec({ id: 'e5', date: DAY, title: 'Se suspenden reforzamientos' })], DAY)).toBe('Se suspenden reforzamientos');
+
+    const groups = parteDiario(
+      data({
+        matrix: [ajedrez, refMat],
+        events: [rec({ id: 'e2', date: DAY, title: 'Jornada: sin talleres ACLE', section: 'INFO' })],
+      }),
+      DAY,
+    );
+    const talGroup = groups.find((g) => g.title === 'Talleres y reforzamientos')!;
+    expect(talGroup.rows[0]).toMatchObject({ muted: true, lines: [{ text: 'Taller de Ajedrez (Jornada: sin talleres ACLE)', cancelled: true }] });
+    expect(talGroup.rows[1]).toMatchObject({ lines: [{ text: 'Reforzamiento Matemática' }] });
+    expect(parteText('Parte diario', 'Miércoles', groups)).toContain('Taller de Ajedrez (Jornada: sin talleres ACLE) CANCELADO');
+    expect(parteHtml('Parte diario', 'Miércoles', groups)).toContain('CANCELADO</b>');
+  });
+
+  it('colapsa varios tramos cubiertos por la misma persona e incluye notas de reemplazo y ausencia', () => {
+    const blocks = [
+      rec({ id: 'blk_1', user_id: 'usr_a', course_id: 'crs_4ma', day: 3, start: '08:00', end: '09:30', type: 'clase', subject: 'Inglés' }),
+      rec({ id: 'blk_2', user_id: 'usr_a', course_id: 'crs_3ma', day: 3, start: '10:00', end: '11:30', type: 'clase', subject: 'Historia' }),
+      rec({ id: 'blk_3', user_id: 'usr_a', course_id: 'crs_4ma', day: 3, start: '12:00', end: '13:00', type: 'clase', subject: 'Taller' }),
+    ];
+    const abs = absence({
+      note: 'Deja guía en UTP',
+      block_coverages: [
+        { date: DAY, block_id: 'blk_1', user_id: 'usr_b', note: 'Pág. 12' },
+        { date: DAY, block_id: 'blk_2', user_id: 'usr_b' },
+      ],
+    });
+    const groups = parteDiario(
+      data({
+        courses: [rec({ id: 'crs_4ma', name: '4° Medio A' }), rec({ id: 'crs_3ma', name: '3° Medio A' })],
+        blocks,
+        absences: [abs],
+      }),
+      DAY,
+    );
+    expect(groups[0]!.rows[0]!.lines).toEqual([
+      { text: 'Mario Inventado: 08:00–09:30 (4ºMA), 10:00–11:30 (3ºMA) — Pág. 12' },
+      { text: '12:00–13:00 (4ºMA)', pending: true },
+      { text: 'Nota: Deja guía en UTP' },
+    ]);
   });
 });

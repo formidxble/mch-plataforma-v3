@@ -5,7 +5,8 @@
 import { CalendarX } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, yearOf } from '../../lib/anios';
-import { BLOQUES, type CoverageData, coverLabel } from '../../lib/cobertura';
+import { eventCourses } from '../../lib/choques';
+import { BLOQUES, type CoverageData, coverLabel, suspensionFor } from '../../lib/cobertura';
 import { addDays, isoWeekday, todayIso } from '../../lib/dates';
 import {
   type Absent,
@@ -72,12 +73,13 @@ function useView<T extends string>(key: string, fallback: T): [T, (v: T) => void
 const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'school_weeks', 'calendar_events', 'weekly_matrix', 'space_bookings'];
 
 export function Horarios() {
-  const { user, sync, run, toast } = useApp();
+  const { user, sync, queue, toast } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
   const [date, setDate] = useSelectedDay();
   const days = weekOf(date);
   const g = useBooks(TABLES, days);
   const [tab, setTab] = useView<Tab>('mch:hor-tab', 'curso');
+  const [courseId, setCourseId] = useView<string>('mch:hor-curso', '');
   const [newSusp, setNewSusp] = useState(false);
   const data: CoverageData = useMemo(
     () => ({
@@ -108,8 +110,17 @@ export function Horarios() {
       const plan = swapPlan(base, from, to);
       if (plan.error) return toast(plan.error, 'error');
       if (!plan.moves.length) return;
-      const ops = plan.moves.map((m) => ({ table: 'schedule_blocks', op: 'upsert' as const, id: m.block.id, expectedRev: m.block.rev, data: { ...ownFields(m.block), day: m.day, start: m.start, end: m.end } }));
-      void run(() => sync.mutate(ops), plan.swapped ? 'Bloques intercambiados.' : 'Bloque movido.');
+      const ops = plan.moves.map((m) => {
+        const latest = sync.get('schedule_blocks', m.block.id) ?? m.block;
+        return {
+          table: 'schedule_blocks',
+          op: 'upsert' as const,
+          id: m.block.id,
+          expectedRev: latest.rev,
+          data: { ...ownFields(latest), day: m.day, start: m.start, end: m.end },
+        };
+      });
+      void queue(ops, { okText: plan.swapped ? 'Bloques intercambiados.' : 'Bloque movido.' });
     },
   };
   const sub = [weekLabel(g.data.school_weeks ?? [], days[0]!), weekRange(days)].filter(Boolean).join(' · ');
@@ -150,10 +161,37 @@ export function Horarios() {
           </Pill>
         </div>
       </div>
-      {tab === 'curso' && g.ready ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} /> : null}
+      {tab === 'curso' && g.ready ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} courseId={courseId} setCourseId={setCourseId} /> : null}
       {tab === 'docente' && g.ready ? <PorDocente hoursFrom={mixed ? g.book('schedule_blocks', yearOf(days[0]!)) : data.blocks} data={data} days={days} absent={absent} nameOf={nameOf} editing={editing} /> : null}
-      {tab === 'sabana' && g.ready ? <Sabana data={data} days={days} date={date} absent={absent} nameOf={nameOf} /> : null}
-      {editor && gestion ? <BlockEditor record={editor.record} defaults={editor.defaults} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
+      {tab === 'sabana' && g.ready ? (
+        <Sabana
+          data={data}
+          days={days}
+          date={date}
+          absent={absent}
+          nameOf={nameOf}
+          events={g.data.calendar_events ?? []}
+          onCourse={(id) => {
+            setCourseId(id);
+            setTab('curso');
+          }}
+          onOpenBlock={editing.open}
+        />
+      ) : null}
+      {editor && gestion ? (
+        <BlockEditor
+          record={editor.record}
+          defaults={editor.defaults}
+          users={data.users}
+          courses={data.courses}
+          spaces={core.data.spaces ?? []}
+          blocks={data.blocks}
+          matrix={data.matrix}
+          absences={data.absences}
+          days={days}
+          onClose={() => setEditor(null)}
+        />
+      ) : null}
       {editor?.record && !gestion ? <BlockInfo record={editor.record} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
       {newSusp ? <SuspensionEditor record={null} courses={data.courses} onClose={() => setNewSusp(false)} /> : null}
     </section>
@@ -274,10 +312,9 @@ interface Editing {
   move: (base: Rec[], from: string, to: string) => void;
 }
 
-function PorCurso({ data, days, absent, nameOf, spaces, events, editing }: GridProps & { data: CoverageData; spaces: Map<string, Rec>; events: Rec[]; editing: Editing }) {
+function PorCurso({ data, days, absent, nameOf, spaces, events, editing, courseId, setCourseId }: GridProps & { data: CoverageData; spaces: Map<string, Rec>; events: Rec[]; editing: Editing; courseId: string; setCourseId: (id: string) => void }) {
   const courses = sortCourses(data.courses);
   const ciclos = ciclosOf(courses);
-  const [courseId, setCourseId] = useView('mch:hor-curso', courses[0]?.id ?? '');
   const course = courses.find((c) => c.id === courseId) ?? courses[0];
   const ciclo = cicloOf(course);
   if (!course) return <p className="muted">No hay cursos cargados.</p>;
@@ -482,7 +519,22 @@ function PorDocente({ hoursFrom, data, days, absent, nameOf, editing }: GridProp
   );
 }
 
-function Sabana({ data, days, date, absent, nameOf }: GridProps & { data: CoverageData; date: string }) {
+function Sabana({
+  data,
+  days,
+  date,
+  absent,
+  nameOf,
+  events,
+  onCourse,
+  onOpenBlock,
+}: GridProps & {
+  data: CoverageData;
+  date: string;
+  events: Rec[];
+  onCourse: (courseId: string) => void;
+  onOpenBlock: (b: Rec) => void;
+}) {
   const [dayIdx, setDayIdx] = useState(() => Math.min(isoWeekday(date), 5));
   const [jor, setJor] = useView<'M' | 'T'>('mch:hor-sab-j', 'M');
   const rows = BLOQUES.filter((r) => r.code.startsWith(jor));
@@ -493,6 +545,14 @@ function Sabana({ data, days, date, absent, nameOf }: GridProps & { data: Covera
     if (dayNum(b.day) !== dayIdx || b.type !== 'clase' || !b.course_id) continue;
     for (const c of slotsOf(b.start, b.end)) byCell.set(`${str(b.course_id)}|${c}`, [...(byCell.get(`${str(b.course_id)}|${c}`) ?? []), b]);
   }
+  const dayEvents = useMemo(() => events.filter((e) => !e.deleted_at && str(e.date) === day), [events, day]);
+  const eventCountByCourse = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const e of dayEvents) {
+      for (const cid of eventCourses(e, data.courses, true)) counts.set(cid, (counts.get(cid) ?? 0) + 1);
+    }
+    return counts;
+  }, [dayEvents, data.courses]);
   const courses = sortCourses(data.courses);
   let ciclo = '';
   return (
@@ -535,9 +595,25 @@ function Sabana({ data, days, date, absent, nameOf }: GridProps & { data: Covera
                   </tr>,
                 );
               }
+              const evCount = eventCountByCourse.get(c.id) ?? 0;
+              const susp = suspensionFor(data, c.id, day, '08:00', '19:45');
               out.push(
                 <tr key={c.id}>
-                  <th scope="row">{str(c.name) || c.id}</th>
+                  <th scope="row">
+                    <button type="button" className="sab-course" onClick={() => onCourse(c.id)} title={`Ver horario de ${str(c.name) || c.id}`}>
+                      <span>{str(c.name) || c.id}</span>
+                      {evCount > 0 ? (
+                        <span className="sab-act-badge" title={`${evCount} actividad${evCount > 1 ? 'es' : ''} este día`}>
+                          {evCount} act.
+                        </span>
+                      ) : null}
+                      {susp ? (
+                        <span className="sab-susp-badge" title={str(susp.reason) || 'Sin clases'}>
+                          Sin clases
+                        </span>
+                      ) : null}
+                    </button>
+                  </th>
                   {rows.map((r) => {
                     const b = byCell.get(`${c.id}|${r.code}`)?.[0];
                     if (!b)
@@ -550,8 +626,10 @@ function Sabana({ data, days, date, absent, nameOf }: GridProps & { data: Covera
                     const who = x ? coverLabel(x.cover, nameOf) : '';
                     return (
                       <td key={r.code} className={x ? (who ? 'cub' : 'desc') : ''}>
-                        <b>{str(b.subject)}</b>
-                        <small>{x ? (who ? `↪ ${who}` : 'SIN DOCENTE') : isElectiveMark(b) ? 'ver electivos' : nameOf(str(b.user_id))}</small>
+                        <button type="button" className="sab-blk" onClick={() => onOpenBlock(b)}>
+                          <b>{str(b.subject)}</b>
+                          <small>{x ? (who ? `↪ ${who}` : 'SIN DOCENTE') : isElectiveMark(b) ? 'ver electivos' : nameOf(str(b.user_id))}</small>
+                        </button>
                       </td>
                     );
                   })}

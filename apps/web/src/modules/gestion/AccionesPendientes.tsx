@@ -8,17 +8,17 @@ import { useMemo, useState, useSyncExternalStore } from 'react';
 import { type CoverageData, daySummary, affectedBlocks } from '../../lib/cobertura';
 import { isClosedDate } from '../../lib/anios';
 import { todayIso } from '../../lib/dates';
-import { nextWorkdays, pendingActions, type PendingItem, shortName } from '../../lib/revisionDatos';
+import { nextWorkdays, pendingActions, type PendingItem, shortName, spaceClashesForDay } from '../../lib/revisionDatos';
 import { useSelectedDay } from '../../lib/vista';
 import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { REVIEW_GROUP_KEY, useFindings } from './RevisionDatos';
+import { REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
 import './tramites.css';
 
 const PEND_DAYS = 10;
-const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'leave_requests'];
+const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'leave_requests', 'space_bookings', 'calendar_events', 'school_weeks'];
 const KIND_LABEL: Record<string, string> = { administrativo: 'Día administrativo', admin_medio: '½ día administrativo', permiso: 'Permiso', capacitacion: 'Capacitación', otro: 'Otro permiso', salida_campeonato: 'Salida pedagógica' };
 
 function useSyncState(): 'idle' | 'saving' | 'syncing' {
@@ -36,7 +36,7 @@ function useSyncState(): 'idle' | 'saving' | 'syncing' {
 function usePendingActions(enabled: boolean): PendingItem[] {
   const { user } = useApp();
   const review = useFindings(enabled);
-  const core = useTables(['users', 'courses'], { enabled });
+  const core = useTables(['users', 'courses', 'spaces'], { enabled });
   const days = nextWorkdays(todayIso(), PEND_DAYS);
   const daysKey = days.join(',');
   const g = useBooks(TABLES, days, { enabled });
@@ -44,15 +44,17 @@ function usePendingActions(enabled: boolean): PendingItem[] {
   return useMemo(() => {
     if (!enabled) return [];
     const users = core.data.users ?? [];
+    const courses = core.data.courses ?? [];
+    const spaces = core.data.spaces ?? [];
     const byId = new Map(users.map((u) => [u.id, u]));
     const dataOf = (day: string): CoverageData => ({
       users,
       blocks: on(day).schedule_blocks ?? [],
-      courses: core.data.courses ?? [],
+      courses,
       absences: g.data.absences ?? [],
       suspensions: g.data.class_suspensions ?? [],
       matrix: on(day).weekly_matrix ?? [],
-      bookings: [],
+      bookings: on(day).space_bookings ?? [],
     });
     // En un año cerrado ya no se asignan reemplazos: esos días no son una acción pendiente.
     const open = daysKey.split(',').filter((d) => !isClosedDate(d, active));
@@ -62,11 +64,23 @@ function usePendingActions(enabled: boolean): PendingItem[] {
       const names = s.needing.filter((a) => affectedBlocks(data, a, date).some((x) => !x.cover)).map((a) => shortName(byId.get(str(a.user_id))) || str(a.name));
       return { date, missing: s.affected - s.covered, names };
     });
+    const spaceClashes = open.map((date) =>
+      spaceClashesForDay(date, {
+        spaces,
+        courses,
+        blocks: on(date).schedule_blocks ?? [],
+        matrix: on(date).weekly_matrix ?? [],
+        bookings: on(date).space_bookings ?? [],
+        events: on(date).calendar_events ?? [],
+        suspensions: g.data.class_suspensions ?? [],
+        weeks: on(date).school_weeks ?? [],
+      }),
+    );
     const requests = (g.data.leave_requests ?? [])
       .filter((r) => r.status === 'pendiente' && r.user_id !== user.id)
       .sort((a, b) => str(a.date_from).localeCompare(str(b.date_from)))
       .map((r) => ({ id: r.id, title: `${shortName(byId.get(str(r.user_id)))}: ${KIND_LABEL[str(r.kind)] ?? str(r.kind)}`, detail: `${str(r.date_from)}${r.date_to && r.date_to !== r.date_from ? ` al ${str(r.date_to)}` : ''}` }));
-    return pendingActions({ uncovered, requests, findings: review.findings });
+    return pendingActions({ uncovered, requests, spaceClashes, findings: review.findings });
   }, [enabled, core.data, g.data, on, active, daysKey, review.findings, user.id]);
 }
 
@@ -82,6 +96,9 @@ export function SideStatus({ showPending }: { showPending: boolean }) {
     if (i.kind === 'r' && i.date) {
       setDay(i.date);
       navigate('/hoy');
+    } else if (i.kind === 'c' && i.date) {
+      setDay(i.date);
+      navigate('/espacios');
     } else if (i.kind === 's') navigate('/permisos-adm');
     else {
       if (i.reviewGroup) sessionStorage.setItem(REVIEW_GROUP_KEY, i.reviewGroup);

@@ -3,20 +3,21 @@
  * meses con su cantidad, filtros por sección, la rutina semanal opcional y arrastrar un evento para cambiarlo de día.
  */
 import { CopyCheck, Plus } from 'lucide-react';
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { isClosedDate, isClosedYear, yearOf } from '../../lib/anios';
 import { repeatedPairs } from '../../lib/choques';
 import { isoWeekday, mondayOf, todayIso } from '../../lib/dates';
 import { SECTION_CLASS, SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
-import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MONTHS, routineOn, routineShortTitle, SECTION_IDS, sectionOf, staffBlocks, weekTag } from '../../lib/semana';
+import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MONTHS, overrideOf, routineOn, routineShortTitle, SECTION_IDS, sectionOf, staffBlocks, weekTag } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice, YearPick } from '../../ui/books';
-import { str, useApp } from '../../ui/context';
+import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
+import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { EventBubble } from './HoyUtp';
 import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
@@ -28,7 +29,9 @@ const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábad
 const BASE_LEGEND: [string, string][] = SECTION_IDS.map((id) => [SECTION_CLASS[id]!, SECTION_LABEL[id]!]);
 
 export function Calendario() {
-  const { user, info, sync, run } = useApp();
+  const { user, info, sync, queue } = useApp();
+  const core = useTables(['spaces']);
+  const spaces = useMemo(() => byId(core.data.spaces ?? []), [core.data.spaces]);
   const [selected] = useSelectedDay();
   const [ym, setYm] = useState(() => selected.slice(0, 7));
   const year = Number(ym.slice(0, 4));
@@ -41,15 +44,41 @@ export function Calendario() {
   const canEdit = can(user, 'core.gestion_edit');
   /** Los días de un año cerrado solo se consultan. */
   const dayOpen = (d: string) => canEdit && !isClosedDate(d, g.active);
+  const fixedOpen = (d: string) => canEdit && yearOf(d) === g.active;
   const editable = canEdit && !isClosedYear(year, g.active);
   const weeksOf = (d: string) => g.book('school_weeks', yearOf(mondayOf(d)));
   const events = g.data.calendar_events ?? [];
   const [section, setSection] = useState('');
   const [routine, setRoutine] = useState(false);
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
+  const [fija, setFija] = useState<{ m: Rec; date: string } | null>(null);
+  const [routineEdit, setRoutineEdit] = useState<{ date: string; record: Rec } | null>(null);
+  const [undo, setUndo] = useState<Undoable | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
+
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  const showUndo = (entry: Undoable) => {
+    setUndo(entry);
+    entry.pending?.then((res) => {
+      const nextRev = res?.[0]?.rev;
+      if (nextRev === undefined) setUndo((u) => (u === entry ? null : u));
+      else setUndo((u) => (u === entry ? { ...u, rev: nextRev } : u));
+    });
+  };
+  const restore = () => {
+    if (!undo) return;
+    const { table, rec, rev } = undo;
+    setUndo(null);
+    const expectedRev = sync.get(table, rec.id)?.rev ?? rev;
+    void queue([{ table, op: 'upsert', id: rec.id, expectedRev, data: rec }], { okText: 'Cambio deshecho.' });
+  };
   // Como en la plataforma anterior, el botón solo aparece cuando hay hitos del mensual repetidos en la semana.
   const repeated = useMemo(() => repeatedPairs(events.filter((e) => !isClosedDate(str(e.date), g.active))), [events, g.active]);
 
@@ -65,7 +94,10 @@ export function Calendario() {
     const e = events.find((x) => x.id === drag);
     setDrag(null);
     if (!e || str(e.date) === date || !dayOpen(date)) return;
-    void run(() => sync.mutate([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: e.rev, data: { ...e, date } }]), `Movido al ${DAY_NAMES[isoWeekday(date) - 1]?.toLowerCase() ?? ''} ${dayMonth(date)}.`);
+    const latest = sync.get('calendar_events', e.id) ?? e;
+    void queue([{ table: 'calendar_events', op: 'upsert', id: e.id, expectedRev: latest.rev, data: { ...latest, date } }], {
+      okText: `Movido al ${DAY_NAMES[isoWeekday(date) - 1]?.toLowerCase() ?? ''} ${dayMonth(date)}.`,
+    });
   };
   const routineOf = (date: string): Rec[] => {
     const input = { matrix: g.on(date).weekly_matrix ?? [], events, weeks: weeksOf(date) };
@@ -200,12 +232,24 @@ export function Calendario() {
                 {rut.length ? (
                   <div className="rutbox" onClick={(x) => x.stopPropagation()}>
                     <span className="rutlbl">Rutina</span>
-                    {rut.map((m) => (
-                      <div key={m.id} className={`ev rut ${m.category === 'REFORZAMIENTO' ? 'k-ref' : m.category === 'TALLER_ACLE' ? 'k-tal' : (SECTION_CLASS[MEETING_GROUPS[meetingKind(m.title)].section] ?? 'k-func')}`}>
-                        <span className="evh">{str(m.start)}</span>
-                        {m.category === 'REUNION_FIJA' ? str(m.title) : routineShortTitle(m)}
-                      </div>
-                    ))}
+                    {rut.map((m) => {
+                      const cls = `ev rut ${m.category === 'REFORZAMIENTO' ? 'k-ref' : m.category === 'TALLER_ACLE' ? 'k-tal' : (SECTION_CLASS[MEETING_GROUPS[meetingKind(m.title)].section] ?? 'k-func')}`;
+                      const label = (
+                        <>
+                          <span className="evh">{str(m.start)}</span>
+                          {m.category === 'REUNION_FIJA' ? str(m.title) : routineShortTitle(m)}
+                        </>
+                      );
+                      return fixedOpen(date) ? (
+                        <button key={m.id} type="button" className={`${cls} clic`} title="Cambiar solo este día o desde una fecha" onClick={() => setFija({ m, date })}>
+                          {label}
+                        </button>
+                      ) : (
+                        <div key={m.id} className={cls}>
+                          {label}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>
@@ -214,7 +258,34 @@ export function Calendario() {
         </div>
       </div>
       <Legend items={routine ? [...BASE_LEGEND, ['k-ref', 'Reforzamiento'], ['k-tal', 'Taller extraescolar']] : BASE_LEGEND} />
+      {undo ? (
+        <div className="undo-bar" role="status">
+          <span>{undo.text}</span>
+          <button type="button" className="lnk" onClick={restore}>
+            Deshacer
+          </button>
+        </div>
+      ) : null}
       {form && dayOpen(form.record ? str(form.record.date) : form.defaults.date) ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
+      {fija ? (
+        <CambiarFija
+          m={fija.m}
+          date={fija.date}
+          space={str(spaces.get(str(fija.m.space_id))?.name)}
+          onDone={showUndo}
+          onClose={() => setFija(null)}
+          onChangeDay={() => {
+            const o = overrideOf(fija.m, fija.date);
+            setFija(null);
+            setForm({ record: null, defaults: { date: fija.date, section: str(o.section), monthly: false, title: str(o.title), time: str(o.time), extra: o } });
+          }}
+          onEditAll={() => {
+            setFija(null);
+            setRoutineEdit({ date: fija.date, record: fija.m });
+          }}
+        />
+      ) : null}
+      {routineEdit ? <RoutineForm date={routineEdit.date} record={routineEdit.record} onClose={() => setRoutineEdit(null)} /> : null}
       {pairs ? <RepetidosModal pairs={pairs} onClose={() => setPairs(null)} /> : null}
       {form?.record && !dayOpen(str(form.record.date)) ? <ReadOnlyEvent e={form.record} onClose={() => setForm(null)} /> : null}
     </section>

@@ -207,6 +207,139 @@
   background: #fff1f2;
   border-color: #fecdd3;
 }
+.docente .dc-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.docente .dc-kpi {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.docente .dc-kpi span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.docente .dc-kpi strong {
+  font-size: 28px;
+  font-weight: 650;
+  color: var(--navy);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.docente .dc-tray-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.docente .dc-tray-body {
+  min-width: 0;
+  flex: 1;
+}
+.docente .dc-check-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  margin-top: 1px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.docente .dc-check-btn:hover:not(:disabled) {
+  color: #15803d;
+}
+.docente .dc-late-inline {
+  color: #be123c;
+  font-weight: 600;
+}
+.docente .dc-ev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.docente .dc-ev-who {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.docente .dc-ev-sum {
+  display: block;
+  margin-top: 2px;
+}
+.docente .sp-att-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.docente .sp-file-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.docente .sp-file-btn input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.docente .sp-file-btn.busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+.docente .att-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.docente .att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  color: var(--navy);
+  font-size: 12px;
+}
+.docente .att-btn,
+.docente .att-del {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.docente .att-del {
+  color: #be123c;
+  padding-left: 2px;
+}
+@media (max-width: 640px) {
+  .docente .dc-kpis {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* pedir espacio */
 .docente .pe-ubic {

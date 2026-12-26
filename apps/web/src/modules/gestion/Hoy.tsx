@@ -1,7 +1,7 @@
 import { useApp } from '../../ui/context';
 import { can } from '../../lib/nav';
 import { useSelectedDay, useViewProfile } from '../../lib/vista';
-import { MiDia } from './docente/Docente';
+import { MiDia } from './docente/MiDia';
 import { HoyUtp } from './HoyUtp';
 
 export function Hoy() {
