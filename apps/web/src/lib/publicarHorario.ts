@@ -25,8 +25,29 @@ export const ORIGEN = 'mantenimiento';
 const CLASE = 'blk_plc_';
 const NO_LECTIVO = 'blk_pln_';
 
-const TIPO_BLOQUE: Record<string, string> = { NOLECT: 'no_lectivo', COLAB: 'colaborativo', COLACION: 'colacion', OTRO: 'coord' };
-const TIPO_ACTIVIDAD: Record<Actividad['tipo'], string> = { consejo: 'consejo', depto: 'depto', colab: 'colaborativo', apoderados: 'apod', otro: 'coord' };
+const TIPO_BLOQUE: Record<string, string> = {
+  NOLECT: 'no_lectivo',
+  COLAB: 'colaborativo',
+  COLACION: 'colacion',
+  CODOC: 'pie',
+  AULAREC: 'pie',
+  APOD: 'apod',
+  GESTION: 'coord',
+  TURNO: 'coord',
+  OTRO: 'coord',
+};
+const TIPO_ACTIVIDAD: Record<string, string> = {
+  consejo: 'consejo',
+  reunion: 'depto',
+  depto: 'depto',
+  colaboracion: 'colaborativo',
+  colab: 'colaborativo',
+  preparacion: 'no_lectivo',
+  colacion: 'colacion',
+  atencion: 'apod',
+  apoderados: 'apod',
+  otro: 'coord',
+};
 const FIELDS = ['user_id', 'day', 'start', 'end', 'type', 'course_id', 'space_id', 'subject'] as const;
 const firma = (b: Record<string, unknown>) => FIELDS.map((k) => String(b[k] ?? '')).join('|');
 
@@ -178,7 +199,7 @@ export function planPublicar(e: EntradaPublicar): PlanPublicar {
       const propios = teacherBlocks(t).map((b) => ({ id: `${slug(t.id)}_${slug(b.id)}`, dia: b.dia, ini: b.ini, fin: b.fin, type: TIPO_BLOQUE[b.tipo] ?? 'coord', subject: b.titulo, space_id: b.sala ? sala(b.sala) : '' }));
       const reuniones = ctx.actividades
         .filter((a) => actividadAplica(a, t))
-        .flatMap((a) => a.dias.map((dia) => ({ id: `${slug(t.id)}_${slug(a.id)}_${dia}`, dia, ini: a.ini, fin: a.fin, type: /lineal/i.test(a.titulo) ? 'lineal' : TIPO_ACTIVIDAD[a.tipo], subject: a.titulo, space_id: '' })));
+        .flatMap((a) => a.dias.map((dia) => ({ id: `${slug(t.id)}_${slug(a.id)}_${dia}`, dia, ini: a.ini, fin: a.fin, type: /lineal/i.test(a.titulo) ? 'lineal' : (TIPO_ACTIVIDAD[a.tipo] ?? 'coord'), subject: a.titulo, space_id: '' })));
       const todos = [...propios, ...reuniones].filter((b) => toMin(b.ini) < toMin(b.fin));
       if (!todos.length) continue;
       const user_id = cuenta(t.id, todos.length);

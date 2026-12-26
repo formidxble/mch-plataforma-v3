@@ -103,8 +103,8 @@ function span(r: Record<string, unknown>, field: string): { ini: string; fin: st
   return { ini, fin };
 }
 
-const ACTIVITY_TYPES = ['consejo', 'depto', 'colab', 'apoderados', 'otro'] as const;
-const TEACHER_BLOCK_TYPES = ['NOLECT', 'COLAB', 'COLACION', 'OTRO'] as const;
+const ACTIVITY_TYPES = ['consejo', 'reunion', 'colaboracion', 'preparacion', 'colacion', 'atencion', 'depto', 'colab', 'apoderados', 'otro'] as const;
+const TEACHER_BLOCK_TYPES = ['NOLECT', 'COLAB', 'COLACION', 'CODOC', 'AULAREC', 'APOD', 'GESTION', 'TURNO', 'OTRO'] as const;
 const SLOT_RE = /^[0-4]-\d{1,2}$/;
 
 function normActivities(v: unknown): Record<string, unknown>[] {
@@ -340,6 +340,7 @@ export function prepareStaffingAssignment(d: Record<string, unknown>, teachers: 
     franja: text(d.franja, 'franja', 80),
     horas_franja: d.horas_franja === undefined || d.horas_franja === null || d.horas_franja === '' ? null : hours(d.horas_franja, 'horas_franja'),
     espacio: text(d.espacio, 'espacio', 40),
+    bloque: optInt(d.bloque, 'bloque', 1, 3),
   };
 }
 
