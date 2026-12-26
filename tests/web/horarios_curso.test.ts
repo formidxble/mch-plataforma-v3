@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportFet, fetGrid, importFet } from '../../apps/web/src/lib/fet';
 import { DEFAULT_FET, type Actividad } from '../../apps/web/src/lib/horarioDocente';
-import { calcularSinClases, choques, contiguous, courseCells, diffSesiones, disponibilidad, generarHorario, ocupacion, periodsOf, piecesOf, placedByUnit, planResultado, resumenEspacios, unitRooms, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
+import { calcularSinClases, choques, contiguous, costoHorario, courseCells, diffSesiones, disponibilidad, generarHorario, generarHorarioAsync, ocupacion, periodsOf, piecesOf, placedByUnit, planResultado, preferredBlockOf, resumenEspacios, unitRooms, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
 import { planConfig, scheduleUnits } from '../../apps/web/src/lib/mantenimiento';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -270,5 +270,130 @@ describe('FET', () => {
     expect(out.errores.every((e) => e.includes('ya no existe'))).toBe(true);
     expect(out.errores).toHaveLength(2);
     expect(out.bloques.some((x) => x.unidad === 'A:sta_mat')).toBe(false);
+  });
+
+  it('exporta traslado entre sedes y excluye docentes de doble turno del MaxGaps global', () => {
+    const plan = cfg(
+      [curso('1MA', 'manana', { sala: 's1' }), curso('5A', 'tarde', { sala: 's2' })],
+      {
+        sedes: [
+          { id: 'matriz', nombre: 'Sede Matriz', direccion: '', traslado: 0 },
+          { id: 'anexo', nombre: 'Sede Anexo', direccion: '', traslado: 20 },
+        ],
+        espacios: [
+          { id: 's1', nombre: 'Sala 1', sede: 'matriz', tipo: 'aula', ubicacion: '', capacidad: 1, reservable: false },
+          { id: 's2', nombre: 'Sala 2', sede: 'anexo', tipo: 'aula', ubicacion: '', capacidad: 1, reservable: false },
+        ],
+      },
+    );
+    const c = ctx({
+      plan,
+      asignaciones: [
+        asig('sta_1', 'len', 2, ['1MA'], 'stt_doble'),
+        asig('sta_2', 'mat', 2, ['5A'], 'stt_doble'),
+        asig('sta_3', 'his', 2, ['1MA'], 'stt_solo'),
+        asig('sta_4', 'cie', 2, ['5A'], 'stt_ind'),
+      ],
+      teachers: [
+        rec('stt_doble', { nombre: 'Doble Turno' }),
+        rec('stt_solo', { nombre: 'Solo Mañana' }),
+        rec('stt_ind', { nombre: 'Con Tope' , fet: { ventanas: 3 } }),
+      ],
+      codes: new Map([['stt_doble', 'DOBLE'], ['stt_solo', 'SOLO'], ['stt_ind', 'TOPE']]),
+    });
+    const { xml } = exportFet(c, 'Colegio');
+    expect(xml).toContain('<ConstraintTeachersMinGapsBetweenBuildingChanges><Weight_Percentage>100</Weight_Percentage><Min_Gaps_Between_Building_Changes>2</Min_Gaps_Between_Building_Changes>');
+    expect(xml).not.toContain('<Teacher_Name>DOBLE</Teacher_Name><Max_Gaps>');
+    expect(xml).toContain('<Teacher_Name>SOLO</Teacher_Name><Max_Gaps>18</Max_Gaps>');
+    expect(xml).toContain('<Teacher_Name>TOPE</Teacher_Name><Max_Gaps>9</Max_Gaps>');
+  });
+
+  it('importa archivos *_activities.xml con mapa explícito y reconstruyendo el plan', () => {
+    const c = ctx();
+    const { mapa } = exportFet(c, 'Colegio');
+    const actXml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<Activities_Timetable>',
+      '  <Activity><Id>1</Id><Day>Lunes</Day><Hour>08:00</Hour><Room>Sala 1</Room></Activity>',
+      '  <Activity><Id>2</Id><Day>Miercoles</Day><Hour>09:45</Hour><Room>Sala 1</Room></Activity>',
+      '</Activities_Timetable>',
+    ].join('\n');
+    const rMapa = importFet(actXml, { plan: c.plan, units: c.units, mapa });
+    expect(rMapa.bloques).toEqual([
+      { unidad: 'A:sta_len', dia: 0, p: 0, len: 2 },
+      { unidad: 'A:sta_len', dia: 2, p: 2, len: 2 },
+    ]);
+    expect(rMapa.errores.some((e) => e.includes('_activities.xml'))).toBe(true);
+
+    const rSinMapa = importFet(actXml, { plan: c.plan, units: c.units, sessions: c.sessions });
+    expect(rSinMapa.bloques).toEqual(rMapa.bloques);
+    expect(importFet('<Activities_Timetable></Activities_Timetable>', c).errores[0]).toContain('no contiene actividades');
+  });
+});
+
+describe('Horarios por curso · multi-start, costo de compactación y 1-swap', () => {
+  it('prefiere el largo de bloque propio de la asignación sobre el de la asignatura', () => {
+    const c = ctx({ asignaciones: [asig('sta_len', 'len', 6, ['1MA'], 'stt_ana', { bloque: 3 })] });
+    expect(preferredBlockOf(c.units[0]!, c.plan)).toBe(3);
+    expect(piecesOf(c.units[0]!, c.plan, 6)).toEqual([3, 3]);
+  });
+
+  it('costoHorario ignora recreos de 15 min y colación de 30 min, pero cuenta ventanas de 45 min', () => {
+    const c = ctx();
+    // 08:00–09:30 y 09:45–10:30 (recreo 15 min → 0 ventanas).
+    const compacto = costoHorario(c, [b('s1', 'A:sta_len', 0, 0, 2), b('s2', 'A:sta_len', 0, 2, 1)]);
+    expect(compacto.ventanas).toBe(0);
+    // 08:00–08:45 y 10:30–11:15 (hueco de 105 min = 2 ventanas de 45 min).
+    const hueco = costoHorario(c, [b('s1', 'A:sta_len', 0, 0, 1), b('s2', 'A:sta_len', 0, 3, 1)]);
+    expect(hueco.ventanas).toBe(2);
+    expect(hueco.total).toBeGreaterThan(compacto.total);
+  });
+
+  it('generarHorarioAsync reporta progreso, admite cancelación y respeta límites docentes', async () => {
+    const c = ctx({
+      teachers: [rec('stt_ana', { nombre: 'Ana', fet: { dias_max: 4, bloques_dia: 4 } }), rec('stt_bruno', { nombre: 'Bruno' })],
+    });
+    const vistos: number[] = [];
+    const out = await generarHorarioAsync(c, {
+      modo: 'rapido',
+      intentos: 4,
+      presupuestoMs: 1000,
+      onProgreso: (p) => vistos.push(p.intentos),
+    });
+    expect(vistos.length).toBeGreaterThanOrEqual(1);
+    expect(out.sinUbicar).toEqual([]);
+    const sessions = out.nuevos.map((x, i) => b(`n${i}`, x.unidad, x.dia, x.p, x.len));
+    expect(choques({ ...c, sessions }).size).toBe(0);
+    const ana = sessions.filter((x) => unit(c, x.unidad).docentes.includes('stt_ana'));
+    expect(new Set(ana.map((x) => x.dia)).size).toBeLessThanOrEqual(4);
+    for (let d = 0; d < 5; d++) expect(ana.filter((x) => x.dia === d).reduce((t, x) => t + x.len, 0)).toBeLessThanOrEqual(4);
+
+    // Cancelado de inmediato no falla y devuelve 0 intentos.
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const cancelado = await generarHorarioAsync(c, { signal: ctrl.signal });
+    expect(cancelado.intentos).toBe(0);
+  });
+
+  it('reparación 1-swap ubica un horario ajustado donde la asignación ingenua deja huecos', () => {
+    // 2 cursos de 1 bloque/día? No: usamos sin_clases para dejar solo 2 huecos útiles compartidos por 2 unidades.
+    const plan = cfg([
+      curso('1MA', 'manana', { sala: 's1', sin_clases: ['0-2', '0-3', '0-4', '0-5', '0-6', '0-7', '1-0', '1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '2-0', '2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7', '3-0', '3-1', '3-2', '3-3', '3-4', '3-5', '3-6', '3-7', '4-0', '4-1', '4-2', '4-3', '4-4', '4-5', '4-6', '4-7'] }),
+    ]);
+    const c = ctx({
+      plan,
+      asignaciones: [
+        asig('sta_a', 'len', 1, ['1MA'], 'stt_ana', { bloque: 1 }),
+        asig('sta_b', 'mat', 1, ['1MA'], 'stt_bruno', { bloque: 1 }),
+      ],
+      teachers: [
+        rec('stt_ana', { nombre: 'Ana', no_disponible: [{ dia: 0, ini: '08:00', fin: '08:45', motivo: '' }] }),
+        rec('stt_bruno', { nombre: 'Bruno' }),
+      ],
+    });
+    const out = generarHorario(c, undefined, { intentos: 2 });
+    expect(out.sinUbicar).toEqual([]);
+    expect(out.nuevos).toHaveLength(2);
+    expect(choques({ ...c, sessions: out.nuevos.map((x, i) => b(`n${i}`, x.unidad, x.dia, x.p, x.len)) }).size).toBe(0);
   });
 });

@@ -5,6 +5,7 @@ import { contractByType, fmtN, hoursOf, teacherLoad, type HourType } from '../..
 import {
   autocompletarNoLectivas,
   BLOQUE_TIPOS,
+  crearBloquesSemana,
   DIAS,
   fmtHM,
   horarioDocente,
@@ -391,6 +392,19 @@ function BlockEditor({ s, t, record, onClose }: { s: Staffing; t: Rec; record: T
   const remove = async () => {
     if (record && (await s.mutate([teacherOp(t, { bloques: blocks.filter((x) => x.id !== record.id) })], 'Bloque quitado.'))) onClose();
   };
+  const crearLV = async () => {
+    const nuevos = crearBloquesSemana(
+      { ini: f.ini, fin: f.fin, tipo: f.tipo, titulo: f.titulo.trim(), sala: f.sala },
+      [0, 1, 2, 3, 4],
+      blocks,
+      (used) => shortId('b', used),
+    );
+    if (!nuevos.length) {
+      window.alert('Ya existen esos bloques de lunes a viernes o se alcanzó el máximo de 60 bloques.');
+      return;
+    }
+    if (await s.mutate([teacherOp(t, { bloques: [...blocks, ...nuevos] })], `${nuevos.length} bloques creados (L–V).`)) onClose();
+  };
   const pick = (tipo: BloqueTipo) =>
     setF((x) => ({
       ...x,
@@ -451,12 +465,16 @@ function BlockEditor({ s, t, record, onClose }: { s: Staffing; t: Rec; record: T
           </div>
         </div>
         {f.ini && f.fin && !ok ? <div className="alert error">La hora de término debe ser posterior a la de inicio.</div> : null}
-        <div className="row end">
+        <div className="row end wrap">
           {record ? (
             <button className="ghost danger" onClick={() => void remove()}>
               <Trash2 size={15} aria-hidden="true" /> Quitar
             </button>
-          ) : null}
+          ) : (
+            <button className="ghost" onClick={() => void crearLV()} disabled={!ok}>
+              Crear L–V (5 días)
+            </button>
+          )}
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>

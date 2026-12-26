@@ -24,14 +24,17 @@ import {
   pieTotals,
   pieWithoutJec,
   planConfig,
+  planCopiaAnio,
   proposeUserLinks,
   scheduleUnits,
   shortId,
   subjectSummary,
   suggestedSteps,
+  sugerirElectivosHc,
   tablaOf,
   summarizeCourses,
   teacherCodes,
+  validarFranjasElectivos,
   type PlanConfig,
 } from '../../apps/web/src/lib/mantenimiento';
 
@@ -156,10 +159,14 @@ describe('bloques de horas', () => {
     ]);
   });
 
-  it('la capacidad semanal es bloques de la jornada × 5', () => {
+  it('la capacidad semanal es bloques de la jornada × 5 menos «sin clases» válidos', () => {
     const p = plan();
     expect(courseCapacity(p, p.cursos[0]!)).toBe(40);
     expect(courseCapacity(p, p.cursos[1]!)).toBe(35);
+    const conSin = plan({
+      cursos: [curso('1BA', '1° Básico A', 'Primer ciclo', 1, 'jec', { sin_clases: ['4-7', '4-7', '3-7', '4-99', 'basura'] })],
+    });
+    expect(courseCapacity(conSin, conSin.cursos[0]!)).toBe(38);
   });
 });
 
@@ -314,5 +321,71 @@ describe('vincular docentes con cuentas', () => {
     const teachers = [rec('t1', { nombre: 'PRUEBA SOTO PAULA' }), rec('t2', { nombre: 'EJEMPLO BRUNO' }), rec('t3', { nombre: 'Ya Vinculada', user_id: 'u9' }), rec('t4', { nombre: 'ROJAS ANA' }), rec('t5', { nombre: 'ROJAS ANA MARIA' })];
     const users = [rec('u1', { nombres: 'Paula Andrea', apellidos: 'Prueba Soto' }), rec('u2', { nombres: 'Bruno', apellidos: 'Ejemplo', status: 'inactive' }), rec('u3', { nombres: 'Ana', apellidos: 'Rojas' }), rec('u9', { nombres: 'Ya', apellidos: 'Vinculada' })];
     expect(proposeUserLinks(teachers, users)).toEqual([{ teacherId: 't1', userId: 'u1' }]);
+  });
+});
+
+describe('diagnóstico de correos, asistente 7+7+7 y copia selectiva', () => {
+  it('detecta correos repetidos, cuenta repetida, cuenta inactiva, inexistente y correo inconsistente', () => {
+    const p = plan();
+    const teachers = [
+      rec('stt_1', { nombre: 'Doc Uno', user_id: 'usr_1', email: 'otro@example.cl', horas: { sr_tit: 20 } }),
+      rec('stt_2', { nombre: 'Doc Dos', user_id: 'usr_2', horas: { sr_tit: 20 } }),
+      rec('stt_3', { nombre: 'Doc Tres', user_id: 'usr_1', horas: { sr_tit: 20 } }),
+      rec('stt_4', { nombre: 'Doc Cuatro', user_id: 'usr_inact', horas: { sr_tit: 20 } }),
+      rec('stt_5', { nombre: 'Doc Cinco', user_id: 'usr_falta', horas: { sr_tit: 20 } }),
+    ];
+    const usersById = new Map<string, Rec>([
+      ['usr_1', rec('usr_1', { email: 'uno@example.cl', status: 'active' })],
+      ['usr_2', rec('usr_2', { email: 'UNO@example.cl', status: 'active' })],
+      ['usr_inact', rec('usr_inact', { email: 'inact@example.cl', status: 'inactive' })],
+    ]);
+    const d = diagnostics(p, teachers, [], [], usersById);
+    expect(d.some((x) => x.nivel === 'proto' && x.txt.includes('Cuenta repetida'))).toBe(true);
+    expect(d.some((x) => x.nivel === 'proto' && x.txt.includes('Correo repetido (uno@example.cl)'))).toBe(true);
+    expect(d.some((x) => x.nivel === 'warn' && x.txt.includes('correo inconsistente'))).toBe(true);
+    expect(d.some((x) => x.nivel === 'warn' && x.txt.includes('está inactiva'))).toBe(true);
+    expect(d.some((x) => x.nivel === 'proto' && x.txt.includes('no existe en Usuarios'))).toBe(true);
+  });
+
+  it('valida docentes repetidos por franja y sugiere electivos HC sin duplicar', () => {
+    const conf = validarFranjasElectivos([
+      { franja: 'Electivo 1', items: [{ docente_id: 'stt_1' }, { docente_id: 'stt_1' }, { docente_id: '' }] },
+      { franja: 'Electivo 2', items: [{ docente_id: 'stt_1' }, { docente_id: 'stt_2' }] },
+    ]);
+    expect(conf).toEqual([{ franja: 'Electivo 1', docente_id: 'stt_1', veces: 2 }]);
+    expect(sugerirElectivosHc(['Física', 'Química', 'Estética', 'Economía y Sociedad'], ['fisica', 'estética'], 2)).toEqual(['Química', 'Economía y Sociedad']);
+  });
+
+  it('copia selectiva guarda contrato_anterior acotado a 44 h y registra jef_hist', () => {
+    const cfgSrc = rec('stc_2027', {
+      anio: 2027,
+      cursos: [curso('1BA', '1° Básico A', 'Primer ciclo', 1, 'jec', { sala: 's1', jefe: 'stt_a', sin_clases: ['4-7'] })],
+      pie: { cursos: { '1BA': { neet: 3, neep: 1 } }, coord: { docente: 'stt_a', horas: 40 } },
+    });
+    const tSrc = [rec('stt_a', { anio: 2027, nombre: 'Ana Prueba', horas: { sr_tit: 44, sep_cta: 6 }, jef_hist: { 2026: '8° Básico A' } })];
+    const aSrc = [
+      asig('sta_ori', 'ori', 'stt_a', 1, ['1BA']),
+      asig('sta_pie', 'pie', 'stt_a', 4, ['1BA'], { tipo: 'PIE' }),
+      asig('sta_len', 'len', 'stt_a', 6, ['1BA']),
+    ];
+    const sSrc = [rec('sts_1', { anio: 2027, unidad: 'A:sta_len', dia: 0, p: 0, len: 2, fijo: false })];
+    let seq = 0;
+    const mk = (prefix: string) => `${prefix}${++seq}`;
+
+    // Sin PIE, sin horarios, sin jefaturas: se conserva contrato_anterior <= 44 y jef_hist registra 2027.
+    const res1 = planCopiaAnio({ anioOrigen: 2027, anioDestino: 2028, cfg: cfgSrc, teachers: tSrc, assignments: aSrc, sessions: sSrc }, { asignaciones: true, pie: false, horarios: false, jefaturas: false }, mk);
+    expect(res1.teacherOps[0]!.data).toMatchObject({ anio: 2028, contrato_anterior: 44, jef_hist: { 2026: '8° Básico A', 2027: '1° Básico A' } });
+    expect(res1.assignmentOps).toHaveLength(2); // excluye PIE
+    expect(res1.assignmentOps.find((o) => o.data!.asignatura === 'ori')!.data!.docente_id).toBe('');
+    expect(res1.sessionOps).toHaveLength(0);
+    expect((res1.configOp.data!.cursos as { jefe: string; sin_clases: string[] }[])[0]).toMatchObject({ jefe: '', sin_clases: [] });
+    expect((res1.configOp.data!.pie as { cursos: Record<string, unknown>; coord: { docente: string } }).cursos).toEqual({});
+
+    // Con todo marcado: remapea ids de sesiones y conserva PIE y jefatura.
+    const res2 = planCopiaAnio({ anioOrigen: 2027, anioDestino: 2028, cfg: cfgSrc, teachers: tSrc, assignments: aSrc, sessions: sSrc }, { asignaciones: true, pie: true, horarios: true, jefaturas: true }, mk);
+    expect(res2.assignmentOps).toHaveLength(3);
+    expect(res2.sessionOps).toHaveLength(1);
+    expect(String(res2.sessionOps[0]!.data!.unidad)).toMatch(/^A:sta_/);
+    expect((res2.configOp.data!.cursos as { jefe: string; sin_clases: string[] }[])[0]!.sin_clases).toEqual(['4-7']);
   });
 });

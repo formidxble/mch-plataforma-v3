@@ -37,20 +37,36 @@ export function fmtHM(min: number): string {
 
 /* ───────────────────────── Actividades no lectivas ───────────────────────── */
 
-export type ActividadTipo = 'consejo' | 'depto' | 'colab' | 'apoderados' | 'otro';
+export type ActividadTipo = 'consejo' | 'reunion' | 'colaboracion' | 'preparacion' | 'colacion' | 'atencion' | 'otro';
 export const ACTIVIDAD_TIPOS: { value: ActividadTipo; label: string }[] = [
   { value: 'consejo', label: 'Consejo de profesores' },
-  { value: 'depto', label: 'Reunión de departamento o ciclo' },
-  { value: 'colab', label: 'Trabajo colaborativo PIE' },
-  { value: 'apoderados', label: 'Atención de apoderados' },
+  { value: 'reunion', label: 'Reunión de departamento o ciclo' },
+  { value: 'colaboracion', label: 'Trabajo colaborativo / PIE' },
+  { value: 'preparacion', label: 'Preparación de la enseñanza' },
+  { value: 'colacion', label: 'Colación' },
+  { value: 'atencion', label: 'Atención de apoderados' },
   { value: 'otro', label: 'Otra actividad' },
 ];
-export const actividadTipoLabel = (t: string) => ACTIVIDAD_TIPOS.find((x) => x.value === t)?.label ?? t;
+const ACTIVIDAD_ALIASES: Record<string, ActividadTipo> = {
+  depto: 'reunion',
+  colab: 'colaboracion',
+  apoderados: 'atencion',
+};
+export function normalizeActividadTipo(t: unknown): ActividadTipo {
+  const s = str(t);
+  const mapped = ACTIVIDAD_ALIASES[s] ?? s;
+  return (ACTIVIDAD_TIPOS.some((x) => x.value === mapped) ? mapped : 'otro') as ActividadTipo;
+}
+export const actividadTipoLabel = (t: string) => {
+  const n = normalizeActividadTipo(t);
+  return ACTIVIDAD_TIPOS.find((x) => x.value === n)?.label ?? t;
+};
 
 export interface Actividad {
   id: string;
   titulo: string;
-  tipo: ActividadTipo;
+  /** Se mantiene `string` para compatibilidad con mapas de alias heredados (p. ej. `publicarHorario.ts`). */
+  tipo: string;
   dias: number[];
   ini: string;
   fin: string;
@@ -63,7 +79,7 @@ export function actividadesOf(cfg: Rec | undefined | null): Actividad[] {
   return list(cfg?.actividades).map((a) => ({
     id: str(a.id),
     titulo: str(a.titulo),
-    tipo: (ACTIVIDAD_TIPOS.some((t) => t.value === a.tipo) ? a.tipo : 'otro') as ActividadTipo,
+    tipo: normalizeActividadTipo(a.tipo),
     dias: (Array.isArray(a.dias) ? a.dias : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 4),
     ini: str(a.ini),
     fin: str(a.fin),
@@ -170,11 +186,16 @@ export function fetOf(cfg: Rec | undefined | null): FetReglas {
 
 /* ───────────────────────── Bloques del docente ───────────────────────── */
 
-export type BloqueTipo = 'NOLECT' | 'COLAB' | 'COLACION' | 'OTRO';
+export type BloqueTipo = 'NOLECT' | 'COLAB' | 'COLACION' | 'CODOC' | 'AULAREC' | 'APOD' | 'GESTION' | 'TURNO' | 'OTRO';
 export const BLOQUE_TIPOS: { value: BloqueTipo; label: string }[] = [
   { value: 'NOLECT', label: 'Preparación de la enseñanza' },
   { value: 'COLAB', label: 'Trabajo colaborativo' },
   { value: 'COLACION', label: 'Colación' },
+  { value: 'CODOC', label: 'Co-docencia / apoyo en aula' },
+  { value: 'AULAREC', label: 'Aula de recursos' },
+  { value: 'APOD', label: 'Atención de apoderados' },
+  { value: 'GESTION', label: 'Gestión / coordinación' },
+  { value: 'TURNO', label: 'Turno / patio' },
   { value: 'OTRO', label: 'Otra actividad no lectiva' },
 ];
 export const bloqueTipoLabel = (t: string) => BLOQUE_TIPOS.find((x) => x.value === t)?.label ?? t;
@@ -187,6 +208,35 @@ export interface TeacherBlock {
   tipo: BloqueTipo;
   titulo: string;
   sala: string;
+}
+
+/**
+ * Crea el mismo bloque en varios días (p. ej. L–V en 1 clic), evitando duplicados exactos `(dia, ini, fin, tipo)`
+ * y respetando el máximo de 60 bloques por docente.
+ */
+export function crearBloquesSemana(
+  base: Omit<TeacherBlock, 'id' | 'dia'>,
+  dias: number[],
+  existing: TeacherBlock[],
+  makeId: (used: string[]) => string,
+): TeacherBlock[] {
+  const cap = Math.max(0, 60 - existing.length);
+  if (cap === 0) return [];
+  const usedIds = existing.map((b) => b.id);
+  const key = (b: { dia: number; ini: string; fin: string; tipo: string }) => `${b.dia}|${b.ini}|${b.fin}|${b.tipo}`;
+  const seen = new Set(existing.map(key));
+  const out: TeacherBlock[] = [];
+  for (const dia of [...new Set(dias)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 4).sort((a, b) => a - b)) {
+    if (out.length >= cap) break;
+    const k = key({ dia, ini: base.ini, fin: base.fin, tipo: base.tipo });
+    if (seen.has(k)) continue;
+    let id = makeId(usedIds);
+    while (usedIds.includes(id)) id = makeId(usedIds);
+    usedIds.push(id);
+    seen.add(k);
+    out.push({ id, dia, ini: base.ini, fin: base.fin, tipo: base.tipo, titulo: base.titulo, sala: base.sala });
+  }
+  return out;
 }
 export interface NoDisponible {
   dia: number;

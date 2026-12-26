@@ -1,6 +1,6 @@
 /**
  * Importar planillas (Mantenimiento): DOTACIÓN y horarios por curso con las cargas masivas de la plataforma
- * (`admin.importBatch`, CSV o JSON, idempotentes). No se lee formato de Excel (colores ni negritas): AGENTS.md §2.3.
+ * (`admin.importBatch`, JSON, CSV o `.xlsx` limpio, idempotentes). No se leen colores ni negritas de Excel: AGENTS.md §2.3.
  */
 import { ArrowLeftRight, CalendarDays, Database, FileDown, FileText, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -11,9 +11,12 @@ import { useApp } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { fileName } from './cargaParts';
+import { leerPlanArchivo } from './importXlsx';
 import { MantPage, Note, PanelTitle } from './parts';
 import { useStaffing } from './useStaffing';
 import './mantenimiento.css';
+
+export { leerPlanArchivo };
 
 /** Envía los lotes con la carga masiva existente y muestra el avance. `revive`: recupera lo borrado (restaurar un respaldo). */
 export function ImportDialog({ title, plan, year, revive, onClose }: { title: string; plan: ImportPlan; year?: number; revive?: boolean; onClose: () => void }) {
@@ -99,7 +102,7 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
 }
 
 /** Botón que abre un archivo y lo deja listo para revisar antes de importar. */
-export function FileButton({ label, accept, primary, onText }: { label: string; accept: string; primary?: boolean; onText: (text: string, name: string) => void }) {
+export function FileButton({ label, accept, primary, onText, onFile }: { label: string; accept: string; primary?: boolean; onText?: (text: string, name: string) => void; onFile?: (file: File) => void | Promise<void> }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -115,7 +118,9 @@ export function FileButton({ label, accept, primary, onText }: { label: string; 
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) onText(await f.text(), f.name);
+          if (!f) return;
+          if (onFile) await onFile(f);
+          else if (onText) onText(await f.text(), f.name);
         }}
       />
     </>
@@ -123,9 +128,9 @@ export function FileButton({ label, accept, primary, onText }: { label: string; 
 }
 
 const isSpreadsheet = (name: string) => /\.(xlsx?|ods)$/i.test(name);
-const SPREADSHEET_ERR = 'La plataforma no lee archivos de Excel: guarde cada hoja como CSV (Archivo → Descargar → CSV) o use el JSON que exporta esta utilidad.';
+const SPREADSHEET_ERR = 'Use el selector de archivo compatible con .xlsx limpio, CSV o JSON exportado por esta utilidad.';
 
-/** Lee una carga; los libros de Excel se rechazan con una explicación. */
+/** Lee una carga de texto; los libros de Excel se leen mediante `leerPlanArchivo`. */
 export const planDeArchivo = (text: string, name: string, allowed: readonly string[], fallback: string): ImportPlan => (isSpreadsheet(name) ? { parts: [], errors: [SPREADSHEET_ERR] } : readImport(text, allowed, fallback));
 
 export function Importar() {
@@ -137,8 +142,9 @@ export function Importar() {
   const [year, setYear] = useState(String(info.activeYear));
   const def = IMPORTS.find((i) => i.table === table)!;
 
-  const open = (title: string, text: string, name: string, allowed: readonly string[], fallback: string, y?: number) => {
-    setDialog({ title, plan: planDeArchivo(text, name, allowed, fallback), ...(y ? { year: y } : {}) });
+  const openFile = async (title: string, file: File, allowed: readonly string[], fallback: string, y?: number) => {
+    const plan = await leerPlanArchivo(file, allowed, fallback);
+    setDialog({ title, plan, ...(y ? { year: y } : {}) });
   };
   const exportDotacion = () => {
     const json = exportTables({ staffing_config: s.cfg ? [s.cfg] : [], staffing_teachers: s.teachers, staffing_assignments: s.assignments });
@@ -146,7 +152,7 @@ export function Importar() {
   };
 
   return (
-    <MantPage title="Importar planillas" lede="Cargue las planillas que ya usa el colegio. Todo se revisa antes de guardar y puede volver a cargarse cuando cambien.">
+    <MantPage title="Importar planillas" lede="Cargue las planillas que ya usa el colegio (JSON, CSV o .xlsx limpio con solo valores planos). Todo se revisa antes de guardar y puede volver a cargarse cuando cambien.">
       <div className="m-grid-2">
         <section className="m-panel">
           <PanelTitle icon={<FileText size={18} aria-hidden="true" />}>DOTACIÓN {s.anio}</PanelTitle>
@@ -155,7 +161,7 @@ export function Importar() {
           </p>
           <ul className="m-ul">
             <li>
-              Acepta el <strong>JSON exportado</strong> por esta utilidad (las tres tablas juntas) o un <strong>CSV por tabla</strong> con los campos en la primera fila.
+              Acepta el <strong>JSON exportado</strong> por esta utilidad, un <strong>CSV por tabla</strong> o un <strong>.xlsx limpio</strong> (solo valores planos y encabezados; no se leen colores ni negritas).
             </li>
             <li>
               Cada fila lleva su id (<code>stt_…</code>, <code>sta_…</code>, <code>stc_{s.anio}</code>): volver a cargar el mismo archivo no duplica registros.
@@ -164,13 +170,13 @@ export function Importar() {
             <li>Los electivos se reparten en franjas en Asignación (SR) y los horarios ya armados se conservan.</li>
           </ul>
           <div className="m-actions m-actions--left">
-            <FileButton label="Elegir DOTACIÓN (JSON o CSV)" accept=".json,.csv,.txt,.xlsx,.xls" primary onText={(text, name) => open(`Importar DOTACIÓN ${s.anio}`, text, name, DOTACION_TABLES, dotTable)} />
+            <FileButton label="Elegir DOTACIÓN (JSON, CSV o XLSX)" accept=".json,.csv,.txt,.xlsx,.xls" primary onFile={(file) => openFile(`Importar DOTACIÓN ${s.anio}`, file, DOTACION_TABLES, dotTable)} />
             <button className="m-btn" onClick={exportDotacion}>
               <FileDown size={16} aria-hidden="true" /> Exportar DOTACIÓN {s.anio}
             </button>
           </div>
           <label className="m-field m-field--inline m-small">
-            <span className="m-field__label">Si es un CSV, es la tabla de</span>
+            <span className="m-field__label">Si es un CSV o .xlsx de una sola hoja, es la tabla de</span>
             <select className="m-input m-input--auto" value={dotTable} onChange={(e) => setDotTable(e.target.value as (typeof DOTACION_TABLES)[number])}>
               <option value="staffing_teachers">docentes</option>
               <option value="staffing_assignments">asignaciones</option>
@@ -186,10 +192,10 @@ export function Importar() {
           <ul className="m-ul">
             <li>Cada clase se vincula con la asignación del curso (misma asignatura) y así ocupa al docente.</li>
             <li>«Electivo 1, 2…» se vincula con la franja del mismo nombre.</li>
-            <li>Sirve para partir desde el horario del año anterior o para traer lo que armó en otro programa.</li>
+            <li>Acepta JSON, CSV y .xlsx limpio (solo valores planos de celdas y encabezados).</li>
           </ul>
           <div className="m-actions m-actions--left">
-            <FileButton label="Elegir archivo de horarios" accept=".json,.csv,.txt,.xlsx,.xls" primary onText={(text, name) => open('Importar horarios por curso', text, name, ['staffing_sessions'], 'staffing_sessions')} />
+            <FileButton label="Elegir archivo de horarios" accept=".json,.csv,.txt,.xlsx,.xls" primary onFile={(file) => openFile('Importar horarios por curso', file, ['staffing_sessions'], 'staffing_sessions')} />
           </div>
         </section>
       </div>
@@ -203,7 +209,7 @@ export function Importar() {
             <button className="m-link" onClick={() => navigate('/mantenimiento/fet')}>
               <strong>Parámetros y FET</strong>
             </button>{' '}
-            exporte el archivo <code>.fet</code>, ábralo y genere en FET, e importe ahí mismo el resultado.
+            exporte el archivo <code>.fet</code>, ábralo y genere en FET, e importe ahí mismo el resultado (<code>.fet</code> o <code>_activities.xml</code>).
           </li>
           <li>
             Otro programa: exporte la lista de clases (curso, asignatura, docente, horas, sala y franja) desde{' '}
@@ -217,8 +223,8 @@ export function Importar() {
       </section>
 
       <section className="m-panel">
-        <PanelTitle icon={<Database size={18} aria-hidden="true" />}>Cargas masivas (CSV o JSON)</PanelTitle>
-        <p className="m-p">Otras tablas de la plataforma. El archivo se lee en este navegador y solo se envían los registros; primera fila con los nombres de campo e «id» con el prefijo de la tabla.</p>
+        <PanelTitle icon={<Database size={18} aria-hidden="true" />}>Cargas masivas (JSON, CSV o XLSX)</PanelTitle>
+        <p className="m-p">Otras tablas de la plataforma. El archivo se lee en este navegador (solo valores planos, sin colores ni negritas) y solo se envían los registros; primera fila con los nombres de campo e «id» con el prefijo de la tabla.</p>
         <div className="m-toolbar">
           <label className="m-field">
             <span className="m-field__label">Tabla</span>
@@ -236,7 +242,7 @@ export function Importar() {
               <input className="m-input m-input--num" type="number" value={year} onChange={(e) => setYear(e.target.value)} />
             </label>
           ) : null}
-          <FileButton label="Elegir archivo" accept=".csv,.json,.txt,.xlsx,.xls" onText={(text, name) => open(`Cargar ${def.label}`, text, name, [table], table, def.year ? Number(year) : undefined)} />
+          <FileButton label="Elegir archivo" accept=".csv,.json,.txt,.xlsx,.xls" onFile={(file) => openFile(`Cargar ${def.label}`, file, [table], table, def.year ? Number(year) : undefined)} />
         </div>
         <Note>
           Prefijo de id: <code>{def.prefix}</code>. Las listas u objetos se escriben como JSON en la celda. Reimportar el mismo archivo no duplica registros.

@@ -29,7 +29,7 @@ export function Resumen() {
   const pend = useMemo(() => pendingUnits(units, ubicadas), [units, ubicadas]);
   const nChoques = useMemo(() => choques(horarioCtx(s)).size, [s.plan, units, s.sessions, teachers, s.actividades, s.codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
   const { sobre, bajo } = useMemo(() => loadLists(teachers, assignments, tbl), [teachers, assignments, tbl]);
-  const diag = useMemo(() => diagnostics(plan, teachers, assignments, units), [plan, teachers, assignments, units]);
+  const diag = useMemo(() => diagnostics(plan, teachers, assignments, units, s.usersById), [plan, teachers, assignments, units, s.usersById]);
   const steps = suggestedSteps(plan, teachers, assignments, units, { ubicadas: placed, choques: nChoques, actividades: s.actividades.length });
   const summary = useMemo(() => subjectSummary(assignments, plan, s.teacherById), [assignments, plan, s.teacherById]);
   const tot = summary.rows.reduce((t, r) => t + r.horas, 0);
