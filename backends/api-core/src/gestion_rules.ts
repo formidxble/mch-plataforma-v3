@@ -2,7 +2,8 @@
  * Validación en el servidor de la gestión diaria (docs/02): cursos sin clases y datos del personal.
  * Se aplica en `mutate` (prepareOps); las importaciones masivas no pasan por aquí.
  */
-import { validation } from '../../shared/errors';
+import { ApiError, validation } from '../../shared/errors';
+import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const SUSPENSION_JORNADAS = ['ambas', 'manana', 'tarde'] as const;
@@ -76,4 +77,70 @@ export function normHours(v: unknown): Record<string, number> {
   }
   if (out.contrato! > 0 && out.lectivas! + out.no_lectivas! > out.contrato! + 0.01) throw validation('Las horas lectivas y no lectivas superan las de contrato');
   return out;
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function timeMin(v: string): number {
+  const m = TIME_RE.exec(v);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+}
+
+/**
+ * Valida formato y solapamiento horario de `space_bookings` en el servidor (evita doble reserva
+ * simultánea del mismo espacio). Respeta registros históricos/mínimos sin `start`/`end`.
+ */
+export function validateSpaceBookingOverlaps(ops: MutateOp[], existing: Map<string, HeadlessRecord>): void {
+  const bookingOps = ops.filter((o) => o.table === 'space_bookings');
+  if (bookingOps.length === 0) return;
+
+  const active = new Map<string, Record<string, unknown>>();
+  for (const [id, rec] of existing) active.set(id, rec);
+
+  // Primero aplicamos eliminaciones y reemplazos del propio lote para permitir mover una reserva en 1 paso.
+  for (const op of bookingOps) {
+    if (op.op === 'delete') {
+      active.delete(op.id);
+      continue;
+    }
+    if (!op.data) continue;
+    const d = op.data;
+    const date = str(d.date);
+    const spaceId = str(d.space_id);
+    if (!validDate(date)) throw validation('Fecha de reserva inválida (AAAA-MM-DD)', { field: 'date' });
+    if (!spaceId) throw validation('Debe indicar el espacio', { field: 'space_id' });
+    const start = str(d.start);
+    const end = str(d.end);
+    if (start || end) {
+      const s = timeMin(start);
+      const e = timeMin(end);
+      if (!Number.isFinite(s) || !Number.isFinite(e) || s >= e) {
+        throw validation('Horario de reserva inválido (inicio debe ser anterior al término)', { field: 'start' });
+      }
+    }
+    active.set(op.id, { ...d, id: op.id, date, space_id: spaceId, start, end });
+  }
+
+  for (const op of bookingOps) {
+    if (op.op === 'delete' || !op.data) continue;
+    const cur = active.get(op.id);
+    if (!cur) continue;
+    const start = str(cur.start);
+    const end = str(cur.end);
+    if (!start || !end) continue;
+    const s = timeMin(start);
+    const e = timeMin(end);
+    const spaceId = str(cur.space_id);
+    const date = str(cur.date);
+    for (const [otherId, other] of active) {
+      if (otherId === op.id) continue;
+      if (str(other.space_id) !== spaceId || str(other.date) !== date) continue;
+      const os = timeMin(str(other.start));
+      const oe = timeMin(str(other.end));
+      if (!Number.isFinite(os) || !Number.isFinite(oe)) continue;
+      if (s < oe && os < e) {
+        throw new ApiError('CONFLICT', 'El espacio ya está reservado en ese horario.', { space_id: spaceId, date, clashId: otherId });
+      }
+    }
+  }
 }

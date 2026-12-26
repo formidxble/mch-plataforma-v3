@@ -12,6 +12,7 @@ import { claimsForYear, isAdmin, verifyJwt, type SessionClaims } from './jwt_aut
 import { closingInProgress, currentAuditBook, resolveActiveYear, santiagoYear } from './school_year';
 import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
 import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type RecordFilter } from './sheets_engine';
+import { invalidateSessionVerCache } from './session_revocation';
 import type { HmacSha256, PropertyStore } from './types';
 
 export interface ApiSuccess {
@@ -40,6 +41,11 @@ export interface AccessContext {
    * optimista del motor garantiza que el registro no cambió entre esta revisión y la escritura.
    */
   current(table: string): Map<string, HeadlessRecord>;
+  /**
+   * Lee solo los IDs indicados (usa `HeadlessBook.readByIds` con el índice cacheado cuando es posible).
+   * Si `current(table)` ya leyó la tabla completa en esta solicitud, responde desde memoria.
+   */
+  currentByIds(table: string, ids: string[]): Map<string, HeadlessRecord>;
 }
 
 /** Contexto que reciben las acciones propias de cada servicio (p. ej. `auth.*` en API_CORE). */
@@ -230,8 +236,9 @@ export function createRouter(cfg: RouterConfig) {
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
     const user = scopedUser(session, book, payload.year);
-    guard(user, { action: 'sync', book, tables: tables as string[], current: currentReader(hb) });
-    const filter = cfg.recordFilter?.(user, currentReader(hb));
+    const reader = currentReader(hb);
+    guard(user, { action: 'sync', book, tables: tables as string[], current: reader.current, currentByIds: reader.currentByIds });
+    const filter = cfg.recordFilter?.(user, reader.current);
     const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
   }
@@ -244,10 +251,20 @@ export function createRouter(cfg: RouterConfig) {
     const book = resolveBook(tables as string[]);
     const hb = openBook(book, payload.year);
     const user = scopedUser(session, book, payload.year);
-    const access: AccessContext = { action: 'mutate', book, tables: tables as string[], ops: ops as MutateOp[], current: currentReader(hb), ...(book.sharding === 'yearly' ? { year: resolveYear(payload.year) } : {}) };
+    const reader = currentReader(hb);
+    const access: AccessContext = {
+      action: 'mutate',
+      book,
+      tables: tables as string[],
+      ops: ops as MutateOp[],
+      current: reader.current,
+      currentByIds: reader.currentByIds,
+      ...(book.sharding === 'yearly' ? { year: resolveYear(payload.year) } : {}),
+    };
     guard(user, access);
     const finalOps = cfg.prepareOps ? cfg.prepareOps(user, access) : (ops as MutateOp[]);
     const result = hb.mutate(finalOps, { userId: user.sub });
+    if (tables.includes('users')) invalidateSessionVerCache(cfg.deps.cache);
     audit(user, result);
     return { ok: true, rev: result.rev, data: { results: result.results } };
   }
@@ -264,16 +281,47 @@ export function createRouter(cfg: RouterConfig) {
     return book as BookDef;
   }
 
-  function currentReader(hb: HeadlessBook): AccessContext['current'] {
-    const cache = new Map<string, Map<string, HeadlessRecord>>();
-    return (table) => {
-      let m = cache.get(table);
+  function currentReader(hb: HeadlessBook): { current: AccessContext['current']; currentByIds: AccessContext['currentByIds'] } {
+    const fullCache = new Map<string, Map<string, HeadlessRecord>>();
+    const idCache = new Map<string, Map<string, HeadlessRecord | null>>();
+    const current: AccessContext['current'] = (table) => {
+      let m = fullCache.get(table);
       if (!m) {
         m = new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]));
-        cache.set(table, m);
+        fullCache.set(table, m);
       }
       return m;
     };
+    const currentByIds: AccessContext['currentByIds'] = (table, ids) => {
+      const full = fullCache.get(table);
+      const out = new Map<string, HeadlessRecord>();
+      if (full) {
+        for (const id of ids) {
+          const rec = full.get(id);
+          if (rec) out.set(id, rec);
+        }
+        return out;
+      }
+      let seen = idCache.get(table);
+      if (!seen) {
+        seen = new Map();
+        idCache.set(table, seen);
+      }
+      const missing: string[] = [];
+      for (const id of new Set(ids)) {
+        if (!seen.has(id)) missing.push(id);
+      }
+      if (missing.length > 0) {
+        const fetched = hb.readByIds(table, missing);
+        for (const id of missing) seen.set(id, fetched.get(id) ?? null);
+      }
+      for (const id of ids) {
+        const rec = seen.get(id);
+        if (rec) out.set(id, rec);
+      }
+      return out;
+    };
+    return { current, currentByIds };
   }
 
   function guard(user: SessionClaims, ctx: AccessContext): void {

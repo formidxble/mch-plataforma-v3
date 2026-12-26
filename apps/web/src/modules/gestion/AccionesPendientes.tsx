@@ -21,13 +21,15 @@ const PEND_DAYS = 10;
 const TABLES = ['schedule_blocks', 'absences', 'class_suspensions', 'weekly_matrix', 'leave_requests'];
 const KIND_LABEL: Record<string, string> = { administrativo: 'Día administrativo', admin_medio: '½ día administrativo', permiso: 'Permiso', capacitacion: 'Capacitación', otro: 'Otro permiso', salida_campeonato: 'Salida pedagógica' };
 
-function useSyncing(): boolean {
+function useSyncState(): 'idle' | 'saving' | 'syncing' {
   const { sync } = useApp();
   useSyncExternalStore(
     (cb) => sync.subscribeActivity(cb),
     () => sync.getActivityVersion(),
   );
-  return sync.pendingRequests() > 0;
+  if (sync.pendingWrites() > 0) return 'saving';
+  if (sync.pendingRequests() > 0) return 'syncing';
+  return 'idle';
 }
 
 /** Acciones pendientes para gestión (se calculan con los datos ya sincronizados). */
@@ -69,7 +71,9 @@ function usePendingActions(enabled: boolean): PendingItem[] {
 }
 
 export function SideStatus({ showPending }: { showPending: boolean }) {
-  const syncing = useSyncing();
+  const syncState = useSyncState();
+  const syncing = syncState !== 'idle';
+  const label = syncState === 'saving' ? 'Guardando…' : syncState === 'syncing' ? 'Sincronizando…' : 'Sincronizado';
   const items = usePendingActions(showPending);
   const [open, setOpen] = useState(false);
   const [, setDay] = useSelectedDay();
@@ -90,7 +94,7 @@ export function SideStatus({ showPending }: { showPending: boolean }) {
       <div className="side-status act-status">
         <span className={`side-sync${syncing ? ' busy' : ''}`} title={syncing ? 'Guardando o trayendo cambios' : 'Datos al día'} role="status">
           <span className="dot" aria-hidden="true" />
-          <span className="side-label">{syncing ? 'Sincronizando…' : 'Sincronizado'}</span>
+          <span className="side-label">{label}</span>
         </span>
         {showPending && items.length ? (
           <button className="side-pend" title="Acciones pendientes" aria-label={`Acciones pendientes: ${items.length}`} onClick={() => setOpen(true)}>

@@ -186,4 +186,139 @@ describe('SyncClient', () => {
     await store.clear();
     expect(store.size).toBe(0);
   });
+
+  it('no reescribe IndexedDB ni notifica tablas cuando `unchanged: true` y el rev coincide', async () => {
+    const store = new MemoryStore();
+    let sets = 0;
+    const origSet = store.set.bind(store);
+    store.set = async (k, v) => {
+      sets++;
+      return origSet(k, v);
+    };
+    const { api } = fakeApi((_s, b) => {
+      const p = b.payload as { sinceRev: number };
+      if (p.sinceRev === 4) return { ok: true, rev: 4, data: { unchanged: true, full: false, rev: 4, changes: {} } };
+      return { ok: true, rev: 4, data: res(4, { users: { upserts: [rec('usr_1', 4)], deletes: [] } }, { full: true }) };
+    });
+    const sync = new SyncClient(api, store, () => 2026);
+    let hits = 0;
+    sync.subscribeTables(['users'], () => hits++);
+    await sync.sync(['users']);
+    expect(sets).toBe(1);
+    expect(hits).toBe(1);
+    await sync.sync(['users']);
+    expect(sets).toBe(1);
+    expect(hits).toBe(1);
+  });
+
+  it('suscripción por tabla no notifica tablas ajenas', async () => {
+    const { api } = fakeApi((_s, b) => {
+      const p = b.payload as { tables: string[] };
+      if (p.tables.includes('courses')) return { ok: true, rev: 2, data: res(2, { courses: { upserts: [rec('crs_1', 2)], deletes: [] } }, { full: true }) };
+      return { ok: true, rev: 1, data: res(1, { users: { upserts: [rec('usr_1', 1)], deletes: [] } }, { full: true }) };
+    });
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    let userHits = 0;
+    let courseHits = 0;
+    sync.subscribeTables(['users'], () => userHits++);
+    sync.subscribeTables(['courses'], () => courseHits++);
+    await sync.sync(['courses']);
+    expect(courseHits).toBe(1);
+    expect(userHits).toBe(0);
+  });
+
+  it('queueMutate aplica cambios en 0 ms y agrupa 6 clics rápidos sobre el mismo registro en 1 solo POST', async () => {
+    let rev = 1;
+    const { api, calls } = fakeApi((_s, b) => {
+      if (b.action === 'sync') return { ok: true, rev, data: res(rev, { absences: { upserts: [rec('abs_1', 1, { count: 0 })], deletes: [] } }, { full: true }) };
+      const ops = (b.payload as { ops: { table: string; id: string; op: 'upsert'; expectedRev: number; data: Record<string, unknown> }[] }).ops;
+      rev++;
+      return { ok: true, rev, data: { results: ops.map((o) => ({ table: o.table, id: o.id, op: o.op, status: 'applied', rev, record: { id: o.id, rev, ...o.data } })) } };
+    });
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['absences']);
+    const promises = [];
+    for (let i = 1; i <= 6; i++) {
+      promises.push(sync.queueMutate([{ table: 'absences', op: 'upsert', id: 'abs_1', expectedRev: 1, data: { count: i } }], { delayMs: 25 }));
+      expect(sync.get('absences', 'abs_1')?.count).toBe(i);
+    }
+    expect(sync.pendingWrites()).toBe(1);
+    await Promise.all(promises);
+    const mutates = calls.filter((c) => c.body.action === 'mutate');
+    expect(mutates).toHaveLength(1);
+    expect(sync.get('absences', 'abs_1')).toMatchObject({ count: 6, rev: 2 });
+    expect(sync.pendingWrites()).toBe(0);
+  });
+
+  it('queueMutate cancela alta + baja antes de enviar (0 POST)', async () => {
+    const { api, calls } = fakeApi(() => ({ ok: true, rev: 1, data: res(1, { absences: { upserts: [], deletes: [] } }, { full: true }) }));
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['absences']);
+    const p1 = sync.queueMutate([{ table: 'absences', op: 'upsert', id: 'abs_new', expectedRev: 0, data: { note: 'tmp' } }], { delayMs: 20 });
+    expect(sync.get('absences', 'abs_new')?.note).toBe('tmp');
+    const p2 = sync.queueMutate([{ table: 'absences', op: 'delete', id: 'abs_new', expectedRev: 0 }], { delayMs: 20 });
+    expect(sync.get('absences', 'abs_new')).toBeUndefined();
+    await Promise.all([p1, p2]);
+    expect(calls.filter((c) => c.body.action === 'mutate')).toHaveLength(0);
+  });
+
+  it('queueMutate encadena expectedRev cuando llega un clic con el lote anterior en vuelo', async () => {
+    const seenExpected: number[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    let rev = 1;
+    const api = new ApiClient(
+      async (_s, raw) => {
+        const b = JSON.parse(raw) as { action: string; payload: { ops?: { table: string; id: string; op: 'upsert'; expectedRev: number; data: Record<string, unknown> }[] } };
+        if (b.action === 'sync') return JSON.stringify({ ok: true, rev, data: res(rev, { absences: { upserts: [rec('abs_1', 1, { step: 0 })], deletes: [] } }, { full: true }) });
+        const op = b.payload.ops![0]!;
+        seenExpected.push(op.expectedRev);
+        if (seenExpected.length === 1) await firstGate;
+        rev++;
+        return JSON.stringify({ ok: true, rev, data: { results: [{ table: op.table, id: op.id, op: op.op, status: 'applied', rev, record: { id: op.id, rev, ...op.data } }] } });
+      },
+      () => 'tok',
+    );
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['absences']);
+    const p1 = sync.queueMutate([{ table: 'absences', op: 'upsert', id: 'abs_1', expectedRev: 1, data: { step: 1 } }], { delayMs: 0 });
+    const flushP = sync.flush();
+    // Mientras p1 está en vuelo, llega un segundo clic con expectedRev antiguo (1).
+    const p2 = sync.queueMutate([{ table: 'absences', op: 'upsert', id: 'abs_1', expectedRev: 1, data: { step: 2 } }], { delayMs: 0 });
+    expect(sync.get('absences', 'abs_1')?.step).toBe(2);
+    releaseFirst();
+    await Promise.all([p1, p2, flushP]);
+    expect(seenExpected).toEqual([1, 2]);
+    expect(sync.get('absences', 'abs_1')).toMatchObject({ step: 2, rev: 3 });
+  });
+
+  it('queueMutate revierte solo el lote fallido y resincroniza ante CONFLICT (409)', async () => {
+    const { api, calls } = fakeApi((_s, b) => {
+      if (b.action === 'mutate') return { ok: false, error: { code: 'CONFLICT', message: 'cambió', details: { id: 'abs_1' } } };
+      return { ok: true, rev: 9, data: res(9, { absences: { upserts: [rec('abs_1', 9, { note: 'servidor' })], deletes: [] } }, { full: true }) };
+    });
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['absences']);
+    const errors: string[] = [];
+    const p = sync.queueMutate([{ table: 'absences', op: 'upsert', id: 'abs_1', expectedRev: 1, data: { note: 'local' } }], { delayMs: 0, onError: (e) => errors.push((e as ApiError).code) });
+    expect(sync.get('absences', 'abs_1')?.note).toBe('local');
+    await expect(p).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(errors).toEqual(['CONFLICT']);
+    expect(sync.get('absences', 'abs_1')).toMatchObject({ rev: 9, note: 'servidor' });
+    expect(calls.filter((c) => c.body.action === 'sync').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('agrupa en microtask dos sync delta sobre el mismo libro', async () => {
+    const { api, calls } = fakeApi((_s, b) => {
+      const p = b.payload as { sinceRev: number; tables: string[] };
+      return { ok: true, rev: p.sinceRev === 0 ? 3 : 3, data: p.sinceRev === 0 ? res(3, Object.fromEntries(p.tables.map((t) => [t, { upserts: [], deletes: [] }])), { full: true }) : { unchanged: true, full: false, rev: 3, changes: {} } };
+    });
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await Promise.all([sync.sync(['users']), sync.sync(['courses'])]);
+    const firstBatch = calls.filter((c) => c.body.action === 'sync');
+    expect(firstBatch).toHaveLength(1);
+    expect((firstBatch[0]!.body.payload as { tables: string[] }).tables.sort()).toEqual(['courses', 'users']);
+  });
 });

@@ -10,6 +10,7 @@ import { gasCache, gasDrive, gasHmac, gasLock, gasProps, gasSheetsApi, systemClo
 import { resolveActiveYear } from './school_year';
 import { createRouter, SYSTEM_USER, type ApiResponse, type RouterConfig } from './router';
 import { loadSchema, type ServiceName } from './schema';
+import { makeMinSessionVer } from './session_revocation';
 
 export interface GasAppConfig {
   service: ServiceName;
@@ -33,12 +34,14 @@ export function createGasApp(cfg: GasAppConfig) {
   const schema = loadSchema();
 
   function router() {
+    const deps = { sheets: gasSheetsApi(), cache: gasCache(), lock: gasLock(), clock: systemClock, props: gasProps(), hmac: gasHmac };
     return createRouter({
       service: cfg.service,
       version: cfg.version,
       schema,
       servedBooks: cfg.servedBooks,
-      deps: { sheets: gasSheetsApi(), cache: gasCache(), lock: gasLock(), clock: systemClock, props: gasProps(), hmac: gasHmac },
+      deps,
+      minSessionVer: makeMinSessionVer(deps, schema),
       ...(cfg.authorize ? { authorize: cfg.authorize } : {}),
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
       ...(cfg.actions ? { actions: cfg.actions } : {}),

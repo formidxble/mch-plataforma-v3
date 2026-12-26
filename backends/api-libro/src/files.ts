@@ -35,13 +35,16 @@ function opFor(p: Record<string, unknown>, extra: Record<string, unknown> = {}):
 }
 
 function access(ctx: ActionContext, op: MutateOp): AccessContext {
+  const hb = ctx.openBook('DB_LIBRO');
   let cache: Map<string, HeadlessRecord> | null = null;
+  const full = () => (cache ??= new Map((hb.sync({ sinceRev: 0, tables: ['evidences'] }).changes.evidences?.upserts ?? []).map((r) => [r.id, r])));
   return {
     action: 'mutate',
     book: ctx.schema.books.DB_LIBRO!,
     tables: ['evidences'],
     ops: [op],
-    current: () => (cache ??= new Map((ctx.openBook('DB_LIBRO').sync({ sinceRev: 0, tables: ['evidences'] }).changes.evidences?.upserts ?? []).map((r) => [r.id, r]))),
+    current: () => full(),
+    currentByIds: (table, ids) => (table === 'evidences' ? (cache ? new Map(ids.flatMap((id) => (cache!.has(id) ? [[id, cache!.get(id)!] as const] : []))) : hb.readByIds(table, ids)) : new Map()),
   };
 }
 
@@ -66,7 +69,7 @@ export function libroFileActions(drive: () => DriveApi): Record<string, ActionDe
     },
     readFilter(u) {
       // Mismo control de tabla que `sync` (p. ej. sin `libro.view_fichas` no hay evidencias).
-      const syncCtx = { action: 'sync', book: {} as AccessContext['book'], tables: ['evidences'], current: () => new Map() } satisfies AccessContext;
+      const syncCtx = { action: 'sync', book: {} as AccessContext['book'], tables: ['evidences'], current: () => new Map(), currentByIds: () => new Map() } satisfies AccessContext;
       const filter = libroRecordFilter(u);
       return libroAuthorize(u, syncCtx) ? filter : () => null;
     },

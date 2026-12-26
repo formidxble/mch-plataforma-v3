@@ -16,19 +16,32 @@ export interface AppProps {
 
 const fallbackYear = () => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric' }).format(new Date()));
 
+function initialBootstrapInfo(): BootstrapInfo | null {
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if (!clientId) return null;
+  const domain = import.meta.env.VITE_ALLOWED_DOMAIN?.trim();
+  return {
+    googleClientId: clientId,
+    ...(domain ? { allowedDomain: domain } : {}),
+    activeYear: fallbackYear(),
+  };
+}
+
 export function App({ transport, store, storage = window.sessionStorage }: AppProps) {
   const [session, setSession] = useState<Session | null>(() => loadSession(storage, Date.now()));
-  const [info, setInfo] = useState<BootstrapInfo | null>(null);
+  const [info, setInfo] = useState<BootstrapInfo | null>(initialBootstrapInfo);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { toasts, push } = useToasts();
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const syncRef = useRef<SyncClient | null>(null);
 
   const logout = useCallback(
     (reason?: string) => {
       const token = sessionRef.current?.token;
       sessionRef.current = null;
+      syncRef.current?.cancelPending();
       setSession(null);
       storage.clear();
       void store.clear();
@@ -49,10 +62,18 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   useEffect(() => {
     api
       .call<BootstrapInfo>('API_CORE', 'auth.bootstrap')
-      .then(({ data }) => setInfo({ ...data, activeYear: data.activeYear || fallbackYear() }))
+      .then(({ data }) =>
+        setInfo((prev) => ({
+          ...prev,
+          ...data,
+          googleClientId: data.googleClientId || prev?.googleClientId || '',
+          allowedDomain: data.allowedDomain || prev?.allowedDomain,
+          activeYear: data.activeYear || fallbackYear(),
+        })),
+      )
       .catch((err) => {
-        setInfo({ activeYear: fallbackYear() });
-        setLoginError(friendlyError(err));
+        setInfo((prev) => prev ?? { activeYear: fallbackYear() });
+        if (!import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()) setLoginError(friendlyError(err));
       });
   }, [api]);
 
@@ -86,6 +107,15 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   const userId = session?.user.id;
   // Un cliente de sincronización por usuario: al cambiar de cuenta no se mezcla la caché.
   const sync = useMemo(() => new SyncClient(api, store, () => activeYear), [api, store, activeYear, userId]);
+  syncRef.current = sync;
+
+  useEffect(() => {
+    const cleanup = sync.installLifecycle();
+    return () => {
+      cleanup();
+      sync.dispose();
+    };
+  }, [sync]);
 
   const ctx = useMemo<AppCtx | null>(
     () =>
@@ -99,6 +129,20 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
             logout,
             toast: push,
             run: makeRun(push),
+            queue: (ops, opts) =>
+              sync
+                .queueMutate(ops, {
+                  ...(opts?.year !== undefined ? { year: opts.year } : {}),
+                  ...(opts?.delayMs !== undefined ? { delayMs: opts.delayMs } : {}),
+                  onError: (err) => push(friendlyError(err), 'error'),
+                })
+                .then(
+                  (res) => {
+                    if (opts?.okText && res.some((r) => r.status === 'applied')) push(opts.okText, 'ok');
+                    return res;
+                  },
+                  () => undefined,
+                ),
             call: async (service, action, payload = {}) => (await api.call(service, action, payload)).data as never,
           }
         : null,

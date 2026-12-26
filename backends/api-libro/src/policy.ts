@@ -217,15 +217,22 @@ const AUTHOR_FIELD: Record<string, string> = { student_events: 'author_id', cour
 
 export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') return ctx.tables.every((t) => canReadTable(u, t));
+  const idsByTable = new Map<string, string[]>();
+  for (const op of ctx.ops ?? []) {
+    const list = idsByTable.get(op.table) ?? [];
+    list.push(op.id);
+    idsByTable.set(op.table, list);
+  }
+  for (const [table, ids] of idsByTable) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
     if (!writePerm(u, op.table)) return false;
-    const cur = ctx.current(op.table).get(op.id);
+    const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
     const reunion = authorizeReunion(u, op, cur, !!cur && inScope(u, courseOf(cur)));
     if (reunion !== undefined) {
       if (!reunion) return false;
       continue;
     }
-    if (!authorizeAcuerdo(op, cur, (id) => ctx.current('course_events').get(id))) return false;
+    if (!authorizeAcuerdo(op, cur, (id) => ctx.currentByIds('course_events', [id]).get(id))) return false;
     // Eliminado: sin permiso. Desactualizado: sigue hasta el motor, que responde CONFLICT (409), después de comprobar el
     // acceso al registro vigente; así el cliente distingue un choque de una falta de permiso.
     if (op.expectedRev > 0 && !cur) return false;
@@ -236,7 +243,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && (op.table === 'plans' ? planAccess(u, cur) : confidentialAccess(u, cur)) !== 'full') return false;
     if (op.table === 'plans' && !planAuthorize(u, cur && { ...cur, confidentiality: planLevel(cur) }, op.op, op.data ?? {})) return false;
     // Quien no puede leer un acuerdo reservado tampoco lo cambia.
-    if (op.table === 'agreements' && cur && !canReadAgreement(u, cur, ctx.current)) return false;
+    if (op.table === 'agreements' && cur && !canReadAgreement(u, cur, (t) => (t === 'student_events' && cur.event_id ? ctx.currentByIds(t, [str(cur.event_id)]) : ctx.current(t)))) return false;
     if (op.op === 'delete') continue;
     const data = op.data ?? {};
     if (!isAdmin(u) && !inScope(u, courseOf(data)) && !porAsignar(u, op.table, data)) return false;
@@ -254,7 +261,7 @@ function resendAgreements(ctx: AccessContext, ops: MutateOp[]): MutateOp[] {
   const changed = new Set(
     ops
       .filter((op) => {
-        const cur = op.table === 'student_events' ? ctx.current('student_events').get(op.id) : undefined;
+        const cur = op.table === 'student_events' ? ctx.currentByIds('student_events', [op.id]).get(op.id) : undefined;
         return !!cur && (op.op === 'delete' || access(cur) !== access(op.data));
       })
       .map((op) => op.id),
@@ -270,7 +277,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
   const ops = (ctx.ops ?? []).map((op): MutateOp => {
     if (op.op === 'delete' || !op.data) return op;
     const data: Record<string, unknown> = { ...op.data };
-    const cur = ctx.current(op.table).get(op.id);
+    const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
     const authorField = AUTHOR_FIELD[op.table];
     if (authorField) data[authorField] = cur ? cur[authorField] : u.sub;
     if (op.table === 'student_events') {

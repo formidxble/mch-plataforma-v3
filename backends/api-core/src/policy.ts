@@ -23,7 +23,7 @@ import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
-import { normBirthday, normHours, prepareSuspension } from './gestion_rules';
+import { normBirthday, normHours, prepareSuspension, validateSpaceBookingOverlaps } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
   'users',
@@ -144,12 +144,12 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (perms && anyPerm(u, perms)) {
       if (op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports')) {
         // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos.
-        const cur = ctx.current('students').get(op.id);
+        const cur = ctx.currentByIds('students', [op.id]).get(op.id);
         if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
       }
       continue;
     }
-    if (OWN_ROWS.has(op.table) && ownRowOpAllowed(u, op.table, op, ctx.current(op.table))) continue;
+    if (OWN_ROWS.has(op.table) && ownRowOpAllowed(u, op.table, op, ctx.currentByIds(op.table, [op.id]))) continue;
     return false;
   }
   return true;
@@ -190,6 +190,9 @@ export const CORE_REVIVE_TABLES = ['staffing_config', 'staffing_teachers', 'staf
 /** Normaliza y valida cursos sin clases, los datos del personal (cumpleaños `MM-DD`, horas) y la dotación. */
 export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
   const ops = ctx.ops ?? [];
+  if (ops.some((o) => o.table === 'space_bookings' && o.op === 'upsert')) {
+    validateSpaceBookingOverlaps(ops, ctx.current('space_bookings'));
+  }
   // Docentes vigentes más los que se crean o modifican en el mismo lote (para validar `docente_id`).
   let teachers: Map<string, HeadlessRecord> | null = null;
   const teacherMap = () => {
