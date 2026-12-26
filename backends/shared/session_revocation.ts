@@ -27,17 +27,13 @@ export function makeMinSessionVer(
   deps: { sheets: SheetsApi; cache: CacheStore; props: PropertyStore },
   schema: HeadlessSchema,
 ): (sub: string) => number | null {
-  let memo: Record<string, number> | null = null;
   const coreBook = schema.books.DB_CORE;
   const usersTable = coreBook?.tables.users;
-
   const loadMap = (): Record<string, number> | null => {
-    if (memo) return memo;
     const cached = deps.cache.get(SESSION_VER_CACHE_KEY);
     if (cached) {
       try {
-        memo = JSON.parse(cached) as Record<string, number>;
-        return memo;
+        return JSON.parse(cached) as Record<string, number>;
       } catch {
         /* caché corrupta: se relee */
       }
@@ -99,9 +95,8 @@ export function makeMinSessionVer(
     try {
       deps.cache.put(SESSION_VER_CACHE_KEY, JSON.stringify(map), SESSION_VER_TTL_SECONDS);
     } catch {
-      /* si excede límite de caché, igual sirve el mapa en memoria de esta ejecución */
+      /* si excede límite de caché, igual se devuelve el mapa recién leído */
     }
-    memo = map;
     return map;
   };
 

@@ -121,7 +121,7 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
     if (usa.some((x) => c.sin_clases.includes(slotKey(dia, x.k)))) return no(`${c.nombre} no tiene clases en ese bloque.`);
   }
 
-  const mismaHora: Unit[] = [];
+  const mismaHora: { u: Unit; t: Tramo }[] = [];
   let mismoDia = false;
   for (const s of ctx.sessions) {
     if (s.dia !== dia || s.id === ignore) continue;
@@ -129,17 +129,17 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
     if (!u) continue;
     if (u.key === unit.key) mismoDia = true;
     const o = sessionInterval(s, u, plan);
-    if (o && overlap(o, mine)) mismaHora.push(u);
+    if (o && overlap(o, mine)) mismaHora.push({ u, t: o });
   }
-  for (const u of mismaHora) {
+  for (const { u } of mismaHora) {
     const c = cursos.find((x) => u.cursos.includes(x.id));
     if (c) return no(`${c.nombre} ya tiene ${u.etiqueta} a esa hora.`);
   }
   for (const d of unit.docentes) {
     const t = ctx.teachers.find((x) => x.id === d);
     const quien = ctx.codes.get(d) || str(t?.nombre) || 'El docente';
-    const u = mismaHora.find((x) => x.docentes.includes(d));
-    if (u) return no(`${quien} ya tiene ${u.etiqueta} a esa hora (${u.cursos.map((id) => plan.cursos.find((c) => c.id === id)?.nombre ?? id).join(', ')}).`);
+    const hit = mismaHora.find(({ u }) => u.docentes.includes(d));
+    if (hit) return no(`${quien} ya tiene ${hit.u.etiqueta} a esa hora (${hit.u.cursos.map((id) => plan.cursos.find((c) => c.id === id)?.nombre ?? id).join(', ')}).`);
     if (!t) continue;
     const nd = noDisponible(t).find((x) => x.dia === dia && overlap({ ini: toMin(x.ini), fin: toMin(x.fin) }, mine));
     if (nd) return no(`${quien} no está disponible${nd.motivo ? `: ${nd.motivo}` : ''}.`);
@@ -148,11 +148,32 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
   }
   if (ctx.fet.salas)
     for (const r of ix.rooms.get(unit.key) ?? unitRooms(unit, plan)) {
-      const uso = mismaHora.filter((u) => ix.rooms.get(u.key)?.includes(r));
+      const uso = mismaHora.filter(({ u }) => ix.rooms.get(u.key)?.includes(r));
       const esp = plan.espacios.find((e) => e.id === r);
-      if (uso.length >= Math.max(1, esp?.capacidad ?? 1)) return no(`${esp?.nombre ?? r} está ocupada a esa hora (${uso[0]!.etiqueta}).`);
+      const cap = Math.max(1, esp?.capacidad ?? 1);
+      if (roomPeak(uso.map((x) => x.t), mine) >= cap) return no(`${esp?.nombre ?? r} está ocupada a esa hora (${uso[0]!.u.etiqueta}).`);
     }
   return mismoDia ? { nivel: 'mismo', motivo: 'Disponible, pero ya hay un bloque de esa asignatura ese día.' } : { nivel: 'ok', motivo: 'Disponible.' };
+}
+
+/** Máximo de reservas simultáneas de una sala en cualquier instante dentro de `mine`. */
+function roomPeak(intervals: Tramo[], mine: Tramo): number {
+  if (intervals.length === 0) return 0;
+  const events: { at: number; d: number }[] = [];
+  for (const x of intervals) {
+    const ini = Math.max(x.ini, mine.ini);
+    const fin = Math.min(x.fin, mine.fin);
+    if (ini >= fin) continue;
+    events.push({ at: ini, d: 1 }, { at: fin, d: -1 });
+  }
+  events.sort((a, b) => a.at - b.at || a.d - b.d);
+  let cur = 0;
+  let peak = 0;
+  for (const e of events) {
+    cur += e.d;
+    if (cur > peak) peak = cur;
+  }
+  return peak;
 }
 
 /** Bloques ya ubicados que no podrían ir donde están (id → motivo). */
@@ -460,29 +481,36 @@ function slotConflicts(st: GenState, u: Unit, dia: number, p: number, len: numbe
   }
   const blockers: Bloque[] = [];
   const rooms = st.ctx.fet.salas ? (st.ix.rooms.get(u.key) ?? []) : [];
-  const roomCounts = rooms.length ? new Map<string, number>() : null;
+  const roomUses = rooms.length ? new Map<string, { s: Bloque; t: Tramo }[]>() : null;
   for (const s of st.byDay[dia]!) {
     if (s.id === ignoreId) continue;
     const ou = st.ix.units.get(s.unidad);
     if (!ou) continue;
     const o = sessionInterval(s, ou, st.ctx.plan);
     if (!o || !overlap(o, mine)) continue;
-    let added = false;
     if (u.cursos.some((cid) => ou.cursos.includes(cid)) || u.docentes.some((d) => ou.docentes.includes(d))) {
       blockers.push(s);
-      added = true;
     }
-    if (roomCounts) {
+    if (roomUses) {
       const oRooms = st.ix.rooms.get(ou.key) ?? [];
       for (const r of rooms) {
         if (!oRooms.includes(r)) continue;
-        const c = (roomCounts.get(r) ?? 0) + 1;
-        roomCounts.set(r, c);
-        if (!added && c >= (st.roomCap.get(r) ?? 1)) {
-          blockers.push(s);
-          added = true;
-        }
+        const list = roomUses.get(r) ?? [];
+        list.push({ s, t: o });
+        roomUses.set(r, list);
       }
+    }
+  }
+  if (roomUses) {
+    for (const [r, list] of roomUses) {
+      const cap = st.roomCap.get(r) ?? 1;
+      if (roomPeak(list.map((x) => x.t), mine) < cap) continue;
+      // Encontrar los bloques que ocupan el punto de saturación; si basta quitar uno, 1-swap puede resolverlo.
+      const remaining = list.filter((x) => !blockers.includes(x.s));
+      if (roomPeak(remaining.map((x) => x.t), mine) < cap) continue;
+      const single = remaining.find((x) => roomPeak(remaining.filter((y) => y.s !== x.s).map((y) => y.t), mine) < cap);
+      if (single) blockers.push(single.s);
+      else for (const x of remaining) blockers.push(x.s);
     }
   }
   return { hard: false, blockers, mine };

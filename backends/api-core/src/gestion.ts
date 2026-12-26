@@ -85,12 +85,18 @@ function canReadLeaveAttachment(u: SessionClaims, row: HeadlessRecord, table: 'l
     return isStaffManager || isOwner;
   }
   const covers = Array.isArray(row.block_coverages) ? (row.block_coverages as Record<string, unknown>[]) : [];
-  const matching = covers.filter((c) => materialHasFile(c.material, fileId));
-  if (matching.length === 0) return false;
+  const mats = Array.isArray(row.block_materials) ? (row.block_materials as Record<string, unknown>[]) : [];
+  const matchingCovers = covers.filter((c) => materialHasFile(c.material, fileId));
+  const matchingMats = mats.filter((m) => materialHasFile(m, fileId));
+  if (matchingCovers.length === 0 && matchingMats.length === 0) return false;
   if (isStaffManager || isOwner) return true;
   const matchesUser = (id: unknown) => typeof id === 'string' && id !== '' && (id === u.sub || (!!u.replacesUserId && id === u.replacesUserId));
   if (matchesUser(row.replacement_user_id)) return true;
-  return matching.some((c) => matchesUser(c.user_id));
+  if (matchingCovers.some((c) => matchesUser(c.user_id))) return true;
+  return matchingMats.some((m) => {
+    const blockId = str(m.block_id);
+    return blockId !== '' && covers.some((c) => matchesUser(c.user_id) && str(c.block_id) === blockId);
+  });
 }
 
 export function coreGestionActions(drive?: () => DriveApi): Record<string, ActionDef> {
@@ -195,6 +201,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
               leave_request_id: id,
               replacement_mode: mode,
               replacement_user_id: mode === 'full_period' ? str(ctx.payload.replacementUserId) : '',
+              block_materials: Array.isArray(req.block_materials) ? req.block_materials : [],
               block_coverages: coverages.map((c) => ({
                 date: str(c.date),
                 block_id: str(c.block_id),

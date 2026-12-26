@@ -382,8 +382,8 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
 
       {oaCards.length ? (
         <div className="mt-oa-panel">
-          <div className="mt-collapsible" role="button" tabIndex={0} aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOaOpen((v) => !v))}>
-            <div className="mt-badges">
+          <div className="mt-collapsible">
+            <button type="button" className="mt-collapsible-toggle" aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)}>
               <BookMarked size={15} aria-hidden="true" className="navy" />
               <strong>Objetivos de Aprendizaje MINEDUC</strong>
               <span className="mt-badge ok tabular">
@@ -394,13 +394,13 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
                   <Award size={11} aria-hidden="true" /> SIMCE {VINCULO_LABEL[vinculo]}
                 </span>
               ) : null}
-            </div>
+            </button>
             <div className="mt-badges">
               {vinculo ? (
                 <button
+                  type="button"
                   className="mt-btn sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     let store: Storage | null = null;
                     try {
                       store = window.sessionStorage;
@@ -418,10 +418,10 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
                   <Target size={12} aria-hidden="true" /> Pauta SIMCE
                 </button>
               ) : null}
-              <span className="mt-btn sm">
+              <button type="button" className="mt-btn sm" aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)}>
                 {oaOpen ? 'Ocultar OA' : 'Ver OA y Estándares'}
                 {oaOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-              </span>
+              </button>
             </div>
           </div>
           {oaOpen ? (

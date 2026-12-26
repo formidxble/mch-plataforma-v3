@@ -644,8 +644,20 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+.mt-collapsible-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
-  user-select: none;
+  text-align: left;
 }
 .mt-collapsible strong {
   font-size: 13px;

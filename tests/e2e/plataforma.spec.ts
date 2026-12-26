@@ -20,19 +20,23 @@ test.describe('ingreso y sesión', () => {
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
-  test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
-    await login('docente');
-    await expect(page.getByText('Lenguaje')).toBeVisible();
-    await expect(page.getByText('Consejo de profesores')).toBeVisible();
-    const toggle = page.getByRole('button', { name: 'Menú' });
-    const mobile = await toggle.isVisible();
-    if (mobile) await toggle.click();
-    const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-    await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
-    await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
+  test.describe('ingreso docente en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
+
+    test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
+      await login('docente');
+      await expect(page.getByText('Lenguaje')).toBeVisible();
+      await expect(page.getByText('Consejo de profesores')).toBeVisible();
+      const toggle = page.getByRole('button', { name: 'Menú' });
+      const mobile = await toggle.isVisible();
+      if (mobile) await toggle.click();
+      const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+      const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+      await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
+    });
   });
 
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {
@@ -326,43 +330,48 @@ test.describe('gestión', () => {
     await expect(page.getByRole('dialog', { name: 'Daniela Prueba' })).toContainText('44:00');
   });
 
-  test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
-    await login('docente');
-    await goTo(page, 'Permisos administrativos');
-    // Hoy: el docente tiene sus dos bloques y las tablas del año ya existen.
-    await page.getByLabel('Fecha', { exact: true }).fill(todayParts().today);
-    await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
-    const instr = page.getByLabel(/^Indicaciones para/);
-    await expect(instr).toHaveCount(2);
-    await instr.nth(0).fill('Lectura páginas 10 a 12');
-    await instr.nth(1).fill('Guía de fracciones del banco');
-    await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
-    await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
-    const [req] = backend.rows('DB_GESTION', 'leave_requests');
-    expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
-    expect(req!.block_materials).toHaveLength(2);
+  test.describe('permiso en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
 
-    // UTP resuelve (misma pestaña, nueva sesión).
-    await page.getByRole('button', { name: 'Salir' }).click();
-    await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
-    await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
-    await goTo(page, 'Permisos administrativos');
-    await page.getByRole('button', { name: 'Resolver' }).click();
-    const selects = page.getByRole('combobox', { name: /Cobertura/ });
-    await expect(selects).toHaveCount(2);
-    await selects.nth(0).selectOption({ index: 1 });
-    await page.getByRole('button', { name: 'Confirmar' }).click();
-    await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
-    const [abs] = backend.rows('DB_GESTION', 'absences');
-    expect(abs).toMatchObject({ user_id: 'usr_docente', replacement_mode: 'blocks' });
-    expect((abs!.block_coverages as unknown[]).length).toBe(1);
-    expect(backend.rows('DB_GESTION', 'leave_requests')[0]!.status).toBe('aprobada');
+    test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
+      await login('docente');
+      await goTo(page, 'Permisos administrativos');
+      // Día hábil fijo (lunes): el docente tiene sus dos bloques y las tablas del año ya existen.
+      await page.getByLabel('Fecha', { exact: true }).fill('2026-05-04');
+      await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
+      const instr = page.getByLabel(/^Indicaciones para/);
+      await expect(instr).toHaveCount(2);
+      await instr.nth(0).fill('Lectura páginas 10 a 12');
+      await instr.nth(1).fill('Guía de fracciones del banco');
+      await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
+      await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
+      const [req] = backend.rows('DB_GESTION', 'leave_requests');
+      expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
+      expect(req!.block_materials).toHaveLength(2);
+
+      // UTP resuelve (misma pestaña, nueva sesión).
+      await page.getByRole('button', { name: 'Salir' }).click();
+      await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
+      await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await goTo(page, 'Permisos administrativos');
+      await page.getByRole('button', { name: 'Resolver' }).click();
+      const selects = page.getByRole('combobox', { name: /Cobertura/ });
+      await expect(selects).toHaveCount(2);
+      await selects.nth(0).selectOption({ index: 1 });
+      await page.getByRole('button', { name: 'Confirmar' }).click();
+      await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
+      const [abs] = backend.rows('DB_GESTION', 'absences');
+      expect(abs).toMatchObject({ user_id: 'usr_docente', replacement_mode: 'blocks' });
+      expect((abs!.block_coverages as unknown[]).length).toBe(1);
+      expect(backend.rows('DB_GESTION', 'leave_requests')[0]!.status).toBe('aprobada');
+    });
   });
 
   test('reserva de espacio sin cruces', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Pedir espacio');
+    await expect(page.getByRole('heading', { name: 'Pedir espacio', exact: true })).toBeVisible();
     for (let i = todayParts().weekday; i > 5 && i <= 7; i++) await page.getByRole('button', { name: 'Día siguiente' }).click();
     const row = page.locator('.pe-row').filter({ hasText: 'T7' });
     await row.getByRole('button', { name: 'Libre · elegir' }).click();
@@ -511,7 +520,7 @@ test.describe('material', () => {
     const run = `${['12', '345', '678'].join('.')}-5`;
     await page.getByLabel('Texto a verificar').fill(`Guía para Paula Prueba, RUN ${run}, con diagnóstico TEA.`);
     await page.getByRole('button', { name: 'Verificar texto' }).click();
-    await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales.')).toBeVisible();
+    await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales o contenido sensible.')).toBeVisible();
     await expect(page.getByText('RUN o RUT: 1 coincidencia')).toBeVisible();
 
     await page.locator('tr', { has: conMaterial }).getByRole('button', { name: /^Explorar/ }).click();

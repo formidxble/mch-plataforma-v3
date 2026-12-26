@@ -189,7 +189,7 @@ test.describe('mantenimiento', () => {
     expect(json.staffing_teachers!.map((t) => t.id).sort()).toEqual(['stt_ana', 'stt_bruno']);
     json.staffing_teachers!.push({ id: 'stt_nuevo', anio: 2027, nombre: 'Nora Nueva Prueba', horas: { sr_tit: 10 } });
 
-    await page.getByLabel('Elegir DOTACIÓN (JSON o CSV)').setInputFiles({ name: 'DOTACION 2027.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
+    await page.getByLabel('Elegir DOTACIÓN (JSON, CSV o XLSX)').setInputFiles({ name: 'DOTACION 2027.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
     const dlg = page.getByRole('dialog', { name: 'Importar DOTACIÓN 2027' });
     await expect(dlg.getByRole('listitem').filter({ hasText: 'DOTACIÓN · docentes' })).toHaveText('DOTACIÓN · docentes: 3 registros leídos');
     await dlg.getByRole('button', { name: /Importar \d+ registros/ }).click();
@@ -197,9 +197,12 @@ test.describe('mantenimiento', () => {
     expect(backend.rows('DB_CORE', 'staffing_teachers').map((t) => t.id)).toContain('stt_nuevo');
     await dlg.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
 
-    // Un Excel no se lee (ni colores ni negritas): se pide CSV o el JSON exportado.
+    // Un .xlsx corrupto muestra un error claro; los archivos antiguos .xls se rechazan pidiendo .xlsx, CSV o JSON.
     await page.getByLabel('Elegir archivo de horarios').setInputFiles({ name: 'Horarios.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') });
-    await expect(page.getByText('La plataforma no lee archivos de Excel', { exact: false })).toBeVisible();
+    await expect(page.getByText('El archivo no es un Excel .xlsx válido.', { exact: false })).toBeVisible();
+    await page.getByRole('dialog', { name: 'Importar horarios por curso' }).getByRole('button', { name: 'Cancelar' }).click();
+    await page.getByLabel('Elegir archivo de horarios').setInputFiles({ name: 'Horarios.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('xls') });
+    await expect(page.getByText('Solo se admiten archivos .xlsx', { exact: false })).toBeVisible();
   });
 
   test('año, respaldo y plataforma: tabla 65/35, datos del establecimiento y respaldo', async ({ page, login, backend }) => {
@@ -370,7 +373,7 @@ test.describe('mantenimiento', () => {
     page.once('dialog', (d) => void d.accept());
     await page.getByRole('button', { name: 'Vaciar' }).click();
     await expect(page.getByText('0 de 27 h ubicadas')).toBeVisible();
-    expect(sesiones(backend)).toEqual([]);
+    await expect.poll(() => sesiones(backend)).toEqual([]);
   });
 
   test('ocupación de espacios: uso del espacio elegido y resumen', async ({ page, login, backend }) => {

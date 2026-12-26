@@ -81,7 +81,13 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
               <h3>Hoy cubres a otro docente</h3>
               {covers.map(({ a, b }) => {
                 const cov = (Array.isArray(a.block_coverages) ? (a.block_coverages as Rec[]) : []).find((c) => c.date === date && c.block_id === b.id);
-                const mat = cov?.material && typeof cov.material === 'object' ? (cov.material as Record<string, unknown>) : null;
+                const rawMat =
+                  cov?.material && typeof cov.material === 'object'
+                    ? (cov.material as Record<string, unknown>)
+                    : Array.isArray(a.block_materials)
+                      ? ((a.block_materials as Rec[]).find((m) => str(m.block_id) === str(b.id)) ?? null)
+                      : null;
+                const mat = rawMat && typeof rawMat === 'object' ? (rawMat as Record<string, unknown>) : null;
                 const matText = mat ? str(mat.instructions) || str(mat.text) : '';
                 const matLink = mat ? mat.link ?? mat.url : undefined;
                 const atts = attachmentsOf(mat);

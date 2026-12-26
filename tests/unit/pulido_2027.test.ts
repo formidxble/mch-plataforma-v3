@@ -83,10 +83,13 @@ describe('revocación inmediata de JWT (minSessionVer)', () => {
     const freshDocTok = tokenFor('usr_doc', 'docente', ['libro.view_fichas'], 1);
     expect(post('sync', { tables: ['courses'], sinceRev: 0 }, freshDocTok).ok).toBe(true);
 
-    // Desactivar cuenta invalida incluso la nueva versión.
+    // Desactivar cuenta invalida incluso la nueva versión (reutilizando la misma instancia del router).
+    const reused = makeRouter();
+    const callReused = (action: string, payload: Record<string, unknown>, token: string) => reused.handlePost(JSON.stringify({ action, payload, token }));
+    expect(callReused('sync', { tables: ['courses'], sinceRev: 0 }, freshDocTok).ok).toBe(true);
     const docRec2 = coreBook().sync({ sinceRev: 0, tables: ['users'] }).changes.users!.upserts.find((u) => u.id === 'usr_doc')!;
-    post('mutate', { ops: [{ table: 'users', op: 'upsert', id: 'usr_doc', expectedRev: docRec2.rev, data: { ...docRec2, status: 'inactive' } }] }, adminTok);
-    const inactive = post('sync', { tables: ['courses'], sinceRev: 0 }, freshDocTok) as ApiFailure;
+    callReused('mutate', { ops: [{ table: 'users', op: 'upsert', id: 'usr_doc', expectedRev: docRec2.rev, data: { ...docRec2, status: 'inactive' } }] }, adminTok);
+    const inactive = callReused('sync', { tables: ['courses'], sinceRev: 0 }, freshDocTok) as ApiFailure;
     expect(inactive.ok).toBe(false);
     expect(inactive.error.code).toBe('AUTH_INVALID');
   });
@@ -195,5 +198,111 @@ describe('adjuntos de permisos docentes (leave.uploadAttachment / leave.getAttac
     expect(covDownload.ok).toBe(true);
     expect((covDownload.data as { name: string }).name).toBe('guia.pdf');
     expect((post('leave.getAttachment', { fileId: meta.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
+  });
+
+  it('autoriza descarga a reemplazo full_period y a reemplazo asignado después en Hoy, pero rechaza otro bloque o tercero', () => {
+    const docTok = tokenFor('usr_doc', 'docente', []);
+    const utpTok = tokenFor('usr_utp', 'directivo_utp', ['core.gestion_edit']);
+    const covTok = tokenFor('usr_cov', 'docente', []);
+    const otherTok = tokenFor('usr_other', 'docente', []);
+
+    const up = post('leave.uploadAttachment', { name: 'pauta.pdf', mimeType: 'application/pdf', dataBase64: PDF_B64 }, docTok) as ApiSuccess;
+    const meta = up.data as { fileId: string; name: string; mimeType: string; size: number };
+
+    // Caso 1: reemplazo full_period (block_coverages vacío, block_materials preservado en absences).
+    const reqFull = post(
+      'mutate',
+      {
+        ops: [
+          {
+            table: 'leave_requests',
+            op: 'upsert',
+            id: 'req_full',
+            expectedRev: 0,
+            data: {
+              user_id: 'usr_doc',
+              kind: 'administrativo',
+              date_from: '2027-05-04',
+              date_to: '2027-05-04',
+              status: 'pendiente',
+              block_materials: [{ block_id: 'blk_a', text: 'Guía A', url: '', attachments: [meta] }],
+            },
+          },
+        ],
+      },
+      docTok,
+    ) as ApiSuccess;
+    const fullRev = (reqFull.data as { results: { rev: number }[] }).results[0]!.rev;
+    expect(
+      post(
+        'leave.resolve',
+        { id: 'req_full', expectedRev: fullRev, decision: 'aprobada', replacementMode: 'full_period', replacementUserId: 'usr_cov' },
+        utpTok,
+      ).ok,
+    ).toBe(true);
+    expect(post('leave.getAttachment', { fileId: meta.fileId }, covTok).ok).toBe(true);
+    expect((post('leave.getAttachment', { fileId: meta.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
+
+    // Caso 2: solicitud aprobada sin coberturas y luego UTP asigna bloques desde Hoy.
+    const up2 = post('leave.uploadAttachment', { name: 'taller.pdf', mimeType: 'application/pdf', dataBase64: PDF_B64 }, docTok) as ApiSuccess;
+    const meta2 = up2.data as { fileId: string; name: string; mimeType: string; size: number };
+    const reqLate = post(
+      'mutate',
+      {
+        ops: [
+          {
+            table: 'leave_requests',
+            op: 'upsert',
+            id: 'req_late',
+            expectedRev: 0,
+            data: {
+              user_id: 'usr_doc',
+              kind: 'administrativo',
+              date_from: '2027-05-05',
+              date_to: '2027-05-05',
+              status: 'pendiente',
+              block_materials: [{ block_id: 'blk_x', text: 'Taller X', url: '', attachments: [meta2] }],
+            },
+          },
+        ],
+      },
+      docTok,
+    ) as ApiSuccess;
+    const lateRev = (reqLate.data as { results: { rev: number }[] }).results[0]!.rev;
+    const resLate = post(
+      'leave.resolve',
+      { id: 'req_late', expectedRev: lateRev, decision: 'aprobada', replacementMode: 'blocks', blockCoverages: [] },
+      utpTok,
+    ) as ApiSuccess;
+    expect(resLate.ok).toBe(true);
+    const absRec = (resLate.data as { results: { table: string; record: Record<string, unknown> }[] }).results.find((r) => r.table === 'absences')!.record;
+    // Ningún reemplazante aún → ambos rechazados.
+    expect((post('leave.getAttachment', { fileId: meta2.fileId }, covTok) as ApiFailure).error.code).toBe('FORBIDDEN');
+    expect((post('leave.getAttachment', { fileId: meta2.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
+    // UTP asigna desde Hoy: usr_other cubre otro bloque (blk_y), usr_cov cubre blk_x (sin copiar material en coverage).
+    const assigned = post(
+      'mutate',
+      {
+        ops: [
+          {
+            table: 'absences',
+            op: 'upsert',
+            id: absRec.id,
+            expectedRev: absRec.rev,
+            data: {
+              ...absRec,
+              block_coverages: [
+                { date: '2027-05-05', block_id: 'blk_y', start: '10:00', end: '11:30', user_id: 'usr_other' },
+                { date: '2027-05-05', block_id: 'blk_x', start: '08:00', end: '09:30', user_id: 'usr_cov' },
+              ],
+            },
+          },
+        ],
+      },
+      utpTok,
+    );
+    expect(assigned.ok).toBe(true);
+    expect(post('leave.getAttachment', { fileId: meta2.fileId }, covTok).ok).toBe(true);
+    expect((post('leave.getAttachment', { fileId: meta2.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
   });
 });
