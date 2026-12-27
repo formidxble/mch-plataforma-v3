@@ -10,7 +10,7 @@ import { useMaterialBadges } from '../modules/material/navBadges';
 import { useApp, useTables } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
-import { Brand, Modal } from './kit';
+import { APP_VERSION, Brand, Modal, VersionTag } from './kit';
 import { match, navigate, useRoute } from './router';
 
 const Calendario = lazy(() => import('../modules/gestion/Calendario').then((m) => ({ default: m.Calendario })));
@@ -184,6 +184,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         <a className="brand" href="#/hoy">
           <Brand />
           <span className="brand-text">Colegio Marina de Chile</span>
+          <VersionTag />
         </a>
         <nav className="apps" aria-label="Aplicaciones">
           {apps.map((a) => (
@@ -261,7 +262,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 <div className="libro-foot" title={`${displayName(user)} · ${libroRole}`}>
                   <span className="libro-foot-app">
                     <span className="dot" aria-hidden="true" />
-                    <span className="side-label">Libro de Clases · v2</span>
+                    <span className="side-label">Libro de Clases · {APP_VERSION}</span>
                   </span>
                   <span className="side-label libro-foot-user">
                     {displayName(user)} · {libroRole}
