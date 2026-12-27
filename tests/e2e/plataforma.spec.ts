@@ -20,6 +20,16 @@ test.describe('ingreso y sesión', () => {
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
+  test('la etiqueta v3 se ve en el ingreso, la barra superior y la pestaña', async ({ page, backend, login }) => {
+    void backend;
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('v3');
+    await expect(page).toHaveTitle(/v3/);
+    await login('docente');
+    await expect(page.locator('.topbar .version-tag')).toBeVisible();
+    await expect(page.locator('.topbar .version-tag')).toHaveText('v3');
+  });
+
   test.describe('ingreso docente en día hábil', () => {
     test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
 

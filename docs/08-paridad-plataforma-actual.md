@@ -25,7 +25,7 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 
 **Hecho (ramas `feat/marca-navegacion` y `feat/estetica-anterior`):** la plataforma nueva debe verse igual que la actual; solo cambia la velocidad.
 - Variables de marca con esos valores.
-- Barra superior azul marino de 46 px: escudo y «Colegio Marina de Chile», pestañas por aplicación (Actividades · Libro de Clases · Clases y Material), primer nombre y primer apellido del usuario y «Salir». Mantenimiento se abre solo desde el pie del menú de Actividades, en el perfil UTP (pedido del 27-12-2026).
+- Barra superior azul marino de 46 px: escudo, «Colegio Marina de Chile» y la etiqueta «v3» (también en el ingreso y en la pestaña del navegador), pestañas por aplicación (Actividades · Libro de Clases · Clases y Material), primer nombre y primer apellido del usuario y «Salir». Mantenimiento se abre solo desde el pie del menú de Actividades, en el perfil UTP (pedido del 27-12-2026).
 - Menú lateral azul de 248 px por aplicación (Actividades, Clases y Material, Libro de Clases, Mantenimiento):
   - borde dorado de 3 px;
   - encabezado con escudo, título y subtítulo;
@@ -35,7 +35,7 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 - Libro de Clases con el menú lateral de la versión v2 publicada (rama `feat/paridad-libro`):
   - botón amarillo «Nuevo registro» sobre las secciones (acción principal por aplicación: `primaryAction` en `APPS`);
   - secciones «Principal» (Inicio y pendientes, Cursos, Estudiantes) y «Más herramientas» (Registrar, Alertas y agenda, Acuerdos);
-  - pie «Libro de Clases · v2» con el nombre y el perfil del usuario.
+  - pie «Libro de Clases · v3» con el nombre y el perfil del usuario.
 - Encabezado de página con línea dorada; en «Hoy», flechas junto al título y la fecha larga.
 - Botones, campos, tarjetas, tablas, avisos, pestañas segmentadas e indicadores de color (`.stats`/`.stat`).
 - Menú móvil con selector de aplicación.
