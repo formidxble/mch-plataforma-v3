@@ -37,7 +37,7 @@ export function Resumen() {
   return (
     <MantPage
       title={`Mantenimiento ${s.anio}`}
-      lede="Colegio Marina de Chile · base de datos de dotación, sedes, asignación docente, horarios y entrega de carga (solo administración/UTP)."
+      lede="Colegio Marina de Chile v3 · base de datos de dotación, sedes, asignación docente, horarios y entrega de carga (solo administración/UTP)."
       actions={
         <>
           <button className="m-btn" onClick={() => setLinking(true)}>

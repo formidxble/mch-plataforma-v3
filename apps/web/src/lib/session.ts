@@ -81,3 +81,9 @@ export function displayName(u: Pick<SessionUser, 'nombres' | 'apellidos' | 'emai
   const n = `${u.nombres} ${u.apellidos}`.trim();
   return n || u.email;
 }
+
+/** Primer nombre y primer apellido, para la barra superior. */
+export function firstLastName(u: Pick<SessionUser, 'nombres' | 'apellidos' | 'email'>): string {
+  const first = (v: string) => v.trim().split(/\s+/)[0] ?? '';
+  return `${first(u.nombres)} ${first(u.apellidos)}`.trim() || u.email;
+}

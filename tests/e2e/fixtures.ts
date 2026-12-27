@@ -119,7 +119,8 @@ const APP_OF: Record<string, string> = {
 
 /**
  * Abre una sección: en escritorio elige la aplicación en la barra superior y luego la sección del menú
- * lateral; en móvil despliega el menú, elige la aplicación y luego la sección.
+ * lateral; en móvil despliega el menú, elige la aplicación y luego la sección. Mantenimiento no está en la barra:
+ * se entra por el enlace al pie del menú de Actividades.
  */
 export async function goTo(page: Page, label: string) {
   const app = APP_OF[label];
@@ -128,7 +129,19 @@ export async function goTo(page: Page, label: string) {
   const nav = page.getByRole('navigation', { name: 'Navegación principal' });
   // Tras recargar una sesión, la interfaz llega en un módulo diferido.
   await expect(nav).toBeAttached();
-  if (await toggle.isVisible()) {
+  if (app === 'Mantenimiento') {
+    const mobile = await toggle.isVisible();
+    if (mobile) await toggle.click();
+    // Dentro de Mantenimiento el menú ya es el suyo.
+    if (!(await nav.getByRole('link', { name: 'Volver a la plataforma' }).count())) {
+      if (mobile) {
+        const actividades = nav.getByRole('button', { name: 'Actividades', exact: true });
+        if (await actividades.count()) await actividades.click();
+      } else await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: 'Actividades', exact: true }).click();
+      await nav.getByRole('link', { name: 'Mantenimiento', exact: true }).click();
+      if (mobile) await toggle.click();
+    }
+  } else if (await toggle.isVisible()) {
     await toggle.click();
     const switcher = nav.getByRole('button', { name: app, exact: true });
     if (await switcher.count()) await switcher.click();

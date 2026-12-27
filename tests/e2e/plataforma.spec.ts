@@ -20,6 +20,16 @@ test.describe('ingreso y sesión', () => {
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
+  test('la etiqueta v3 se ve en el ingreso, la barra superior y la pestaña', async ({ page, backend, login }) => {
+    void backend;
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('v3');
+    await expect(page).toHaveTitle(/v3/);
+    await login('docente');
+    await expect(page.locator('.topbar .version-tag')).toBeVisible();
+    await expect(page.locator('.topbar .version-tag')).toHaveText('v3');
+  });
+
   test.describe('ingreso docente en día hábil', () => {
     test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
 
@@ -37,6 +47,22 @@ test.describe('ingreso y sesión', () => {
       await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
     });
+  });
+
+  test('barra superior: orden de las aplicaciones, nombre corto y Mantenimiento solo al pie del panel UTP', async ({ page, login, isMobile }) => {
+    test.skip(isMobile, 'En móvil la barra superior no muestra las aplicaciones');
+    await login('admin');
+    const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+    await expect(apps).toHaveText(['Actividades', 'Libro de Clases', 'Clases y Material']);
+    await expect(page.locator('.user-name')).toHaveText('Adela Prueba');
+    const mantenimiento = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Mantenimiento', exact: true });
+    await expect(mantenimiento).toBeVisible();
+    await page.getByRole('button', { name: 'Docente', exact: true }).click();
+    await expect(mantenimiento).toHaveCount(0);
+    await page.getByRole('button', { name: 'UTP', exact: true }).click();
+    await mantenimiento.click();
+    await expect(page.getByRole('link', { name: 'Volver a la plataforma' })).toBeVisible();
+    await expect(apps).toHaveCount(3);
   });
 
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {
