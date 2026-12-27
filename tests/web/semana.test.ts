@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDetail } from '../../apps/web/src/lib/detalle';
 import {
   bulletin,
+  byStartTime,
   meetingKind,
   meetingShortTitle,
   monthCounts,
@@ -100,6 +101,11 @@ describe('semana', () => {
 
   it('orden cronológico: todo el día por hora con los grupos y talleres', () => {
     expect(model.days[1]!.chrono.map((b) => (b.kind === 'event' ? b.e.id : b.kind === 'group' ? b.meeting : b.kind))).toEqual(['cal_e2', 'cal_e1', 'ref', 'PIE', 'tal']);
+  });
+
+  it('las actividades sin hora, o a la misma hora, van en orden alfabético', () => {
+    const list = [r('a', { title: 'Zumba', time: '' }), r('b', { title: 'Taller', time: '09:00' }), r('c', { title: 'Ámbar', time: '' }), r('d', { title: 'Acto', time: '09:00' })];
+    expect(list.sort(byStartTime).map((e) => e.id)).toEqual(['c', 'a', 'd', 'b']);
   });
 
   it('posibles duplicados del mismo día', () => {

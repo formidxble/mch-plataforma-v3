@@ -231,6 +231,13 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: str
   );
 }
 
+/** Versión de la plataforma: la distingue de las anteriores. También va en `index.html` y `manifest.webmanifest`. */
+export const APP_VERSION = 'v3';
+
+export function VersionTag() {
+  return <span className="version-tag">{APP_VERSION}</span>;
+}
+
 /** Emblema: usa `public/escudo.png` si el colegio lo agrega; si no, el monograma. */
 export function Brand({ large }: { large?: boolean }) {
   const [img, setImg] = useState(true);

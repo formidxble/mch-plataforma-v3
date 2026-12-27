@@ -103,7 +103,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  margin: 0 2px 14px;
+  margin: -6px 4px 14px;
 }
 .pchk {
   display: inline-flex;
@@ -176,7 +176,7 @@ button.wk-d:hover:not(:disabled) {
   justify-content: flex-start;
   gap: 2px 8px;
   min-height: 52px;
-  padding: 12px;
+  padding: 14px 12px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -197,7 +197,7 @@ button.wk-d:hover:not(:disabled) {
 .wk-d b {
   font-size: 17px;
   font-weight: 600;
-  color: var(--navy-3);
+  color: var(--navy);
 }
 .wk-d span {
   font-size: 13px;
@@ -233,13 +233,22 @@ button.wk-d.today:hover:not(:disabled) {
 .wk2 .wk-cell {
   position: relative;
   min-height: 90px;
-  padding: 8px 8px 38px;
+  padding: 8px 8px 34px;
 }
 .wk2 .wk-cell.fila-info {
-  min-height: 70px;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+.editing .wk2 .wk-cell.fila-info {
+  min-height: 44px;
+  padding-bottom: 36px;
 }
 .wk2 .wk-cell.fila-tal {
-  background: #fbfbfc;
+  min-height: 0;
+  background: #fbfcfd;
+}
+.wk2 .wk-cell.fila-crono {
+  min-height: 220px;
 }
 .wk2 .wk-cell.fila-tal.fila-ref {
   padding-bottom: 8px;
@@ -946,6 +955,9 @@ button.lnk-hor:hover:not(:disabled) {
 
 /* ---------- Celular ---------- */
 @media (max-width: 760px) {
+  .sem-opc {
+    margin: 0 2px 12px;
+  }
   .wk2 {
     display: block;
   }
@@ -958,6 +970,9 @@ button.lnk-hor:hover:not(:disabled) {
     padding: 12px 12px 14px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+  .wk2 .wk-cell.fila-crono {
+    min-height: 0;
   }
   .wk2 .wk-cell.fila-info:not(:has(.ev, .add)),
   .wk2 .wk-cell.fila-tal:not(:has(.ev, .add)) {

@@ -12,7 +12,7 @@ export function canAny(u: Pick<SessionUser, 'role' | 'perms'>, perms: string[]):
   return perms.some((p) => can(u, p));
 }
 
-/** Aplicaciones de la barra superior (cada una con su menú lateral). */
+/** Aplicaciones de la plataforma (cada una con su menú lateral), en el orden de la barra superior. */
 export type AppId = 'actividades' | 'libro' | 'material' | 'admin';
 
 export interface AppDef {
@@ -28,8 +28,8 @@ export interface AppDef {
 
 export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
-  { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
   { id: 'libro', label: 'Libro de Clases', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit']) } },
+  { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
   { id: 'admin', label: 'Mantenimiento', subtitle: 'Dotación · sedes · horarios' },
 ];
 
@@ -147,9 +147,12 @@ export function forProfile(items: NavItem[], profile: 'utp' | 'docente'): NavIte
   return items.filter((i) => !i.profile || i.profile === profile);
 }
 
-/** Aplicaciones con al menos una sección visible para el usuario. */
+/**
+ * Aplicaciones de la barra superior con al menos una sección visible para el usuario. Mantenimiento no va ahí:
+ * se abre desde el pie del menú lateral de Actividades.
+ */
 export function appsFor(items: NavItem[]): AppDef[] {
-  return APPS.filter((a) => items.some((i) => i.app === a.id));
+  return APPS.filter((a) => a.id !== 'admin' && items.some((i) => i.app === a.id));
 }
 
 /** Aplicación a la que pertenece una ruta (por la sección del menú más larga que la contiene). */
