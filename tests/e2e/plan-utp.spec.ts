@@ -1,0 +1,131 @@
+import { gzipSync } from 'node:zlib';
+import type { Backend } from './backend';
+import { expect, goTo, test } from './fixtures';
+
+// Lunes 8 de marzo de 2027, con 2026 todavía sin cerrar: el plan del año siguiente se trabaja igual.
+test.use({ momento: { today: '2027-03-10', activeYear: 2026 } });
+
+const tarea = (id: string, over: Record<string, unknown> = {}) => ({ id: `plt_${id}`, anio: 2027, codigo: '24', status: 'pendiente', date_start: '2027-03-01', date_end: '2027-03-12', title: `Tarea ${id}`, action: `Acción ${id}`, project: 'DAT', kind: 'U', owner: 'UTP', source: 'INT', check: 'propuesta', product: 'Informe ficticio', note: '', trashed: false, lane: '', ...over });
+const row = (b: Backend, id: string) => b.rows('DB_CORE', 'plan_tasks').find((r) => r.id === `plt_${id}`);
+
+test.describe('plan de trabajo UTP', () => {
+  test('cargar el plan desde el .gs, sin duplicar al repetir', async ({ page, login, backend }) => {
+    const old = (n: number) => ({ id: `MCH27-X-${n}`, p: 'DAT', folder: '24', drive: '24', kind: 'U', title: `Ensayo ${n}`, action: 'Ensayos', start: '2027-03-08', end: '2027-03-12', owner: 'UTP', src: 'DIA', state: 'PENDIENTE', check: 'Propuesta', product: 'Informe', note: '', removed: false });
+    const b64 = gzipSync(JSON.stringify({ tasks: [1, 2, 3].map(old), routes: { 24: 'Carpeta ficticia' } })).toString('base64');
+    const file = { name: 'Code.gs', mimeType: 'text/plain', buffer: Buffer.from(`var SEMILLA = ['${b64}'];`) };
+    await login('utp');
+    await goTo(page, 'Carta Gantt (plan UTP)');
+    await expect(page.getByRole('heading', { name: 'Plan de trabajo UTP 2027' })).toBeVisible();
+    await expect(page.getByText('Aún no hay tareas en el plan 2027.')).toBeVisible();
+    await page.getByRole('button', { name: 'Cargar plan' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cargar plan' });
+    await dialog.getByLabel('Archivos del plan').setInputFiles(file);
+    await expect(dialog.getByRole('status')).toContainText('3 tareas nuevas');
+    await dialog.getByRole('button', { name: 'Cargar', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Por tomar' }).getByRole('button', { name: 'Ensayo 2', exact: true })).toBeVisible();
+    expect(backend.rows('DB_CORE', 'plan_tasks')).toHaveLength(3);
+    await page.getByRole('button', { name: 'Cargar plan' }).click();
+    await dialog.getByLabel('Archivos del plan').setInputFiles(file);
+    await expect(dialog.getByRole('status')).toContainText('0 tareas nuevas · 3 ya están');
+    await expect(dialog.getByRole('button', { name: 'Cargar', exact: true })).toBeDisabled();
+  });
+
+  test('tablero: tomar, delegar a un grupo, recibir y visto bueno, con deshacer', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a'), tarea('b', { owner: 'Orientadora' }), tarea('vieja', { date_start: '2027-02-01', date_end: '2027-02-26' })]);
+    await login('utp');
+    await goTo(page, 'Carta Gantt (plan UTP)');
+    const col = (name: string) => page.getByRole('region', { name });
+    await expect(col('Por tomar')).toContainText('Pendiente de semanas anteriores (1)');
+
+    // Con responsable del equipo se toma directo; si es «UTP», pregunta quién.
+    await page.getByRole('button', { name: 'Tomar: Tarea b' }).click();
+    await expect(col('En curso')).toContainText('Tarea b');
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(col('Por tomar')).toContainText('Tarea b');
+    await page.getByRole('button', { name: 'Tomar: Tarea a' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Jefatura UTP/ }).click();
+    await expect.poll(() => row(backend, 'a')).toMatchObject({ status: 'en_curso', owner: 'Jefatura UTP' });
+
+    await page.getByRole('button', { name: 'Delegar: Tarea a' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delegar' });
+    await dialog.getByLabel('A quién se delega').selectOption('Profesores');
+    await dialog.getByLabel('Entregas esperadas (opcional)').fill('5');
+    await dialog.getByRole('button', { name: 'Delegar' }).click();
+    await expect(col('Esperando a otros')).toContainText('Recibidas 0 de 5');
+    await page.getByRole('button', { name: 'Avance: Tarea a' }).click();
+    await page.getByLabel('Recibidas de 5').fill('3');
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+    await expect(col('Esperando a otros')).toContainText('Recibidas 3 de 5');
+    await page.getByRole('button', { name: 'Recibida: Tarea a' }).click();
+    await page.getByRole('button', { name: 'Visto bueno: Tarea a' }).click();
+    await expect.poll(() => row(backend, 'a')).toMatchObject({ status: 'hecha', lane: '', delegate_to: '' });
+    await expect(page.getByText('Hechas (1)')).toBeVisible();
+  });
+
+  test('dormir, anotar y renombrar a alguien del equipo', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { owner: 'Orientadora', date_end: '2027-04-30' })]);
+    await login('utp');
+    await goTo(page, 'Carta Gantt (plan UTP)');
+    await page.getByRole('button', { name: 'Mostrar' }).click();
+    await page.getByRole('button', { name: 'Dormir: Tarea a' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Próxima semana/ }).click();
+    await expect.poll(() => row(backend, 'a')?.sleep_until).toBe('2027-03-15');
+    await expect(page.getByText('Dormidas (1)')).toBeVisible();
+    await page.getByLabel('Anotar algo para esta semana').fill('Llamar a la imprenta');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('region', { name: 'Por tomar' })).toContainText('Llamar a la imprenta');
+
+    await page.getByRole('button', { name: /^Equipo…/ }).click();
+    const team = page.getByLabel('Equipo principal');
+    await team.fill((await team.inputValue()).replace('Orientadora', 'Olga Ficticia'));
+    await page.getByRole('button', { name: 'Guardar equipo' }).click();
+    await expect.poll(() => row(backend, 'a')?.owner).toBe('Olga Ficticia');
+    expect(backend.rows('DB_CORE', 'plan_config')[0]).toMatchObject({ id: 'plc_2027' });
+  });
+
+  test('Gantt anual: abrir acción, crear fecha, quitar, restaurar y saltar a la semana', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' })]);
+    await login('utp');
+    await goTo(page, 'Carta Gantt (plan UTP)');
+    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    const table = page.getByRole('table');
+    await expect(page.getByText('1 acción · 2 fechas · 0 hechas · 2 por validar')).toBeVisible();
+    await table.getByRole('button', { name: 'Ensayo SIMCE', exact: true }).click();
+    await expect(table.getByRole('button', { name: 'Tarea b', exact: true })).toBeVisible();
+
+    await table.getByRole('button', { name: 'Agregar fecha a Ensayo SIMCE' }).click();
+    const ficha = page.getByRole('dialog', { name: 'Nueva tarea' });
+    await ficha.getByLabel('Reunión, actividad o entrega').fill('Ensayo de agosto');
+    await ficha.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Indica el inicio y el fin.')).toBeVisible();
+    await ficha.getByLabel('Inicio').fill('2027-08-02');
+    await ficha.getByLabel('Fin o entrega').fill('2027-08-06');
+    await ficha.getByRole('button', { name: 'Guardar' }).click();
+    await expect(table.getByRole('button', { name: 'Ensayo de agosto', exact: true })).toBeVisible();
+
+    await table.getByRole('checkbox', { name: 'Seleccionar Tarea b' }).check();
+    await page.getByRole('button', { name: 'Quitar (1)' }).click();
+    await expect.poll(() => row(backend, 'b')?.trashed).toBe(true);
+    await page.getByRole('button', { name: /^Papelera/ }).click();
+    await page.getByRole('checkbox', { name: 'Seleccionar Tarea b' }).check();
+    await page.getByRole('button', { name: 'Restaurar (1)' }).click();
+    await expect.poll(() => row(backend, 'b')?.trashed).toBe(false);
+
+    await page.getByRole('button', { name: /^Todas/ }).click();
+    await table.getByRole('button', { name: 'May', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Semana' })).toHaveValue('2027-05-03');
+    await expect(page.getByRole('region', { name: 'Por tomar' })).toContainText('Tarea b');
+  });
+
+  test('con permiso de solo lectura se consulta y no se edita; un docente no lo ve', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a')]);
+    backend.edit('DB_CORE', 'users', 'usr_conv', { ...backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_conv'), perms: ['core.pme_view'] });
+    await login('conv');
+    await page.goto('/#/plan-utp');
+    await expect(page.getByRole('region', { name: 'Por tomar' })).toContainText('Tarea a');
+    await expect(page.getByRole('button', { name: /^Tomar/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cargar plan' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tarea a', exact: true }).click();
+    await expect(page.getByRole('dialog').getByLabel('Inicio')).toBeDisabled();
+  });
+});

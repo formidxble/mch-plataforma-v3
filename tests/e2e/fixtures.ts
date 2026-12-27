@@ -69,6 +69,7 @@ const APP_OF: Record<string, string> = {
   Calendario: 'Actividades',
   'Parte diario': 'Actividades',
   Coberturas: 'Actividades',
+  'Carta Gantt (plan UTP)': 'Actividades',
   'Carta Gantt (PME)': 'Actividades',
   'Permisos administrativos': 'Actividades',
   'Licencias médicas': 'Actividades',

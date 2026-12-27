@@ -1,0 +1,551 @@
+/* Plan de trabajo UTP: tablero semanal y Gantt anual, sobre las piezas `.act` de Actividades (tramites.css). */
+.plan-page {
+  --k-u: #2563eb;
+  --k-t: #7c3aed;
+  --k-c: #0f8377;
+  --k-e: #c2570c;
+}
+.plan-page .k-U {
+  --k: var(--k-u);
+}
+.plan-page .k-T {
+  --k: var(--k-t);
+}
+.plan-page .k-C {
+  --k: var(--k-c);
+}
+.plan-page .k-E {
+  --k: var(--k-e);
+}
+.plan-page .dot[class*='k-'] {
+  background: var(--k);
+}
+.plan-page .p-ok {
+  color: var(--ok);
+}
+.plan-page .p-ojo {
+  color: var(--warn);
+}
+.plan-page .p-mal {
+  color: var(--danger);
+}
+.plan-page .btn svg {
+  flex: none;
+}
+
+/* ---------- barra superior y filtros ---------- */
+.plan-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.plan-top .pills {
+  margin: 0;
+  min-width: 0;
+}
+.plan-vistas button {
+  min-height: 32px;
+  padding: 4px 14px;
+  white-space: nowrap;
+}
+.plan-filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.plan-filtros select,
+.plan-filtros input {
+  min-width: 0;
+  width: 100%;
+  height: var(--h-input);
+  margin: 0;
+  font-size: 13px;
+}
+.plan-filtros input {
+  grid-column: span 2;
+}
+.plan-filtros select.on {
+  border-color: var(--navy);
+  font-weight: 600;
+}
+.plan-vacio {
+  padding: 36px 20px;
+  text-align: center;
+  color: #475569;
+}
+
+/* ---------- semana y personas ---------- */
+.plan-semana {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.plan-semana select {
+  width: auto;
+  font-weight: 600;
+}
+.plan-semana form {
+  flex: 1 1 260px;
+}
+.plan-semana form input {
+  width: 100%;
+}
+.plan-personas {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+  padding: 1px 1px 4px;
+}
+.act .plan-personas button {
+  flex: none;
+  display: block;
+  min-height: 0;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.act .plan-personas button:hover {
+  background: var(--soft);
+}
+.act .plan-personas button.on {
+  border-color: var(--navy);
+  box-shadow: inset 0 0 0 1px var(--navy);
+}
+.plan-personas small {
+  display: block;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.plan-personas small.p-ojo {
+  color: var(--warn);
+}
+
+/* ---------- tablero ---------- */
+.plan-tablero {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(236px, 1fr));
+  gap: 10px;
+  align-items: start;
+  overflow-x: auto;
+}
+.plan-col {
+  min-height: 280px;
+  max-height: max(440px, calc(100vh - 150px));
+  overflow-y: auto;
+  padding: 0 10px 10px;
+  border-radius: 14px;
+  background: var(--seg);
+}
+.plan-col.sobre {
+  box-shadow: inset 0 0 0 2px var(--navy-2);
+}
+.plan-col h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 10px 0 4px;
+  background: var(--seg);
+  color: var(--navy);
+}
+.plan-col > p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #475569;
+}
+.plan-col h4 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.plan-plazo {
+  margin-top: 7px;
+}
+.plan-card {
+  margin-bottom: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--k);
+  border-radius: 10px;
+  background: #fff;
+}
+.plan-card[draggable='true'] {
+  cursor: grab;
+}
+.plan-card small,
+.plan-fila small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #64748b;
+}
+.act button.plan-tit {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+.act button.plan-tit:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.act button.plan-tit svg {
+  vertical-align: -2px;
+  margin-right: 3px;
+}
+.plan-acc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.act .plan-acc .btn.sm {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.plan-mas {
+  margin-top: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.plan-mas summary {
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plan-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Gantt anual ---------- */
+.plan-barra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.plan-cuenta {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: #64748b;
+}
+.pg-caja {
+  overflow: auto;
+  max-height: 76vh;
+}
+.pg-tabla {
+  width: 100%;
+  min-width: 940px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.pg-tabla th,
+.pg-tabla td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.pg-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 36px;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.pg-tabla thead th:nth-child(1) {
+  left: 0;
+  z-index: 4;
+  width: 270px;
+}
+.pg-tabla thead th:nth-child(2) {
+  width: 136px;
+}
+.pg-tabla thead th:nth-child(4) {
+  width: 132px;
+}
+.pg-tabla tbody th[scope='row'] {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right: 1px solid var(--line);
+}
+/* Las líneas de los meses van en la celda, para que cubran todo el alto de la fila. */
+.pg-tabla .pg-pista {
+  position: relative;
+  padding: 0;
+  background-image: var(--plan-lineas);
+  background-position: var(--plan-pos);
+  background-size: 1px 100%;
+  background-repeat: no-repeat;
+}
+.pg-tabla thead .pg-pista {
+  position: sticky;
+}
+.pg-tabla small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+.pg-tabla small.p-ojo {
+  color: var(--warn);
+}
+.pg-tabla small.p-ok {
+  color: var(--ok);
+}
+.pg-tabla small .dot {
+  width: 8px;
+  height: 8px;
+}
+.pg-grupo th {
+  background: var(--navy) !important;
+  color: #fff;
+  font-weight: 600 !important;
+}
+.pg-codigo th {
+  background: var(--soft) !important;
+  color: var(--navy);
+  font-weight: 600 !important;
+}
+.pg-tit {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pg-tit.sub {
+  padding-left: 22px;
+}
+.pg-tit input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--navy);
+}
+.pg-periodo {
+  white-space: nowrap;
+}
+.act .pg-periodo button.lnk {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--navy-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.act .pg-periodo button.lnk:hover {
+  text-decoration: underline;
+}
+.pg-track {
+  position: relative;
+  min-height: 36px;
+}
+.act button.pg-eje {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: center;
+}
+.act button.pg-eje:hover {
+  background: var(--soft);
+  color: var(--navy);
+}
+.act button.pg-barra {
+  position: absolute;
+  min-width: 6px;
+  min-height: 0;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--k);
+  box-shadow: none;
+}
+.act button.pg-barra:hover:not(:disabled) {
+  background: var(--k);
+  outline: 2px solid var(--gold);
+}
+.act button.pg-barra.hito {
+  width: 10px;
+  height: 10px;
+  margin-top: 1px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.act button.pg-barra.hecha {
+  opacity: 0.35;
+}
+.pg-hoy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--gold);
+  pointer-events: none;
+}
+.pg-ley {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+}
+
+/* ---------- diálogos y aviso ---------- */
+.plan-ficha {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.plan-page dialog.modal .plan-opciones .btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.plan-opciones small {
+  color: #64748b;
+  font-weight: 400;
+}
+.plan-guia h3 {
+  margin: 16px 0 6px;
+  color: var(--navy);
+}
+.plan-guia h3:first-child {
+  margin-top: 0;
+}
+.plan-guia ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.plan-guia li {
+  margin-bottom: 5px;
+}
+.plan-guia dl {
+  margin: 0;
+}
+.plan-guia dl div {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.plan-guia dt {
+  font-weight: 600;
+}
+.plan-guia dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-aviso {
+  position: fixed;
+  z-index: 40;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 94vw;
+  padding: 11px 16px;
+  border-radius: 10px;
+  background: var(--navy-3);
+  color: #fff;
+  font-size: 13.5px;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.3);
+}
+.act .plan-aviso button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #fde68a;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .plan-vistas {
+    width: 100%;
+  }
+  .plan-filtros {
+    grid-template-columns: 1fr 1fr;
+  }
+  .plan-page .page-actions {
+    flex-wrap: wrap;
+  }
+  .plan-tablero {
+    grid-template-columns: repeat(4, 258px);
+  }
+  .act .plan-acc .btn.sm {
+    min-height: 36px;
+  }
+  .plan-cuenta {
+    margin-left: 0;
+  }
+  .pg-tabla {
+    min-width: 860px;
+  }
+  .pg-tabla thead th:nth-child(1) {
+    width: 190px;
+  }
+  .pg-tabla thead th:nth-child(2) {
+    width: 130px;
+  }
+}

@@ -8,12 +8,13 @@
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
+ * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`.
  * - `libro_config` (plantillas, firmantes, metas y normativas del Libro; sin datos de estudiantes): quien usa el Libro.
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
  * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas`; `courses`/`spaces`/`variables` → `core.admin`.
- * - Gestión → `core.gestion_edit`; `pme_*` → `core.pme_edit`; `staffing_*` → `core.dotacion` (validados en `corePrepareOps`).
+ * - Gestión → `core.gestion_edit`; `pme_*` y `plan_*` → `core.pme_edit`; `staffing_*` → `core.dotacion` (validados en `corePrepareOps`).
  * - `class_suspensions` y los datos del personal (`cumpleanos`, `horas`) se validan en `corePrepareOps`.
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
@@ -23,6 +24,7 @@ import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
+import { preparePlanConfig, preparePlanTask } from './plan_rules';
 import { coversFor, normBirthday, normHours, prepareSuspension, sameBlock, validateSpaceBookingOverlaps } from './gestion_rules';
 
 const ALL_STAFF_READ = new Set([
@@ -54,6 +56,8 @@ const WRITE_PERM: Record<string, string[]> = {
   class_suspensions: ['core.gestion_edit'],
   pme_projects: ['core.pme_edit'],
   pme_tasks: ['core.pme_edit'],
+  plan_config: ['core.pme_edit'],
+  plan_tasks: ['core.pme_edit'],
   staffing_config: ['core.dotacion'],
   staffing_teachers: ['core.dotacion'],
   staffing_assignments: ['core.dotacion'],
@@ -85,7 +89,7 @@ function canReadStudents(u: SessionClaims): boolean {
 function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
-  if (table === 'pme_projects' || table === 'pme_tasks') return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
+  if (table.startsWith('pme_') || table.startsWith('plan_')) return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   if (table.startsWith('staffing_')) return anyPerm(u, ['core.dotacion']);
   if (table === 'libro_config') return anyPerm(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']);
   return isAdmin(u);
@@ -258,7 +262,10 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
   return ops.map((op) => {
     // Id fijo por año (`stc_<AAAA>`): si se eliminara, el año no podría volver a crearse con `expectedRev: 0`.
     if (op.table === 'staffing_config' && op.op === 'delete') throw validation('La configuración del año no se elimina: guárdela vacía para reiniciarla', { id: op.id });
+    if (op.table === 'plan_config' && op.op === 'delete') throw validation('El equipo del plan no se elimina: edítelo', { id: op.id });
     if (op.op === 'delete' || !op.data) return op;
+    if (op.table === 'plan_config') return { ...op, data: preparePlanConfig(op.id, op.data) };
+    if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data) };
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
     if (op.table === 'staffing_teachers') return { ...op, data: prepareStaffingTeacher(op.data) };
