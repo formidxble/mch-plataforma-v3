@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
-import { displayName, IdleTracker, needsRefresh, type Session } from '../lib/session';
+import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import { SideStatus } from '../modules/gestion/AccionesPendientes';
 import { Hoy } from '../modules/gestion/Hoy';
 import { useMaterialBadges } from '../modules/material/navBadges';
@@ -171,8 +171,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   // En el pie del Libro de Clases la dirección y UTP aparecen como «Gestión», igual que en la plataforma anterior.
   const libroRole = user.role === 'admin' || user.role === 'directivo_utp' ? 'Gestión' : roleLabel;
-  const hasAdmin = apps.some((a) => a.id === 'admin');
   const canUtp = can(user, 'core.gestion_edit');
+  // Mantenimiento se abre solo desde el panel UTP de Actividades (o desde Actividades, si la persona no tiene ese panel).
+  const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
   const badges = useMaterialBadges(shownApp === 'material', user);
 
   return (
@@ -196,7 +197,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         <div className="top-actions">
           <span className="user-chip" title={roleLabel}>
             <ShieldCheck size={15} aria-hidden="true" />
-            <span className="user-name">{displayName(user)}</span>
+            <span className="user-name">{firstLastName(user)}</span>
           </span>
           <button className="logout" aria-label="Salir" onClick={() => logout()}>
             <LogOut size={15} aria-hidden="true" />
@@ -320,7 +321,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   <ArrowLeft size={14} aria-hidden="true" />
                   <span>Volver a la plataforma</span>
                 </a>
-              ) : hasAdmin && shownApp !== 'material' ? (
+              ) : showAdmin ? (
                 <a className="side-link" href={`#${firstOf('admin')}`} title="Mantenimiento">
                   <Wrench size={14} aria-hidden="true" />
                   <span>Mantenimiento</span>

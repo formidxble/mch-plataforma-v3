@@ -3,8 +3,8 @@ import { anonymize, studentNameParts } from '../../apps/web/src/lib/anonymize';
 import { cellValue, chunks, parseCsv, toRecords } from '../../apps/web/src/lib/csv';
 import { addDays, inRange, isoWeekday, mondayOf, sameWeekday } from '../../apps/web/src/lib/dates';
 import { areasFor, buildEventData, formSpec, kindsFor, validAgreements, validateForm } from '../../apps/web/src/lib/eventForm';
-import { can, navFor, searchNav } from '../../apps/web/src/lib/nav';
-import { IdleTracker, loadSession, needsRefresh, type Session, type SessionUser } from '../../apps/web/src/lib/session';
+import { appsFor, can, navFor, searchNav } from '../../apps/web/src/lib/nav';
+import { firstLastName, IdleTracker, loadSession, needsRefresh, type Session, type SessionUser } from '../../apps/web/src/lib/session';
 import { effectivePerms, type Role } from '../../backends/shared/rbac';
 
 const user = (role: Role, extra: string[] = []): SessionUser => ({ id: `usr_${role}`, email: `${role}@example.cl`, nombres: 'N', apellidos: 'A', role, perms: effectivePerms(role, extra, []), courses: ['crs_1a'], replacesUserId: null });
@@ -49,6 +49,15 @@ describe('navegación por rol', () => {
     expect(navFor(user('asistente_enfermeria')).map((i) => i.path)).not.toContain('/acuerdos');
     const para = navFor(user('paradocente')).filter((i) => i.app === 'libro').map((i) => i.path);
     expect(para).toEqual(['/registro', '/libro/asistencia']);
+  });
+
+  it('barra superior: Actividades, Libro de Clases y Clases y Material; Mantenimiento no va ahí', () => {
+    expect(appsFor(navFor(user('admin'))).map((a) => a.id)).toEqual(['actividades', 'libro', 'material']);
+  });
+
+  it('nombre de la barra: primer nombre y primer apellido', () => {
+    expect(firstLastName({ nombres: 'Ana María', apellidos: 'Prueba Ficticia', email: 'ana@example.cl' })).toBe('Ana Prueba');
+    expect(firstLastName({ nombres: '', apellidos: '', email: 'ana@example.cl' })).toBe('ana@example.cl');
   });
 
   it('admin no recibe libro.protocolos implícito (igual que el servidor)', () => {

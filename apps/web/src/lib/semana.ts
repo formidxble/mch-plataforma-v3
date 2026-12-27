@@ -42,8 +42,8 @@ export function shortName(u: Rec | undefined): string {
   return `${first} ${last}`.trim() || s(u.email);
 }
 
-/** Orden de las actividades de un día: sin hora primero y luego por hora de inicio. */
-export const byStartTime = (a: Rec, b: Rec) => startMinutes(a) - startMinutes(b);
+/** Orden de las actividades de un día: sin hora primero, luego por hora de inicio y, a igual hora, por título. */
+export const byStartTime = (a: Rec, b: Rec) => startMinutes(a) - startMinutes(b) || s(a.title).localeCompare(s(b.title), 'es');
 
 /* ---------- Rutina semanal (`weekly_matrix`) ---------- */
 

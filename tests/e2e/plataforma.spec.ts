@@ -39,6 +39,22 @@ test.describe('ingreso y sesión', () => {
     });
   });
 
+  test('barra superior: orden de las aplicaciones, nombre corto y Mantenimiento solo al pie del panel UTP', async ({ page, login, isMobile }) => {
+    test.skip(isMobile, 'En móvil la barra superior no muestra las aplicaciones');
+    await login('admin');
+    const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+    await expect(apps).toHaveText(['Actividades', 'Libro de Clases', 'Clases y Material']);
+    await expect(page.locator('.user-name')).toHaveText('Adela Prueba');
+    const mantenimiento = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Mantenimiento', exact: true });
+    await expect(mantenimiento).toBeVisible();
+    await page.getByRole('button', { name: 'Docente', exact: true }).click();
+    await expect(mantenimiento).toHaveCount(0);
+    await page.getByRole('button', { name: 'UTP', exact: true }).click();
+    await mantenimiento.click();
+    await expect(page.getByRole('link', { name: 'Volver a la plataforma' })).toBeVisible();
+    await expect(apps).toHaveCount(3);
+  });
+
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {
     void backend;
     await page.addInitScript((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('desconocido@example.cl'));

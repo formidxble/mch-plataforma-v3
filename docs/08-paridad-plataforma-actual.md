@@ -25,7 +25,7 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 
 **Hecho (ramas `feat/marca-navegacion` y `feat/estetica-anterior`):** la plataforma nueva debe verse igual que la actual; solo cambia la velocidad.
 - Variables de marca con esos valores.
-- Barra superior azul marino de 46 px: escudo y «Colegio Marina de Chile», pestañas por aplicación (Actividades · Clases y Material · Libro de Clases · Mantenimiento), nombre del usuario y «Salir».
+- Barra superior azul marino de 46 px: escudo y «Colegio Marina de Chile», pestañas por aplicación (Actividades · Libro de Clases · Clases y Material), primer nombre y primer apellido del usuario y «Salir». Mantenimiento se abre solo desde el pie del menú de Actividades, en el perfil UTP (pedido del 27-12-2026).
 - Menú lateral azul de 248 px por aplicación (Actividades, Clases y Material, Libro de Clases, Mantenimiento):
   - borde dorado de 3 px;
   - encabezado con escudo, título y subtítulo;
