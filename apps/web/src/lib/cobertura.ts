@@ -496,3 +496,222 @@ export function weekDays(date: string): string[] {
   const monday = addDays(date, 1 - isoWeekday(date));
   return [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
 }
+
+const WEEKDAY_NAMES = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+function shortUserLabel(u: Rec | undefined): string {
+  if (!u) return '';
+  const first = s(u.nombres).trim().split(/\s+/)[0] ?? '';
+  const last = s(u.apellidos).trim().split(/\s+/)[0] ?? '';
+  return `${first} ${last}`.trim() || s(u.email);
+}
+
+/**
+ * Conflictos horarios de una persona en una fecha y tramo: ausencia propia, clases u otros bloques ocupados
+ * (sin contar `no_lectivo` ni `colacion` ni cursos sin clases), otra cobertura ya asignada, reuniones o
+ * actividades fijas (`weekly_matrix` con `participant_ids`) y reservas de espacios.
+ */
+export function personConflicts(
+  data: CoverageData,
+  userId: string,
+  date: string,
+  start: string,
+  end: string,
+  opts: { exceptAbsenceId?: string; exceptBookingId?: string; exceptBlockId?: string; blockUserIds?: string[] } = {},
+): string[] {
+  const A = toMin(start);
+  const B = toMin(end);
+  if (!userId || Number.isNaN(A) || Number.isNaN(B) || B <= A) return [];
+  const hit = (st: unknown, en: unknown) => toMin(st) < B && toMin(en) > A;
+  const users = new Map(data.users.map((u) => [u.id, u]));
+  const courses = new Map(data.courses.map((c) => [c.id, c]));
+  const courseLabel = (id: string) => s(courses.get(id)?.name) || id;
+  const out: string[] = [];
+  const add = (msg: string) => {
+    if (msg && !out.includes(msg)) out.push(msg);
+  };
+
+  for (const a of data.absences) {
+    if (a.deleted_at || a.id === opts.exceptAbsenceId || s(a.user_id) !== userId) continue;
+    if (!absenceOn(a, date) || !inJornada(a.jornada, start, end)) continue;
+    const jor = jornadaText(a.jornada);
+    add(`Ausente (${absenceKind(a.kind)}${jor ? `, ${jor}` : ''})`);
+  }
+
+  const uids = new Set(opts.blockUserIds?.length ? opts.blockUserIds : [userId]);
+  for (const b of data.blocks) {
+    if (b.deleted_at || b.id === opts.exceptBlockId || !uids.has(s(b.user_id))) continue;
+    if (!sameWeekday(b.day, date) || !hit(b.start, b.end)) continue;
+    const type = s(b.type);
+    if (type === 'no_lectivo' || type === 'colacion') continue;
+    if (type === 'clase') {
+      if (suspensionFor(data, b.course_id, date, b.start, b.end)) continue;
+      const what = [courseLabel(s(b.course_id)), s(b.subject)].filter(Boolean).join(' · ');
+      add(`Clase ${what} (${s(b.start)}–${s(b.end)})`);
+    } else {
+      const label = type === 'codocencia' ? 'Co-docencia PIE' : type === 'recurso' ? 'Aula de recursos' : s(b.subject) || type;
+      const cid = s(b.course_id);
+      add(`${label}${cid ? ` ${courseLabel(cid)}` : ''} (${s(b.start)}–${s(b.end)})`);
+    }
+  }
+
+  for (const a of data.absences) {
+    if (a.deleted_at || a.id === opts.exceptAbsenceId || !absenceOn(a, date)) continue;
+    for (const x of affectedBlocks(data, a, date)) {
+      if (x.cover?.user_id !== userId || !hit(x.block.start, x.block.end)) continue;
+      const absentWho = shortUserLabel(users.get(s(a.user_id))) || s(a.name) || 'docente';
+      const where = courseLabel(s(x.block.course_id)) || s(x.block.subject);
+      add(`Ya cubre a ${absentWho} en ${where} (${s(x.block.start)}–${s(x.block.end)})`);
+    }
+  }
+
+  for (const m of data.matrix) {
+    if (m.deleted_at || !sameWeekday(m.day, date) || !hit(m.start, m.end)) continue;
+    if ((s(m.valid_from) && date < s(m.valid_from)) || (s(m.valid_to) && date > s(m.valid_to)) || list(m.excluded_dates).includes(date)) continue;
+    if (!list(m.participant_ids).includes(userId)) continue;
+    add(`Reunión/actividad fija: ${s(m.title)} (${s(m.start)}–${s(m.end)})`);
+  }
+
+  for (const r of data.bookings) {
+    if (r.deleted_at || r.id === opts.exceptBookingId || s(r.date) !== date || s(r.user_id) !== userId || !hit(r.start, r.end)) continue;
+    add(`Reserva de espacio (${s(r.start)}–${s(r.end)})`);
+  }
+
+  return out;
+}
+
+/**
+ * Conflictos de un reemplazo de período completo (`full_period`) a lo largo de los días hábiles del rango
+ * de la ausencia (hasta 60 días hábiles), deduplicando los conflictos recurrentes por día de semana.
+ */
+export function replacementConflicts(data: CoverageData, absence: Rec, replacerId: string): string[] {
+  const from = s(absence.date_from);
+  const to = s(absence.date_to) || from;
+  if (!replacerId || !from) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (msg: string) => {
+    if (msg && !seen.has(msg)) {
+      seen.add(msg);
+      out.push(msg);
+    }
+  };
+  const seenAbsences = new Set<string>();
+  let checked = 0;
+  for (let d = from; d <= to && checked < 60; d = addDays(d, 1)) {
+    const wd = isoWeekday(d);
+    if (wd > 5) continue;
+    checked++;
+    for (const other of data.absences) {
+      if (other.deleted_at || other.id === absence.id || s(other.user_id) !== replacerId || !absenceOn(other, d)) continue;
+      if (seenAbsences.has(other.id)) continue;
+      seenAbsences.add(other.id);
+      const of = s(other.date_from);
+      const ot = s(other.date_to) || of;
+      add(`Ausente del ${of} al ${ot} (${absenceKind(other.kind)})`);
+    }
+    const dayPrefix = WEEKDAY_NAMES[wd] ?? '';
+    for (const x of affectedBlocks(data, absence, d)) {
+      const conflicts = personConflicts(data, replacerId, d, s(x.block.start), s(x.block.end), { exceptAbsenceId: absence.id });
+      for (const msg of conflicts) {
+        if (msg.startsWith('Ausente (')) continue;
+        add(dayPrefix ? `${dayPrefix}: ${msg}` : msg);
+      }
+    }
+  }
+  return out;
+}
+
+export interface CicloSharedRow {
+  key: string;
+  label: string;
+  detail: string;
+  teacherIds: string[];
+  pieIds: string[];
+  room: string;
+}
+
+/**
+ * Electivos y bloques compartidos del ciclo que traslapan el tramo horario (para decidir coberturas en `CicloModal`).
+ */
+export function cicloSharedBlocks(data: CoverageData, date: string, start: string, end: string, ciclo: string, spaces?: Map<string, Rec>): CicloSharedRow[] {
+  const A = toMin(start);
+  const B = toMin(end);
+  if (Number.isNaN(A) || Number.isNaN(B) || B <= A) return [];
+  const hit = (st: unknown, en: unknown) => toMin(st) < B && toMin(en) > A;
+  const courseMap = new Map(data.courses.map((c) => [c.id, c]));
+  const roomName = (spaceId: string) => (spaceId ? s(spaces?.get(spaceId)?.name) || spaceId : '');
+  const relevant = data.blocks.filter((b) => !b.deleted_at && sameWeekday(b.day, date) && hit(b.start, b.end));
+  const map = new Map<string, { label: string; detail: string; teachers: Set<string>; pies: Set<string>; rooms: Set<string> }>();
+  const ensure = (key: string, label: string, detail: string) => {
+    let row = map.get(key);
+    if (!row) {
+      row = { label, detail, teachers: new Set(), pies: new Set(), rooms: new Set() };
+      map.set(key, row);
+    }
+    return row;
+  };
+
+  // 1) Electivos (ej. «Electivo 1 · Física»).
+  if (!ciclo || ciclo === 'media') {
+    for (const b of relevant) {
+      const el = electiveOf(b.subject);
+      if (!el) continue;
+      if (b.type !== 'clase' && b.type !== 'codocencia') continue;
+      const row = ensure(`el:${el}`, el, s(b.subject));
+      const uid = s(b.user_id);
+      if (uid) (b.type === 'codocencia' ? row.pies : row.teachers).add(uid);
+      const rm = roomName(s(b.space_id));
+      if (rm) row.rooms.add(rm);
+    }
+  }
+
+  // 2) Bloques de clase compartidos sin curso asignado.
+  for (const b of relevant) {
+    if (b.type !== 'clase' || s(b.course_id) || !s(b.subject) || electiveOf(b.subject)) continue;
+    const bCiclo = cicloKey(b.ciclo);
+    if (ciclo && ciclo !== 'media' && bCiclo !== ciclo) continue;
+    const key = `noc:${norm(b.subject)}`;
+    const row = ensure(key, s(b.subject).trim(), 'Sin curso asignado');
+    if (s(b.user_id)) row.teachers.add(s(b.user_id));
+    const rm = roomName(s(b.space_id));
+    if (rm) row.rooms.add(rm);
+  }
+
+  // 3) Bloques compartidos por 2 o más cursos del mismo ciclo (mismo docente y asignatura).
+  const sharedByTeacher = new Map<string, { subject: string; teacherId: string; courses: Set<string>; rooms: Set<string> }>();
+  for (const b of relevant) {
+    if (b.type !== 'clase' || !s(b.course_id) || electiveOf(b.subject)) continue;
+    const course = courseMap.get(s(b.course_id));
+    if (ciclo && cicloKey(course?.ciclo) !== ciclo) continue;
+    const uid = s(b.user_id);
+    if (!uid) continue;
+    const subj = s(b.subject).trim();
+    const k = `${uid}|${norm(subj)}`;
+    let entry = sharedByTeacher.get(k);
+    if (!entry) {
+      entry = { subject: subj || 'Bloque compartido', teacherId: uid, courses: new Set(), rooms: new Set() };
+      sharedByTeacher.set(k, entry);
+    }
+    entry.courses.add(s(course?.name) || s(b.course_id));
+    const rm = roomName(s(b.space_id) || s(course?.sala_id));
+    if (rm) entry.rooms.add(rm);
+  }
+  for (const [k, entry] of sharedByTeacher) {
+    if (entry.courses.size < 2) continue;
+    const row = ensure(`sh:${k}`, entry.subject, [...entry.courses].join(', '));
+    row.teachers.add(entry.teacherId);
+    for (const rm of entry.rooms) row.rooms.add(rm);
+  }
+
+  return [...map.entries()]
+    .map(([key, row]) => ({
+      key,
+      label: row.label,
+      detail: row.detail,
+      teacherIds: [...row.teachers],
+      pieIds: [...row.pies],
+      room: [...row.rooms].join(', '),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+}

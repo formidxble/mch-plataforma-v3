@@ -123,6 +123,8 @@ function cellClass(i: DocItem) {
   if (i.tipo === 'actividad') return 'is-act';
   if (i.tipo === 'COLACION') return 'is-col';
   if (i.tipo === 'bloqueo') return 'is-bloq';
+  if (i.tipo === 'CODOC' || i.tipo === 'AULAREC') return 'is-codoc';
+  if (i.tipo === 'APOD' || i.tipo === 'GESTION' || i.tipo === 'TURNO') return 'is-gest';
   return 'is-nl';
 }
 

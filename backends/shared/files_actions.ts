@@ -69,7 +69,7 @@ export function fileActions(opts: FileActionsOptions): Record<string, ActionDef>
         // `year` (libros anuales): documento de un año cerrado, con el alcance de cursos que tenía ese año.
         const year = ctx.schema.books[opts.bookKey]?.sharding === 'yearly' ? ctx.payload.year : undefined;
         const scope = Number.isInteger(year) ? claimsForYear(u, year as number, ctx.activeYear()) : u;
-        const rec = (ctx.openBook(opts.bookKey, year).sync({ sinceRev: 0, tables: [opts.table] }).changes[opts.table]?.upserts ?? []).find((r) => r.id === id);
+        const rec = ctx.openBook(opts.bookKey, year).readByIds(opts.table, [id]).get(id);
         const visible: HeadlessRecord | null = rec ? opts.readFilter(scope)(opts.table, rec) : null;
         if (!visible || visible.restricted === true || typeof visible.drive_id !== 'string' || visible.drive_id === '') {
           throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');

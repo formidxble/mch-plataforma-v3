@@ -1488,6 +1488,60 @@ ul.plain {
 .palette-list button:hover:not(:disabled) {
   background: var(--seg);
 }
+/* Cambios en espera por falta de conexión y salida en curso */
+.bars {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+}
+.stalled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #d9a441;
+  border-radius: 12px;
+  background: #fff7e6;
+  color: #5c3d00;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+}
+/* Queda sobre la barra de conexión si coinciden. */
+.stalled.rejected {
+  flex-direction: column;
+  align-items: stretch;
+  border-color: #d08585;
+  background: #fdf0f0;
+  color: #6b1d1d;
+}
+.rejected-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.85);
+  font-weight: 600;
+  text-align: center;
+}
+
 .toasts {
   position: fixed;
   bottom: 1rem;
@@ -1497,6 +1551,8 @@ ul.plain {
   gap: 0.5rem;
   z-index: 100;
   max-width: min(420px, calc(100vw - 2rem));
+  /* Solo informan: nunca tapan un botón que quede debajo. */
+  pointer-events: none;
 }
 .toast {
   background: var(--navy-3);
@@ -1521,6 +1577,11 @@ ul.plain {
 
 /* Móvil (≥ 390 px): las aplicaciones y secciones pasan al menú desplegable */
 @media (max-width: 900px) {
+  /* Con una barra pendiente abajo, los avisos suben para no taparla. */
+  .bars:not(:empty) ~ .toasts {
+    top: 4.5rem;
+    bottom: auto;
+  }
   .shell,
   .shell.collapsed {
     --sidebar: 300px;
@@ -2020,6 +2081,7 @@ ul.plain {
   .page-actions,
   .filters,
   .toasts,
+  .bars,
   button {
     display: none !important;
   }

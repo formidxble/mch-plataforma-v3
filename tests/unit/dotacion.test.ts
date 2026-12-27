@@ -193,6 +193,46 @@ describe('API_CORE · planificación de dotación', () => {
     expect(code(post(DOC, 'mutate', { ops: [ses('sts_3', {})] }))).toBe('FORBIDDEN');
     expect(code(post(DOC, 'sync', { tables: ['staffing_sessions'] }))).toBe('FORBIDDEN');
   });
+
+  it('conserva bloque (1-3 h) en asignaciones y acepta tipos ampliados de bloques docentes y actividades', () => {
+    const cfgOp = {
+      table: 'staffing_config',
+      op: 'upsert',
+      id: 'stc_2027',
+      expectedRev: 0,
+      data: {
+        anio: 2027,
+        actividades: [
+          { id: 'prep', titulo: 'Preparación', tipo: 'preparacion', dias: [0], ini: '08:00', fin: '09:30', destino: 'todos' },
+          { id: 'aten', titulo: 'Atención apoderados', tipo: 'atencion', dias: [1], ini: '15:00', fin: '16:00', destino: 'todos' },
+          { id: 'reun', titulo: 'Reunión ciclo', tipo: 'reunion', dias: [2], ini: '15:00', fin: '16:00', destino: 'todos' },
+          { id: 'cola', titulo: 'Colaboración', tipo: 'colaboracion', dias: [3], ini: '15:00', fin: '16:00', destino: 'todos' },
+          { id: 'colc', titulo: 'Colación', tipo: 'colacion', dias: [4], ini: '13:30', fin: '14:00', destino: 'todos' },
+        ],
+      },
+    };
+    expect(code(post(UTP, 'mutate', { ops: [cfgOp] }))).toBe('OK');
+    expect(
+      code(
+        post(UTP, 'mutate', {
+          ops: [
+            teacher('stt_a', {
+              bloques: [
+                { id: 'b1', dia: 0, ini: '08:00', fin: '09:00', tipo: 'CODOC', titulo: 'Codocencia' },
+                { id: 'b2', dia: 1, ini: '09:00', fin: '10:00', tipo: 'AULAREC', titulo: 'Aula recursos' },
+                { id: 'b3', dia: 2, ini: '10:00', fin: '11:00', tipo: 'APOD', titulo: 'Apoderados' },
+                { id: 'b4', dia: 3, ini: '11:00', fin: '12:00', tipo: 'GESTION', titulo: 'Gestión' },
+                { id: 'b5', dia: 4, ini: '12:00', fin: '13:00', tipo: 'TURNO', titulo: 'Turno' },
+              ],
+            }),
+            assignment('sta_b', { bloque: 3 }),
+          ],
+        }),
+      ),
+    ).toBe('OK');
+    expect(rows(UTP, 'staffing_assignments').find((r) => r.id === 'sta_b')?.bloque).toBe(3);
+    expect(code(post(UTP, 'mutate', { ops: [assignment('sta_bad', { bloque: 4 })] }))).toBe('VALIDATION_ERROR');
+  });
 });
 
 describe('API_CORE · borrar un año de dotación y restaurar su respaldo', () => {

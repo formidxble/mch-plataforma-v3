@@ -38,10 +38,6 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
   const enabled = opts.enabled ?? true;
   const active = info.activeYear;
   const g = useTables(tables, { enabled });
-  const version = useSyncExternalStore(
-    (cb) => sync.subscribe(cb),
-    () => sync.getVersion(),
-  );
   const tablesKey = tables.join(',');
   const datesKey = dates.join(',');
   const archivedKey = (info.archivedYears ?? []).join(',');
@@ -53,6 +49,12 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
     const p = bookPlan(tablesKey.split(','), y, active, archivedKey ? archivedKey.split(',').map(Number) : []);
     return { years: y, plan: p, planKey: [...p.keys()].join(',') };
   }, [tablesKey, datesKey, active, archivedKey]);
+
+  const watchEntries = useMemo(() => [...plan.entries()].map(([year, ts]) => ({ year, tables: ts })), [plan]);
+  const tablesVersion = useSyncExternalStore(
+    useCallback((cb) => (enabled ? sync.subscribeBookTables(watchEntries, cb) : () => {}), [sync, enabled, watchEntries]),
+    useCallback(() => (enabled ? sync.getBookTablesVersion(watchEntries) : ''), [sync, enabled, watchEntries]),
+  );
 
   /** Trae los libros que no son el activo. Los cerrados no cambian: basta una vez por sesión. */
   const loadOthers = useCallback(
@@ -110,9 +112,9 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
       ready: years.every((y) => ['ok', 'none'].includes(status(y))),
       missing: others.filter((y) => status(y) === 'error'),
     };
-    // `version` cambia con cada actualización del cliente de sincronización.
+    // `tablesVersion` cambia solo cuando cambia alguna tabla suscrita.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, sync, enabled, active, tablesKey, datesKey, planKey, failed, g.error]);
+  }, [tablesVersion, sync, enabled, active, tablesKey, datesKey, planKey, failed, g.error]);
 
   const { refresh: refreshActive } = g;
   const refresh = useCallback(async () => {

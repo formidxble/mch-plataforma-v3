@@ -46,7 +46,7 @@ test.describe('actividades: semana, calendario y formulario', () => {
     expect(backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toMatchObject({ section: 'UTP' });
     await card.getByRole('button', { name: 'Eliminar' }).click();
     await expect(card).toHaveCount(0);
-    expect(backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toBeUndefined();
+    await expect.poll(() => backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toBeUndefined();
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Actividad restaurada.')).toBeVisible();
     await expect(card).toHaveCount(1);
@@ -225,7 +225,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await expect(end.getByLabel('Deja de hacerse desde')).toHaveValue(tuesday);
     await end.getByRole('button', { name: 'Desde esa fecha en adelante' }).click();
     await expect(page.locator('.undo-bar')).toContainText('Deja de hacerse desde el');
-    expect(matrix('mtx_t')).toMatchObject({ valid_to: monday });
+    await expect.poll(() => matrix('mtx_t')).toMatchObject({ valid_to: monday });
     await expect(page.locator('.k-tal').filter({ hasText: 'Talleres extraescolares' })).toHaveCount(0);
   });
 });

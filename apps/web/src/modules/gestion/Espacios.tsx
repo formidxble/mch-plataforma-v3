@@ -13,7 +13,7 @@ import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
-import { byId, str, useApp, useTables } from '../../ui/context';
+import { byId, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Check as CheckBox, Modal, Select, Status, TextInput } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
 import { PHead, Pill } from './PHead';
@@ -157,7 +157,7 @@ export function Espacios() {
 }
 
 function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: SpaceData; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
-  const { user, info, sync, run } = useApp();
+  const { user, info, queue } = useApp();
   const [booking, setBooking] = useState(false);
   const occ = occupancy(space.id, data, monday);
   const days = weekOf(monday);
@@ -166,7 +166,7 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
   const week = data.bookings.filter((b) => b.space_id === space.id && days.includes(str(b.date))).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
   const rows = BLOQUES.filter((r) => (r.code !== 'M8' && r.code !== 'T7') || [1, 2, 3, 4, 5].some((d) => occ.has(`${r.code}|${d}`)));
   const gestion = can(user, 'core.gestion_edit');
-  const cancel = (b: Rec) => window.confirm('¿Cancelar la reserva?') && void run(() => sync.mutate([{ table: 'space_bookings', op: 'delete', id: b.id, expectedRev: b.rev }]), 'Reserva cancelada.');
+  const cancel = (b: Rec) => window.confirm('¿Cancelar la reserva?') && void queue([{ table: 'space_bookings', op: 'delete', id: b.id, expectedRev: b.rev }], { okText: 'Reserva cancelada.' });
   return (
     <Modal title={str(space.name)} onClose={onClose} wide>
       <div className="org">
@@ -252,6 +252,9 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
 
 function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: string; date: string; bookings: Rec[]; courses: Rec[]; onClose: () => void }) {
   const { user, info, sync, run } = useApp();
+  // Id fijo mientras la ventana está abierta: reintentar no duplica la reserva.
+  const [id] = useState(() => newId('res_'));
+  const [busy, once] = useOnce();
   const first = date < todayIso() ? todayIso() : date;
   const [f, setF] = useState({ date: isClosedDate(first, info.activeYear) ? `${info.activeYear}-01-01` : first, start: '08:00', end: '09:30', course_id: '', activity: '' });
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -260,7 +263,7 @@ function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: s
   const valid = toMin(f.start) < toMin(f.end) && !clash && !closed;
   const save = async () => {
     if (!valid) return;
-    const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id: newId('res_'), expectedRev: 0, data: { ...f, space_id: spaceId, user_id: user.id } }]), 'Reserva registrada.');
+    const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id, expectedRev: 0, data: { ...f, space_id: spaceId, user_id: user.id } }]), 'Reserva registrada.');
     if (ok) onClose();
   };
   return (
@@ -282,8 +285,8 @@ function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: s
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={save} disabled={!valid}>
-            Reservar
+          <button onClick={() => void once(save)} disabled={!valid || busy}>
+            {busy ? 'Reservando…' : 'Reservar'}
           </button>
         </div>
       </div>
@@ -292,7 +295,7 @@ function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: s
 }
 
 function SpaceEditor({ record, building, users, onClose }: { record: Rec | null; building: string; users: Rec[]; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { commit } = useApp();
   const [f, setF] = useState({
     name: str(record?.name),
     edificio: str(record?.edificio) || building,
@@ -309,8 +312,8 @@ function SpaceEditor({ record, building, users, onClose }: { record: Rec | null;
     setTried(true);
     if (!f.name.trim()) return;
     const data = { ...(record ? ownFields(record) : {}), ...f, name: f.name.trim(), orden: f.orden === '' ? '' : Number(f.orden), capacidad: f.capacidad === '' ? '' : Number(f.capacidad) };
-    const ok = await run(() => sync.mutate([{ table: 'spaces', op: 'upsert', id: record?.id ?? newId('spc_'), expectedRev: record?.rev ?? 0, data }]), 'Espacio guardado.');
-    if (ok) onClose();
+    commit([{ table: 'spaces', op: 'upsert', id: record?.id ?? newId('spc_'), expectedRev: record?.rev ?? 0, data }], 'Espacio guardado.');
+    onClose();
   };
   return (
     <Modal title={record ? `Editar ${str(record.name)}` : 'Nuevo espacio'} onClose={onClose}>

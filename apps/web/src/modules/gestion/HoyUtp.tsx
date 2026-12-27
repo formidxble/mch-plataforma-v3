@@ -2,14 +2,15 @@
  * Hoy (perfil UTP), como en la plataforma publicada: planeación de la semana, ausencias con las propuestas de
  * reemplazo de cada tramo, actividades del día y parte diario.
  */
-import { Check as CheckIcon, GanttChart, Mail, Pencil, Plus, User, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, Check as CheckIcon, GanttChart, Mail, Pencil, Plus, User, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   absenceKind,
   assignCover,
   blockCode,
   candidates,
   cicloKey,
+  cicloSharedBlocks,
   type Candidate,
   type Cover,
   type CoverageData,
@@ -19,6 +20,7 @@ import {
   jornadaText,
   modeOf,
   noClassesReason,
+  personConflicts,
   setNote,
   toMin,
   type Tramo,
@@ -28,21 +30,24 @@ import {
   weekDays,
 } from '../../lib/cobertura';
 import { isClosedDate } from '../../lib/anios';
+import { shortList } from '../../lib/choques';
 import { dayName, formatDate, sameWeekday } from '../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
+import { can } from '../../lib/nav';
 import { courseShort } from '../../lib/parteDiario';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
-import type { Rec } from '../../lib/sync';
+import type { MutateResultItem, Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm } from './ActividadForm';
-import { AbsenceEditor } from './Coberturas';
+import { AbsenceEditor } from './Ausencia';
 import { DayBar } from './DayBar';
 import './hoy.css';
 import { ParteDiarioModal } from './ParteDiarioModal';
+import { Resolve } from './Permisos';
 
 export { shortName };
 
@@ -50,6 +55,7 @@ export { shortName };
 const GESTION_TABLES = ['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'space_bookings', 'school_weeks', 'pme_tasks', 'pme_projects', 'leave_requests'];
 
 export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) => void }) {
+  const { user } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
   const g = useBooks(GESTION_TABLES, [date]);
   const closed = isClosedDate(date, g.active);
@@ -70,8 +76,10 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
   );
   const [editAbs, setEditAbs] = useState<Rec | 'new' | null>(null);
   const [parte, setParte] = useState(false);
+  const [reopenParte, setReopenParte] = useState(false);
+  const [resolveReq, setResolveReq] = useState<Rec | null>(null);
   const summary = daySummary(data, date);
-  const pendingRequests = (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente');
+  const pendingRequests = (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente' && r.user_id !== user.id);
 
   return (
     <section className="page hoy">
@@ -86,9 +94,22 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
             <h3>
               Solicitudes de permiso <span className="ch-meta">{pendingRequests.length} pendiente{pendingRequests.length > 1 ? 's' : ''}</span>
             </h3>
-            <a className="btn sm" href="#/permisos">
-              Revisar
+            <a className="btn sm" href="#/permisos-adm">
+              Ver todas
             </a>
+          </div>
+          <div className="sol-list">
+            {pendingRequests.slice(0, 5).map((r) => (
+              <div key={r.id} className="sol-item">
+                <span>
+                  <b>{shortName(users.get(str(r.user_id))) || 'Funcionario'}</b> · {absenceKind(r.kind)} · {dayMonth(str(r.date_from))}
+                  {str(r.date_to) && str(r.date_to) !== str(r.date_from) ? ` al ${dayMonth(str(r.date_to))}` : ''}
+                </span>
+                <button type="button" className="btn sm dark" onClick={() => setResolveReq(r)}>
+                  Resolver
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       ) : null}
@@ -164,26 +185,113 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
               ? undefined
               : () => {
                   setParte(false);
+                  setReopenParte(true);
                   setEditAbs('new');
                 }
           }
         />
       ) : null}
-      {editAbs ? <AbsenceEditor record={editAbs === 'new' ? null : editAbs} users={core.data.users ?? []} defaultDate={date} onClose={() => setEditAbs(null)} /> : null}
+      {editAbs ? (
+        <AbsenceEditor
+          record={editAbs === 'new' ? null : editAbs}
+          users={core.data.users ?? []}
+          defaultDate={date}
+          onClose={() => {
+            setEditAbs(null);
+            if (reopenParte) {
+              setReopenParte(false);
+              setParte(true);
+            }
+          }}
+        />
+      ) : null}
+      {resolveReq ? <Resolve request={resolveReq} onClose={() => setResolveReq(null)} /> : null}
     </section>
   );
 }
 
+interface PlanUndo {
+  id: string;
+  title: string;
+  prevStatus: string;
+  rev: number;
+  pending?: Promise<MutateResultItem[] | undefined>;
+}
+
 function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]; users: Map<string, Rec>; readOnly: boolean }) {
+  const { user, sync, queue } = useApp();
   const days = weekDays(date);
   const [who, setWho] = useState('');
+  const [undo, setUndo] = useState<PlanUndo | null>(null);
+  const canEditPme = !readOnly && can(user, 'core.pme_edit');
   const mon = days[0]!;
   const fri = days[4]!;
+  const yearPrefix = date.slice(0, 4);
   const week = tasks
     .filter((t) => str(t.status) !== 'hecha' && str(t.date_start) <= fri && (str(t.date_end) || str(t.date_start)) >= mon)
     .sort((a, b) => str(a.date_end).localeCompare(str(b.date_end)));
-  const responsibles = [...new Set(week.map((t) => str(t.responsible_id)).filter(Boolean))];
+  const overduePrev = tasks
+    .filter((t) => {
+      if (str(t.status) === 'hecha') return false;
+      const start = str(t.date_start);
+      const end = str(t.date_end) || start;
+      return !!end && end < mon && (start.startsWith(yearPrefix) || end.startsWith(yearPrefix));
+    })
+    .sort((a, b) => str(a.date_end || a.date_start).localeCompare(str(b.date_end || b.date_start)));
+  const responsibles = [...new Set([...week, ...overduePrev].map((t) => str(t.responsible_id)).filter(Boolean))];
   const shown = who ? week.filter((t) => t.responsible_id === who) : week;
+  const shownLate = who ? overduePrev.filter((t) => t.responsible_id === who) : overduePrev;
+
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  const markDone = (t: Rec) => {
+    const latest = sync.get('pme_tasks', t.id) ?? t;
+    const prevStatus = str(latest.status) || 'pendiente';
+    const pending = queue(
+      [{ table: 'pme_tasks', op: 'upsert', id: t.id, expectedRev: latest.rev, data: { ...latest, status: 'hecha' } }],
+      { okText: 'Tarea marcada como hecha.' },
+    );
+    const entry: PlanUndo = { id: t.id, title: str(t.title), prevStatus, rev: latest.rev, pending };
+    setUndo(entry);
+    void pending.then((res) => {
+      const nextRev = res?.[0]?.rev;
+      if (nextRev === undefined) setUndo((u) => (u === entry ? null : u));
+      else setUndo((u) => (u === entry ? { ...u, rev: nextRev } : u));
+    });
+  };
+
+  const restoreTask = () => {
+    if (!undo) return;
+    const { id, prevStatus, rev } = undo;
+    setUndo(null);
+    const latest = sync.get('pme_tasks', id);
+    if (!latest) return;
+    void queue(
+      [{ table: 'pme_tasks', op: 'upsert', id, expectedRev: latest.rev ?? rev, data: { ...latest, status: prevStatus } }],
+      { okText: 'Tarea reabierta.' },
+    );
+  };
+
+  const renderItem = (t: Rec, late: boolean) => (
+    <li key={t.id} className={`plan-item${late ? ' late' : ''}`}>
+      {canEditPme ? (
+        <label className="plan-chk" title="Marcar hecha">
+          <input type="checkbox" aria-label={`Marcar hecha: ${str(t.title)}`} checked={false} onChange={() => markDone(t)} />
+        </label>
+      ) : null}
+      <div className="plan-body">
+        <b>{str(t.title)}</b>
+        <small>
+          {shortName(users.get(str(t.responsible_id))) || 'Sin responsable'} · hasta {formatDate(t.date_end || t.date_start)}
+        </small>
+      </div>
+    </li>
+  );
+
   return (
     <div className="card g-card">
       <div className="g-ch">
@@ -212,23 +320,30 @@ function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]
           </a>
         </div>
       </div>
+      {undo ? (
+        <div className="plan-undo" role="status">
+          <span>Completada: {undo.title}</span>
+          <button type="button" className="lnk" onClick={restoreTask}>
+            Deshacer
+          </button>
+        </div>
+      ) : null}
       {shown.length ? (
-        <ul className="plan-list">
-          {shown.map((t) => (
-            <li key={t.id} className={str(t.date_end) < date ? 'late' : ''}>
-              <b>{str(t.title)}</b>
-              <small>
-                {shortName(users.get(str(t.responsible_id))) || 'Sin responsable'} · hasta {formatDate(t.date_end)}
-              </small>
-            </li>
-          ))}
-        </ul>
+        <ul className="plan-list">{shown.map((t) => renderItem(t, str(t.date_end || t.date_start) < date))}</ul>
       ) : (
         <div className="okbox">
           <CheckIcon size={18} aria-hidden="true" />
           <p>Sin tareas pendientes esta semana.</p>
         </div>
       )}
+      {shownLate.length ? (
+        <div className="plan-late-wrap">
+          <h4 className="plan-late-head">
+            Atrasadas de semanas previas <span className="tag pink">{shownLate.length}</span>
+          </h4>
+          <ul className="plan-list">{shownLate.map((t) => renderItem(t, true))}</ul>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -292,7 +407,7 @@ function AbsenceCard({ a, date, data, users, courses, spaces, readOnly, onEdit }
 }
 
 function TramoRow({ a, t, date, data, users, courses, spaces, readOnly }: Omit<CardProps, 'onEdit'> & { t: Tramo }) {
-  const { sync, run } = useApp();
+  const { sync, queue } = useApp();
   const [more, setMore] = useState(false);
   const [other, setOther] = useState(false);
   const [note, setNoteOpen] = useState(false);
@@ -302,9 +417,12 @@ function TramoRow({ a, t, date, data, users, courses, spaces, readOnly }: Omit<C
   const room = str(spaces.get(str(t.block.space_id) || str(course?.sala_id))?.name);
   const nameOf = (id: string) => shortName(users.get(id));
 
-  const save = (block_coverages: unknown, okText: string) =>
-    run(() => sync.mutate([{ table: 'absences', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, replacement_mode: modeOf(a), block_coverages } }]), okText);
-  const cover = (c: Cover | null) => void save(assignCover(a, date, t.blocks, c), c ? 'Reemplazo asignado.' : 'Reemplazo quitado.');
+  const save = (build: (latest: Rec) => unknown, okText: string) => {
+    const latest = sync.get('absences', a.id) ?? a;
+    const block_coverages = build(latest);
+    void queue([{ table: 'absences', op: 'upsert', id: a.id, expectedRev: latest.rev, data: { ...latest, replacement_mode: modeOf(latest), block_coverages } }], { okText });
+  };
+  const cover = (c: Cover | null) => save((latest) => assignCover(latest, date, t.blocks, c), c ? 'Reemplazo asignado.' : 'Reemplazo quitado.');
 
   const all = t.cover || readOnly ? [] : candidates(data, date, t.start, t.end, unit, a.id);
   const { shown, rest } = visibleCandidates(all);
@@ -413,18 +531,18 @@ function TramoRow({ a, t, date, data, users, courses, spaces, readOnly }: Omit<C
           })}
         </Modal>
       ) : null}
-      {other ? <OtherName users={data.users} onClose={() => setOther(false)} onPick={(c) => (setOther(false), cover(c))} /> : null}
+      {other ? <OtherName users={data.users} date={date} start={t.start} end={t.end} data={data} exceptAbsenceId={a.id} onClose={() => setOther(false)} onPick={(c) => (setOther(false), cover(c))} /> : null}
       {note ? (
         <NoteEditor
           value={t.note}
           onClose={() => setNoteOpen(false)}
           onSave={(v) => {
             setNoteOpen(false);
-            void save(setNote(a, date, t.block, v), 'Nota guardada.');
+            save((latest) => setNote(latest, date, t.block, v), 'Nota guardada.');
           }}
         />
       ) : null}
-      {ciclo ? <CicloModal block={t.block} date={date} start={t.start} end={t.end} data={data} users={users} courses={courses} onClose={() => setCiclo(false)} /> : null}
+      {ciclo ? <CicloModal block={t.block} date={date} start={t.start} end={t.end} data={data} users={users} courses={courses} spaces={spaces} onClose={() => setCiclo(false)} /> : null}
     </div>
   );
 }
@@ -466,10 +584,29 @@ function CandidateRow({ c, users, onPick }: { c: Candidate; users: Map<string, R
   );
 }
 
-function OtherName({ users, onClose, onPick }: { users: Rec[]; onClose: () => void; onPick: (c: Cover) => void }) {
+function OtherName({
+  users,
+  date,
+  start,
+  end,
+  data,
+  exceptAbsenceId,
+  onClose,
+  onPick,
+}: {
+  users: Rec[];
+  date: string;
+  start: string;
+  end: string;
+  data: CoverageData;
+  exceptAbsenceId: string;
+  onClose: () => void;
+  onPick: (c: Cover) => void;
+}) {
   const [v, setV] = useState('');
   const active = users.filter((u) => u.status !== 'inactive');
   const match = active.find((u) => shortName(u).toLowerCase() === v.trim().toLowerCase() || `${str(u.nombres)} ${str(u.apellidos)}`.toLowerCase() === v.trim().toLowerCase());
+  const conflicts = useMemo(() => (match ? personConflicts(data, match.id, date, start, end, { exceptAbsenceId }) : []), [match, data, date, start, end, exceptAbsenceId]);
   return (
     <Modal title="Asignar reemplazo" onClose={onClose}>
       <div className="form">
@@ -483,6 +620,14 @@ function OtherName({ users, onClose, onPick }: { users: Rec[]; onClose: () => vo
           ))}
         </datalist>
         {v.trim() ? <p className="muted sm">{match ? 'Funcionario de la nómina.' : 'No está en la nómina: queda como texto libre.'}</p> : null}
+        {conflicts.length ? (
+          <div className="alert warn" role="status">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>
+              <b>Conflicto horario en {start}–{end}:</b> {shortList(conflicts).join(' · ')}
+            </span>
+          </div>
+        ) : null}
         <div className="modal-foot">
           <button className="btn dark" disabled={!v.trim()} onClick={() => onPick(match ? { user_id: match.id } : { name: v.trim() })}>
             Asignar
@@ -517,12 +662,33 @@ function NoteEditor({ value, onClose, onSave }: { value: string; onClose: () => 
 }
 
 /** Qué tiene cada curso del ciclo en ese tramo (para decidir quién cubre). */
-function CicloModal({ block, date, start, end, data, users, courses, onClose }: { block: Rec; date: string; start: string; end: string; data: CoverageData; users: Map<string, Rec>; courses: Map<string, Rec>; onClose: () => void }) {
+function CicloModal({
+  block,
+  date,
+  start,
+  end,
+  data,
+  users,
+  courses,
+  spaces,
+  onClose,
+}: {
+  block: Rec;
+  date: string;
+  start: string;
+  end: string;
+  data: CoverageData;
+  users: Map<string, Rec>;
+  courses: Map<string, Rec>;
+  spaces: Map<string, Rec>;
+  onClose: () => void;
+}) {
   const ciclo = cicloKey(courses.get(str(block.course_id))?.ciclo) || (unitOf(block).startsWith('E') ? 'media' : '');
   const A = toMin(start);
   const B = toMin(end);
   const list = data.courses.filter((c) => cicloKey(c.ciclo) === ciclo).sort((x, y) => Number(x.orden ?? 0) - Number(y.orden ?? 0));
   const at = (c: Rec) => data.blocks.filter((b) => b.course_id === c.id && sameWeekday(b.day, date) && toMin(b.start) < B && toMin(b.end) > A);
+  const shared = useMemo(() => cicloSharedBlocks(data, date, start, end, ciclo, spaces), [data, date, start, end, ciclo, spaces]);
   const day = dayName(date);
   return (
     <Modal title={`${str(courses.get(str(block.course_id))?.ciclo) || 'Ciclo'} · ${day.charAt(0).toUpperCase()}${day.slice(1)} ${start}–${end}`} onClose={onClose} wide>
@@ -551,6 +717,37 @@ function CicloModal({ block, date, start, end, data, users, courses, onClose }: 
           );
         })}
       </div>
+      {shared.length ? (
+        <div className="ciclo-shared">
+          <h4>Electivos y bloques compartidos</h4>
+          <table className="ciclo-tbl">
+            <thead>
+              <tr>
+                <th>Grupo</th>
+                <th>Docentes</th>
+                <th>PIE</th>
+                <th>Sala</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shared.map((row) => {
+                const isSel = row.label === unitOf(block) || row.detail === str(block.subject);
+                return (
+                  <tr key={row.key} className={isSel ? 'sel' : ''}>
+                    <td>
+                      <b>{row.label}</b>
+                      {row.detail && row.detail !== row.label ? <small className="muted"> · {row.detail}</small> : null}
+                    </td>
+                    <td>{row.teacherIds.map((id) => shortName(users.get(id))).filter(Boolean).join(', ') || '—'}</td>
+                    <td>{row.pieIds.map((id) => shortName(users.get(id))).filter(Boolean).join(', ') || '—'}</td>
+                    <td>{row.room || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </Modal>
   );
 }

@@ -150,22 +150,21 @@ export const AGR_LABEL: Record<string, string> = Object.fromEntries(AGR_STATUS.m
 const AGR_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { pendiente: 'warn', en_proceso: 'info', cumplido: 'ok', no_cumplido: 'danger', reprogramado: 'neutral' };
 
 export function AgreementsList({ agreements, label }: { agreements: Rec[]; label?: (a: Rec) => string }) {
-  const { user, sync, run } = useApp();
+  const { user, queue } = useApp();
   const today = todayIso();
   const sorted = agreements.slice().sort((a, b) => str(a.due_date).localeCompare(str(b.due_date)));
   const update = (a: Rec, status: string, due?: string) =>
-    run(
-      () =>
-        sync.mutate([
-          {
-            table: 'agreements',
-            op: 'upsert',
-            id: a.id,
-            expectedRev: a.rev,
-            data: { ...a, status, ...(due ? { due_date: due } : {}), history: [...(Array.isArray(a.history) ? a.history : []), { at: Date.now(), by: user.id, from: a.status, to: status }] },
-          },
-        ]),
-      'Acuerdo actualizado.',
+    queue(
+      [
+        {
+          table: 'agreements',
+          op: 'upsert',
+          id: a.id,
+          expectedRev: a.rev,
+          data: { ...a, status, ...(due ? { due_date: due } : {}), history: [...(Array.isArray(a.history) ? a.history : []), { at: Date.now(), by: user.id, from: a.status, to: status }] },
+        },
+      ],
+      { okText: 'Acuerdo actualizado.' },
     );
   return (
     <Table

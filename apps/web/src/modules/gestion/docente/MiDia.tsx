@@ -1,0 +1,231 @@
+/**
+ * Vista «Mi día» del portal docente: horario del día, coberturas asignadas con material/adjuntos descargables,
+ * actividades del día, cumpleaños y accesos rápidos a permisos y espacios.
+ */
+import { MapPin, User } from 'lucide-react';
+import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
+import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
+import { birthdaysBetween } from '../../../lib/gestionDiaria';
+import { blockKind, DIAS, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
+import { shortName } from '../../../lib/semana';
+import type { Rec } from '../../../lib/sync';
+import { YearNotice } from '../../../ui/books';
+import { byId, str, useApp } from '../../../ui/context';
+import { ExternalLink, Status } from '../../../ui/kit';
+import { DayBar, nextWorkday, stepWorkday } from '../DayBar';
+import { AttachmentChips, attachmentsOf } from '../leaveAttachments';
+import { DateNav, PHead } from '../PHead';
+import { byEventOrder, DocEvent, idsFor, KIND_LABEL, periodText, StatusTag, useDocenteData, useMe, VerComo } from './comun';
+import './docente.css';
+
+export function MiDia({ date, setDate }: { date: string; setDate: (d: string) => void }) {
+  const { user } = useApp();
+  const { me } = useMe();
+  const d = useDocenteData([date]);
+  const users = byId(d.users);
+  const courses = byId(d.courses);
+  const spaces = byId(d.spaces);
+  const person = users.get(me);
+  const wd = isoWeekday(date);
+  const mine = myCourses(d.blocks, d.courses, me);
+  const blocks = mergeBlocks(d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && sameWeekday(b.day, date) && b.type !== 'colacion'));
+  const bookings = d.bookings.filter((r) => r.date === date && r.user_id === me).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const covers = d.absences
+    .filter((a) => absenceOn(a, date))
+    .flatMap((a) =>
+      d.blocks
+        .filter((b) => b.user_id === a.user_id && sameWeekday(b.day, date) && b.type === 'clase' && inJornada(a.jornada, b.start, b.end))
+        .map((b) => ({ a, b, c: coverOf(a, date, b) }))
+        .filter((x) => x.c?.user_id === me),
+    )
+    .sort((x, y) => toMin(x.b.start) - toMin(y.b.start));
+  const susp = d.suspensions.filter((x) => absenceOn(x, date) && (Array.isArray(x.courses) ? (x.courses as string[]) : []).some((c) => mine.includes(c)));
+  const events = d.events.filter((e) => e.date === date);
+  const mineEv = (e: Rec) => Array.isArray(e.courses) && (e.courses as string[]).some((c) => mine.includes(c));
+  const list = [...events].sort((a, b) => Number(mineEv(b)) - Number(mineEv(a)) || byEventOrder(a, b));
+  const bdays = birthdaysBetween(d.users, date, date);
+  const today = todayIso();
+  const recent = d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= addDays(today, -7)));
+  const year = Number(date.slice(0, 4)) || undefined;
+
+  return (
+    <section className="page org docente">
+      <DayBar date={date} onChange={setDate} weeks={d.weeks} />
+      <PHead
+        title={date === today ? 'Mi día' : DIAS[wd] || 'Fin de semana'}
+        sub={`${longDate(date)}${person ? ` · ${shortName(person)}` : ''}`}
+        actions={<DateNav label={date === today ? 'Hoy' : 'Ir a hoy'} prevLabel="Día anterior" nextLabel="Día siguiente" onPrev={() => setDate(stepWorkday(date, -1))} onNext={() => setDate(stepWorkday(date, 1))} onToday={() => setDate(nextWorkday())} />}
+      />
+      <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <YearNotice g={d.g} />
+      <VerComo users={d.users} />
+      {wd > 5 ? (
+        <div className="card empty-card">
+          <p>Fin de semana.</p>
+        </div>
+      ) : !d.ready ? null : (
+        <>
+          {susp.length ? (
+            <div className="alert info">
+              <b>Sin clases hoy:</b>{' '}
+              {susp
+                .map((x) => {
+                  const ids = (x.courses as string[]).filter((c) => mine.includes(c));
+                  return `${ids.map((c) => str(courses.get(c)?.name) || c).join(', ')}${x.reason ? ` (${str(x.reason)})` : ''}`;
+                })
+                .join(' · ')}
+            </div>
+          ) : null}
+          {covers.length ? (
+            <div className="card g-card dc-cubre">
+              <h3>Hoy cubres a otro docente</h3>
+              {covers.map(({ a, b }) => {
+                const cov = (Array.isArray(a.block_coverages) ? (a.block_coverages as Rec[]) : []).find((c) => c.date === date && c.block_id === b.id);
+                const rawMat =
+                  cov?.material && typeof cov.material === 'object'
+                    ? (cov.material as Record<string, unknown>)
+                    : Array.isArray(a.block_materials)
+                      ? ((a.block_materials as Rec[]).find((m) => str(m.block_id) === str(b.id) && (!str(m.date) || str(m.date) === date)) ?? null)
+                      : null;
+                const mat = rawMat && typeof rawMat === 'object' ? (rawMat as Record<string, unknown>) : null;
+                const matText = mat ? str(mat.instructions) || str(mat.text) : '';
+                const matLink = mat ? mat.link ?? mat.url : undefined;
+                const atts = attachmentsOf(mat);
+                return (
+                  <div key={`${a.id}${b.id}`} className="md-it g-rojo">
+                    <b>
+                      {str(b.start)}–{str(b.end)}
+                    </b>
+                    <div>
+                      <strong>
+                        {str(courses.get(str(b.course_id))?.name) || str(b.course_id)} · {str(b.subject)}
+                      </strong>
+                      <small>
+                        en lugar de {shortName(users.get(str(a.user_id)))} · {str(spaces.get(spaceOfBlock(b, courses))?.name) || 'sala por definir'}
+                      </small>
+                      {cov?.note ? (
+                        <small className="dc-nota">
+                          <b>Nota:</b> {str(cov.note)}
+                        </small>
+                      ) : null}
+                      {matText ? (
+                        <small className="dc-nota">
+                          <b>Material:</b> {matText}
+                        </small>
+                      ) : null}
+                      {matLink ? (
+                        <small className="dc-nota">
+                          <ExternalLink href={matLink}>Abrir enlace de material</ExternalLink>
+                        </small>
+                      ) : null}
+                      <AttachmentChips items={atts} year={year} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="dc-grid">
+            <div className="card g-card">
+              <h3>Mi horario</h3>
+              {blocks.length ? (
+                blocks.map((b) => {
+                  const k = blockKind(b.type);
+                  const sin = b.type === 'clase' && !!suspensionFor(d, b.course_id, date, b.start, b.end);
+                  const course = courses.get(str(b.course_id));
+                  const title = b.type === 'clase' ? `${course ? `${str(course.name)} · ` : ''}${str(b.subject)}` : `${k.label}${course ? ` · ${str(course.name)}` : ''}`;
+                  return (
+                    <div key={b.id} className={`md-it ${k.cls} ${sin ? 'sin' : ''}`}>
+                      <b>
+                        {str(b.start)}–{str(b.end)}
+                      </b>
+                      <div>
+                        <strong>{title}</strong>
+                        <small>
+                          {sin ? 'Curso sin clases · ' : ''}
+                          {str(spaces.get(spaceOfBlock(b, courses))?.name)}
+                          {b.user_id !== me ? ' · horario del titular' : ''}
+                        </small>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="muted">No tienes horas registradas este día.</p>
+              )}
+              {bookings.length ? (
+                <>
+                  <h4>Mis reservas de espacios</h4>
+                  {bookings.map((r) => (
+                    <div key={r.id} className="md-it pink">
+                      <b>
+                        {str(r.start)}–{str(r.end)}
+                      </b>
+                      <div>
+                        <strong>{str(spaces.get(str(r.space_id))?.name)}</strong>
+                        <small>{[str(courses.get(str(r.course_id))?.name), str(r.group), str(r.activity) || str(r.subject)].filter(Boolean).join(' · ')}</small>
+                      </div>
+                    </div>
+                  ))}
+                </>
+              ) : null}
+            </div>
+            <div className="col">
+              <div className="card g-card">
+                <h3>Actividades del día</h3>
+                {list.length ? (
+                  <ul className="dc-ev">
+                    {list.map((e) => (
+                      <DocEvent key={e.id} e={e} mine={mineEv(e)} spaces={spaces} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted sm">Sin actividades registradas.</p>
+                )}
+                {bdays.length ? (
+                  <>
+                    <h4>🎂 Cumpleaños</h4>
+                    <div className="g-chips">
+                      {bdays.map((x) => (
+                        <span key={x.user.id} className="chip cum">
+                          {shortName(x.user)}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+              <div className="card g-card">
+                <h3>¿Necesitas un día administrativo?</h3>
+                {recent.length ? (
+                  recent.slice(0, 3).map((r) => (
+                    <div key={r.id} className="md-it">
+                      <b>{periodText(r)}</b>
+                      <div>
+                        <strong>{KIND_LABEL[str(r.kind)] ?? str(r.kind)}</strong>
+                        {r.resolution ? <small>{str(r.resolution)}</small> : null}
+                      </div>
+                      <StatusTag r={r} />
+                    </div>
+                  ))
+                ) : (
+                  <p className="muted sm">Solicítalo aquí y deja el material para cada bloque que se debe cubrir.</p>
+                )}
+                <a className="btn wide" href="#/permisos">
+                  <User size={15} aria-hidden="true" /> Solicitar permiso
+                </a>
+              </div>
+              <div className="card g-card">
+                <h3>¿Necesitas un espacio?</h3>
+                <p className="muted sm">Sala de computación, gimnasio, biblioteca y más: elige el día y los bloques libres.</p>
+                <a className="btn dark wide" href="#/pedir-espacio">
+                  <MapPin size={15} aria-hidden="true" /> Pedir espacio
+                </a>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -7,6 +7,7 @@ import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOp
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type Selection } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
+import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
@@ -381,8 +382,8 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
 
       {oaCards.length ? (
         <div className="mt-oa-panel">
-          <div className="mt-collapsible" role="button" tabIndex={0} aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOaOpen((v) => !v))}>
-            <div className="mt-badges">
+          <div className="mt-collapsible">
+            <button type="button" className="mt-collapsible-toggle" aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)}>
               <BookMarked size={15} aria-hidden="true" className="navy" />
               <strong>Objetivos de Aprendizaje MINEDUC</strong>
               <span className="mt-badge ok tabular">
@@ -393,17 +394,34 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
                   <Award size={11} aria-hidden="true" /> SIMCE {VINCULO_LABEL[vinculo]}
                 </span>
               ) : null}
-            </div>
+            </button>
             <div className="mt-badges">
               {vinculo ? (
-                <button className="mt-btn sm" onClick={(e) => (e.stopPropagation(), navigate('/curriculo'))}>
+                <button
+                  type="button"
+                  className="mt-btn sm"
+                  onClick={() => {
+                    let store: Storage | null = null;
+                    try {
+                      store = window.sessionStorage;
+                    } catch {
+                      store = null;
+                    }
+                    saveCurriculoTarget(store, {
+                      curso: sel.curso,
+                      asignatura: asigBase,
+                      ...(sel.unidad ? { unidad: sel.unidad } : {}),
+                    });
+                    navigate('/curriculo');
+                  }}
+                >
                   <Target size={12} aria-hidden="true" /> Pauta SIMCE
                 </button>
               ) : null}
-              <span className="mt-btn sm">
+              <button type="button" className="mt-btn sm" aria-expanded={oaOpen} onClick={() => setOaOpen((v) => !v)}>
                 {oaOpen ? 'Ocultar OA' : 'Ver OA y Estándares'}
                 {oaOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-              </span>
+              </button>
             </div>
           </div>
           {oaOpen ? (

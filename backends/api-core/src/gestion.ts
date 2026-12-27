@@ -5,15 +5,19 @@
  *   de cada bloque en el mismo lote atómico (`core.gestion_edit`).
  * - `public.webFeed` (GET público): eventos `web` del calendario, solo campos públicos, en caché 20 min.
  */
+import { assertDriveId, readFile, uploadFile } from '../../shared/drive_v3';
 import { ApiError, validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
+import type { DriveApi } from '../../shared/types';
+import { coversFor, sameBlock } from './gestion_rules';
 import { coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const WEBFEED_TTL_SECONDS = 20 * 60;
 const WEBFEED_PAST_DAYS = 7;
+export const LEAVE_ATTACHMENTS_FOLDER_PROP = 'LEAVE_ATTACHMENTS_FOLDER_ID';
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -67,8 +71,68 @@ function isWeb(v: unknown): boolean {
   return v === true || v === 'true' || v === 'TRUE' || v === 'SI' || v === 'Sí' || v === 'SÍ' || v === 1;
 }
 
-export function coreGestionActions(): Record<string, ActionDef> {
+function materialHasFile(material: unknown, fileId: string): boolean {
+  if (!material || typeof material !== 'object') return false;
+  const atts = (material as Record<string, unknown>).attachments;
+  return Array.isArray(atts) && atts.some((a) => !!a && typeof a === 'object' && (a as Record<string, unknown>).fileId === fileId);
+}
+
+function canReadLeaveAttachment(u: SessionClaims, row: HeadlessRecord, table: 'leave_requests' | 'absences', fileId: string): boolean {
+  const isStaffManager = isAdmin(u) || hasPerm(u, 'core.gestion_edit');
+  const isOwner = row.user_id === u.sub;
+  if (table === 'leave_requests') {
+    const mats = Array.isArray(row.block_materials) ? row.block_materials : [];
+    if (!mats.some((m) => materialHasFile(m, fileId))) return false;
+    return isStaffManager || isOwner;
+  }
+  const covers = Array.isArray(row.block_coverages) ? (row.block_coverages as Record<string, unknown>[]) : [];
+  const mats = Array.isArray(row.block_materials) ? (row.block_materials as Record<string, unknown>[]) : [];
+  const matchingCovers = covers.filter((c) => materialHasFile(c.material, fileId));
+  const matchingMats = mats.filter((m) => materialHasFile(m, fileId));
+  if (matchingCovers.length === 0 && matchingMats.length === 0) return false;
+  if (isStaffManager || isOwner) return true;
+  if (coversFor(u, row.replacement_user_id)) return true;
+  if (matchingCovers.some((c) => coversFor(u, c.user_id))) return true;
+  return matchingMats.some((m) => covers.some((c) => coversFor(u, c.user_id) && sameBlock(m, c)));
+}
+
+export function coreGestionActions(drive?: () => DriveApi): Record<string, ActionDef> {
   return {
+    'leave.uploadAttachment': {
+      handler(ctx) {
+        const u = ctx.user;
+        if (!u) throw new ApiError('AUTH_REQUIRED', 'Debe iniciar sesión.');
+        if (!drive) throw new ApiError('INTERNAL_ERROR', 'Servicio Drive no disponible.');
+        const folderId = ctx.deps.props.get(LEAVE_ATTACHMENTS_FOLDER_PROP);
+        if (!folderId) throw new ApiError('INTERNAL_ERROR', `${LEAVE_ATTACHMENTS_FOLDER_PROP} no configurado.`);
+        const p = ctx.payload;
+        const file = uploadFile(drive(), { name: p.name, mimeType: p.mimeType, dataBase64: p.dataBase64, folderId });
+        ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'leave.uploadAttachment', table: 'leave_requests', record_id: file.id, summary: `bytes=${file.size}` }]);
+        return { ok: true, data: { fileId: file.id, name: file.name, mimeType: file.mimeType, size: file.size } };
+      },
+    },
+
+    'leave.getAttachment': {
+      handler(ctx) {
+        const u = ctx.user;
+        if (!u) throw new ApiError('AUTH_REQUIRED', 'Debe iniciar sesión.');
+        if (!drive) throw new ApiError('INTERNAL_ERROR', 'Servicio Drive no disponible.');
+        const folderId = ctx.deps.props.get(LEAVE_ATTACHMENTS_FOLDER_PROP);
+        if (!folderId) throw new ApiError('INTERNAL_ERROR', `${LEAVE_ATTACHMENTS_FOLDER_PROP} no configurado.`);
+        const fileId = assertDriveId(ctx.payload.fileId, 'fileId');
+        const year = Number.isInteger(ctx.payload.year) ? (ctx.payload.year as number) : ctx.activeYear();
+        const requests = datedRows(ctx, 'leave_requests', year);
+        const absences = datedRows(ctx, 'absences', year);
+        const allowed =
+          requests.some((r) => canReadLeaveAttachment(u, r, 'leave_requests', fileId)) ||
+          absences.some((a) => canReadLeaveAttachment(u, a, 'absences', fileId));
+        if (!allowed) throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso.');
+        const res = readFile(drive(), fileId, { allowedFolderIds: [folderId] });
+        ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'leave.getAttachment', table: 'leave_requests', record_id: fileId, summary: `bytes=${res.meta.size}` }]);
+        return { ok: true, data: { name: res.meta.name, mimeType: res.meta.mimeType, dataBase64: res.dataBase64 } };
+      },
+    },
+
     'coverage.candidates': {
       handler(ctx) {
         requireGestion(ctx.user);
@@ -116,9 +180,7 @@ export function coreGestionActions(): Record<string, ActionDef> {
           const mode = ctx.payload.replacementMode ?? 'blocks';
           if (mode !== 'blocks' && mode !== 'full_period' && mode !== 'none') throw validation('replacementMode inválido', { field: 'replacementMode' });
           const coverages = Array.isArray(ctx.payload.blockCoverages) ? (ctx.payload.blockCoverages as Record<string, unknown>[]) : [];
-          const materials = new Map(
-            (Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : []).map((m) => [str(m.block_id), m]),
-          );
+          const materials = Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : [];
           ops.push({
             table: 'absences',
             op: 'upsert',
@@ -134,13 +196,14 @@ export function coreGestionActions(): Record<string, ActionDef> {
               leave_request_id: id,
               replacement_mode: mode,
               replacement_user_id: mode === 'full_period' ? str(ctx.payload.replacementUserId) : '',
+              block_materials: Array.isArray(req.block_materials) ? req.block_materials : [],
               block_coverages: coverages.map((c) => ({
                 date: str(c.date),
                 block_id: str(c.block_id),
                 start: str(c.start),
                 end: str(c.end),
                 user_id: str(c.user_id),
-                material: materials.get(str(c.block_id)) ?? null,
+                material: materials.find((m) => sameBlock(m, c)) ?? null,
               })),
             },
           });

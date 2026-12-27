@@ -13,12 +13,29 @@ export function Ocupacion() {
   const s = useStaffing();
   const { plan, units, sessions, codes } = s;
   const [pick, setPick] = useState('');
-  const filas = useMemo(() => resumenEspacios({ plan, units, sessions, codes }), [plan, units, sessions, codes]);
+  const [sedeFilter, setSedeFilter] = useState('');
+  const todas = useMemo(() => resumenEspacios({ plan, units, sessions, codes }), [plan, units, sessions, codes]);
+  const multiSede = plan.sedes.length > 1;
+  const filas = useMemo(() => (multiSede && sedeFilter ? todas.filter((f) => f.espacio.sede === sedeFilter) : todas), [todas, multiSede, sedeFilter]);
   const fila = filas.find((f) => f.espacio.id === pick) ?? filas[0];
   const items = useMemo(() => (fila ? ocupacion(fila.espacio.id, { plan, units, sessions, codes }) : []), [fila, plan, units, sessions, codes]);
   return (
     <MantPage title="Ocupación de espacios" lede="Qué curso está en cada sala y recinto, bloque por bloque y por sede. Sirve para detectar salas compartidas entre jornadas.">
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
+      {multiSede ? (
+        <div className="m-toolbar">
+          <span className="m-segs" role="group" aria-label="Filtrar por sede">
+            <button className="m-seg" aria-pressed={!sedeFilter} onClick={() => setSedeFilter('')}>
+              Todas las sedes ({todas.length})
+            </button>
+            {plan.sedes.map((sd) => (
+              <button key={sd.id} className="m-seg" aria-pressed={sedeFilter === sd.id} onClick={() => setSedeFilter(sd.id)}>
+                {sd.nombre} ({todas.filter((f) => f.espacio.sede === sd.id).length})
+              </button>
+            ))}
+          </span>
+        </div>
+      ) : null}
       {fila ? (
         <section className="m-panel" aria-label={`Ocupación de ${fila.espacio.nombre}`}>
           <div className="m-toolbar m-toolbar--between">

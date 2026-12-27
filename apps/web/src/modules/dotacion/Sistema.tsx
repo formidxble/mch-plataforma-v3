@@ -10,8 +10,8 @@ import { chunks } from '../../lib/csv';
 import { exportTables, parseTabla, readImport, tablaText, type ImportPlan } from '../../lib/cargas';
 import { formatDateTime } from '../../lib/dates';
 import { DEFAULT_6535, fmtN } from '../../lib/dotacion';
-import { actividadesOf, type Establecimiento } from '../../lib/horarioDocente';
-import { aniosConDatos, configVacia, DEFAULT_PIE_REGLAS, planConfig, type PieReglas } from '../../lib/mantenimiento';
+import { type Establecimiento } from '../../lib/horarioDocente';
+import { aniosConDatos, configVacia, DEFAULT_PIE_REGLAS, planCopiaAnio, type CopiaAnioOpciones, type PieReglas } from '../../lib/mantenimiento';
 import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync';
 import { downloadBytes } from '../../lib/descarga';
 import { str, useApp } from '../../ui/context';
@@ -281,6 +281,7 @@ function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
   const { sync, run } = useApp();
   const options = [s.anio + 1, s.anio + 2, s.anio - 1].filter((y) => !s.yearsWithData.includes(y));
   const [target, setTarget] = useState(String(options[0] ?? s.anio + 1));
+  const [opts, setOpts] = useState<CopiaAnioOpciones>({ asignaciones: true, pie: true, horarios: true, jefaturas: true });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const job = useRef<{ y: number; lots: MutateOp[][]; next: number; sent: number; total: number } | null>(null);
@@ -290,30 +291,17 @@ function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
   const armar = async () => {
     const src = await traerAnio(sync, s.anio);
     if (src.conDatos.includes(y)) throw new Error(`El año ${y} ya tiene datos: elija otro año.`);
-    const strip = (r: Rec) => {
-      const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = r;
-      return rest;
-    };
-    const op = (table: string, id: string, data: Record<string, unknown>): MutateOp => ({ table, op: 'upsert', id, expectedRev: 0, data });
-    const tMap = new Map(src.teachers.map((t) => [t.id, newId('stt_')]));
-    const aMap = new Map(src.assignments.map((a) => [a.id, newId('sta_')]));
-    const cfg = planConfig(src.cfg, s.anio);
-    const unit = (u: string) => (u.startsWith('A:') ? (aMap.has(u.slice(2)) ? `A:${aMap.get(u.slice(2))}` : '') : u);
+    const plan = planCopiaAnio(
+      { anioOrigen: s.anio, anioDestino: y, cfg: src.cfg, teachers: src.teachers, assignments: src.assignments, sessions: src.sessions },
+      opts,
+      newId,
+    );
     const lots = [
-      [
-        op('staffing_config', `stc_${y}`, {
-          ...(src.cfg ? strip(src.cfg) : {}),
-          ...cfg,
-          anio: y,
-          cursos: cfg.cursos.map((c) => ({ ...c, jefe: c.jefe ? (tMap.get(c.jefe) ?? '') : '' })),
-          pie: { ...cfg.pie, coord: { ...cfg.pie.coord, docente: cfg.pie.coord.docente ? (tMap.get(cfg.pie.coord.docente) ?? '') : '' } },
-          actividades: actividadesOf(src.cfg).map((a) => ({ ...a, docentes: a.docentes.map((d) => tMap.get(d) ?? '').filter(Boolean) })),
-        }),
-      ],
-      ...chunks(src.teachers.map((t) => op('staffing_teachers', tMap.get(t.id)!, { ...strip(t), anio: y })), 400),
-      ...chunks(src.assignments.map((a) => op('staffing_assignments', aMap.get(a.id)!, { ...strip(a), anio: y, docente_id: str(a.docente_id) ? (tMap.get(str(a.docente_id)) ?? '') : '' })), 400),
-      ...chunks(src.sessions.filter((x) => unit(str(x.unidad))).map((x) => op('staffing_sessions', newId('sts_'), { ...strip(x), anio: y, unidad: unit(str(x.unidad)) })), 400),
-    ];
+      [plan.configOp],
+      ...chunks(plan.teacherOps, 400),
+      ...chunks(plan.assignmentOps, 400),
+      ...chunks(plan.sessionOps, 400),
+    ].filter((l) => l.length > 0);
     return { y, lots, next: 0, sent: 0, total: lots.reduce((n, l) => n + l.length, 0) };
   };
 
@@ -346,11 +334,40 @@ function CopyYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
   return (
     <Modal title={`Copiar ${s.anio} como punto de partida`} onClose={onClose}>
       <div className="form">
-        <p>Se copian la configuración (cursos, sedes, bloques, PIE y tabla 65/35), los docentes, las asignaciones, las actividades no lectivas y los horarios por curso. El año {s.anio} no cambia.</p>
+        <p>Se copian la configuración base (cursos, sedes, bloques, actividades no lectivas y tabla 65/35) y los docentes guardando su contrato anterior. Elija qué más desea copiar; el año {s.anio} no cambia.</p>
         <label className="m-field">
           <span className="m-field__label">Año nuevo</span>
           <input className="m-input m-input--num" type="number" min={2020} max={2100} value={target} disabled={busy || !!job.current} onChange={(e) => setTarget(e.target.value)} />
         </label>
+        <fieldset className="m-copy-opts">
+          <legend>Elementos a copiar</legend>
+          <label className="m-check">
+            <input
+              type="checkbox"
+              checked={opts.asignaciones}
+              disabled={busy || !!job.current}
+              onChange={(e) => setOpts((o) => ({ ...o, asignaciones: e.target.checked, horarios: e.target.checked ? o.horarios : false }))}
+            />
+            Asignaciones docentes
+          </label>
+          <label className="m-check">
+            <input type="checkbox" checked={opts.pie} disabled={busy || !!job.current} onChange={(e) => setOpts((o) => ({ ...o, pie: e.target.checked }))} />
+            PIE (decreto 170 y coordinación)
+          </label>
+          <label className="m-check">
+            <input
+              type="checkbox"
+              checked={opts.horarios && opts.asignaciones}
+              disabled={busy || !!job.current || !opts.asignaciones}
+              onChange={(e) => setOpts((o) => ({ ...o, horarios: e.target.checked }))}
+            />
+            Horarios por curso y bloques sin clases
+          </label>
+          <label className="m-check">
+            <input type="checkbox" checked={opts.jefaturas} disabled={busy || !!job.current} onChange={(e) => setOpts((o) => ({ ...o, jefaturas: e.target.checked }))} />
+            Jefaturas (si se desmarca, igual quedan registradas en el historial)
+          </label>
+        </fieldset>
         {taken ? <p className="m-error">El año {y} ya tiene datos. Elija otro año, o cambie a {y} y bórrelo antes de copiar.</p> : null}
         {problem ? (
           <div className="alert error" role="alert">

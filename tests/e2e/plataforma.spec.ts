@@ -20,19 +20,23 @@ test.describe('ingreso y sesión', () => {
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
-  test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
-    await login('docente');
-    await expect(page.getByText('Lenguaje')).toBeVisible();
-    await expect(page.getByText('Consejo de profesores')).toBeVisible();
-    const toggle = page.getByRole('button', { name: 'Menú' });
-    const mobile = await toggle.isVisible();
-    if (mobile) await toggle.click();
-    const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-    await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
-    await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
+  test.describe('ingreso docente en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
+
+    test('docente: Hoy con horario y actividades; sin administración', async ({ page, login }) => {
+      await login('docente');
+      await expect(page.getByText('Lenguaje')).toBeVisible();
+      await expect(page.getByText('Consejo de profesores')).toBeVisible();
+      const toggle = page.getByRole('button', { name: 'Menú' });
+      const mobile = await toggle.isVisible();
+      if (mobile) await toggle.click();
+      const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+      const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+      await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
+    });
   });
 
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {
@@ -259,43 +263,47 @@ test.describe('gestión', () => {
     await expect(sinClases).toHaveCount(5);
   });
 
-  test('UTP cubre una ausencia desde Hoy con las propuestas por color y deja una nota', async ({ page, login, backend }) => {
-    const { today, weekday } = todayParts();
-    test.skip(weekday > 5, 'Las coberturas se gestionan de lunes a viernes.');
-    backend.seed('DB_GESTION', 'schedule_blocks', [{ id: 'blk_p1', user_id: 'usr_pie', day: weekday, course_id: 'crs_1a', start: '08:00', end: '09:30', type: 'codocencia', subject: '' }]);
-    backend.seed('DB_GESTION', 'absences', [{ id: 'abs_hoy', user_id: 'usr_docente', date_from: today, date_to: today, kind: 'administrativo', jornada: 'completa', replacement_mode: 'none', block_coverages: [] }]);
-    await login('utp');
-    const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
-    await expect(card).toContainText('Día administrativo');
-    await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('0/2 cubiertos');
-    const first = card.locator('.afe').first();
-    await expect(first).toContainText('1° Básico A · Lenguaje');
-    await expect(first.locator('.chip.g-verde')).toContainText('Paula Prueba');
-    await first.locator('.chip.g-verde').click();
-    await expect(page.getByText('Reemplazo asignado.')).toBeVisible();
-    await expect(first.locator('.tag.green')).toContainText('Paula Prueba');
-    expect(backend.rows('DB_GESTION', 'absences')[0]!.block_coverages).toEqual([expect.objectContaining({ date: today, block_id: 'blk_d1', user_id: 'usr_pie' })]);
+  test.describe('cobertura en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
 
-    const second = card.locator('.afe').nth(1);
-    await second.getByRole('button', { name: 'No requiere' }).click();
-    await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('2/2 cubiertos');
-    await first.getByRole('button', { name: '+ Nota' }).click();
-    await page.getByLabel('Nota', { exact: true }).fill('Deja guía en UTP');
-    await page.getByRole('button', { name: 'Guardar' }).click();
-    await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
-    await first.getByRole('button', { name: 'Quitar reemplazo' }).click();
-    await expect(page.getByText('Reemplazo quitado.')).toBeVisible();
-    await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
-    const saved = backend.rows('DB_GESTION', 'absences')[0]!.block_coverages as Record<string, unknown>[];
-    expect(saved.find((c) => c.block_id === 'blk_d1')).toMatchObject({ note: 'Deja guía en UTP' });
-    expect(saved.find((c) => c.block_id === 'blk_d1')!.user_id).toBeUndefined();
-    expect(saved.find((c) => c.block_id === 'blk_d2')).toMatchObject({ special: 'no_requiere' });
+    test('UTP cubre una ausencia desde Hoy con las propuestas por color y deja una nota', async ({ page, login, backend }) => {
+      // Día hábil fijo (lunes): las coberturas se gestionan de lunes a viernes y la prueba corre siempre.
+      const { today, weekday } = { today: '2026-05-04', weekday: 1 };
+      backend.seed('DB_GESTION', 'schedule_blocks', [{ id: 'blk_p1', user_id: 'usr_pie', day: weekday, course_id: 'crs_1a', start: '08:00', end: '09:30', type: 'codocencia', subject: '' }]);
+      backend.seed('DB_GESTION', 'absences', [{ id: 'abs_hoy', user_id: 'usr_docente', date_from: today, date_to: today, kind: 'administrativo', jornada: 'completa', replacement_mode: 'none', block_coverages: [] }]);
+      await login('utp');
+      const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
+      await expect(card).toContainText('Día administrativo');
+      await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('0/2 cubiertos');
+      const first = card.locator('.afe').first();
+      await expect(first).toContainText('1° Básico A · Lenguaje');
+      await expect(first.locator('.chip.g-verde')).toContainText('Paula Prueba');
+      await first.locator('.chip.g-verde').click();
+      await expect(page.getByText('Reemplazo asignado.')).toBeVisible();
+      await expect(first.locator('.tag.green')).toContainText('Paula Prueba');
+      expect(backend.rows('DB_GESTION', 'absences')[0]!.block_coverages).toEqual([expect.objectContaining({ date: today, block_id: 'blk_d1', user_id: 'usr_pie' })]);
 
-    // El perfil docente vuelve a «mi día».
-    const toggle = page.getByRole('button', { name: 'Menú' });
-    if (await toggle.isVisible()) await toggle.click();
-    await page.getByRole('group', { name: 'Perfil de vista' }).getByRole('button', { name: 'Docente' }).click();
-    await expect(page.getByRole('heading', { name: 'Mi horario' })).toBeVisible();
+      const second = card.locator('.afe').nth(1);
+      await second.getByRole('button', { name: 'No requiere' }).click();
+      await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('2/2 cubiertos');
+      await first.getByRole('button', { name: '+ Nota' }).click();
+      await page.getByLabel('Nota', { exact: true }).fill('Deja guía en UTP');
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
+      await first.getByRole('button', { name: 'Quitar reemplazo' }).click();
+      await expect(page.getByText('Reemplazo quitado.')).toBeVisible();
+      await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
+      const saved = backend.rows('DB_GESTION', 'absences')[0]!.block_coverages as Record<string, unknown>[];
+      expect(saved.find((c) => c.block_id === 'blk_d1')).toMatchObject({ note: 'Deja guía en UTP' });
+      expect(saved.find((c) => c.block_id === 'blk_d1')!.user_id).toBeUndefined();
+      expect(saved.find((c) => c.block_id === 'blk_d2')).toMatchObject({ special: 'no_requiere' });
+
+      // El perfil docente vuelve a «mi día».
+      const toggle = page.getByRole('button', { name: 'Menú' });
+      if (await toggle.isVisible()) await toggle.click();
+      await page.getByRole('group', { name: 'Perfil de vista' }).getByRole('button', { name: 'Docente' }).click();
+      await expect(page.getByRole('heading', { name: 'Mi horario' })).toBeVisible();
+    });
   });
 
   test('personal: ficha con horario cargado; admin registra horas y cumpleaños', async ({ page, login, backend }) => {
@@ -326,43 +334,48 @@ test.describe('gestión', () => {
     await expect(page.getByRole('dialog', { name: 'Daniela Prueba' })).toContainText('44:00');
   });
 
-  test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
-    await login('docente');
-    await goTo(page, 'Permisos administrativos');
-    // Hoy: el docente tiene sus dos bloques y las tablas del año ya existen.
-    await page.getByLabel('Fecha', { exact: true }).fill(todayParts().today);
-    await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
-    const instr = page.getByLabel(/^Indicaciones para/);
-    await expect(instr).toHaveCount(2);
-    await instr.nth(0).fill('Lectura páginas 10 a 12');
-    await instr.nth(1).fill('Guía de fracciones del banco');
-    await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
-    await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
-    const [req] = backend.rows('DB_GESTION', 'leave_requests');
-    expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
-    expect(req!.block_materials).toHaveLength(2);
+  test.describe('permiso en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
 
-    // UTP resuelve (misma pestaña, nueva sesión).
-    await page.getByRole('button', { name: 'Salir' }).click();
-    await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
-    await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
-    await goTo(page, 'Permisos administrativos');
-    await page.getByRole('button', { name: 'Resolver' }).click();
-    const selects = page.getByRole('combobox', { name: /Cobertura/ });
-    await expect(selects).toHaveCount(2);
-    await selects.nth(0).selectOption({ index: 1 });
-    await page.getByRole('button', { name: 'Confirmar' }).click();
-    await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
-    const [abs] = backend.rows('DB_GESTION', 'absences');
-    expect(abs).toMatchObject({ user_id: 'usr_docente', replacement_mode: 'blocks' });
-    expect((abs!.block_coverages as unknown[]).length).toBe(1);
-    expect(backend.rows('DB_GESTION', 'leave_requests')[0]!.status).toBe('aprobada');
+    test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
+      await login('docente');
+      await goTo(page, 'Permisos administrativos');
+      // Día hábil fijo (lunes): el docente tiene sus dos bloques y las tablas del año ya existen.
+      await page.getByLabel('Fecha', { exact: true }).fill('2026-05-04');
+      await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
+      const instr = page.getByLabel(/^Indicaciones para/);
+      await expect(instr).toHaveCount(2);
+      await instr.nth(0).fill('Lectura páginas 10 a 12');
+      await instr.nth(1).fill('Guía de fracciones del banco');
+      await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
+      await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
+      const [req] = backend.rows('DB_GESTION', 'leave_requests');
+      expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
+      expect(req!.block_materials).toHaveLength(2);
+
+      // UTP resuelve (misma pestaña, nueva sesión).
+      await page.getByRole('button', { name: 'Salir' }).click();
+      await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
+      await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await goTo(page, 'Permisos administrativos');
+      await page.getByRole('button', { name: 'Resolver' }).click();
+      const selects = page.getByRole('combobox', { name: /Cobertura/ });
+      await expect(selects).toHaveCount(2);
+      await selects.nth(0).selectOption({ index: 1 });
+      await page.getByRole('button', { name: 'Confirmar' }).click();
+      await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
+      const [abs] = backend.rows('DB_GESTION', 'absences');
+      expect(abs).toMatchObject({ user_id: 'usr_docente', replacement_mode: 'blocks' });
+      expect((abs!.block_coverages as unknown[]).length).toBe(1);
+      expect(backend.rows('DB_GESTION', 'leave_requests')[0]!.status).toBe('aprobada');
+    });
   });
 
   test('reserva de espacio sin cruces', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Pedir espacio');
+    await expect(page.getByRole('heading', { name: 'Pedir espacio', exact: true })).toBeVisible();
     for (let i = todayParts().weekday; i > 5 && i <= 7; i++) await page.getByRole('button', { name: 'Día siguiente' }).click();
     const row = page.locator('.pe-row').filter({ hasText: 'T7' });
     await row.getByRole('button', { name: 'Libre · elegir' }).click();
@@ -511,7 +524,7 @@ test.describe('material', () => {
     const run = `${['12', '345', '678'].join('.')}-5`;
     await page.getByLabel('Texto a verificar').fill(`Guía para Paula Prueba, RUN ${run}, con diagnóstico TEA.`);
     await page.getByRole('button', { name: 'Verificar texto' }).click();
-    await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales.')).toBeVisible();
+    await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales o contenido sensible.')).toBeVisible();
     await expect(page.getByText('RUN o RUT: 1 coincidencia')).toBeVisible();
 
     await page.locator('tr', { has: conMaterial }).getByRole('button', { name: /^Explorar/ }).click();
@@ -553,7 +566,7 @@ test.describe('impresión y copias', () => {
     await expect(page.getByText('No hay solicitudes en esta lista.')).toBeVisible();
     await page.getByRole('button', { name: 'Listas' }).click();
     await expect(page.getByRole('row', { name: /Guía de fracciones/ }).getByText('Lista para retirar')).toBeVisible();
-    expect(backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ status: 'lista', handled_by: 'usr_utp', copias: 32 });
+    await expect.poll(() => backend.rows('DB_MATERIAL', 'copy_requests')[0]).toMatchObject({ status: 'lista', handled_by: 'usr_utp', copias: 32 });
   });
 });
 

@@ -5,12 +5,13 @@
  */
 import { AlertCircle, ClipboardCopy, Download, ExternalLink, Eye, OctagonAlert, Printer, Search, Users } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { driveLinks } from '../../lib/banco';
+import { driveLinks, fileKind } from '../../lib/banco';
 import { CATEGORY_LABEL, CATEGORY_SHORT, categoryLabel, counts, docsOf, EMPTY_REVIEW_FILTERS, feedbackText, filterReviews, findingsOf, FOLLOW_UP, highlightedFor, options, plural, SEVERITY, severityOf, sortTeachers, TEACHER_SORTS, teacherKeys, teachersSummary, type ReviewFilters, type TeacherSort, type TeacherSummary } from '../../lib/revision';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { MtPills, useCopy } from './bancoComun';
+import { MtPills, useBanco, useCopy, type BancoData } from './bancoComun';
+import { VistaPrevia } from './VistaPrevia';
 
 const CICLOS_REV = ['1° Ciclo', '2° Ciclo', 'Enseñanza Media'];
 const TEACHERS_SHOWN = 11;
@@ -26,6 +27,7 @@ const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 export function RevisionDocente() {
   const copy = useCopy();
+  const banco = useBanco();
   const t = useTables(['material_reviews']);
   const core = useTables(['users']);
   const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
@@ -41,6 +43,7 @@ export function RevisionDocente() {
   const [sel, setSel] = useState('');
   const [allTeachers, setAllTeachers] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  const [preview, setPreview] = useState<Rec | null>(null);
 
   const inCiclo = useMemo(() => all.filter((r) => !ciclo || r.ciclo === ciclo), [all, ciclo]);
   const teachers = useMemo(() => sortTeachers(teachersSummary(inCiclo, nameOf), sort), [inCiclo, sort, users]);
@@ -183,7 +186,20 @@ export function RevisionDocente() {
             <span className="mt-muted small">{kc.tasa}% con observaciones (incluye trabajos en dupla)</span>
           </button>
           {(allTeachers ? teacherList : teacherList.slice(0, TEACHERS_SHOWN)).map((x) => (
-            <TeacherCard key={x.key} t={x} docs={docsOf(inCiclo, x.key)} active={current?.key === x.key} onClick={() => (setSel(current?.key === x.key ? '' : x.key), setLimit(PAGE))} />
+            <TeacherCard
+              key={x.key}
+              t={x}
+              docs={docsOf(inCiclo, x.key)}
+              allDocs={docsOf(all, x.key)}
+              cicloActivo={ciclo}
+              active={current?.key === x.key}
+              onClick={() => (setSel(current?.key === x.key ? '' : x.key), setLimit(PAGE))}
+              onPickCiclo={(c) => {
+                setCiclo(current?.key === x.key && ciclo === c ? '' : c);
+                setSel(x.key);
+                setLimit(PAGE);
+              }}
+            />
           ))}
         </div>
         {teacherList.length > TEACHERS_SHOWN ? (
@@ -273,7 +289,7 @@ export function RevisionDocente() {
       <div className="mt-rev-docs" role="region" aria-label={current ? `Material de ${current.name}` : 'Documentos revisados'}>
         {docs.length === 0 ? <p className="mt-muted center">Ningún documento coincide con los filtros.</p> : null}
         {docs.slice(0, limit).map((r) => (
-          <ReviewCard key={r.id} r={r} teacherKey={current?.key ?? teacherKeys(r)[0] ?? ''} nameOf={nameOf} />
+          <ReviewCard key={r.id} r={r} teacherKey={current?.key ?? teacherKeys(r)[0] ?? ''} nameOf={nameOf} banco={banco} onPreview={setPreview} />
         ))}
         {docs.length > limit ? (
           <button className="mt-btn mt-center" onClick={() => setLimit((n) => n + PAGE)}>
@@ -281,6 +297,7 @@ export function RevisionDocente() {
           </button>
         ) : null}
       </div>
+      {preview ? <VistaPrevia material={preview} data={banco} onClose={() => setPreview(null)} /> : null}
     </section>
   );
 }
@@ -290,56 +307,115 @@ function sortDocs(list: Rec[]): Rec[] {
   return list.slice().sort((a, b) => rank[severityOf(a.severity)] - rank[severityOf(b.severity)] || Number(b.anio ?? 0) - Number(a.anio ?? 0) || str(a.name).localeCompare(str(b.name), 'es'));
 }
 
-function TeacherCard({ t, docs, active, onClick }: { t: TeacherSummary; docs: Rec[]; active: boolean; onClick: () => void }) {
+function TeacherCard({
+  t,
+  docs,
+  allDocs,
+  cicloActivo,
+  active,
+  onClick,
+  onPickCiclo,
+}: {
+  t: TeacherSummary;
+  docs: Rec[];
+  allDocs: Rec[];
+  cicloActivo: string;
+  active: boolean;
+  onClick: () => void;
+  onPickCiclo: (ciclo: string) => void;
+}) {
   const years = [...new Set(docs.map((r) => String(r.anio ?? '')).filter(Boolean))].sort();
-  const ciclos = [...new Set(docs.map((r) => str(r.ciclo)).filter(Boolean))];
+  const cycleCounts = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const d of allDocs) {
+      const c = str(d.ciclo);
+      if (c) out.set(c, (out.get(c) ?? 0) + 1);
+    }
+    return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+  }, [allDocs]);
   return (
-    <button className={`mt-rev-card ${active ? 'active' : ''}`} aria-pressed={active} onClick={onClick}>
-      <span className="mt-rev-card-top">
-        <strong>{t.name}</strong>
-        <span className="mt-badge navy">{plural(t.total, 'doc', 'docs')}</span>
-      </span>
-      <span className="mt-badges">
-        <span className="mt-badge err">{plural(t.criticos, 'crítico', 'críticos')}</span>
-        <span className="mt-badge warn">{plural(t.moderados, 'moderado', 'moderados')}</span>
-        <span className="mt-badge ok">{plural(t.limpios, 'limpio', 'limpios')}</span>
-      </span>
-      <span className="mt-rev-bar" aria-hidden="true">
-        <span className="crit" style={{ width: `${(t.criticos / t.total) * 100}%` }} />
-        <span className="mod" style={{ width: `${(t.moderados / t.total) * 100}%` }} />
-      </span>
-      <span className="small">
-        <strong>{t.tasa}%</strong> con hallazgos{years.length ? ` · ${years.map((y) => `${y} (${docs.filter((r) => String(r.anio) === y).length})`).join(' / ')}` : ''}
-      </span>
-      <span className="mt-rev-tags">
-        {t.categories.slice(0, 3).map(([c, n]) => (
-          <span key={c} className="mt-rev-tag">
-            {CATEGORY_SHORT[c] ?? categoryLabel(c)} ({n})
-          </span>
-        ))}
-      </span>
-      <span className="mt-rev-tags">
-        {ciclos.map((c) => (
-          <span key={c} className="mt-rev-tag navy">
-            {c}
-          </span>
-        ))}
-      </span>
-    </button>
+    <div className={`mt-rev-card-shell ${active ? 'active' : ''}`}>
+      <button type="button" className="mt-rev-card-main" aria-pressed={active} onClick={onClick}>
+        <span className="mt-rev-card-top">
+          <strong>{t.name}</strong>
+          <span className="mt-badge navy">{plural(t.total, 'doc', 'docs')}</span>
+        </span>
+        <span className="mt-badges">
+          <span className="mt-badge err">{plural(t.criticos, 'crítico', 'críticos')}</span>
+          <span className="mt-badge warn">{plural(t.moderados, 'moderado', 'moderados')}</span>
+          <span className="mt-badge ok">{plural(t.limpios, 'limpio', 'limpios')}</span>
+        </span>
+        <span className="mt-rev-bar" aria-hidden="true">
+          <span className="crit" style={{ width: `${(t.criticos / t.total) * 100}%` }} />
+          <span className="mod" style={{ width: `${(t.moderados / t.total) * 100}%` }} />
+        </span>
+        <span className="small">
+          <strong>{t.tasa}%</strong> con hallazgos{years.length ? ` · ${years.map((y) => `${y} (${docs.filter((r) => String(r.anio) === y).length})`).join(' / ')}` : ''}
+        </span>
+        <span className="mt-rev-tags">
+          {t.categories.slice(0, 3).map(([c, n]) => (
+            <span key={c} className="mt-rev-tag">
+              {CATEGORY_SHORT[c] ?? categoryLabel(c)} ({n})
+            </span>
+          ))}
+        </span>
+      </button>
+      {cycleCounts.length ? (
+        <div className="mt-rev-tags" role="group" aria-label={`Filtrar por ciclo de ${t.name}`}>
+          {cycleCounts.map(([c, n]) => {
+            const isSel = active && cicloActivo === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                className={`mt-rev-tag navy interactive ${isSel ? 'active' : ''}`}
+                aria-pressed={isSel}
+                onClick={() => onPickCiclo(c)}
+              >
+                {c} · {n}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-function ReviewCard({ r, teacherKey, nameOf }: { r: Rec; teacherKey: string; nameOf: (id: string) => string }) {
+function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teacherKey: string; nameOf: (id: string) => string; banco: BancoData; onPreview: (m: Rec) => void }) {
   const { sync, run } = useApp();
   const sev = severityOf(r.severity);
   const fs = findingsOf(r);
   const open = driveLinks(r)?.open;
   const hl = highlightedFor(r, teacherKey);
   const [note, setNote] = useState(str(r.follow_note));
-  const [showPreview, setShowPreview] = useState(false);
   const save = (follow_up: string, follow_note = note) => run(() => sync.mutate([{ table: 'material_reviews', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...r, follow_up, follow_note } }]), 'Seguimiento guardado.');
   const names = teacherKeys(r).map((k) => (k.startsWith('nombre:') ? k.slice(7) : nameOf(k) || k));
   const hlUrl = hl ? `https://drive.google.com/file/d/${hl}/view` : '';
+  const mat = useMemo(
+    () => banco.byId.get(str(r.material_id)) ?? (r.drive_id ? banco.all.find((m) => str(m.drive_id) === str(r.drive_id)) : undefined),
+    [banco.byId, banco.all, r.material_id, r.drive_id],
+  );
+  const previewDriveId = hl || str(r.drive_id) || str(mat?.drive_id);
+  const buildPreviewRec = (): Rec => {
+    const inferredKind = fileKind({ ...(mat ?? {}), id: str(r.id), rev: r.rev, name: str(r.name), mime_type: str(mat?.mime_type), file_kind: str(mat?.file_kind) });
+    const file_kind = hl && inferredKind === 'file' ? 'doc' : inferredKind;
+    const summaryExtract = [r.objetivo_declarado ? `Objetivo declarado: ${str(r.objetivo_declarado)}` : '', r.contenido_real ? `Contenido detectado: ${str(r.contenido_real)}` : ''].filter(Boolean).join('\n');
+    return {
+      ...(mat ?? {}),
+      id: str(mat?.id) || str(r.id),
+      rev: mat?.rev ?? r.rev,
+      name: str(r.name) || str(mat?.name),
+      drive_id: previewDriveId,
+      source: 'banco_anterior',
+      status: 'revision',
+      file_kind,
+      curso_label: str(r.curso) || str(mat?.curso_label),
+      asignatura_label: str(r.asignatura) || str(mat?.asignatura_label),
+      extracto: summaryExtract || str(mat?.extracto),
+      oas: Array.isArray(mat?.oas) ? mat.oas : [],
+    };
+  };
   return (
     <article className={`mt-panel mt-rev-doc sev-${sev}`} aria-label={str(r.name)}>
       <header className="mt-rev-doc-head">
@@ -363,9 +439,9 @@ function ReviewCard({ r, teacherKey, nameOf }: { r: Rec; teacherKey: string; nam
           <h4 className="mt-rev-doc-name">{str(r.name)}</h4>
         </div>
         <div className="mt-row-actions no-print">
-          {hl ? (
-            <button className="mt-btn sm primary" onClick={() => setShowPreview((v) => !v)} aria-pressed={showPreview}>
-              <Eye size={14} aria-hidden="true" /> Vista previa (destacado)
+          {previewDriveId ? (
+            <button className="mt-btn sm primary" onClick={() => onPreview(buildPreviewRec())}>
+              <Eye size={14} aria-hidden="true" /> {hl ? 'Vista previa (destacado)' : 'Vista previa'}
             </button>
           ) : null}
           {open ? (
@@ -380,7 +456,6 @@ function ReviewCard({ r, teacherKey, nameOf }: { r: Rec; teacherKey: string; nam
           ) : null}
         </div>
       </header>
-      {showPreview && hl ? <iframe className="mt-rev-frame" src={`https://drive.google.com/file/d/${hl}/preview`} title={`Copia destacada de ${str(r.name)}`} /> : null}
       {r.objetivo_declarado || r.contenido_real ? (
         <div className="mt-rev-compare">
           <div>

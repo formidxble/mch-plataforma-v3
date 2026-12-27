@@ -698,6 +698,21 @@ button.pill.on:hover:not(:disabled) {
   cursor: default;
   font-size: 11.5px;
 }
+.cal button.ev.rut.clic {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+  cursor: pointer;
+}
+.cal button.ev.rut.clic:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
 .rutbox {
   margin-top: 4px;
   padding-top: 3px;

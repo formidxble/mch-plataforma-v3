@@ -4,7 +4,7 @@
  * que calzan con todas las jornadas. Cada actividad lleva su unidad en `Comments` para reconocerla al volver.
  */
 import { DIAS, actividadAplica, noDisponible } from './horarioDocente';
-import { contiguous, periodsOf, piecesOf, reglasDocente, slotKey, unitRooms, type HorarioCtx, type NuevoBloque } from './horariosCurso';
+import { contiguous, periodsOf, piecesOf, reglasDocente, slotKey, unitRooms, type Bloque, type HorarioCtx, type NuevoBloque } from './horariosCurso';
 import { fmtMin, jornadaOf, toMin, type PlanConfig, type Unit } from './mantenimiento';
 
 /** Máximo de «horas» por día que admite FET. */
@@ -52,26 +52,51 @@ function nombres<T>(items: T[], id: (x: T) => string, nombre: (x: T) => string):
   );
 }
 
-export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; actividades: number; avisos: string[] } {
-  const { plan, fet } = ctx;
+export interface FetExportMapa {
+  grid: FetGrid;
+  actividades: Record<string, { unidad: string; dur: number }>;
+}
+
+interface FetPlannedActivity {
+  id: number;
+  unit: Unit;
+  cursos: string[];
+  per: ReturnType<typeof periodsOf>;
+  len: number;
+  dur: number;
+  total: number;
+  grupo: number;
+  fijo: boolean;
+  ini: { dia: number; p: number }[];
+}
+
+/** Determina si un docente dicta clases tanto antes como desde las 13:00 (doble turno). */
+export function esDobleTurno(teacherUnits: Pick<Unit, 'cursos'>[], plan: PlanConfig): boolean {
+  let manana = false;
+  let tarde = false;
+  for (const cid of new Set(teacherUnits.flatMap((u) => u.cursos))) {
+    const per = periodsOf(plan, plan.cursos.find((c) => c.id === cid));
+    if (!per.length) continue;
+    const ini = toMin(per[0]![0]);
+    if (ini < 780) manana = true;
+    else tarde = true;
+    if (manana && tarde) return true;
+  }
+  return false;
+}
+
+/** Construye de forma determinista la numeración de actividades y la grilla usada por FET (reutilizada al leer `*_activities.xml`). */
+export function fetActivityPlan(ctx: Pick<HorarioCtx, 'plan' | 'units' | 'sessions'>): { grid: FetGrid; horas: string[]; planned: FetPlannedActivity[]; avisos: string[]; mapa: FetExportMapa } {
+  const { plan } = ctx;
   const g = fetGrid(plan, ctx.units);
   const horas = Array.from({ length: g.n }, (_, k) => fmtMin(g.ini + k * g.tramo));
   const at = (min: number) => Math.round((min - g.ini) / g.tramo);
   const avisos = g.exacta ? [] : [`Hay bloques que no calzan con tramos de ${g.tramo} min: sus horas se redondean en FET.`];
-  const docentes = nombres(ctx.teachers, (t) => t.id, (t) => ctx.codes.get(t.id) || String(t.nombre ?? t.id));
-  const asignaturas = nombres(plan.asignaturas, (a) => a.id, (a) => a.nombre);
-  const sedes = nombres(plan.sedes, (x) => x.id, (x) => x.nombre);
-  // Un espacio para varios cursos a la vez se separa en cupos: en FET cada sala recibe una sola actividad.
-  const cupos = plan.espacios.flatMap((e) => Array.from({ length: e.capacidad }, (_, k) => ({ id: e.id, sede: e.sede, clave: `${e.id}#${k}`, nombre: e.capacidad > 1 ? `${e.nombre} · cupo ${k + 1}` : e.nombre })));
-  const salas = nombres(cupos, (c) => c.clave, (c) => c.nombre);
   const cursoBy = new Map(plan.cursos.map((c) => [c.id, c]));
-  const conClases = plan.cursos.filter((c) => ctx.units.some((u) => u.cursos.includes(c.id)));
-
-  const actividades: string[] = [];
-  const tiempo: string[] = [];
-  const espacio: string[] = [];
-  const usados = new Map<string, Unit[]>();
+  const planned: FetPlannedActivity[] = [];
+  const actividades: FetExportMapa['actividades'] = {};
   let id = 0;
+
   for (const u of ctx.units) {
     const cursos = u.cursos.filter((c) => cursoBy.has(c));
     const per = periodsOf(plan, cursoBy.get(cursos[0] ?? ''));
@@ -79,7 +104,6 @@ export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; 
       avisos.push(`${u.etiqueta}: sin curso o sin jornada; no se exportó.`);
       continue;
     }
-    for (const d of u.docentes) usados.set(d, [...(usados.get(d) ?? []), u]);
     const fijos = ctx.sessions.filter((s) => s.unidad === u.key && s.fijo && contiguous(per, s.p, s.len));
     const pendientes = u.horas - fijos.reduce((n, s) => n + s.len, 0);
     const piezas = [...fijos.map((s) => ({ len: s.len, fijo: s })), ...piecesOf(u, plan, pendientes).map((len) => ({ len, fijo: null }))];
@@ -106,23 +130,60 @@ export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; 
       return { ...x, d, ini: ini.filter((y) => dur(y.p, x.len) === d) };
     });
     const total = datos.reduce((n, x) => n + x.d, 0);
-    const ids: number[] = [];
     for (const x of datos) {
-      ids.push(++id);
-      actividades.push(box('Activity', ...u.docentes.filter((d) => docentes.has(d)).map((d) => tag('Teacher', docentes.get(d)!)), tag('Subject', asignaturas.get(String(u.miembros[0]!.asignatura)) ?? limpio(u.etiqueta)), ...cursos.map((c) => tag('Students', c)), tag('Duration', x.d), tag('Total_Duration', total), tag('Id', id), tag('Activity_Group_Id', grupo), tag('Active', true), tag('Comments', `${MARCA}${u.key}`)));
-      const dh = (y: { dia: number; p: number }) => [DIAS[y.dia]!, horas[at(toMin(per[y.p]![0]))]!] as const;
-      if (x.fijo) {
-        const [dia, hora] = dh(x.ini[0]!);
-        tiempo.push(regla('ConstraintActivityPreferredStartingTime', 100, tag('Activity_Id', id), tag('Preferred_Day', dia), tag('Preferred_Hour', hora), tag('Permanently_Locked', true)));
-      } else if (x.ini.length) {
-        tiempo.push(regla('ConstraintActivityPreferredStartingTimes', 100, tag('Activity_Id', id), tag('Number_of_Preferred_Starting_Times', x.ini.length), ...x.ini.map((y) => box('Preferred_Starting_Time', tag('Preferred_Starting_Day', dh(y)[0]), tag('Preferred_Starting_Hour', dh(y)[1])))));
-      } else avisos.push(`${u.etiqueta} (${cursos.map((c) => cursoBy.get(c)!.nombre).join(', ')}): no hay bloques de la jornada donde quepa.`);
-      const opciones = fet.salas ? unitRooms(u, plan) : [];
-      const cuposDe = opciones.length === 1 ? cupos.filter((c) => c.id === opciones[0]).map((c) => salas.get(c.clave)!) : [];
-      if (cuposDe.length === 1) espacio.push(regla('ConstraintActivityPreferredRoom', 100, tag('Activity_Id', id), tag('Room', cuposDe[0]!), tag('Permanently_Locked', false)));
-      else if (cuposDe.length) espacio.push(regla('ConstraintActivityPreferredRooms', 100, tag('Activity_Id', id), tag('Number_of_Preferred_Rooms', cuposDe.length), ...cuposDe.map((r) => tag('Preferred_Room', r))));
+      id++;
+      planned.push({ id, unit: u, cursos, per, len: x.len, dur: x.d, total, grupo, fijo: !!x.fijo, ini: x.ini });
+      actividades[String(id)] = { unidad: u.key, dur: x.d };
     }
-    if (ids.length > 1 && fet.repartir > 0) tiempo.push(regla('ConstraintMinDaysBetweenActivities', fet.repartir, tag('Consecutive_If_Same_Day', true), tag('Number_of_Activities', ids.length), ...ids.map((x) => tag('Activity_Id', x)), tag('MinDays', 1)));
+  }
+  return { grid: g, horas, planned, avisos, mapa: { grid: g, actividades } };
+}
+
+export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; actividades: number; avisos: string[]; mapa: FetExportMapa } {
+  const { plan, fet } = ctx;
+  const { grid: g, horas, planned, avisos, mapa } = fetActivityPlan(ctx);
+  const at = (min: number) => Math.round((min - g.ini) / g.tramo);
+  const docentes = nombres(ctx.teachers, (t) => t.id, (t) => ctx.codes.get(t.id) || String(t.nombre ?? t.id));
+  const asignaturas = nombres(plan.asignaturas, (a) => a.id, (a) => a.nombre);
+  const sedes = nombres(plan.sedes, (x) => x.id, (x) => x.nombre);
+  // Un espacio para varios cursos a la vez se separa en cupos: en FET cada sala recibe una sola actividad.
+  const cupos = plan.espacios.flatMap((e) => Array.from({ length: e.capacidad }, (_, k) => ({ id: e.id, sede: e.sede, clave: `${e.id}#${k}`, nombre: e.capacidad > 1 ? `${e.nombre} · cupo ${k + 1}` : e.nombre })));
+  const salas = nombres(cupos, (c) => c.clave, (c) => c.nombre);
+  const cursoBy = new Map(plan.cursos.map((c) => [c.id, c]));
+  const conClases = plan.cursos.filter((c) => ctx.units.some((u) => u.cursos.includes(c.id)));
+
+  const actividades: string[] = [];
+  const tiempo: string[] = [];
+  const espacio: string[] = [];
+  const usados = new Map<string, Unit[]>();
+  const idsPorUnidad = new Map<string, number[]>();
+  let id = 0;
+
+  for (const x of planned) {
+    id = x.id;
+    const u = x.unit;
+    for (const d of u.docentes) {
+      const list = usados.get(d) ?? [];
+      if (!list.includes(u)) usados.set(d, [...list, u]);
+    }
+    idsPorUnidad.set(u.key, [...(idsPorUnidad.get(u.key) ?? []), x.id]);
+    actividades.push(box('Activity', ...u.docentes.filter((d) => docentes.has(d)).map((d) => tag('Teacher', docentes.get(d)!)), tag('Subject', asignaturas.get(String(u.miembros[0]!.asignatura)) ?? limpio(u.etiqueta)), ...x.cursos.map((c) => tag('Students', c)), tag('Duration', x.dur), tag('Total_Duration', x.total), tag('Id', x.id), tag('Activity_Group_Id', x.grupo), tag('Active', true), tag('Comments', `${MARCA}${u.key}`)));
+    const dh = (y: { dia: number; p: number }) => [DIAS[y.dia]!, horas[at(toMin(x.per[y.p]![0]))]!] as const;
+    if (x.fijo) {
+      const [dia, hora] = dh(x.ini[0]!);
+      tiempo.push(regla('ConstraintActivityPreferredStartingTime', 100, tag('Activity_Id', x.id), tag('Preferred_Day', dia), tag('Preferred_Hour', hora), tag('Permanently_Locked', true)));
+    } else if (x.ini.length) {
+      tiempo.push(regla('ConstraintActivityPreferredStartingTimes', 100, tag('Activity_Id', x.id), tag('Number_of_Preferred_Starting_Times', x.ini.length), ...x.ini.map((y) => box('Preferred_Starting_Time', tag('Preferred_Starting_Day', dh(y)[0]), tag('Preferred_Starting_Hour', dh(y)[1])))));
+    } else avisos.push(`${u.etiqueta} (${x.cursos.map((c) => cursoBy.get(c)!.nombre).join(', ')}): no hay bloques de la jornada donde quepa.`);
+    const opciones = fet.salas ? unitRooms(u, plan) : [];
+    const cuposDe = opciones.length === 1 ? cupos.filter((c) => c.id === opciones[0]).map((c) => salas.get(c.clave)!) : [];
+    if (cuposDe.length === 1) espacio.push(regla('ConstraintActivityPreferredRoom', 100, tag('Activity_Id', x.id), tag('Room', cuposDe[0]!), tag('Permanently_Locked', false)));
+    else if (cuposDe.length) espacio.push(regla('ConstraintActivityPreferredRooms', 100, tag('Activity_Id', x.id), tag('Number_of_Preferred_Rooms', cuposDe.length), ...cuposDe.map((r) => tag('Preferred_Room', r))));
+  }
+  if (fet.repartir > 0) {
+    for (const ids of idsPorUnidad.values()) {
+      if (ids.length > 1) tiempo.push(regla('ConstraintMinDaysBetweenActivities', fet.repartir, tag('Consecutive_If_Same_Day', true), tag('Number_of_Activities', ids.length), ...ids.map((x) => tag('Activity_Id', x)), tag('MinDays', 1)));
+    }
   }
 
   const noDisp = (celdas: Set<string>) => [
@@ -142,27 +203,37 @@ export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; 
   for (const c of conClases) tiempo.push(regla('ConstraintStudentsSetNotAvailableTimes', 100, tag('Students', c.id), ...noDisp(fuera([c.id], true))));
   if (fet.cursos_sin_ventanas) tiempo.push(regla('ConstraintStudentsMaxGapsPerWeek', 100, tag('Max_Gaps', 0)));
 
+  const conSedes = plan.sedes.length > 1;
+  if (conSedes && fet.salas) {
+    const trasladoMin = Math.max(0, ...plan.sedes.map((x) => x.traslado));
+    if (trasladoMin > 0) {
+      espacio.push(regla('ConstraintTeachersMinGapsBetweenBuildingChanges', 100, tag('Min_Gaps_Between_Building_Changes', Math.max(1, Math.ceil(trasladoMin / g.tramo)))));
+    }
+  }
+
   const porBloque = Math.max(1, Math.round(45 / g.tramo));
   const enUso = ctx.teachers.filter((t) => usados.has(t.id));
   for (const t of enUso) {
     const nombre = docentes.get(t.id)!;
     const r = reglasDocente(t);
-    const ventanas = r.ventanas ?? fet.ventanas;
+    const susUnidades = usados.get(t.id)!;
+    const doble = esDobleTurno(susUnidades, plan);
+    // Docentes de doble turno quedan excluidos del `MaxGaps` global; si tienen límite individual, se respeta.
+    const ventanas = r.ventanas !== null ? r.ventanas : doble ? null : fet.ventanas;
     const bloques = r.bloques_dia ?? fet.bloques_dia;
     if (ventanas !== null) tiempo.push(regla('ConstraintTeacherMaxGapsPerWeek', 100, tag('Teacher_Name', nombre), tag('Max_Gaps', ventanas * porBloque)));
     if (bloques !== null) tiempo.push(regla('ConstraintTeacherMaxHoursDaily', 100, tag('Teacher_Name', nombre), tag('Maximum_Hours_Daily', bloques * porBloque)));
     if (r.dias_max !== null) tiempo.push(regla('ConstraintTeacherMaxDaysPerWeek', 100, tag('Teacher_Name', nombre), tag('Max_Days_Per_Week', r.dias_max)));
-    const na = fuera(usados.get(t.id)!.flatMap((u) => u.cursos).filter((c) => cursoBy.has(c)), false);
+    const na = fuera(susUnidades.flatMap((u) => u.cursos).filter((c) => cursoBy.has(c)), false);
     const marcar = (dia: number, ini: string, fin: string) => {
       for (let k = 0; k < g.n; k++) if (g.ini + k * g.tramo < toMin(fin) && toMin(ini) < g.ini + (k + 1) * g.tramo) na.add(`${dia}|${k}`);
     };
     for (const x of noDisponible(t)) marcar(x.dia, x.ini, x.fin);
     for (const a of ctx.actividades) if (actividadAplica(a, t)) for (const d of a.dias) marcar(d, a.ini, a.fin);
     if (na.size) tiempo.push(regla('ConstraintTeacherNotAvailableTimes', 100, tag('Teacher', nombre), ...noDisp(na)));
-    if (plan.sedes.length > 1 && fet.salas && fet.cambios_sede !== null) espacio.push(regla('ConstraintTeacherMaxBuildingChangesPerDay', 100, tag('Teacher', nombre), tag('Max_Building_Changes_Per_Day', fet.cambios_sede)));
+    if (conSedes && fet.salas && fet.cambios_sede !== null) espacio.push(regla('ConstraintTeacherMaxBuildingChangesPerDay', 100, tag('Teacher', nombre), tag('Max_Building_Changes_Per_Day', fet.cambios_sede)));
   }
 
-  const conSedes = plan.sedes.length > 1;
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<fet version="6.0.0">',
@@ -181,15 +252,61 @@ export function exportFet(ctx: HorarioCtx, institucion: string): { xml: string; 
     box('Space_Constraints_List', regla('ConstraintBasicCompulsorySpace', 100), ...espacio),
     '</fet>',
   ].join('\n');
-  return { xml, actividades: id, avisos };
+  return { xml, actividades: id, avisos, mapa };
 }
 
 const unesc = (v: string) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 const blocks = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, 'g'))].map((m) => m[1]!);
 const first = (xml: string, name: string) => unesc((blocks(xml, name)[0] ?? '').trim());
+const normDia = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const DIAS_NORM = DIAS.map(normDia);
 
-/** Lee el resultado de FET: la unidad de cada actividad y el inicio que FET le asignó. */
-export function importFet(xml: string, ctx: Pick<HorarioCtx, 'plan' | 'units'>): { bloques: NuevoBloque[]; errores: string[] } {
+/** Lee el resultado de FET: acepta tanto `…_data_and_timetable.fet` como `…_activities.xml`. */
+export function importFet(xml: string, ctx: Pick<HorarioCtx, 'plan' | 'units'> & { sessions?: Bloque[]; mapa?: FetExportMapa }): { bloques: NuevoBloque[]; errores: string[] } {
+  const unitBy = new Map(ctx.units.map((u) => [u.key, u]));
+
+  if (/<Activities_Timetable[\s>]/.test(xml)) {
+    const items = blocks(xml, 'Activity');
+    if (!items.length) return { bloques: [], errores: ['El archivo _activities.xml no contiene actividades.'] };
+    const mapa = ctx.mapa ?? fetActivityPlan({ plan: ctx.plan, units: ctx.units, sessions: ctx.sessions ?? [] }).mapa;
+    const g = mapa.grid;
+    const at = (hora: string) => Math.round((toMin(hora) - g.ini) / g.tramo);
+    const errores: string[] = [];
+    const bloques: NuevoBloque[] = [];
+    const vistas = new Set<string>();
+    for (const item of items) {
+      const id = first(item, 'Id');
+      const act = mapa.actividades[id];
+      if (!act) {
+        errores.push(`Actividad ${id}: no coincide con la exportación vigente de ${ctx.plan.anio}.`);
+        continue;
+      }
+      if (vistas.has(id)) continue;
+      vistas.add(id);
+      const unit = unitBy.get(act.unidad);
+      if (!unit) {
+        errores.push(`Actividad ${id}: su asignación ya no existe en ${ctx.plan.anio}. Exporte de nuevo.`);
+        continue;
+      }
+      const curso = ctx.plan.cursos.find((x) => x.id === unit.cursos[0]);
+      const per = periodsOf(ctx.plan, curso);
+      const diaTxt = first(item, 'Day');
+      const hora = first(item, 'Hour');
+      const dia = DIAS_NORM.indexOf(normDia(diaTxt));
+      const p = per.findIndex((x) => at(x[0]) === at(hora));
+      let len = 1;
+      while (p >= 0 && contiguous(per, p, len + 1) && at(per[p + len - 1]![1]) - at(per[p]![0]) < act.dur) len++;
+      if (dia < 0 || p < 0 || at(per[p + len - 1]![1]) - at(per[p]![0]) !== act.dur) {
+        errores.push(`${unit.etiqueta} (${curso?.nombre ?? 'sin curso'}): ${diaTxt} ${hora} no calza con los bloques de su jornada.`);
+      } else {
+        bloques.push({ unidad: unit.key, dia, p, len });
+      }
+    }
+    const faltan = Object.keys(mapa.actividades).filter((x) => !vistas.has(x)).length;
+    if (faltan) errores.push(`${faltan} actividades no tienen hora en el archivo _activities.xml.`);
+    return { bloques, errores };
+  }
+
   if (!/<fet[\s>]/.test(xml)) return { bloques: [], errores: ['El archivo no es de FET (.fet).'] };
   const acts = new Map(blocks(xml, 'Activity').filter((a) => first(a, 'Comments').startsWith(MARCA)).map((a) => [first(a, 'Id'), { unidad: first(a, 'Comments').slice(MARCA.length), dur: Number(first(a, 'Duration')) || 1 }]));
   if (!acts.size) return { bloques: [], errores: ['El archivo no tiene actividades exportadas desde la plataforma.'] };
@@ -198,7 +315,6 @@ export function importFet(xml: string, ctx: Pick<HorarioCtx, 'plan' | 'units'>):
   const tramo = horas.length > 1 ? horas[1]! - horas[0]! : 0;
   if (tramo <= 0) return { bloques: [], errores: ['El archivo no trae las horas del día que exporta la plataforma.'] };
   const at = (hora: string) => Math.round((toMin(hora) - horas[0]!) / tramo);
-  const unitBy = new Map(ctx.units.map((u) => [u.key, u]));
   const errores: string[] = [];
   const bloques: NuevoBloque[] = [];
   const vistas = new Set<string>();
@@ -214,7 +330,7 @@ export function importFet(xml: string, ctx: Pick<HorarioCtx, 'plan' | 'units'>):
     }
     const curso = ctx.plan.cursos.find((x) => x.id === unit.cursos[0]);
     const per = periodsOf(ctx.plan, curso);
-    const dia = (DIAS as readonly string[]).indexOf(first(c, 'Preferred_Day'));
+    const dia = DIAS_NORM.indexOf(normDia(first(c, 'Preferred_Day')));
     const hora = first(c, 'Preferred_Hour');
     const p = per.findIndex((x) => at(x[0]) === at(hora));
     let len = 1;

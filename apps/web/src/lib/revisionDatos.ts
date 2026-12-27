@@ -4,8 +4,11 @@
  * matriz fija, ausencias, calendario y semanas). También arma el panel «Acciones pendientes» del menú.
  * Funciones puras, sin E/S.
  */
-import { addDays, isoWeekday } from './dates';
+import { spaceUses, timeRange } from './choques';
+import { suspensionFor } from './cobertura';
+import { addDays, isoWeekday, sameWeekday } from './dates';
 import { BLOCK_TYPE_LABEL } from './gestionDiaria';
+import { hasClasses, routineOn } from './semana';
 import type { Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
@@ -255,12 +258,12 @@ export function countBy<K extends string>(list: Finding[], key: (f: Finding) => 
 /* ---------- Acciones pendientes (pie del menú) ---------- */
 
 export interface PendingItem {
-  group: 'Reemplazos sin cubrir' | 'Solicitudes por responder' | 'Datos por completar' | 'Datos por revisar';
-  /** r = reemplazos, s = solicitudes, m = datos por completar, d = datos por revisar. */
-  kind: 'r' | 's' | 'm' | 'd';
+  group: 'Reemplazos sin cubrir' | 'Solicitudes por responder' | 'Choques de espacio' | 'Datos por completar' | 'Datos por revisar';
+  /** r = reemplazos, s = solicitudes, c = choques de espacio, m = datos por completar, d = datos por revisar. */
+  kind: 'r' | 's' | 'c' | 'm' | 'd';
   title: string;
   detail: string;
-  /** Fecha a la que lleva (reemplazos), solicitud o tipo de dato de la revisión. */
+  /** Fecha a la que lleva (reemplazos o choques de espacio), solicitud o tipo de dato de la revisión. */
   date?: string;
   requestId?: string;
   reviewGroup?: Group;
@@ -270,6 +273,84 @@ export interface UncoveredDay {
   date: string;
   missing: number;
   names: string[];
+}
+
+export interface SpaceClashDay {
+  date: string;
+  count: number;
+  summary: string[];
+}
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** Detecta choques de uso de espacio en un día (eventos, matriz fija, reservas y clases). */
+export function spaceClashesForDay(
+  date: string,
+  input: { spaces: Rec[]; courses: Rec[]; blocks: Rec[]; matrix: Rec[]; bookings: Rec[]; events: Rec[]; suspensions: Rec[]; weeks: Rec[] },
+): SpaceClashDay {
+  const spaceName = (id: string) => s(input.spaces.find((x) => x.id === id)?.name) || id;
+  const courseMap = new Map(input.courses.map((c) => [c.id, c]));
+  const courseName = (id: string) => s(courseMap.get(id)?.name) || id;
+  type UseItem = { kind: 'event' | 'matrix' | 'booking' | 'block'; id: string; a: number; b: number; label: string; overrideId?: string; courseId?: string };
+  const bySpace = new Map<string, UseItem[]>();
+  const push = (spaceId: string, item: UseItem) => {
+    if (!spaceId || Number.isNaN(item.a) || Number.isNaN(item.b) || item.b <= item.a) return;
+    const arr = bySpace.get(spaceId) ?? [];
+    arr.push(item);
+    bySpace.set(spaceId, arr);
+  };
+
+  for (const e of input.events) {
+    if (e.deleted_at || e.date !== date) continue;
+    const overrideId = s(e.fixed_override_id);
+    for (const u of spaceUses(e, input.spaces)) {
+      push(u.id, { kind: 'event', id: e.id, a: u.a, b: u.b, label: s(e.title) || 'Evento', ...(overrideId ? { overrideId } : {}) });
+    }
+  }
+
+  for (const m of routineOn({ matrix: input.matrix, events: input.events, weeks: input.weeks }, date, ['REUNION_FIJA', 'TALLER_ACLE', 'REFORZAMIENTO', 'USO_ESPACIO'])) {
+    if (m.deleted_at) continue;
+    push(s(m.space_id), { kind: 'matrix', id: m.id, a: toMin(m.start), b: toMin(m.end), label: s(m.title) || 'Actividad fija' });
+  }
+
+  for (const r of input.bookings) {
+    if (r.deleted_at || r.date !== date) continue;
+    const [a, b] = timeRange(`${s(r.start)}-${s(r.end)}`);
+    const what = [r.course_id ? courseName(s(r.course_id)) : '', s(r.activity)].filter(Boolean).join(' ') || 'Reserva';
+    push(s(r.space_id), { kind: 'booking', id: r.id, a, b, label: what });
+  }
+
+  if (hasClasses({ events: input.events, weeks: input.weeks }, date)) {
+    for (const b of input.blocks) {
+      if (b.deleted_at || norm(b.type || 'clase') !== 'clase' || !sameWeekday(b.day, date)) continue;
+      if (suspensionFor({ suspensions: input.suspensions }, b.course_id, date, b.start, b.end)) continue;
+      const room = s(b.space_id) || s(courseMap.get(s(b.course_id))?.sala_id);
+      if (!room) continue;
+      const what = [courseName(s(b.course_id)), s(b.subject)].filter(Boolean).join(' ') || 'Clase';
+      push(room, { kind: 'block', id: b.id, a: toMin(b.start), b: toMin(b.end), label: `Clase ${what}`, courseId: s(b.course_id) });
+    }
+  }
+
+  const summary: string[] = [];
+  const seen = new Set<string>();
+  for (const [spaceId, uses] of bySpace) {
+    const sp = spaceName(spaceId);
+    for (let i = 0; i < uses.length; i++) {
+      for (let j = i + 1; j < uses.length; j++) {
+        const x = uses[i]!;
+        const y = uses[j]!;
+        if (!(x.a < y.b && y.a < x.b)) continue;
+        if ((x.kind === 'event' && x.overrideId && x.overrideId === y.id) || (y.kind === 'event' && y.overrideId && y.overrideId === x.id)) continue;
+        if (x.kind === 'block' && y.kind === 'block' && x.courseId && x.courseId === y.courseId) continue;
+        const msg = `${sp}: ${x.label} y ${y.label} (${hhmm(Math.max(x.a, y.a))}–${hhmm(Math.min(x.b, y.b))})`;
+        if (!seen.has(msg)) {
+          seen.add(msg);
+          summary.push(msg);
+        }
+      }
+    }
+  }
+  return { date, count: summary.length, summary };
 }
 
 /** Próximos días hábiles a revisar (desde hoy, o el lunes siguiente si es fin de semana). */
@@ -283,15 +364,26 @@ const LONG_DAYS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'S�
 
 /**
  * Lo que alguien del equipo debería resolver: reemplazos sin cubrir de los próximos días, solicitudes de
- * permiso por responder, funcionarios sin correo y el resto de la revisión de datos agrupado por tipo.
+ * permiso por responder, choques de espacio, funcionarios sin correo y el resto de la revisión de datos agrupado por tipo.
  */
-export function pendingActions(input: { uncovered: UncoveredDay[]; requests: { id: string; title: string; detail: string }[]; findings: Finding[] }): PendingItem[] {
+export function pendingActions(input: { uncovered: UncoveredDay[]; requests: { id: string; title: string; detail: string }[]; spaceClashes?: SpaceClashDay[]; findings: Finding[] }): PendingItem[] {
   const out: PendingItem[] = [];
   for (const u of input.uncovered) {
     if (u.missing <= 0) continue;
     out.push({ group: 'Reemplazos sin cubrir', kind: 'r', title: `${LONG_DAYS[isoWeekday(u.date)]} ${shortDate(u.date)}: ${u.missing} bloque${u.missing > 1 ? 's' : ''} sin cubrir`, detail: u.names.join(', '), date: u.date });
   }
   for (const r of input.requests) out.push({ group: 'Solicitudes por responder', kind: 's', title: r.title, detail: r.detail, requestId: r.id });
+  for (const c of input.spaceClashes ?? []) {
+    if (c.count <= 0) continue;
+    const extra = c.summary.length > 2 ? ` · +${c.summary.length - 2} más` : '';
+    out.push({
+      group: 'Choques de espacio',
+      kind: 'c',
+      title: `${LONG_DAYS[isoWeekday(c.date)]} ${shortDate(c.date)}: ${c.count} choque${c.count > 1 ? 's' : ''} de espacio`,
+      detail: `${c.summary.slice(0, 2).join(' · ')}${extra}`,
+      date: c.date,
+    });
+  }
   const noMail = input.findings.filter((f) => f.key.startsWith('f-mail|'));
   if (noMail.length) {
     const names = noMail.map((f) => f.title.split(':')[0]!);

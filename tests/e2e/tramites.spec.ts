@@ -39,7 +39,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await prj.getByLabel('Responsable').selectOption({ label: 'Paula Prueba' });
     await prj.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Proyecto guardado.')).toBeVisible();
-    expect(backend.rows('DB_GESTION', 'pme_projects')[0]).toMatchObject({ name: 'Evaluación auténtica', responsible_id: 'usr_pie' });
+    await expect.poll(() => backend.rows('DB_GESTION', 'pme_projects')[0]).toMatchObject({ name: 'Evaluación auténtica', responsible_id: 'usr_pie' });
 
     await page.getByRole('button', { name: 'Agregar tarea a Evaluación auténtica' }).click();
     const tsk = page.getByRole('dialog', { name: 'Nueva tarea' });
@@ -49,7 +49,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await tsk.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.locator('tr.gt')).toContainText('Revisar rúbricas');
     await expect(page.locator('tr.gt .gb').first()).toBeVisible();
-    expect(backend.rows('DB_GESTION', 'pme_tasks')[0]).toMatchObject({ title: 'Revisar rúbricas', date_start: shift(today, -7), responsible_id: 'usr_pie' });
+    await expect.poll(() => backend.rows('DB_GESTION', 'pme_tasks')[0]).toMatchObject({ title: 'Revisar rúbricas', date_start: shift(today, -7), responsible_id: 'usr_pie' });
   });
 
   test('Licencias médicas: registra una licencia y fija el reemplazo para todo el período', async ({ page, login, backend }) => {
@@ -93,7 +93,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(other).toContainText('Nombre libre');
     await other.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Ausencia registrada.').last()).toBeVisible();
-    expect(backend.rows('DB_GESTION', 'absences').find((a) => a.name === 'Rosa Reemplazo')).toMatchObject({ user_id: '', kind: 'administrativo' });
+    await expect.poll(() => backend.rows('DB_GESTION', 'absences').find((a) => a.name === 'Rosa Reemplazo')).toMatchObject({ user_id: '', kind: 'administrativo' });
   });
 
   test('Permisos administrativos: calendario, vigentes y días por funcionario', async ({ page, login, backend }) => {

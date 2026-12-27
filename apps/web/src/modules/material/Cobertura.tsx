@@ -180,20 +180,25 @@ export function Cobertura() {
   );
 }
 
-/** Revisa en el navegador el texto de un archivo antes de subirlo: nada se envía ni se guarda. */
+/** Revisa en el navegador el nombre y texto de un archivo antes de subirlo: nada se envía ni se guarda. */
 function Verificador() {
   const [open, setOpen] = useState(false);
+  const [fileName, setFileName] = useState('');
   const [text, setText] = useState('');
+  const [fileNotice, setFileNotice] = useState('');
   const [checked, setChecked] = useState(false);
-  const found = checked ? privacyCheck(text) : [];
+  const found = checked ? privacyCheck(text, fileName) : [];
+  const canCheck = Boolean(text.trim() || fileName.trim());
   const readFile = async (file: File | undefined) => {
     if (!file) return;
+    setFileName(file.name);
     if (!/\.(txt|csv|md)$/i.test(file.name) && !file.type.startsWith('text/')) {
       setText('');
-      setChecked(false);
-      window.alert('Por ahora el verificador lee archivos de texto (.txt, .csv). Para Word o PDF, copie y pegue el texto del documento.');
+      setFileNotice(`Se revisó el nombre «${file.name}». Para Word o PDF, pegue además el texto del documento.`);
+      setChecked(true);
       return;
     }
+    setFileNotice('');
     setText(await file.text());
     setChecked(true);
   };
@@ -209,25 +214,30 @@ function Verificador() {
       </button>
       {open ? (
         <div className="mt-privacy-body">
-          <p className="mt-muted">Pegue el texto del documento o elija un archivo de texto. La revisión se hace en este navegador: no se envía ni se guarda nada. Busca RUN, correos, teléfonos, diagnósticos o necesidades educativas especiales y campos de ficha personal.</p>
+          <p className="mt-muted">Pegue el texto del documento, escriba su nombre o elija un archivo. La revisión ocurre solo en este navegador: busca RUN, correos, teléfonos, términos clínicos (Conners, anamnesis, psicopedagógica), planes PACI/PAI/PAEC, fichas de observación o retroalimentación de aula y campos de ficha personal.</p>
+          <label className="mt-field">
+            <span className="mt-flabel">Nombre del archivo (opcional)</span>
+            <input type="text" value={fileName} onChange={(e) => (setFileName(e.target.value), setFileNotice(''), setChecked(false))} placeholder="Ej.: Guia_U2_Fracciones_4B.docx" aria-label="Nombre del archivo a verificar" />
+          </label>
           <textarea rows={5} value={text} onChange={(e) => (setText(e.target.value), setChecked(false))} placeholder="Pegue aquí el texto del documento…" aria-label="Texto a verificar" />
+          {fileNotice ? <p className="mt-muted small" role="status">{fileNotice}</p> : null}
           <div className="mt-form-actions">
-            <button className="mt-btn primary" onClick={() => setChecked(true)} disabled={!text.trim()}>
-              <ShieldCheck size={14} aria-hidden="true" /> Verificar texto
+            <button className="mt-btn primary" onClick={() => setChecked(true)} disabled={!canCheck}>
+              <ShieldCheck size={14} aria-hidden="true" /> Verificar texto y nombre
             </button>
             <label className="mt-btn">
-              Elegir archivo de texto
-              <input type="file" accept=".txt,.csv,.md,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
+              Elegir archivo
+              <input type="file" accept=".txt,.csv,.md,.docx,.doc,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
             </label>
           </div>
           {checked ? (
             found.length === 0 ? (
               <div className="mt-okbox" role="status">
-                Sin datos personales detectados. Revise igual el documento antes de subirlo.
+                Sin datos personales ni documentos internos detectados. Revise igual el contenido antes de subirlo.
               </div>
             ) : (
               <div className="mt-warnbox column" role="status">
-                <strong>No lo suba todavía: se detectaron posibles datos personales.</strong>
+                <strong>No lo suba todavía: se detectaron posibles datos personales o contenido sensible.</strong>
                 <ul>
                   {found.map((f) => (
                     <li key={f.kind}>
@@ -235,7 +245,7 @@ function Verificador() {
                     </li>
                   ))}
                 </ul>
-                <span>Quite o reemplace esos datos (por ejemplo, «Estudiante 1») y vuelva a verificar.</span>
+                <span>Quite o reemplace esos datos (por ejemplo, «Estudiante 1») o cambie el archivo antes de volver a verificar.</span>
               </div>
             )
           ) : null}

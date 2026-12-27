@@ -4,7 +4,7 @@
  * (los de otros cursos que aportan a los mismos estándares).
  */
 import type { Catalog, CatEstandar, CatOa } from './catalog';
-import { courseRank, lineOf, type Prueba } from './trayectorias';
+import { courseRank, lineOf, semanticFamiliesOf, semanticLineOf, type Prueba } from './trayectorias';
 
 export interface MallaColumn {
   curso: string;
@@ -47,21 +47,53 @@ export function oaLine(oa: CatOa, stds: Map<string, CatEstandar>, simce: string)
   return s ? lineOf(s) : '';
 }
 
-/** OA de cursos anteriores (base previa) y posteriores (progresión) que comparten estándar con el OA en foco. */
+/** Línea de progresión semántica principal del OA (o vacía si no aporta a ningún estándar SIMCE). */
+export function oaSemanticLine(oa: CatOa, stds: Map<string, CatEstandar>, simce: string): string {
+  const s = oaStandards(oa, stds, simce)[0];
+  return s ? semanticLineOf(s) : '';
+}
+
+/** Todas las familias longitudinales a las que aporta un OA. */
+export function oaSemanticLines(oa: CatOa, stds: Map<string, CatEstandar>, simce: string): string[] {
+  const out = new Set<string>();
+  for (const s of oaStandards(oa, stds, simce)) {
+    for (const f of semanticFamiliesOf(s)) out.add(f);
+  }
+  return [...out];
+}
+
+/**
+ * OA de cursos anteriores (base previa) y posteriores (progresión) vinculados al OA en foco.
+ * Dentro del mismo hito SIMCE exige compartir el estándar exacto; entre tramos distintos (1°B → 2°M)
+ * enlaza por familia semántica longitudinal para mostrar la trayectoria completa.
+ */
 export function relations(columns: MallaColumn[], focus: CatOa, stds: Map<string, CatEstandar>, simce: string): { before: Set<string>; after: Set<string> } {
-  const mine = new Set(oaStandards(focus, stds, simce).map((s) => s.id));
+  const focusStds = oaStandards(focus, stds, simce);
   const pos = new Map(columns.map((c, i) => [c.curso, i]));
   const at = pos.get(focus.curso) ?? 0;
   const before = new Set<string>();
   const after = new Set<string>();
-  if (!mine.size) return { before, after };
-  for (const c of columns)
+  if (!focusStds.length) return { before, after };
+
+  const focusIds = new Set(focusStds.map((s) => s.id));
+  const focusTramos = new Set(focusStds.map((s) => s.curso));
+  const focusFamilies = new Set(focusStds.flatMap((s) => semanticFamiliesOf(s)));
+
+  for (const c of columns) {
     for (const o of c.oas) {
-      if (o.id === focus.id || !o.estandares_simce.some((e) => mine.has(e.id))) continue;
+      if (o.id === focus.id || o.curso === focus.curso) continue;
+      const oStds = oaStandards(o, stds, simce);
+      if (!oStds.length) continue;
+      const sameTramo = oStds.some((s) => focusTramos.has(s.curso));
+      const connected = sameTramo
+        ? oStds.some((s) => focusIds.has(s.id))
+        : oStds.some((s) => semanticFamiliesOf(s).some((f) => focusFamilies.has(f)));
+      if (!connected) continue;
       const i = pos.get(o.curso) ?? 0;
       if (i < at) before.add(o.id);
       else if (i > at) after.add(o.id);
     }
+  }
   return { before, after };
 }
 

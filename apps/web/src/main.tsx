@@ -11,6 +11,12 @@ const transport = fetchTransport({
   API_MATERIAL: import.meta.env.VITE_API_MATERIAL_URL,
 });
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App transport={transport} store={browserStore()} />

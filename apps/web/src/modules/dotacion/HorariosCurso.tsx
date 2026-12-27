@@ -3,17 +3,17 @@
  * mover, fijar o quitar bloques, bloques sin clases, generación automática, Excel y publicación al horario de Actividades.
  */
 import { ChevronLeft, ChevronRight, Eraser, FileSpreadsheet, Lock, Send, Sparkles, SquareSlash, WandSparkles } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { ImportPlan } from '../../lib/cargas';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { DIAS, type Sesion } from '../../lib/horarioDocente';
-import { calcularSinClases, choques, contiguous, courseCells, disponibilidad, generarHorario, periodsOf, placedByUnit, slotKey, unitRooms, type CeldaCurso, type Disponibilidad, type Generado } from '../../lib/horariosCurso';
+import { calcularSinClases, choques, contiguous, courseCells, disponibilidad, GENERAR_MODOS, generarHorarioAsync, periodsOf, placedByUnit, preferredBlockOf, slotKey, unitRooms, type CeldaCurso, type Disponibilidad, type Generado, type GenerarModo, type GenerarProgreso } from '../../lib/horariosCurso';
 import { courseUnitHours, jefeCurso, jornadaOf, jornadaRows, type Curso, type Unit } from '../../lib/mantenimiento';
 import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { borrarSesionOp, fileName, horarioCtx, sesionOp, useCambiarSesiones } from './cargaParts';
-import { FileButton, ImportDialog, planDeArchivo } from './Importar';
+import { FileButton, ImportDialog, leerPlanArchivo } from './Importar';
 import { Chip, MantPage, Note } from './parts';
 import { PublicarHorario } from './PublicarHorario';
 import { teacherName, useStaffing, type Staffing } from './useStaffing';
@@ -83,10 +83,11 @@ export function HorariosCurso() {
   const ubicar = async (dia: number, p: number) => {
     if (!sel || !unit || busy) return;
     const b = { unidad: unit.key, dia, p, len: sel.len };
-    const ok = await guardar([sel.mover ? sesionOp(s.anio, { ...b, fijo: sel.mover.fijo }, sel.mover) : sesionOp(s.anio, b)], sel.mover ? 'Bloque movido.' : 'Bloque ubicado.');
-    if (!ok) return;
     const faltan = sel.mover ? 0 : unit.horas - (placed.get(unit.key) ?? 0) - sel.len;
+    const prevSel = sel;
     setSel(faltan > 0 ? { ...sel, len: Math.min(sel.len, faltan) } : null);
+    const ok = await s.mutate([sel.mover ? sesionOp(s.anio, { ...b, fijo: sel.mover.fijo }, sel.mover) : sesionOp(s.anio, b)], sel.mover ? 'Bloque movido.' : 'Bloque ubicado.');
+    if (!ok) setSel(prevSel);
   };
   const setSinClases = (change: (actual: string[]) => string[], ok?: string) => curso && s.saveConfig((p) => ({ ...p, cursos: p.cursos.map((c) => (c.id === curso.id ? { ...c, sin_clases: change(c.sin_clases) } : c)) }), ok);
 
@@ -121,7 +122,7 @@ export function HorariosCurso() {
         <button className="m-btn" onClick={() => setGenerar(true)} disabled={!units.length}>
           <WandSparkles size={16} aria-hidden="true" /> Generar automáticamente
         </button>
-        <FileButton label="Importar horarios (CSV o JSON)" accept=".json,.csv,.txt,.xlsx,.xls" onText={(text, name) => setPlan2(planDeArchivo(text, name, ['staffing_sessions'], 'staffing_sessions'))} />
+        <FileButton label="Importar horarios (JSON, CSV o XLSX)" accept=".json,.csv,.txt,.xlsx,.xls" onFile={async (file) => setPlan2(await leerPlanArchivo(file, ['staffing_sessions'], 'staffing_sessions'))} />
         <button className="m-btn" onClick={() => excel(false)} disabled={!curso}>
           <FileSpreadsheet size={16} aria-hidden="true" /> Excel UTP
         </button>
@@ -253,7 +254,7 @@ export function HorariosCurso() {
                 const activa = sel?.unidad === u.key && !sel.mover;
                 const per = periodsOf(plan, plan.cursos.find((c) => c.id === u.cursos[0]));
                 const largos = [1, 2, 3].filter((n) => n <= faltan && per.some((_, p) => contiguous(per, p, n)));
-                const pref = plan.asignaturas.find((a) => a.id === str(u.miembros[0]?.asignatura))?.bloque || 2;
+                const pref = preferredBlockOf(u, plan);
                 return (
                   <div key={u.key} className={`m-hc-u ${activa ? 'is-on' : ''}`} style={color(u)}>
                     <button
@@ -321,13 +322,18 @@ function BloqueCelda({ c, codes, motivo, disabled, onOpen }: { c: CeldaCurso; co
 }
 
 function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesion; motivo: string | undefined; onClose: () => void; onMove: () => void }) {
-  const [busy, setBusy] = useState(false);
   const u = s.units.find((y) => y.key === x.unidad);
-  const guardar = async (op: Parameters<Staffing['mutate']>[0][number], ok: string) => {
-    setBusy(true);
-    const r = await s.mutate([op], ok);
-    setBusy(false);
-    if (r) onClose();
+  const guardar = (ops: Parameters<Staffing['mutate']>[0], ok: string) => {
+    s.commit(ops, ok);
+    onClose();
+  };
+  const separar = () => {
+    if (x.len < 2) return;
+    const ops = [
+      sesionOp(s.anio, { unidad: x.unidad, dia: x.dia, p: x.p, len: 1, fijo: x.fijo }, x),
+      ...Array.from({ length: x.len - 1 }, (_, k) => sesionOp(s.anio, { unidad: x.unidad, dia: x.dia, p: x.p + k + 1, len: 1, fijo: x.fijo })),
+    ];
+    void guardar(ops, x.len === 2 ? 'Bloque separado en 1+1.' : `Bloque separado en ${x.len} bloques de 1 h.`);
   };
   const salas = u ? unitRooms(u, s.plan).map((r) => s.plan.espacios.find((e) => e.id === r)?.nombre ?? r) : [];
   return (
@@ -340,15 +346,20 @@ function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesio
           {salas.length ? ` · ${salas.join(', ')}` : ''}
         </p>
         {motivo ? <div className="alert warn">{motivo}</div> : null}
-        <div className="row between">
-          <button className="ghost danger" disabled={busy} onClick={() => void guardar(borrarSesionOp(x), 'Bloque quitado.')}>
+        <div className="row between wrap">
+          <button className="ghost danger" onClick={() => void guardar([borrarSesionOp(x)], 'Bloque quitado.')}>
             Quitar
           </button>
-          <div className="row">
-            <button className="ghost" disabled={busy} onClick={() => void guardar(sesionOp(s.anio, { ...x, fijo: !x.fijo }, x), x.fijo ? 'Bloque liberado.' : 'Bloque fijado.')}>
+          <div className="row wrap">
+            {x.len >= 2 ? (
+              <button className="ghost" onClick={separar}>
+                {x.len === 2 ? 'Separar bloque doble (1+1)' : `Separar en ${x.len} bloques de 1 h`}
+              </button>
+            ) : null}
+            <button className="ghost" onClick={() => void guardar([sesionOp(s.anio, { ...x, fijo: !x.fijo }, x)], x.fijo ? 'Bloque liberado.' : 'Bloque fijado.')}>
               {x.fijo ? 'Soltar' : 'Fijar'}
             </button>
-            <button disabled={busy} onClick={onMove}>
+            <button onClick={onMove}>
               Mover
             </button>
           </div>
@@ -358,32 +369,61 @@ function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesio
   );
 }
 
+type AlcanceGen = 'todos' | 'ciclo' | 'curso';
+
 function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClose: () => void }) {
   const { cambiar, problem } = useCambiarSesiones(s.anio);
-  const [todos, setTodos] = useState(true);
+  const [alcance, setAlcance] = useState<AlcanceGen>('todos');
+  const [modo, setModo] = useState<GenerarModo>('rapido');
   const [rehacer, setRehacer] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progreso, setProgreso] = useState<GenerarProgreso | null>(null);
   const [res, setRes] = useState<Generado | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
   const go = async () => {
     setBusy(true);
-    let out: Generado | null = null;
-    const ids = todos ? undefined : [curso.id];
-    const enAlcance = new Set(s.units.filter((u) => todos || u.cursos.includes(curso.id)).map((u) => u.key));
+    setProgreso(null);
+    const ids =
+      alcance === 'todos'
+        ? undefined
+        : alcance === 'ciclo'
+          ? s.plan.cursos.filter((c) => c.ciclo === curso.ciclo).map((c) => c.id)
+          : [curso.id];
+    const enAlcance = new Set(s.units.filter((u) => !ids || u.cursos.some((c) => ids.includes(c))).map((u) => u.key));
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    const baseActual = rehacer ? s.sessions.filter((x) => !x.fijo && enAlcance.has(x.unidad)) : [];
+    const baseResto = s.sessions.filter((x) => !baseActual.includes(x));
+    const out = await generarHorarioAsync(
+      { ...horarioCtx(s), sessions: baseResto },
+      {
+        ...(ids ? { cursos: ids } : {}),
+        modo,
+        signal: ctrl.signal,
+        onProgreso: (p) => setProgreso(p),
+      },
+    );
+    abortRef.current = null;
     const ok = await cambiar((vigentes) => {
       const actual = rehacer ? vigentes.filter((x) => !x.fijo && enAlcance.has(x.unidad)) : [];
-      out = generarHorario({ ...horarioCtx(s), sessions: vigentes.filter((x) => !actual.includes(x)) }, ids);
       return { actual, meta: out.nuevos };
     });
     setBusy(false);
     if (ok) setRes(out);
   };
+
+  const pct = progreso ? Math.min(100, Math.round((progreso.transcurridoMs / Math.max(1, progreso.presupuestoMs)) * 100)) : 0;
+
   return (
-    <Modal title="Generar automáticamente" onClose={onClose} wide>
+    <Modal title="Generar automáticamente" onClose={busy ? () => {} : onClose} wide>
       <div className="form">
         {res ? (
           <>
             <p>
-              Se ubicaron <strong>{res.nuevos.length}</strong> bloques ({res.nuevos.reduce((t, b) => t + b.len, 0)} h).
+              Se ubicaron <strong>{res.nuevos.length}</strong> bloques ({res.nuevos.reduce((t, b) => t + b.len, 0)} h)
+              {res.intentos ? ` en ${res.intentos} ${res.intentos === 1 ? 'intento' : 'intentos'}` : ''}
+              {res.ventanas !== undefined ? ` · ${res.ventanas} ventanas docentes.` : '.'}
             </p>
             {res.sinUbicar.length ? (
               <div className="alert warn">
@@ -404,17 +444,40 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
           </>
         ) : (
           <>
-            <p>Ubica las horas que faltan sin choques de curso, docente ni sala, y respeta los bloques sin clases, las actividades no lectivas y las condiciones de cada docente. Para reglas más exigentes, use FET.</p>
-            <label className="m-field">
-              <span className="m-field__label">Cursos</span>
-              <select className="m-input" value={todos ? 'todos' : 'curso'} disabled={busy} onChange={(e) => setTodos(e.target.value === 'todos')}>
-                <option value="todos">Todos los cursos</option>
-                <option value="curso">Solo {curso.nombre}</option>
-              </select>
-            </label>
+            <p>Ubica las horas que faltan con búsqueda multi-start, reparación 1-swap y compactación docente (menos ventanas), respetando estrictamente bloques/día, días máx., bloques sin clases y actividades no lectivas. Para reglas aún más exigentes, use FET.</p>
+            <div className="row wrap">
+              <label className="m-field">
+                <span className="m-field__label">Alcance</span>
+                <select className="m-input" value={alcance} onChange={(e) => setAlcance(e.target.value as AlcanceGen)}>
+                  <option value="todos">Todos los cursos</option>
+                  {curso.ciclo ? <option value="ciclo">Este ciclo ({curso.ciclo})</option> : null}
+                  <option value="curso">Solo {curso.nombre}</option>
+                </select>
+              </label>
+              <label className="m-field">
+                <span className="m-field__label">Profundidad de búsqueda</span>
+                <select className="m-input" value={modo} onChange={(e) => setModo(e.target.value as GenerarModo)}>
+                  {(Object.keys(GENERAR_MODOS) as GenerarModo[]).map((k) => (
+                    <option key={k} value={k}>
+                      {GENERAR_MODOS[k].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <label className="m-check">
-              <input type="checkbox" checked={rehacer} disabled={busy} onChange={(e) => setRehacer(e.target.checked)} /> Rehacer también los bloques ya ubicados que no están fijados
+              <input type="checkbox" checked={rehacer} onChange={(e) => setRehacer(e.target.checked)} /> Rehacer también los bloques ya ubicados que no están fijados
             </label>
+            {busy && progreso ? (
+              <div className="m-gen-prog" role="status">
+                <div className="meter" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${pct}%` }} className="level-ok" />
+                </div>
+                <p className="small muted">
+                  Intento {progreso.intentos} · {Math.round(progreso.transcurridoMs / 100) / 10} s / {progreso.presupuestoMs / 1000} s · {progreso.sinUbicarHoras} h sin ubicar · {progreso.ventanas} ventanas docentes
+                </p>
+              </div>
+            ) : null}
           </>
         )}
         {problem ? (
@@ -423,12 +486,18 @@ function GenerarDialog({ s, curso, onClose }: { s: Staffing; curso: Curso; onClo
           </div>
         ) : null}
         <div className="row end">
-          <button className="ghost" onClick={onClose} disabled={busy}>
-            {res ? 'Cerrar' : 'Cancelar'}
-          </button>
+          {busy ? (
+            <button className="ghost" onClick={() => abortRef.current?.abort()}>
+              Detener y usar el mejor
+            </button>
+          ) : (
+            <button className="ghost" onClick={onClose}>
+              {res ? 'Cerrar' : 'Cancelar'}
+            </button>
+          )}
           {res ? null : (
-            <button onClick={() => void go()} disabled={busy}>
-              {problem ? 'Reintentar' : 'Generar'}
+            <button onClick={() => void go()}>
+              {problem ? 'Reintentar' : busy ? 'Buscando…' : 'Generar'}
             </button>
           )}
         </div>

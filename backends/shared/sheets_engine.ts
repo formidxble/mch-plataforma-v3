@@ -19,6 +19,7 @@
  * puede saltarse filas en `sync`. Las altas huérfanas que queden se resuelven leyendo la última fila de
  * cada `id` (última escritura gana) y quedan para la compactación semanal.
  */
+import { invalidateSessionVerCache } from './session_revocation';
 import { columnLetter, columnRange, parseRowSpan, quoteSheet, rowRange } from './a1';
 import { CACHE_TTL_SECONDS, getLarge, putLarge, removeLarge } from './cache';
 import { ApiError, validation } from './errors';
@@ -247,6 +248,68 @@ export class HeadlessBook {
   }
 
   /**
+   * Lee solo las filas pedidas usando el índice `id -> rowNumber` cacheado cuando coincide con
+   * `table_rev` y el lote es pequeño (≤ 32 rangos). Si falta el índice o hay discrepancia, cae a lectura completa.
+   */
+  readByIds(tableName: string, ids: string[]): Map<string, HeadlessRecord> {
+    const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id !== ''))];
+    const out = new Map<string, HeadlessRecord>();
+    if (unique.length === 0) return out;
+    const table = this.dataTable(tableName);
+    const fullFallback = () => {
+      const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(table.name)]);
+      const rows = this.parseTable(table, res[0]?.values);
+      for (const id of unique) {
+        const entry = rows.get(id);
+        if (entry && entry.record.deleted_at === '') out.set(id, entry.record);
+      }
+      return out;
+    };
+    if (unique.length > 31) return fullFallback();
+    const meta = this.getMeta();
+    const idx = this.loadIndex(table.name);
+    if (!idx || idx.trev !== meta.tableRevs[table.name]) return fullFallback();
+
+    const targets = new Map<number, string>();
+    for (const id of unique) {
+      const row = idx.ids[id];
+      if (row !== undefined) targets.set(row, id);
+    }
+    if (targets.size === 0) return out;
+    const sorted = [...targets.keys()].sort((a, b) => a - b);
+    const ranges: string[] = [rowRange(table.name, 1, 0, table.columns.length - 1)];
+    const expected: { id: string }[] = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const first = sorted[i]!;
+      expected.push({ id: targets.get(first)! });
+      while (i + 1 < sorted.length && sorted[i + 1] === sorted[i]! + 1) {
+        i++;
+        expected.push({ id: targets.get(sorted[i]!)! });
+      }
+      ranges.push(`${quoteSheet(table.name)}!A${first}:${columnLetter(table.columns.length - 1)}${sorted[i]}`);
+    }
+    if (ranges.length > 32) return fullFallback();
+    let parts: ValueRange[];
+    try {
+      parts = this.deps.sheets.batchGet(this.spreadsheetId, ranges);
+    } catch (err) {
+      if (!/grid limits|exceeds grid|fuera de la grilla/i.test(String(err))) throw err;
+      return fullFallback();
+    }
+    const header = parts[0]?.values?.[0] ?? [];
+    if (!table.columns.every((c, i) => header[i] === c)) return fullFallback();
+    const values = parts.slice(1).flatMap((p) => p.values ?? []);
+    if (values.length !== expected.length) return fullFallback();
+    for (let i = 0; i < expected.length; i++) {
+      const row = values[i]!;
+      if (cell(row, table.col.id) !== expected[i]!.id) return fullFallback();
+      const rec = this.rowToRecord(table, row);
+      if (rec && rec.deleted_at === '') out.set(rec.id, rec);
+    }
+    return out;
+  }
+
+  /**
    * `rev` vigente de las filas eliminadas (con `deleted_at`) entre los `ids` dados. Permite recuperarlas con un
    * `upsert` normal: `mutate` vuelve a comprobar ese `rev` bajo lock.
    */
@@ -300,10 +363,20 @@ export class HeadlessBook {
 
   // ───────────────────────────── Escritura: mutate(ops) ─────────────────────────────
 
-  mutate(ops: MutateOp[], actor: Actor): MutateResult {
+  /**
+   * `check` se ejecuta dentro del lock, justo antes de escribir: es el lugar de las reglas que dependen de otros
+   * registros (dos reservas simultáneas del mismo espacio tienen ids distintos y `expectedRev` no las detecta).
+   */
+  mutate(ops: MutateOp[], actor: Actor, check?: () => void): MutateResult {
     if (!actor || typeof actor.userId !== 'string' || actor.userId === '') throw validation('Falta el autor de la mutación');
     const prepared = this.prepare(ops);
-    return this.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => this.commit(prepared, actor));
+    return this.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
+      check?.();
+      const result = this.commit(prepared, actor);
+      // Toda escritura de cuentas (edición, importación, ingreso) pasa por aquí: la revocación es inmediata.
+      if (this.book.key === 'DB_CORE' && prepared.some((p) => p.table.name === 'users')) invalidateSessionVerCache(this.deps.cache);
+      return result;
+    });
   }
 
   /** Validación y serialización fuera del lock (barata y sin E/S). */

@@ -25,7 +25,9 @@ import {
 import type { Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 import { Empty, Status } from '../../ui/kit';
+import { navigate } from '../../ui/router';
 import { PrintDoc } from '../gestion/PrintDoc';
+import { rememberTeacher } from './cargaParts';
 import { AssignmentEditor, Dot, TeacherEditor } from './editors';
 import { MantPage, teacherOptions } from './parts';
 import { useStaffing } from './useStaffing';
@@ -313,6 +315,26 @@ function HoursPopover({ row, courses, x, y, onClose, onEditAssignment, onNewAssi
       <div className="hours-pop-foot">
         <button className="link small" onClick={onEditTeacher}>
           Editar ficha
+        </button>
+        <button
+          className="link small"
+          onClick={() => {
+            rememberTeacher(row.teacher.id);
+            onClose();
+            navigate('/mantenimiento/horario-docente');
+          }}
+        >
+          Ver horario
+        </button>
+        <button
+          className="link small"
+          onClick={() => {
+            rememberTeacher(row.teacher.id);
+            onClose();
+            navigate('/mantenimiento/entrega');
+          }}
+        >
+          Entrega de carga
         </button>
         <button className="link small" onClick={onNewAssignment}>
           + Asignatura

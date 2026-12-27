@@ -121,7 +121,7 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
     if (usa.some((x) => c.sin_clases.includes(slotKey(dia, x.k)))) return no(`${c.nombre} no tiene clases en ese bloque.`);
   }
 
-  const mismaHora: Unit[] = [];
+  const mismaHora: { u: Unit; t: Tramo }[] = [];
   let mismoDia = false;
   for (const s of ctx.sessions) {
     if (s.dia !== dia || s.id === ignore) continue;
@@ -129,17 +129,17 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
     if (!u) continue;
     if (u.key === unit.key) mismoDia = true;
     const o = sessionInterval(s, u, plan);
-    if (o && overlap(o, mine)) mismaHora.push(u);
+    if (o && overlap(o, mine)) mismaHora.push({ u, t: o });
   }
-  for (const u of mismaHora) {
+  for (const { u } of mismaHora) {
     const c = cursos.find((x) => u.cursos.includes(x.id));
     if (c) return no(`${c.nombre} ya tiene ${u.etiqueta} a esa hora.`);
   }
   for (const d of unit.docentes) {
     const t = ctx.teachers.find((x) => x.id === d);
     const quien = ctx.codes.get(d) || str(t?.nombre) || 'El docente';
-    const u = mismaHora.find((x) => x.docentes.includes(d));
-    if (u) return no(`${quien} ya tiene ${u.etiqueta} a esa hora (${u.cursos.map((id) => plan.cursos.find((c) => c.id === id)?.nombre ?? id).join(', ')}).`);
+    const hit = mismaHora.find(({ u }) => u.docentes.includes(d));
+    if (hit) return no(`${quien} ya tiene ${hit.u.etiqueta} a esa hora (${hit.u.cursos.map((id) => plan.cursos.find((c) => c.id === id)?.nombre ?? id).join(', ')}).`);
     if (!t) continue;
     const nd = noDisponible(t).find((x) => x.dia === dia && overlap({ ini: toMin(x.ini), fin: toMin(x.fin) }, mine));
     if (nd) return no(`${quien} no está disponible${nd.motivo ? `: ${nd.motivo}` : ''}.`);
@@ -148,11 +148,32 @@ export function disponibilidad(unit: Unit, dia: number, p: number, len: number, 
   }
   if (ctx.fet.salas)
     for (const r of ix.rooms.get(unit.key) ?? unitRooms(unit, plan)) {
-      const uso = mismaHora.filter((u) => ix.rooms.get(u.key)?.includes(r));
+      const uso = mismaHora.filter(({ u }) => ix.rooms.get(u.key)?.includes(r));
       const esp = plan.espacios.find((e) => e.id === r);
-      if (uso.length >= Math.max(1, esp?.capacidad ?? 1)) return no(`${esp?.nombre ?? r} está ocupada a esa hora (${uso[0]!.etiqueta}).`);
+      const cap = Math.max(1, esp?.capacidad ?? 1);
+      if (roomPeak(uso.map((x) => x.t), mine) >= cap) return no(`${esp?.nombre ?? r} está ocupada a esa hora (${uso[0]!.u.etiqueta}).`);
     }
   return mismoDia ? { nivel: 'mismo', motivo: 'Disponible, pero ya hay un bloque de esa asignatura ese día.' } : { nivel: 'ok', motivo: 'Disponible.' };
+}
+
+/** Máximo de reservas simultáneas de una sala en cualquier instante dentro de `mine`. */
+function roomPeak(intervals: Tramo[], mine: Tramo): number {
+  if (intervals.length === 0) return 0;
+  const events: { at: number; d: number }[] = [];
+  for (const x of intervals) {
+    const ini = Math.max(x.ini, mine.ini);
+    const fin = Math.min(x.fin, mine.fin);
+    if (ini >= fin) continue;
+    events.push({ at: ini, d: 1 }, { at: fin, d: -1 });
+  }
+  events.sort((a, b) => a.at - b.at || a.d - b.d);
+  let cur = 0;
+  let peak = 0;
+  for (const e of events) {
+    cur += e.d;
+    if (cur > peak) peak = cur;
+  }
+  return peak;
 }
 
 /** Bloques ya ubicados que no podrían ir donde están (id → motivo). */
@@ -170,75 +191,575 @@ export function choques(ctx: HorarioCtx): Map<string, string> {
 
 /* ───────────────────────── Generación ───────────────────────── */
 
-/** Bloques en que se reparten `horas` de una unidad: el bloque preferido de la asignatura, si cabe entre recreos. */
+/** Largo de bloque preferido de una unidad: respeta `bloque` propio de sus asignaciones (1–3) antes que la asignatura. */
+export function preferredBlockOf(unit: Unit, plan: PlanConfig): number {
+  const custom = unit.miembros.map((m) => Number(m.bloque)).find((n) => Number.isInteger(n) && n >= 1 && n <= 3);
+  if (custom) return custom;
+  const pref = plan.asignaturas.find((x) => x.id === str(unit.miembros[0]?.asignatura))?.bloque;
+  return pref && pref >= 1 ? pref : 2;
+}
+
+/** Bloques en que se reparten `horas` de una unidad: el bloque preferido de la asignación o asignatura, si cabe entre recreos. */
 export function piecesOf(unit: Unit, plan: PlanConfig, horas: number): number[] {
   const per = periodsOf(plan, plan.cursos.find((c) => c.id === unit.cursos[0]));
-  const pref = plan.asignaturas.find((x) => x.id === str(unit.miembros[0]?.asignatura))?.bloque || 2;
+  const pref = preferredBlockOf(unit, plan);
   const n = Math.max(1, Math.min(pref, maxRun(per)));
   const out: number[] = [];
   for (let h = Math.round(horas); h > 0; h -= n) out.push(Math.min(n, h));
   return out;
 }
 
+export type GenerarModo = 'rapido' | 'normal' | 'profundo';
+export const GENERAR_MODOS: Record<GenerarModo, { label: string; presupuestoMs: number; maxIntentos: number }> = {
+  rapido: { label: 'Rápido (2 s)', presupuestoMs: 2000, maxIntentos: 12 },
+  normal: { label: 'Normal (6 s)', presupuestoMs: 6000, maxIntentos: 40 },
+  profundo: { label: 'Profundo (15 s)', presupuestoMs: 15000, maxIntentos: 120 },
+};
+
+export interface CostoHorario {
+  total: number;
+  sinUbicar: number;
+  ventanas: number;
+  mismoDia: number;
+}
+
+export interface GenerarProgreso {
+  intentos: number;
+  transcurridoMs: number;
+  presupuestoMs: number;
+  sinUbicarHoras: number;
+  ventanas: number;
+}
+
+export interface GenerarOpciones {
+  intentos?: number;
+  presupuestoMs?: number;
+  semilla?: number;
+}
+
+export interface GenerarAsyncOpciones extends GenerarOpciones {
+  cursos?: string[];
+  modo?: GenerarModo;
+  signal?: AbortSignal;
+  onProgreso?: (p: GenerarProgreso) => void;
+}
+
 export interface Generado {
   nuevos: NuevoBloque[];
   sinUbicar: { unidad: string; horas: number }[];
+  ventanas?: number;
+  intentos?: number;
+}
+
+/** PRNG determinista (Mulberry32) para multi-start reproducible en pruebas y en la app. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 /**
- * Generación automática (voraz): ubica lo que falta de cada unidad sin mover lo ya ubicado, primero lo más difícil (más
- * cursos y docentes, más horas), en días distintos cuando se puede y respetando el máximo de bloques y días por
- * docente. Si un bloque doble no cabe, lo parte. `cursos` limita a las unidades de esos cursos.
+ * Función de costo para compactación docente:
+ * prioriza ubicar todas las horas, luego minimizar ventanas docentes (huecos ≥ 45 min; recreos y colación suman 0),
+ * excesos sobre el tope de ventanas de cada docente y repeticiones de la misma unidad en un día.
  */
-export function generarHorario(ctx: HorarioCtx, cursos?: string[]): Generado {
-  const sessions = [...ctx.sessions];
-  const work: HorarioCtx = { ...ctx, sessions };
+export function costoHorario(ctx: HorarioCtx, sessions: Bloque[], sinUbicarHoras = 0): CostoHorario {
   const ix = indice(ctx.units, ctx.plan);
-  const placed = placedByUnit(sessions);
   const limites = new Map(ctx.teachers.map((t) => [t.id, reglasDocente(t)]));
-  const units = ctx.units
-    .filter((u) => (!cursos || u.cursos.some((c) => cursos.includes(c))) && u.horas > (placed.get(u.key) ?? 0))
-    .sort((a, b) => b.cursos.length + b.docentes.length - a.cursos.length - a.docentes.length || b.horas - a.horas || a.key.localeCompare(b.key));
-  const nuevos: NuevoBloque[] = [];
-  const sinUbicar: Generado['sinUbicar'] = [];
-
-  const docenteOk = (u: Unit, dia: number, len: number) =>
-    u.docentes.every((d) => {
-      const suyos = sessions.filter((s) => ix.units.get(s.unidad)?.docentes.includes(d));
-      const max = limites.get(d)?.bloques_dia ?? ctx.fet.bloques_dia;
-      if (max !== null && suyos.filter((s) => s.dia === dia).reduce((n, s) => n + s.len, 0) + len > max) return false;
-      const dias = new Set(suyos.map((s) => s.dia));
-      return dias.has(dia) || dias.size < (limites.get(d)?.dias_max ?? 5);
-    });
-  const ubicar = (u: Unit, len: number): boolean => {
-    const n = periodsOf(ctx.plan, ctx.plan.cursos.find((c) => c.id === u.cursos[0])).length;
-    const carga = [0, 0, 0, 0, 0];
-    const propios = new Set<number>();
-    for (const s of sessions) {
-      if (s.unidad === u.key) propios.add(s.dia);
-      if (ix.units.get(s.unidad)?.cursos.some((c) => u.cursos.includes(c))) carga[s.dia]! += s.len;
+  const tramosPorDoc = new Map<string, Tramo[][]>();
+  const diasPorUnidad = new Map<string, number[]>();
+  for (const s of sessions) {
+    const u = ix.units.get(s.unidad);
+    if (!u) continue;
+    const counts = diasPorUnidad.get(u.key) ?? [0, 0, 0, 0, 0];
+    counts[s.dia] = counts[s.dia]! + 1;
+    diasPorUnidad.set(u.key, counts);
+    const iv = sessionInterval(s, u, ctx.plan);
+    if (!iv) continue;
+    for (const d of u.docentes) {
+      let dias = tramosPorDoc.get(d);
+      if (!dias) {
+        dias = [[], [], [], [], []];
+        tramosPorDoc.set(d, dias);
+      }
+      dias[s.dia]!.push(iv);
     }
-    const dias = [0, 1, 2, 3, 4].filter((d) => docenteOk(u, d, len)).sort((a, b) => Number(propios.has(a)) - Number(propios.has(b)) || carga[a]! - carga[b]! || a - b);
-    for (const dia of dias)
-      for (let p = 0; p + len <= n; p++) {
-        if (disponibilidad(u, dia, p, len, work).nivel === 'no') continue;
-        const b = { unidad: u.key, dia, p, len };
-        nuevos.push(b);
-        sessions.push({ id: `nuevo-${nuevos.length}`, rev: 0, ...b, fijo: false });
+  }
+  let ventanas = 0;
+  let excesoVentanas = 0;
+  for (const [docId, dias] of tramosPorDoc) {
+    let vDoc = 0;
+    for (const xs of dias) {
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a.ini - b.ini);
+      for (let i = 1; i < xs.length; i++) {
+        const gap = xs[i]!.ini - xs[i - 1]!.fin;
+        if (gap >= 45) vDoc += Math.floor(gap / 45);
+      }
+    }
+    ventanas += vDoc;
+    const maxV = limites.get(docId)?.ventanas ?? ctx.fet.ventanas;
+    if (maxV !== null && vDoc > maxV) excesoVentanas += vDoc - maxV;
+  }
+  let mismoDia = 0;
+  for (const counts of diasPorUnidad.values()) {
+    for (const c of counts) if (c > 1) mismoDia += c - 1;
+  }
+  return {
+    total: sinUbicarHoras * 100_000 + ventanas * 100 + excesoVentanas * 250 + mismoDia * 30,
+    sinUbicar: sinUbicarHoras,
+    ventanas,
+    mismoDia,
+  };
+}
+
+interface GenState {
+  ctx: HorarioCtx;
+  ix: Indice;
+  sessions: Bloque[];
+  byDay: Bloque[][];
+  teacherDayHours: Map<string, number[]>;
+  teacherDayCount: Map<string, number>;
+  limites: Map<string, ReglasDocente>;
+  movableIds: Set<string>;
+  seq: number;
+  baseCount: number;
+  coursePeriods: Map<string, Periodo[]>;
+  courseRooms: Map<string, string>;
+  roomCap: Map<string, number>;
+  teacherById: Map<string, Rec>;
+  teacherNd: Map<string, { dia: number; ini: number; fin: number }[]>;
+  teacherActs: Map<string, { dias: number[]; ini: number; fin: number }[]>;
+  sinClases: Map<string, Set<string>>;
+}
+
+function buildGenState(ctx: HorarioCtx): GenState {
+  const ix = indice(ctx.units, ctx.plan);
+  const byDay: Bloque[][] = [[], [], [], [], []];
+  const teacherDayHours = new Map<string, number[]>();
+  const teacherDayCount = new Map<string, number>();
+  const addTeacherLoad = (d: string, dia: number, len: number) => {
+    let h = teacherDayHours.get(d);
+    if (!h) {
+      h = [0, 0, 0, 0, 0];
+      teacherDayHours.set(d, h);
+    }
+    if (h[dia] === 0 && len > 0) teacherDayCount.set(d, (teacherDayCount.get(d) ?? 0) + 1);
+    h[dia] = h[dia]! + len;
+  };
+  const sessions = [...ctx.sessions];
+  for (const s of sessions) {
+    byDay[s.dia]?.push(s);
+    const u = ix.units.get(s.unidad);
+    if (u) for (const d of u.docentes) addTeacherLoad(d, s.dia, s.len);
+  }
+  const coursePeriods = new Map<string, Periodo[]>();
+  const sinClases = new Map<string, Set<string>>();
+  for (const c of ctx.plan.cursos) {
+    coursePeriods.set(c.id, periodsOf(ctx.plan, c));
+    sinClases.set(c.id, new Set(c.sin_clases));
+  }
+  const roomCap = new Map<string, number>();
+  for (const e of ctx.plan.espacios) roomCap.set(e.id, Math.max(1, e.capacidad ?? 1));
+  const teacherById = new Map<string, Rec>();
+  const teacherNd = new Map<string, { dia: number; ini: number; fin: number }[]>();
+  const teacherActs = new Map<string, { dias: number[]; ini: number; fin: number }[]>();
+  const limites = new Map<string, ReglasDocente>();
+  for (const t of ctx.teachers) {
+    teacherById.set(t.id, t);
+    limites.set(t.id, reglasDocente(t));
+    teacherNd.set(t.id, noDisponible(t).map((x) => ({ dia: x.dia, ini: toMin(x.ini), fin: toMin(x.fin) })));
+    teacherActs.set(
+      t.id,
+      ctx.actividades.filter((a) => actividadAplica(a, t)).map((a) => ({ dias: a.dias, ini: toMin(a.ini), fin: toMin(a.fin) })),
+    );
+  }
+  return {
+    ctx,
+    ix,
+    sessions,
+    byDay,
+    teacherDayHours,
+    teacherDayCount,
+    limites,
+    movableIds: new Set<string>(),
+    seq: 0,
+    baseCount: sessions.length,
+    coursePeriods,
+    courseRooms: new Map(),
+    roomCap,
+    teacherById,
+    teacherNd,
+    teacherActs,
+    sinClases,
+  };
+}
+
+function addBloque(st: GenState, u: Unit, dia: number, p: number, len: number, movable = true, idOverride?: string): Bloque {
+  const b: Bloque = { id: idOverride ?? `nuevo-${++st.seq}`, rev: 0, unidad: u.key, dia, p, len, fijo: false };
+  st.sessions.push(b);
+  st.byDay[dia]!.push(b);
+  if (movable) st.movableIds.add(b.id);
+  for (const d of u.docentes) {
+    let h = st.teacherDayHours.get(d);
+    if (!h) {
+      h = [0, 0, 0, 0, 0];
+      st.teacherDayHours.set(d, h);
+    }
+    if (h[dia] === 0 && len > 0) st.teacherDayCount.set(d, (st.teacherDayCount.get(d) ?? 0) + 1);
+    h[dia] = h[dia]! + len;
+  }
+  return b;
+}
+
+function removeBloque(st: GenState, b: Bloque): void {
+  const idx = st.sessions.indexOf(b);
+  if (idx >= 0) st.sessions.splice(idx, 1);
+  const dList = st.byDay[b.dia]!;
+  const di = dList.indexOf(b);
+  if (di >= 0) dList.splice(di, 1);
+  st.movableIds.delete(b.id);
+  const u = st.ix.units.get(b.unidad);
+  if (!u) return;
+  for (const d of u.docentes) {
+    const h = st.teacherDayHours.get(d);
+    if (!h) continue;
+    h[b.dia] = Math.max(0, h[b.dia]! - b.len);
+    if (h[b.dia] === 0) st.teacherDayCount.set(d, Math.max(0, (st.teacherDayCount.get(d) ?? 0) - 1));
+  }
+}
+
+function teacherLimitsOk(st: GenState, u: Unit, dia: number, len: number, ignoreBloque?: Bloque): boolean {
+  const ignoreU = ignoreBloque ? st.ix.units.get(ignoreBloque.unidad) : undefined;
+  for (const d of u.docentes) {
+    const h = st.teacherDayHours.get(d);
+    const curDia = h ? h[dia]! : 0;
+    const subLen = ignoreBloque && ignoreBloque.dia === dia && ignoreU?.docentes.includes(d) ? ignoreBloque.len : 0;
+    const effDia = Math.max(0, curDia - subLen);
+    const max = st.limites.get(d)?.bloques_dia ?? st.ctx.fet.bloques_dia;
+    if (max !== null && effDia + len > max) return false;
+    if (effDia === 0) {
+      let dias = st.teacherDayCount.get(d) ?? 0;
+      if (ignoreBloque && ignoreBloque.dia === dia && subLen > 0 && curDia - subLen === 0) dias = Math.max(0, dias - 1);
+      if (dias >= (st.limites.get(d)?.dias_max ?? 5)) return false;
+    }
+  }
+  return true;
+}
+
+/** Valida restricciones fijas (jornada, recreos, sin_clases, no_disponible, actividades) y devuelve los choques con sesiones de ese día. */
+function slotConflicts(st: GenState, u: Unit, dia: number, p: number, len: number, ignoreId?: string): { hard: boolean; blockers: Bloque[]; mine: Tramo | null } {
+  const baseId = u.cursos[0];
+  const basePer = baseId ? st.coursePeriods.get(baseId) : undefined;
+  if (!basePer || p < 0 || p + len > basePer.length || !contiguous(basePer, p, len)) return { hard: true, blockers: [], mine: null };
+  const mine: Tramo = { ini: toMin(basePer[p]![0]), fin: toMin(basePer[p + len - 1]![1]) };
+  for (const cid of u.cursos) {
+    const per = st.coursePeriods.get(cid);
+    if (!per || !per.length) return { hard: true, blockers: [], mine: null };
+    const sc = st.sinClases.get(cid);
+    let first = -1;
+    let last = -1;
+    for (let k = 0; k < per.length; k++) {
+      const t = tramo(per[k]!);
+      if (overlap(t, mine)) {
+        if (first < 0) first = k;
+        last = k;
+        if (sc?.has(slotKey(dia, k))) return { hard: true, blockers: [], mine: null };
+      }
+    }
+    if (first < 0 || toMin(per[first]![0]) > mine.ini || toMin(per[last]![1]) < mine.fin) return { hard: true, blockers: [], mine: null };
+  }
+  for (const d of u.docentes) {
+    const nds = st.teacherNd.get(d);
+    if (nds?.some((x) => x.dia === dia && x.ini < mine.fin && mine.ini < x.fin)) return { hard: true, blockers: [], mine: null };
+    const acts = st.teacherActs.get(d);
+    if (acts?.some((x) => x.dias.includes(dia) && x.ini < mine.fin && mine.ini < x.fin)) return { hard: true, blockers: [], mine: null };
+  }
+  const blockers: Bloque[] = [];
+  const rooms = st.ctx.fet.salas ? (st.ix.rooms.get(u.key) ?? []) : [];
+  const roomUses = rooms.length ? new Map<string, { s: Bloque; t: Tramo }[]>() : null;
+  for (const s of st.byDay[dia]!) {
+    if (s.id === ignoreId) continue;
+    const ou = st.ix.units.get(s.unidad);
+    if (!ou) continue;
+    const o = sessionInterval(s, ou, st.ctx.plan);
+    if (!o || !overlap(o, mine)) continue;
+    if (u.cursos.some((cid) => ou.cursos.includes(cid)) || u.docentes.some((d) => ou.docentes.includes(d))) {
+      blockers.push(s);
+    }
+    if (roomUses) {
+      const oRooms = st.ix.rooms.get(ou.key) ?? [];
+      for (const r of rooms) {
+        if (!oRooms.includes(r)) continue;
+        const list = roomUses.get(r) ?? [];
+        list.push({ s, t: o });
+        roomUses.set(r, list);
+      }
+    }
+  }
+  if (roomUses) {
+    for (const [r, list] of roomUses) {
+      const cap = st.roomCap.get(r) ?? 1;
+      if (roomPeak(list.map((x) => x.t), mine) < cap) continue;
+      // Encontrar los bloques que ocupan el punto de saturación; si basta quitar uno, 1-swap puede resolverlo.
+      const remaining = list.filter((x) => !blockers.includes(x.s));
+      if (roomPeak(remaining.map((x) => x.t), mine) < cap) continue;
+      const single = remaining.find((x) => roomPeak(remaining.filter((y) => y.s !== x.s).map((y) => y.t), mine) < cap);
+      if (single) blockers.push(single.s);
+      else for (const x of remaining) blockers.push(x.s);
+    }
+  }
+  return { hard: false, blockers, mine };
+}
+
+/** Penalización estimada de ventana docente si `(u, mine)` se ubica en `dia`. */
+function slotGapPenalty(st: GenState, u: Unit, dia: number, mine: Tramo, ignoreId?: string): number {
+  let pen = 0;
+  for (const d of u.docentes) {
+    let minGap = Number.POSITIVE_INFINITY;
+    let touches = false;
+    for (const s of st.byDay[dia]!) {
+      if (s.id === ignoreId) continue;
+      const ou = st.ix.units.get(s.unidad);
+      if (!ou?.docentes.includes(d)) continue;
+      const o = sessionInterval(s, ou, st.ctx.plan);
+      if (!o) continue;
+      const gap = mine.ini >= o.fin ? mine.ini - o.fin : o.ini >= mine.fin ? o.ini - mine.fin : 0;
+      if (gap < 45) {
+        touches = true;
+        break;
+      }
+      if (gap < minGap) minGap = gap;
+    }
+    if (!touches && Number.isFinite(minGap)) pen += Math.floor(minGap / 45);
+  }
+  return pen;
+}
+
+function findBestSlot(st: GenState, u: Unit, len: number, ignoreBloque?: Bloque, rng?: () => number): { dia: number; p: number; score: number } | null {
+  const basePer = st.coursePeriods.get(u.cursos[0] ?? '');
+  if (!basePer?.length) return null;
+  const n = basePer.length;
+  const carga = [0, 0, 0, 0, 0];
+  const propios = new Set<number>();
+  for (const s of st.sessions) {
+    if (ignoreBloque && s.id === ignoreBloque.id) continue;
+    if (s.unidad === u.key) propios.add(s.dia);
+    const ou = st.ix.units.get(s.unidad);
+    if (ou && u.cursos.some((c) => ou.cursos.includes(c))) carga[s.dia]! += s.len;
+  }
+  let best: { dia: number; p: number; score: number } | null = null;
+  for (let dia = 0; dia < 5; dia++) {
+    if (!teacherLimitsOk(st, u, dia, len, ignoreBloque)) continue;
+    const sameDay = propios.has(dia) ? 1 : 0;
+    const dayLoad = carga[dia]!;
+    for (let p = 0; p + len <= n; p++) {
+      const conf = slotConflicts(st, u, dia, p, len, ignoreBloque?.id);
+      if (conf.hard || conf.blockers.length > 0 || !conf.mine) continue;
+      const gap = slotGapPenalty(st, u, dia, conf.mine, ignoreBloque?.id);
+      const jitter = rng ? rng() * 0.25 : 0;
+      const score = sameDay * 500 + gap * 120 + dayLoad * 10 + p * 0.5 + dia * 0.05 + jitter;
+      if (!best || score < best.score) best = { dia, p, score };
+    }
+  }
+  return best;
+}
+
+/** Intenta ubicar `(u, len)` desplazando exactamente 1 bloque movible hacia un hueco válido. */
+function tryOneSwap(st: GenState, u: Unit, len: number, rng?: () => number): boolean {
+  const basePer = st.coursePeriods.get(u.cursos[0] ?? '');
+  if (!basePer?.length) return false;
+  const n = basePer.length;
+  for (let dia = 0; dia < 5; dia++) {
+    for (let p = 0; p + len <= n; p++) {
+      const conf = slotConflicts(st, u, dia, p, len);
+      if (conf.hard || conf.blockers.length !== 1) continue;
+      const blocker = conf.blockers[0]!;
+      if (!st.movableIds.has(blocker.id)) continue;
+      const bu = st.ix.units.get(blocker.unidad);
+      if (!bu) continue;
+      // Comprobar límites docentes para `u` sin el bloqueador (y verificando que el propio `blocker` pueda reubicarse).
+      if (!teacherLimitsOk(st, u, dia, len, blocker)) continue;
+      removeBloque(st, blocker);
+      const placed = addBloque(st, u, dia, p, len, true);
+      const alt = findBestSlot(st, bu, blocker.len, undefined, rng);
+      if (alt) {
+        addBloque(st, bu, alt.dia, alt.p, blocker.len, true, blocker.id);
         return true;
       }
-    return false;
-  };
-  for (const u of units) {
-    let faltan = 0;
-    for (const len of piecesOf(u, ctx.plan, u.horas - (placed.get(u.key) ?? 0))) {
-      if (ubicar(u, len)) continue;
-      if (len === 1) faltan++;
-      else for (let k = 0; k < len; k++) if (!ubicar(u, 1)) faltan++;
+      // Restaurar exactamente el estado previo.
+      removeBloque(st, placed);
+      addBloque(st, bu, blocker.dia, blocker.p, blocker.len, true, blocker.id);
     }
-    if (faltan) sinUbicar.push({ unidad: u.key, horas: faltan });
   }
-  return { nuevos, sinUbicar };
+  return false;
+}
+
+/** Pase acotado de compactación docente (1-move y 1-swap de igual largo entre bloques movibles). */
+function compactar(st: GenState, maxEvals: number): void {
+  if (maxEvals <= 0) return;
+  const docVentanas = (docId: string): number => {
+    let v = 0;
+    for (let d = 0; d < 5; d++) {
+      const ivs: Tramo[] = [];
+      for (const s of st.byDay[d]!) {
+        const ou = st.ix.units.get(s.unidad);
+        if (!ou?.docentes.includes(docId)) continue;
+        const iv = sessionInterval(s, ou, st.ctx.plan);
+        if (iv) ivs.push(iv);
+      }
+      if (ivs.length < 2) continue;
+      ivs.sort((a, b) => a.ini - b.ini);
+      for (let i = 1; i < ivs.length; i++) {
+        const gap = ivs[i]!.ini - ivs[i - 1]!.fin;
+        if (gap >= 45) v += Math.floor(gap / 45);
+      }
+    }
+    return v;
+  };
+  let curCost = costoHorario(st.ctx, st.sessions, 0).total;
+  let evals = 0;
+  const candidates = st.sessions.filter((s) => st.movableIds.has(s.id));
+  for (const s of candidates) {
+    if (evals >= maxEvals) break;
+    const u = st.ix.units.get(s.unidad);
+    if (!u || !u.docentes.some((d) => docVentanas(d) > 0)) continue;
+    const orig = { dia: s.dia, p: s.p };
+    const slot = findBestSlot(st, u, s.len, s);
+    evals++;
+    if (!slot || (slot.dia === orig.dia && slot.p === orig.p)) continue;
+    removeBloque(st, s);
+    const moved = addBloque(st, u, slot.dia, slot.p, s.len, true, s.id);
+    const nextCost = costoHorario(st.ctx, st.sessions, 0).total;
+    if (nextCost < curCost) {
+      curCost = nextCost;
+    } else {
+      removeBloque(st, moved);
+      addBloque(st, u, orig.dia, orig.p, s.len, true, s.id);
+    }
+  }
+}
+
+function runSingleAttempt(ctx: HorarioCtx, cursos: string[] | undefined, rng: (() => number) | null, compactEvals: number): { generado: Generado; costo: CostoHorario } {
+  const st = buildGenState(ctx);
+  const placed = placedByUnit(st.sessions);
+  const baseUnits = ctx.units
+    .filter((u) => (!cursos || u.cursos.some((c) => cursos.includes(c))) && u.horas > (placed.get(u.key) ?? 0))
+    .map((u) => ({ u, jitter: rng ? rng() : 0 }))
+    .sort((a, b) => {
+      const diff = b.u.cursos.length + b.u.docentes.length - a.u.cursos.length - a.u.docentes.length;
+      if (diff !== 0) return diff;
+      if (rng) return b.u.horas - a.u.horas + (a.jitter - b.jitter) * 3;
+      return b.u.horas - a.u.horas || a.u.key.localeCompare(b.u.key);
+    })
+    .map((x) => x.u);
+
+  const sinUbicar: Generado['sinUbicar'] = [];
+  const pendientes: { u: Unit; len: number }[] = [];
+
+  for (const u of baseUnits) {
+    const pieces = piecesOf(u, ctx.plan, u.horas - (placed.get(u.key) ?? 0));
+    for (const len of pieces) {
+      const slot = findBestSlot(st, u, len, undefined, rng ?? undefined);
+      if (slot) {
+        addBloque(st, u, slot.dia, slot.p, len, true);
+        continue;
+      }
+      if (len === 1) {
+        pendientes.push({ u, len: 1 });
+        continue;
+      }
+      // Intentar partir en bloques de 1 h; lo que no quepa va a reparación 1-swap.
+      for (let k = 0; k < len; k++) {
+        const s1 = findBestSlot(st, u, 1, undefined, rng ?? undefined);
+        if (s1) addBloque(st, u, s1.dia, s1.p, 1, true);
+        else pendientes.push({ u, len: 1 });
+      }
+    }
+  }
+
+  const faltanPorUnidad = new Map<string, number>();
+  for (const p of pendientes) {
+    if (tryOneSwap(st, p.u, p.len, rng ?? undefined)) continue;
+    faltanPorUnidad.set(p.u.key, (faltanPorUnidad.get(p.u.key) ?? 0) + p.len);
+  }
+  for (const [unidad, horas] of faltanPorUnidad) sinUbicar.push({ unidad, horas });
+
+  const totalSinUbicar = sinUbicar.reduce((n, x) => n + x.horas, 0);
+  if (compactEvals > 0 && st.movableIds.size > 0) compactar(st, compactEvals);
+
+  const nuevos: NuevoBloque[] = st.sessions.slice(st.baseCount).map((s) => ({ unidad: s.unidad, dia: s.dia, p: s.p, len: s.len }));
+  const costo = costoHorario(ctx, st.sessions, totalSinUbicar);
+  return {
+    generado: { nuevos, sinUbicar, ventanas: costo.ventanas, intentos: 1 },
+    costo,
+  };
+}
+
+/**
+ * Generación automática (multi-start acotado con reparación 1-swap y compactación docente): ubica lo que falta de cada
+ * unidad sin mover lo ya ubicado, respetando estrictamente `bloques_dia` y `dias_max` por docente.
+ * Función síncrona pura (retrocompatible y reproducible).
+ */
+export function generarHorario(ctx: HorarioCtx, cursos?: string[], opts: GenerarOpciones = {}): Generado {
+  const maxIntentos = Math.max(1, opts.intentos ?? 3);
+  const presupuestoMs = opts.presupuestoMs ?? 1500;
+  const seed = opts.semilla ?? 20270001;
+  const t0 = performance.now();
+  const compactEvals = ctx.units.length > 120 ? 25 : 60;
+  let best: { generado: Generado; costo: CostoHorario } | null = null;
+  let intentos = 0;
+
+  for (let i = 0; i < maxIntentos; i++) {
+    if (i > 0 && performance.now() - t0 >= presupuestoMs) break;
+    const rng = i === 0 ? null : mulberry32(seed + i * 7919);
+    const cur = runSingleAttempt(ctx, cursos, rng, compactEvals);
+    intentos++;
+    if (!best || cur.costo.total < best.costo.total) best = cur;
+    if (best.costo.sinUbicar === 0 && best.costo.ventanas === 0 && best.costo.mismoDia === 0) break;
+  }
+
+  return { ...best!.generado, intentos };
+}
+
+/**
+ * Generación automática multi-start asíncrona con cesión de hilo (`setTimeout(0)`), progreso en vivo y cancelación.
+ */
+export async function generarHorarioAsync(ctx: HorarioCtx, opts: GenerarAsyncOpciones = {}): Promise<Generado> {
+  const cfgModo = GENERAR_MODOS[opts.modo ?? 'rapido'];
+  const maxIntentos = Math.max(1, opts.intentos ?? cfgModo.maxIntentos);
+  const presupuestoMs = opts.presupuestoMs ?? cfgModo.presupuestoMs;
+  const seed = opts.semilla ?? 20270001;
+  const t0 = performance.now();
+  const compactEvals = ctx.units.length > 120 ? 25 : 60;
+  let best: { generado: Generado; costo: CostoHorario } | null = null;
+  let intentos = 0;
+
+  for (let i = 0; i < maxIntentos; i++) {
+    if (opts.signal?.aborted) break;
+    if (i > 0 && performance.now() - t0 >= presupuestoMs) break;
+    const rng = i === 0 ? null : mulberry32(seed + i * 7919);
+    const cur = runSingleAttempt(ctx, opts.cursos, rng, compactEvals);
+    intentos++;
+    if (!best || cur.costo.total < best.costo.total) best = cur;
+    opts.onProgreso?.({
+      intentos,
+      transcurridoMs: Math.round(performance.now() - t0),
+      presupuestoMs,
+      sinUbicarHoras: best.costo.sinUbicar,
+      ventanas: best.costo.ventanas,
+    });
+    if (best.costo.sinUbicar === 0 && best.costo.ventanas === 0 && best.costo.mismoDia === 0) break;
+    if (i + 1 < maxIntentos && !opts.signal?.aborted && performance.now() - t0 < presupuestoMs) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  }
+
+  return best ? { ...best.generado, intentos } : { nuevos: [], sinUbicar: [], ventanas: 0, intentos: 0 };
 }
 
 export interface ReglasDocente {

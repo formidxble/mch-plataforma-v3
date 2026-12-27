@@ -359,7 +359,7 @@ function ResponsibleSelect({ id, value, users, onChange }: { id: string; value: 
 }
 
 function ProjectEditor({ record, defaultArea, users, tasks, onClose }: { record: Rec | null; defaultArea: string; users: Rec[]; tasks: Rec[]; onClose: () => void }) {
-  const { sync, run, toast } = useApp();
+  const { toast, commit } = useApp();
   const [f, setF] = useState({
     name: str(record?.name),
     area: str(record?.area) || defaultArea || AREAS_PME[0].value,
@@ -373,15 +373,15 @@ function ProjectEditor({ record, defaultArea, users, tasks, onClose }: { record:
     if (!f.name.trim()) return toast('Escribe el nombre del proyecto', 'error');
     if (f.doc_url && !/^https:\/\//i.test(f.doc_url.trim())) return toast('El enlace debe comenzar con https://', 'error');
     const data = { ...(record ?? {}), ...f, name: f.name.trim(), doc_url: f.doc_url.trim(), orden: f.orden === '' ? '' : Number(f.orden) || '' };
-    const ok = await run(() => sync.mutate([{ table: 'pme_projects', op: 'upsert', id: record?.id ?? newId('prj_'), expectedRev: record?.rev ?? 0, data }]), 'Proyecto guardado.');
-    if (ok) onClose();
+    commit([{ table: 'pme_projects', op: 'upsert', id: record?.id ?? newId('prj_'), expectedRev: record?.rev ?? 0, data }], 'Proyecto guardado.');
+    onClose();
   };
   const remove = async () => {
     if (!record) return;
     if (tasks.some((t) => t.project_id === record.id)) return toast('El proyecto tiene tareas: muévelas o elimínalas antes', 'error');
     if (!window.confirm('¿Eliminar el proyecto?')) return;
-    const ok = await run(() => sync.mutate([{ table: 'pme_projects', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Proyecto eliminado.');
-    if (ok) onClose();
+    commit([{ table: 'pme_projects', op: 'delete', id: record.id, expectedRev: record.rev }], 'Proyecto eliminado.');
+    onClose();
   };
   return (
     <Modal title={record ? 'Editar proyecto' : 'Nuevo proyecto'} onClose={onClose}>
@@ -427,7 +427,7 @@ function ProjectEditor({ record, defaultArea, users, tasks, onClose }: { record:
 }
 
 function TaskEditor({ record, pre, projects, users, events, onClose }: { record: Rec | null; pre: Partial<Record<string, string>>; projects: Rec[]; users: Rec[]; events: Rec[]; onClose: () => void }) {
-  const { sync, run, toast } = useApp();
+  const { toast, commit } = useApp();
   const monday = (() => {
     const t = todayIso();
     const wd = new Date(`${t}T12:00:00Z`).getUTCDay() || 7;
@@ -453,8 +453,8 @@ function TaskEditor({ record, pre, projects, users, events, onClose }: { record:
   const hitos = events.filter((e) => (str(e.date).startsWith(year) && str(e.section).toUpperCase() === 'INFO') || e.id === f.calendar_event_id).sort((a, b) => str(a.date).localeCompare(str(b.date)));
   const persist = async (data: typeof f, msg: string) => {
     const clean = normalizeTask({ ...data, title: data.title.trim(), duration_min: data.duration_min === '' ? '' : Number(data.duration_min) || '' });
-    const ok = await run(() => sync.mutate([{ table: 'pme_tasks', op: 'upsert', id: record?.id ?? newId('tsk_'), expectedRev: record?.rev ?? 0, data: { ...(record ?? {}), ...clean } }]), msg);
-    if (ok) onClose();
+    commit([{ table: 'pme_tasks', op: 'upsert', id: record?.id ?? newId('tsk_'), expectedRev: record?.rev ?? 0, data: { ...(record ?? {}), ...clean } }], msg);
+    onClose();
   };
   const save = () => {
     if (!f.title.trim()) return toast('Escribe la tarea', 'error');
@@ -464,8 +464,8 @@ function TaskEditor({ record, pre, projects, users, events, onClose }: { record:
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar la tarea?')) return;
-    const ok = await run(() => sync.mutate([{ table: 'pme_tasks', op: 'delete', id: record.id, expectedRev: record.rev }]), 'Tarea eliminada.');
-    if (ok) onClose();
+    commit([{ table: 'pme_tasks', op: 'delete', id: record.id, expectedRev: record.rev }], 'Tarea eliminada.');
+    onClose();
   };
   return (
     <Modal title={record ? 'Editar tarea' : 'Nueva tarea'} onClose={onClose}>

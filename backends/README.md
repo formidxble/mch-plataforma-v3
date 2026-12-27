@@ -52,6 +52,8 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
      - `GOOGLE_CLIENT_ID`: ID de cliente OAuth «Aplicación web» del proyecto de Google Cloud del colegio (lo usa el frontend con Google Identity Services y el backend para validar la audiencia).
      - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
      - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
+     - `LEAVE_ATTACHMENTS_FOLDER_ID`: carpeta restringida de Drive para los archivos que los docentes adjuntan a sus solicitudes de permiso. Sin ella, la solicitud funciona pero no admite adjuntos.
+   - En `api-libro` y `api-material`: `DB_CORE_ID`, copiada de `api-core`. Con ella comprueban que la cuenta siga activa: al desactivar a alguien o cerrar sus sesiones, `api-core` lo rechaza de inmediato y estos dos en un máximo de 2 minutos. Sin ella, el acceso dura hasta que venza el token. `admin.diagnostico` lo informa en `sessionCheck`.
    - En `api-libro` y `api-material`: `GROQ_KEYS` (claves Groq separadas por coma) y `GROQ_MODEL` (opcional). En `api-libro`, `ALLOWED_DOMAIN` también limita `mail.send`.
    - Solo en `api-libro`: `LIBRO_EVIDENCIAS_FOLDER_ID` (carpeta restringida de evidencias).
    - Solo en `api-material`: `MATERIAL_ENTRADA_FOLDER_ID` (subidas pendientes de revisión), `MATERIAL_BANCO_FOLDER_ID`, `MATERIAL_ARCHIVO_FOLDER_ID` y `MATERIAL_CUARENTENA_FOLDER_ID` (restringida: solo administración).

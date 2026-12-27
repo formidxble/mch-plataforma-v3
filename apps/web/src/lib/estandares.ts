@@ -4,7 +4,7 @@
  */
 import { cicloDeNivel } from './bancoCiclos';
 import type { Catalog, CatEstandar, CatOa, Vinculo } from './catalog';
-import { codeOrder, courseRank, cutScore, VINCULO_ORDEN } from './trayectorias';
+import { codeOrder, courseRank, cutScore, VINCULO_ORDEN, type Prueba } from './trayectorias';
 
 /* ---------- Niveles ---------- */
 
@@ -92,6 +92,74 @@ export interface AnnualPlan {
 
 /** OA del curso y asignatura vinculados a estándares SIMCE. */
 export const linkedOas = (cat: Catalog, curso: string, asignatura: string) => cat.oas.filter((o) => o.curso === curso && o.asignatura === asignatura && o.estandares_simce.length > 0).sort((a, b) => a.numero - b.numero);
+
+/** OA del curso y asignatura (y unidad opcional) que no están vinculados directamente a estándares SIMCE. */
+export function complementaryOas(cat: Catalog, curso: string, asignatura: string, unidad = ''): CatOa[] {
+  return cat.oas
+    .filter((o) => o.curso === curso && o.asignatura === asignatura && o.estandares_simce.length === 0 && (!unidad || o.unidades.includes(unidad)))
+    .sort((a, b) => a.numero - b.numero);
+}
+
+/** Agrupa OA complementarios por eje curricular, conservando el orden de aparición. */
+export function complementaryByEje(oas: CatOa[]): { eje: string; oas: CatOa[] }[] {
+  const out: { eje: string; oas: CatOa[] }[] = [];
+  for (const o of oas) {
+    const eje = o.eje || 'Otros aprendizajes';
+    let group = out.find((g) => g.eje === eje);
+    if (!group) out.push((group = { eje, oas: [] }));
+    group.oas.push(o);
+  }
+  return out;
+}
+
+/* ---------- Deep-link Banco → Estándares SIMCE (sessionStorage) ---------- */
+
+export const CURRICULO_NAV_KEY = 'mch-curriculo-target';
+
+export interface CurriculoTarget {
+  curso: string;
+  asignatura: string;
+  unidad?: string;
+}
+
+export function saveCurriculoTarget(store: Pick<Storage, 'setItem'> | null, target: CurriculoTarget): void {
+  if (!store || !target.curso) return;
+  try {
+    store.setItem(
+      CURRICULO_NAV_KEY,
+      JSON.stringify({
+        curso: target.curso,
+        asignatura: target.asignatura,
+        ...(target.unidad ? { unidad: target.unidad } : {}),
+      }),
+    );
+  } catch {
+    // Si la pestaña bloquea el almacenamiento, se continúa navegando sin deep-link.
+  }
+}
+
+export function consumeCurriculoTarget(store: Pick<Storage, 'getItem' | 'removeItem'> | null): CurriculoTarget | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(CURRICULO_NAV_KEY);
+    if (!raw) return null;
+    store.removeItem(CURRICULO_NAV_KEY);
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const obj = parsed as Record<string, unknown>;
+    if (typeof obj.curso !== 'string' || !obj.curso.trim()) return null;
+    const asignatura = typeof obj.asignatura === 'string' ? obj.asignatura.trim() : '';
+    const unidad = typeof obj.unidad === 'string' && obj.unidad.trim() ? obj.unidad.trim() : undefined;
+    return { curso: obj.curso.trim(), asignatura, ...(unidad ? { unidad } : {}) };
+  } catch {
+    try {
+      store.removeItem(CURRICULO_NAV_KEY);
+    } catch {
+      // Ignorar fallo al limpiar entrada dañada.
+    }
+    return null;
+  }
+}
 
 /** Plan anual de un curso y asignatura: los estándares que involucran sus OA, agrupados por eje. */
 export function annualPlan(cat: Catalog, curso: string, asignatura: string, perOa: Map<string, number>): AnnualPlan | null {
@@ -199,6 +267,80 @@ export function tramoOas(cat: Catalog, stdId: string): { oa: CatOa; vinculo: Vin
       return link ? [{ oa, vinculo: link.vinculo }] : [];
     })
     .sort((a, b) => rank(a.oa.curso) - rank(b.oa.curso) || a.oa.numero - b.oa.numero);
+}
+
+export interface DocumentSummary {
+  total: number;
+  ejes: { eje: string; count: number; temas: string[] }[];
+  countsByMinLevel: { elemental: number; adecuado: number; expectativa: number };
+  focusHighlight: string;
+  tiers: { insuficiente: string; elemental: string; adecuado: string; sobre: string };
+}
+
+function pickRepresentative(ejes: { eje: string; count: number; temas: string[] }[], max: number): string[] {
+  const out: string[] = [];
+  let round = 0;
+  while (out.length < max) {
+    let added = false;
+    for (const e of ejes) {
+      const item = e.temas[round];
+      if (item && !out.includes(item)) {
+        out.push(item);
+        added = true;
+        if (out.length >= max) break;
+      }
+    }
+    if (!added) break;
+    round++;
+  }
+  return out;
+}
+
+function shortClause(text: string, maxLen = 115): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const first = clean.split(/[.;](?:\s|$)/)[0] ?? clean;
+  return first.length <= maxLen ? first : `${first.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+/** Genera un resumen diferenciado del documento oficial a partir de sus ejes y descriptores reales. */
+export function documentSummary(doc: Prueba): DocumentSummary {
+  const ejes: { eje: string; count: number; temas: string[] }[] = [];
+  const countsByMinLevel = { elemental: 0, adecuado: 0, expectativa: 0 };
+
+  for (const s of doc.standards) {
+    countsByMinLevel[nivelMinimo(s)]++;
+    let group = ejes.find((e) => e.eje === s.eje);
+    if (!group) ejes.push((group = { eje: s.eje, count: 0, temas: [] }));
+    group.count++;
+    if (s.tema && !group.temas.includes(s.tema)) group.temas.push(s.tema);
+  }
+
+  const samples = pickRepresentative(ejes, 3);
+  const ejesList = ejes.map((e) => `${e.eje} (${e.count})`).join(' · ');
+  const focusHighlight = `${doc.standards.length} indicadores distribuidos en ${ejes.length} ${ejes.length === 1 ? 'eje' : 'ejes'}: ${ejesList}. Niveles mínimos: ${countsByMinLevel.elemental} desde Elemental, ${countsByMinLevel.adecuado} desde Adecuado y ${countsByMinLevel.expectativa} de expectativa curricular.`;
+
+  const firstElem = doc.standards.find((s) => s.descriptor_elemental.trim());
+  const firstAdec = doc.standards.find((s) => s.descriptor_adecuado.trim());
+  const firstSobre = doc.standards.find((s) => s.descriptor_sobre_adecuado.trim());
+  const elemBase = firstElem ? `${firstElem.tema}: ${shortClause(firstElem.descriptor_elemental)}` : '';
+  const adecBase = firstAdec ? `${firstAdec.tema}: ${shortClause(firstAdec.descriptor_adecuado)}` : '';
+  const sobreBase = firstSobre ? `${firstSobre.tema}: ${shortClause(firstSobre.descriptor_sobre_adecuado)}` : '';
+
+  const insufCut = insuficienteText(doc.puntajeElemental);
+  const insufRef = samples.slice(0, 2).join('; ');
+  return {
+    total: doc.standards.length,
+    ejes,
+    countsByMinLevel,
+    focusHighlight,
+    tiers: {
+      insuficiente: `${insufCut ? `${insufCut}. ` : ''}No consolida aún los aprendizajes base de ${doc.label}${insufRef ? ` (por ejemplo: ${insufRef})` : ''}.`,
+      elemental: `${countsByMinLevel.elemental} ${countsByMinLevel.elemental === 1 ? 'indicador exige' : 'indicadores exigen'} piso Elemental en ${doc.label}.${elemBase ? ` Ej.: ${elemBase}.` : ''}`,
+      adecuado: `${doc.label} abarca ${ejes.map((e) => e.eje).join(', ')} (${samples.join('; ')}).${adecBase ? ` Ej.: ${adecBase}.` : ''}`,
+      sobre: `${countsByMinLevel.expectativa} ${countsByMinLevel.expectativa === 1 ? 'indicador proyecta' : 'indicadores proyectan'} desafío sobre el corte Adecuado en ${doc.label}.${sobreBase ? ` Ej.: ${sobreBase}.` : ' Profundiza en situaciones nuevas y menos familiares.'}`,
+    },
+  };
 }
 
 /* ---------- Textos para copiar ---------- */

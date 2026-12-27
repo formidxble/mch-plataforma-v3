@@ -174,21 +174,25 @@ test.describe('organización académica', () => {
 });
 
 test.describe('perfil docente', () => {
-  test('menú del docente y vistas Mi día, Mi semana e Inicio', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
-    await login('docente');
-    const toggle = page.getByRole('button', { name: 'Menú' });
-    if (await toggle.isVisible()) await toggle.click();
-    const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    for (const label of ['Inicio y pendientes', 'Mi día', 'Mi semana', 'Pedir espacio', 'Permisos administrativos']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Horarios', exact: true })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Espacios', exact: true })).toHaveCount(0);
-    await nav.getByRole('link', { name: 'Mi semana', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Mi semana' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Mi horario semanal' }).getByText('Lenguaje').first()).toBeVisible();
-    await menu(page, 'Mi día');
-    await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
-    await expect(page.getByText('Mi horario')).toBeVisible();
+  test.describe('vistas docentes en día hábil', () => {
+    test.use({ momento: { today: '2026-05-04', activeYear: 2026 } });
+
+    test('menú del docente y vistas Mi día, Mi semana e Inicio', async ({ page, login, backend }) => {
+      seedOrganizacion(backend, '2026-05-04');
+      await login('docente');
+      const toggle = page.getByRole('button', { name: 'Menú' });
+      if (await toggle.isVisible()) await toggle.click();
+      const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+      for (const label of ['Inicio y pendientes', 'Mi día', 'Mi semana', 'Pedir espacio', 'Permisos administrativos']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Horarios', exact: true })).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Espacios', exact: true })).toHaveCount(0);
+      await nav.getByRole('link', { name: 'Mi semana', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Mi semana' })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Mi horario semanal' }).getByText('Lenguaje').first()).toBeVisible();
+      await menu(page, 'Mi día');
+      await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
+      await expect(page.getByText('Mi horario')).toBeVisible();
+    });
   });
 
   test('subtítulo del menú según el perfil y horario de solo lectura para el docente', async ({ page, login, backend }) => {

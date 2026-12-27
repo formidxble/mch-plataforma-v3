@@ -7,6 +7,7 @@ import { libroService } from '../../backends/api-libro/src/service';
 import { materialService } from '../../backends/api-material/src/service';
 import { createRouter, santiagoYear, type ApiResponse } from '../../backends/shared/router';
 import type { ServiceName } from '../../backends/shared/schema';
+import { makeMinSessionVer } from '../../backends/shared/session_revocation';
 import { HeadlessBook } from '../../backends/shared/sheets_engine';
 import type { GoogleTokenInfo, HttpClient } from '../../backends/shared/types';
 import { bootstrapService, createServiceEnvs, createSimEnv, FakeMail, SERVICES, TEST_SECRET } from '../unit/simulator';
@@ -20,6 +21,7 @@ export const FOLDERS = {
   MATERIAL_ARCHIVO_FOLDER_ID: 'carpeta_archivo_e2e01',
   MATERIAL_CUARENTENA_FOLDER_ID: 'carpeta_cuarentena_e2e',
   BACKUP_FOLDER_ID: 'carpeta_respaldos_e2e',
+  LEAVE_ATTACHMENTS_FOLDER_ID: 'carpeta_permisos_e2e01',
 };
 
 /** "ID token" de prueba con forma de JWT: `e2e.<correo en base64url>.firma`. */
@@ -59,9 +61,9 @@ export function createBackend({ now = Date.now(), activeYear, separate = false }
 
   const logger = { error: () => {}, warn: () => {} };
   const routers = {
-    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps: { ...envs.API_CORE }, logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
-    API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps: { ...envs.API_LIBRO }, logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
-    API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps: { ...envs.API_MATERIAL }, logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
+    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps: { ...envs.API_CORE }, minSessionVer: makeMinSessionVer(envs.API_CORE, env.schema), logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
+    API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps: { ...envs.API_LIBRO }, minSessionVer: makeMinSessionVer(envs.API_LIBRO, env.schema), logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
+    API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps: { ...envs.API_MATERIAL }, minSessionVer: makeMinSessionVer(envs.API_MATERIAL, env.schema), logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
   };
 
   function book(key: string, y = year): HeadlessBook {

@@ -5,6 +5,9 @@ interface ImportMetaEnv {
   readonly VITE_API_CORE_URL?: string;
   readonly VITE_API_LIBRO_URL?: string;
   readonly VITE_API_MATERIAL_URL?: string;
+  /** Opcional: permite mostrar el botón de ingreso con Google sin esperar `auth.bootstrap` en frío. */
+  readonly VITE_GOOGLE_CLIENT_ID?: string;
+  readonly VITE_ALLOWED_DOMAIN?: string;
 }
 
 interface ImportMeta {

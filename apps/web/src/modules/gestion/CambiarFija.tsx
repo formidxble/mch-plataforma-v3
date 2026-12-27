@@ -7,9 +7,10 @@ import { useState } from 'react';
 import { isoWeekday } from '../../lib/dates';
 import { endFrom, skipDate } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
-import type { Rec } from '../../lib/sync';
-import { str, useApp } from '../../ui/context';
+import { newId, type MutateResultItem, type Rec } from '../../lib/sync';
+import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
+import { Seg } from './ActividadForm';
 
 const DAYS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
@@ -18,40 +19,43 @@ export interface Undoable {
   rec: Rec;
   rev: number;
   text: string;
+  pending?: Promise<MutateResultItem[] | undefined>;
 }
 
 export function CambiarFija({ m, date, space, onChangeDay, onEditAll, onDone, onClose }: { m: Rec; date: string; space: string; onChangeDay: () => void; onEditAll: () => void; onDone: (u: Undoable) => void; onClose: () => void }) {
-  const { sync, run } = useApp();
+  const { sync, queue } = useApp();
   const [ending, setEnding] = useState(false);
   const [from, setFrom] = useState(date);
   const meeting = m.category === 'REUNION_FIJA';
   const day = `${DAYS[isoWeekday(date)]?.toLowerCase() ?? ''} ${dayMonth(date)}`;
 
-  const write = async (op: 'upsert' | 'delete', data: Rec | null, text: string) => {
-    const res = await run(() =>
-      sync.mutate([
+  const write = (op: 'upsert' | 'delete', data: Rec | null, text: string) => {
+    const latest = sync.get('weekly_matrix', m.id) ?? m;
+    const pending = queue(
+      [
         op === 'upsert'
           ? {
               table: 'weekly_matrix',
               op,
               id: m.id,
-              expectedRev: m.rev,
+              expectedRev: latest.rev,
               data: data!,
             }
-          : { table: 'weekly_matrix', op, id: m.id, expectedRev: m.rev },
-      ]),
+          : { table: 'weekly_matrix', op, id: m.id, expectedRev: latest.rev },
+      ],
+      { delayMs: 0 },
     );
-    if (!res?.[0]) return;
-    onDone({ table: 'weekly_matrix', rec: m, rev: res[0].rev, text });
+    onDone({ table: 'weekly_matrix', rec: latest, rev: latest.rev, text, pending });
     onClose();
   };
-  const skip = () => void write('upsert', skipDate(m, date), `Quitada solo el ${dayMonth(date)}`);
-  const removeAll = () => void write('delete', null, 'Eliminada de todas las semanas');
+  const skip = () => write('upsert', skipDate(sync.get('weekly_matrix', m.id) ?? m, date), `Quitada solo el ${dayMonth(date)}`);
+  const removeAll = () => write('delete', null, 'Eliminada de todas las semanas');
   const end = () => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return;
-    const next = endFrom(m, from);
-    if (!next) return void write('delete', null, 'No alcanzó a hacerse: eliminada');
-    void write('upsert', next, `Deja de hacerse desde el ${dayMonth(from)}; las semanas anteriores la siguen mostrando`);
+    const latest = sync.get('weekly_matrix', m.id) ?? m;
+    const next = endFrom(latest, from);
+    if (!next) return write('delete', null, 'No alcanzó a hacerse: eliminada');
+    write('upsert', next, `Deja de hacerse desde el ${dayMonth(from)}; las semanas anteriores la siguen mostrando`);
   };
 
   if (ending)
@@ -110,6 +114,72 @@ export function CambiarFija({ m, date, space, onChangeDay, onEditAll, onDone, on
         ) : null}
         <button type="button" className="btn" onClick={onEditAll}>
           {meeting ? 'Cambiar' : 'Editar'} todas las semanas
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Nuevo taller extraescolar, reforzamiento o edición de reunión fija en todas las semanas (`weekly_matrix`). */
+export function RoutineForm({ date, record = null, onClose }: { date: string; record?: Rec | null; onClose: () => void }) {
+  const { commit } = useApp();
+  const core = useTables(['spaces']);
+  const [f, setF] = useState(() => ({ category: str(record?.category) || 'TALLER_ACLE', title: str(record?.title), start: str(record?.start), end: str(record?.end), space_id: str(record?.space_id) }));
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const valid = f.title.trim() !== '' && /^\d{2}:\d{2}$/.test(f.start) && /^\d{2}:\d{2}$/.test(f.end) && f.end > f.start;
+  const save = async () => {
+    if (!valid) return;
+    const data = record ? { ...record, ...f, title: f.title.trim() } : { ...f, title: f.title.trim(), day: isoWeekday(date), group: '', valid_from: '', valid_to: '', participant_ids: [], excluded_dates: [] };
+    commit([{ table: 'weekly_matrix', op: 'upsert', id: record?.id ?? newId('mtx_'), expectedRev: record?.rev ?? 0, data }], record ? 'Cambiada en todas las semanas.' : 'Actividad permanente agregada.');
+    onClose();
+  };
+  return (
+    <Modal title={`${record ? str(record.title) : 'Taller o reforzamiento'} · todos los ${DAYS[isoWeekday(date)]?.toLowerCase() ?? ''}`} onClose={onClose}>
+      <div className="act-form">
+        {f.category === 'REUNION_FIJA' ? null : (
+          <Seg
+            label="Tipo"
+            value={f.category}
+            onChange={set('category')}
+            options={[
+              { value: 'TALLER_ACLE', label: 'Taller extraescolar' },
+              { value: 'REFORZAMIENTO', label: 'Reforzamiento' },
+            ]}
+          />
+        )}
+        <label className="fld">
+          <span className="fld-l">Nombre</span>
+          <input value={f.title} onChange={(e) => set('title')(e.target.value)} placeholder="Ej.: Ajedrez - 2° ciclo" />
+        </label>
+        <div className="fld-2">
+          <label className="fld">
+            <span className="fld-l">Inicio</span>
+            <input type="time" value={f.start} onChange={(e) => set('start')(e.target.value)} />
+          </label>
+          <label className="fld">
+            <span className="fld-l">Término</span>
+            <input type="time" value={f.end} onChange={(e) => set('end')(e.target.value)} />
+          </label>
+        </div>
+        <label className="fld">
+          <span className="fld-l">Lugar</span>
+          <select value={f.space_id} onChange={(e) => set('space_id')(e.target.value)}>
+            <option value="">Sin lugar</option>
+            {(core.data.spaces ?? [])
+              .slice()
+              .sort((a, b) => str(a.name).localeCompare(str(b.name), 'es'))
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {str(x.name)}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <div className="modal-foot">
+        <span className="grow" />
+        <button type="button" className="btn dark" disabled={!valid} onClick={() => void save()}>
+          Guardar
         </button>
       </div>
     </Modal>

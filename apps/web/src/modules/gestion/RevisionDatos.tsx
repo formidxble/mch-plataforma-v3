@@ -5,21 +5,20 @@
  */
 import { AlertTriangle, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { GROUPS, type Finding, type Group, reviewData, SEVERITY_LABEL, type Severity, sortFindings } from '../../lib/revisionDatos';
+import { GROUPS, type Finding, type Group, SEVERITY_LABEL, type Severity, sortFindings } from '../../lib/revisionDatos';
 import { can, NAV } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
-import { str, useApp, useTables } from '../../ui/context';
+import { str, useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { AbsenceEditor } from './Ausencia';
+import { DATOS_TAB_KEY, REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
 import './tramites.css';
 
+export { DATOS_TAB_KEY, REVIEW_GROUP_KEY, useFindings };
+
 const IGNORED_KEY = 'mch:revision-ignoradas';
-/** Tipo de dato que el panel «Acciones pendientes» pide mostrar al abrir la revisión. */
-export const REVIEW_GROUP_KEY = 'mch:revision-grupo';
-/** Pestaña que «Corregir» abre en Datos y nóminas. */
-export const DATOS_TAB_KEY = 'mch:datos-tab';
 
 const readIgnored = (): Set<string> => {
   try {
@@ -28,35 +27,6 @@ const readIgnored = (): Set<string> => {
     return new Set();
   }
 };
-
-/** Hallazgos de la revisión con los datos sincronizados (solo gestión los usa). */
-export function useFindings(enabled = true): { findings: Finding[]; loading: boolean; error: string | null; refresh: () => void; data: { absences: Rec[]; users: Rec[] } } {
-  const core = useTables(['users', 'courses', 'spaces'], { enabled });
-  const g = useTables(['schedule_blocks', 'weekly_matrix', 'absences', 'calendar_events', 'school_weeks'], { enabled });
-  const findings = useMemo(
-    () =>
-      enabled
-        ? reviewData({
-            users: core.data.users ?? [],
-            courses: core.data.courses ?? [],
-            spaces: core.data.spaces ?? [],
-            blocks: g.data.schedule_blocks ?? [],
-            matrix: g.data.weekly_matrix ?? [],
-            absences: g.data.absences ?? [],
-            events: g.data.calendar_events ?? [],
-            weeks: g.data.school_weeks ?? [],
-          })
-        : [],
-    [enabled, core.data, g.data],
-  );
-  return {
-    findings,
-    loading: core.loading || g.loading,
-    error: core.error ?? g.error,
-    refresh: () => void Promise.all([core.refresh(), g.refresh()]),
-    data: { absences: g.data.absences ?? [], users: core.data.users ?? [] },
-  };
-}
 
 const KPI: { sev: Severity; label: [string, string]; cls: string }[] = [
   { sev: 'error', label: ['Errores', 'de datos'], cls: 'err' },

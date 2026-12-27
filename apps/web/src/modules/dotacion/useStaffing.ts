@@ -1,5 +1,5 @@
 /** Datos del año planificado para las pantallas de Mantenimiento (dotación, cursos, PIE, asignación). */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { aniosConDatos, scheduleUnits, configData, planConfig, tablaOf, teacherCodes, type PlanConfig, type Unit } from '../../lib/mantenimiento';
 import { staffCourses, type StaffCourse } from '../../lib/dotacion';
 import { actividadesOf, establecimientoOf, fetOf, sessionsOf, type Actividad, type Establecimiento, type FetReglas, type Sesion } from '../../lib/horarioDocente';
@@ -37,13 +37,15 @@ export interface Staffing {
   saveConfigFields: (change: (cfg: Rec | undefined) => Record<string, unknown>, okText?: string) => Promise<boolean>;
   /** Cambios de asignaciones o docentes en una sola operación. */
   mutate: (ops: MutateOp[], okText?: string) => Promise<boolean>;
+  /** Para ventanas que se cierran en el acto (ver `AppCtx.commit`). */
+  commit: (ops: MutateOp[], okText?: string) => void;
 }
 
 /** Año elegido en «Año, respaldo y plataforma» (dura la sesión, como en la plataforma anterior). */
 const YEAR_KEY = 'mch.mant.anio';
 
 export function useStaffing(): Staffing {
-  const { sync, run } = useApp();
+  const { sync, queue, commit } = useApp();
   const t = useTables(['staffing_config', 'staffing_teachers', 'staffing_assignments', 'users']);
   // Aparte: si API_CORE aún no tiene la tabla (antes de 0.9.0), las demás pantallas siguen funcionando.
   const ts = useTables(['staffing_sessions']);
@@ -77,36 +79,35 @@ export function useStaffing(): Staffing {
   const est = useMemo(() => establecimientoOf(cfg), [cfg]);
   const fet = useMemo(() => fetOf(cfg), [cfg]);
 
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Mutaciones optimistas (0 ms percibidos): `queue` delega en `sync.queueMutate` con coalescing, encadenamiento de `expectedRev` y rollback ante 409.
   const saveConfig = useCallback(
-    (change: (p: PlanConfig) => PlanConfig, okText?: string) => {
-      const next = queue.current.then(async () => {
-        const id = `stc_${anio}`;
-        const current = sync.get('staffing_config', id);
-        const data = configData(current, change(planConfig(current, anio)));
-        const ok = await run(() => sync.mutate([{ table: 'staffing_config', op: 'upsert', id, expectedRev: current?.rev ?? 0, data }]), okText);
-        return ok !== undefined;
-      });
-      queue.current = next.catch(() => false);
-      return next;
+    async (change: (p: PlanConfig) => PlanConfig, okText?: string) => {
+      const id = `stc_${anio}`;
+      const current = sync.get('staffing_config', id);
+      const data = configData(current, change(planConfig(current, anio)));
+      const res = await queue([{ table: 'staffing_config', op: 'upsert', id, expectedRev: current?.rev ?? 0, data }], okText ? { okText } : undefined);
+      return res !== undefined;
     },
-    [anio, sync, run],
+    [anio, sync, queue],
   );
   const saveConfigFields = useCallback(
-    (change: (cfg: Rec | undefined) => Record<string, unknown>, okText?: string) => {
-      const next = queue.current.then(async () => {
-        const id = `stc_${anio}`;
-        const current = sync.get('staffing_config', id);
-        const data = { ...configData(current, planConfig(current, anio)), ...change(current) };
-        const ok = await run(() => sync.mutate([{ table: 'staffing_config', op: 'upsert', id, expectedRev: current?.rev ?? 0, data }]), okText);
-        return ok !== undefined;
-      });
-      queue.current = next.catch(() => false);
-      return next;
+    async (change: (cfg: Rec | undefined) => Record<string, unknown>, okText?: string) => {
+      const id = `stc_${anio}`;
+      const current = sync.get('staffing_config', id);
+      const data = { ...configData(current, planConfig(current, anio)), ...change(current) };
+      const res = await queue([{ table: 'staffing_config', op: 'upsert', id, expectedRev: current?.rev ?? 0, data }], okText ? { okText } : undefined);
+      return res !== undefined;
     },
-    [anio, sync, run],
+    [anio, sync, queue],
   );
-  const mutate = useCallback(async (ops: MutateOp[], okText?: string) => ops.length === 0 || (await run(() => sync.mutate(ops), okText)) !== undefined, [sync, run]);
+  const mutate = useCallback(
+    async (ops: MutateOp[], okText?: string) => {
+      if (ops.length === 0) return true;
+      const res = await queue(ops, okText ? { okText } : undefined);
+      return res !== undefined;
+    },
+    [queue],
+  );
 
   const { refresh: refreshMain } = t;
   const { refresh: refreshSessions } = ts;
@@ -114,7 +115,7 @@ export function useStaffing(): Staffing {
     await Promise.all([refreshMain(), refreshSessions()]);
   }, [refreshMain, refreshSessions]);
 
-  return { loading: t.loading, error: t.error, refresh, years, yearsWithData, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate };
+  return { loading: t.loading, error: t.error, refresh, years, yearsWithData, anio, setYear, cfg, plan, tbl: tablaOf(plan), teachers, teacherById, codes, assignments, courses, units, users, usersById, sessions, actividades, est, fet, saveConfig, saveConfigFields, mutate, commit };
 }
 
 /** Nombre completo del docente (o «Sin docente»). */

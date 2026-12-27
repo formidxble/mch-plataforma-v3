@@ -35,7 +35,7 @@ export function agruparAcuerdos(list: Rec[]): Map<string, Rec[]> {
 }
 
 export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: CardCtx; conEstudiante?: boolean; ancho?: boolean }) {
-  const { user, sync, run, call } = useApp();
+  const { user, sync, run, call, queue } = useApp();
   const { editar } = useLibro();
   const [anulando, setAnulando] = useState(false);
   const [motivo, setMotivo] = useState('');
@@ -63,7 +63,7 @@ export function RegistroCard({ e, ctx, conEstudiante, ancho }: { e: Rec; ctx: Ca
     const res = await run(() => call<{ name: string; mimeType: string; dataBase64: string }>('API_LIBRO', 'files.get', { id: a.id }));
     if (res) downloadBase64(res.name, res.mimeType, res.dataBase64);
   };
-  const toggle = (a: Rec) => void run(() => sync.mutate([opAcuerdo(a, a.status === 'cumplido' ? 'pendiente' : 'cumplido', user.id, Date.now())]), a.status === 'cumplido' ? 'Acuerdo reabierto.' : 'Acuerdo cumplido.');
+  const toggle = (a: Rec) => void queue([opAcuerdo(a, a.status === 'cumplido' ? 'pendiente' : 'cumplido', user.id, Date.now())], { okText: a.status === 'cumplido' ? 'Acuerdo reabierto.' : 'Acuerdo cumplido.' });
 
   return (
     <article className={`reg ${anulado(e) ? 'is-anulado' : ''} ${ancho ? 'ancho' : ''}`}>
