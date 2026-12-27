@@ -65,6 +65,16 @@
           "indexColumns": ["id", "rev", "anio", "unidad", "dia", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
         },
+        "plan_config": {
+          "idPrefix": "plc_",
+          "indexColumns": ["id", "rev", "anio", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_tasks": {
+          "idPrefix": "plt_",
+          "indexColumns": ["id", "rev", "anio", "codigo", "status", "date_start", "date_end", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
         "libro_config": {
           "idPrefix": "lcf_",
           "indexColumns": ["id", "rev", "clave", "updated_at", "updated_by", "deleted_at", "schema_v"],

@@ -28,6 +28,7 @@ const Datos = lazy(() => import('../modules/gestion/Datos').then((m) => ({ defau
 const RevisionDatos = lazy(() => import('../modules/gestion/RevisionDatos').then((m) => ({ default: m.RevisionDatos })));
 const Licencias = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.Licencias })));
 const PermisosAdm = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.PermisosAdm })));
+const Plan = lazy(() => import('../modules/gestion/plan/Plan').then((m) => ({ default: m.Plan })));
 const Pme = lazy(() => import('../modules/gestion/Pme').then((m) => ({ default: m.Pme })));
 const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ default: m.Semana })));
 const SinClases = lazy(() => import('../modules/gestion/SinClases').then((m) => ({ default: m.SinClases })));
@@ -69,6 +70,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/mi-semana') return <MiSemana />;
   if (path === '/pedir-espacio') return <PedirEspacio />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
+  if (path === '/plan-utp' && allowed('/plan-utp')) return <Plan />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
   if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;

@@ -63,6 +63,7 @@ import {
   MessagesSquare,
   Scale,
   SearchX,
+  SquareKanban,
   TriangleAlert,
 } from 'lucide-react';
 import type { AppId } from '../lib/nav';
@@ -76,6 +77,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   personal: IdCard,
   coberturas: Replace,
   pme: ChartGantt,
+  'plan-utp': SquareKanban,
   permisos: Inbox,
   espacios: Building2,
   horarios: LayoutGrid,
