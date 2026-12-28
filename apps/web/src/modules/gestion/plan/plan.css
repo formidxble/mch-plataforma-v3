@@ -50,27 +50,57 @@
   padding: 4px 14px;
   white-space: nowrap;
 }
-.plan-filtros {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+.plan-buscar {
+  display: flex;
   gap: 8px;
-  align-items: center;
-  margin-bottom: 12px;
+  flex: 1 1 280px;
+  justify-content: flex-end;
 }
-.plan-filtros select,
-.plan-filtros input {
+.plan-buscar input {
+  flex: 0 1 320px;
   min-width: 0;
-  width: 100%;
   height: var(--h-input);
   margin: 0;
   font-size: 13px;
 }
-.plan-filtros input {
-  grid-column: span 2;
+.plan-buscar .btn {
+  flex: none;
+}
+.plan-filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+}
+.plan-filtros label {
+  min-width: 0;
+  margin: 0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+}
+.plan-filtros select {
+  width: 100%;
+  min-width: 0;
+  height: var(--h-input);
+  margin: 4px 0 0;
+  font-size: 13px;
 }
 .plan-filtros select.on {
   border-color: var(--navy);
   font-weight: 600;
+}
+.plan-activos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.plan-activos .pill {
+  gap: 6px;
+  max-width: 100%;
 }
 .plan-vacio {
   padding: 36px 20px;
@@ -260,6 +290,21 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
+.plan-orden button {
+  min-height: 30px;
+  padding: 3px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.plan-barra select {
+  width: auto;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 12.5px;
+}
 .plan-cuenta {
   margin-left: auto;
   font-size: 12.5px;
@@ -349,6 +394,50 @@
   background: var(--soft) !important;
   color: var(--navy);
   font-weight: 600 !important;
+}
+.pg-tabla .pg-grupo th,
+.pg-tabla .pg-codigo th {
+  padding: 0;
+}
+.act button.pg-area {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(100%, calc(100vw - 48px));
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+}
+.act button.pg-area:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.act button.pg-area:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -3px;
+}
+.pg-area svg {
+  flex: none;
+}
+.pg-area i {
+  margin-left: 4px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.pg-codigo .pg-area {
+  padding-left: 22px;
 }
 .pg-tit {
   display: flex;
@@ -523,6 +612,9 @@
 @media (max-width: 760px) {
   .plan-vistas {
     width: 100%;
+  }
+  .plan-buscar input {
+    flex: 1 1 auto;
   }
   .plan-filtros {
     grid-template-columns: 1fr 1fr;

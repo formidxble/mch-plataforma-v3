@@ -31,14 +31,15 @@ import {
 } from '../../lib/cobertura';
 import { isClosedDate } from '../../lib/anios';
 import { shortList } from '../../lib/choques';
-import { dayName, formatDate, sameWeekday } from '../../lib/dates';
+import { dayName, sameWeekday } from '../../lib/dates';
 import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
-import { can } from '../../lib/nav';
+import { can, canAny } from '../../lib/nav';
 import { courseShort } from '../../lib/parteDiario';
+import { corta, dimensionDe, dimensionLabel, estadoDe, type PlanTask, tablero, terminar, toData, toTask } from '../../lib/planUtp';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
-import type { MutateResultItem, Rec } from '../../lib/sync';
+import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
@@ -52,7 +53,7 @@ import { Resolve } from './Permisos';
 export { shortName };
 
 
-const GESTION_TABLES = ['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'space_bookings', 'school_weeks', 'pme_tasks', 'pme_projects', 'leave_requests'];
+const GESTION_TABLES = ['schedule_blocks', 'calendar_events', 'absences', 'weekly_matrix', 'class_suspensions', 'space_bookings', 'school_weeks', 'leave_requests'];
 
 export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { user } = useApp();
@@ -115,7 +116,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       ) : null}
       {g.ready ? (
         <>
-      <WeekPlan date={date} tasks={g.data.pme_tasks ?? []} users={users} readOnly={closed} />
+      {canAny(user, ['core.pme_view', 'core.pme_edit']) ? <WeekPlan date={date} readOnly={closed} /> : null}
       <div className="hoy-grid">
         <div className="card g-card">
           <div className="g-ch">
@@ -210,37 +211,30 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
   );
 }
 
-interface PlanUndo {
-  id: string;
-  title: string;
-  prevStatus: string;
-  rev: number;
-  pending?: Promise<MutateResultItem[] | undefined>;
-}
+/** Tareas que se muestran de entrada en Hoy: el resto se despliega, para no alejar las ausencias del día. */
+const PLAN_VISIBLES = 5;
 
-function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]; users: Map<string, Rec>; readOnly: boolean }) {
+/** Lo que vence, parte o está en manos de alguien esta semana en la Carta Gantt (plan UTP). */
+function WeekPlan({ date, readOnly }: { date: string; readOnly: boolean }) {
   const { user, sync, queue } = useApp();
+  const plan = useTables(['plan_tasks']);
   const days = weekDays(date);
-  const [who, setWho] = useState('');
-  const [undo, setUndo] = useState<PlanUndo | null>(null);
-  const canEditPme = !readOnly && can(user, 'core.pme_edit');
   const mon = days[0]!;
   const fri = days[4]!;
-  const yearPrefix = date.slice(0, 4);
-  const week = tasks
-    .filter((t) => str(t.status) !== 'hecha' && str(t.date_start) <= fri && (str(t.date_end) || str(t.date_start)) >= mon)
-    .sort((a, b) => str(a.date_end).localeCompare(str(b.date_end)));
-  const overduePrev = tasks
-    .filter((t) => {
-      if (str(t.status) === 'hecha') return false;
-      const start = str(t.date_start);
-      const end = str(t.date_end) || start;
-      return !!end && end < mon && (start.startsWith(yearPrefix) || end.startsWith(yearPrefix));
-    })
-    .sort((a, b) => str(a.date_end || a.date_start).localeCompare(str(b.date_end || b.date_start)));
-  const responsibles = [...new Set([...week, ...overduePrev].map((t) => str(t.responsible_id)).filter(Boolean))];
-  const shown = who ? week.filter((t) => t.responsible_id === who) : week;
-  const shownLate = who ? overduePrev.filter((t) => t.responsible_id === who) : overduePrev;
+  const [who, setWho] = useState('');
+  const [undo, setUndo] = useState<PlanTask | null>(null);
+  const [todas, setTodas] = useState(false);
+  const editable = !readOnly && can(user, 'core.pme_edit');
+  const years = [mon, fri].map((d) => Number(d.slice(0, 4)));
+  const all = (plan.data.plan_tasks ?? []).map(toTask).filter((t) => !t.trashed && years.includes(t.anio));
+  const b = tablero(all, mon, true);
+  const owners = [...new Set(b.activas.flatMap((t) => [t.owner, t.delegate_to]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
+  const mine = (t: PlanTask) => !who || t.owner === who || t.delegate_to === who;
+  const conPlazo = b.conPlazo.filter(mine);
+  const late = b.activas.filter((t) => mine(t) && t.date_end < mon);
+  const shown = b.activas.filter((t) => mine(t) && t.date_end >= mon && !b.conPlazo.includes(t));
+
+  const ocultas = Math.max(0, shown.length - PLAN_VISIBLES) + Math.max(0, late.length - PLAN_VISIBLES);
 
   useEffect(() => {
     if (!undo) return;
@@ -248,45 +242,30 @@ function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]
     return () => clearTimeout(timer);
   }, [undo]);
 
-  const markDone = (t: Rec) => {
-    const latest = sync.get('pme_tasks', t.id) ?? t;
-    const prevStatus = str(latest.status) || 'pendiente';
-    const pending = queue(
-      [{ table: 'pme_tasks', op: 'upsert', id: t.id, expectedRev: latest.rev, data: { ...latest, status: 'hecha' } }],
-      { okText: 'Tarea marcada como hecha.' },
-    );
-    const entry: PlanUndo = { id: t.id, title: str(t.title), prevStatus, rev: latest.rev, pending };
-    setUndo(entry);
-    void pending.then((res) => {
-      const nextRev = res?.[0]?.rev;
-      if (nextRev === undefined) setUndo((u) => (u === entry ? null : u));
-      else setUndo((u) => (u === entry ? { ...u, rev: nextRev } : u));
-    });
+  const guardar = (t: PlanTask, okText: string) => queue([{ table: 'plan_tasks', op: 'upsert', id: t.id, expectedRev: t.rev, data: toData(t) }], { okText });
+  const markDone = (t: PlanTask) => {
+    setUndo(t);
+    // Un rechazo ya se avisó y la tarea volvió a su versión vigente: no queda nada que deshacer.
+    void guardar(terminar(t), 'Tarea marcada como hecha.').then((res) => res || setUndo((u) => (u === t ? null : u)));
   };
-
   const restoreTask = () => {
-    if (!undo) return;
-    const { id, prevStatus, rev } = undo;
+    const latest = undo && sync.get('plan_tasks', undo.id);
     setUndo(null);
-    const latest = sync.get('pme_tasks', id);
-    if (!latest) return;
-    void queue(
-      [{ table: 'pme_tasks', op: 'upsert', id, expectedRev: latest.rev ?? rev, data: { ...latest, status: prevStatus } }],
-      { okText: 'Tarea reabierta.' },
-    );
+    // Si alguien la cambió después, su versión se respeta.
+    if (latest && latest.status === 'hecha') void guardar({ ...undo, rev: latest.rev }, 'Tarea reabierta.');
   };
 
-  const renderItem = (t: Rec, late: boolean) => (
-    <li key={t.id} className={`plan-item${late ? ' late' : ''}`}>
-      {canEditPme ? (
+  const renderItem = (t: PlanTask) => (
+    <li key={t.id} className={`plan-item${t.date_end < date ? ' late' : ''}`}>
+      {editable ? (
         <label className="plan-chk" title="Marcar hecha">
-          <input type="checkbox" aria-label={`Marcar hecha: ${str(t.title)}`} checked={false} onChange={() => markDone(t)} />
+          <input type="checkbox" aria-label={`Marcar hecha: ${t.title}`} checked={false} onChange={() => markDone(t)} />
         </label>
       ) : null}
       <div className="plan-body">
-        <b>{str(t.title)}</b>
+        <b>{t.title}</b>
         <small>
-          {shortName(users.get(str(t.responsible_id))) || 'Sin responsable'} · hasta {formatDate(t.date_end || t.date_start)}
+          {t.owner} · {estadoDe(t, date)} · hasta el {corta(t.date_end)} · {dimensionLabel(dimensionDe(t))}
         </small>
       </div>
     </li>
@@ -304,22 +283,18 @@ function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]
         <div className="ch-acts">
           <select className="sel-sm" aria-label="Responsable" value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="">Todos</option>
-            {responsibles.map((id) => (
-              <option key={id} value={id}>
-                {shortName(users.get(id))}
+            {owners.map((o) => (
+              <option key={o} value={o}>
+                {o}
               </option>
             ))}
           </select>
-          {readOnly ? null : (
-            <a className="round-btn" href="#/pme" aria-label="Nueva tarea" title="Nueva tarea">
-              <Plus size={18} aria-hidden="true" />
-            </a>
-          )}
-          <a className="btn sm" href="#/pme">
+          <a className="btn sm" href="#/plan-utp">
             <GanttChart size={15} aria-hidden="true" /> Carta Gantt
           </a>
         </div>
       </div>
+      <Status loading={plan.loading} error={plan.error} onRetry={() => void plan.refresh()} />
       {undo ? (
         <div className="plan-undo" role="status">
           <span>Completada: {undo.title}</span>
@@ -329,20 +304,30 @@ function WeekPlan({ date, tasks, users, readOnly }: { date: string; tasks: Rec[]
         </div>
       ) : null}
       {shown.length ? (
-        <ul className="plan-list">{shown.map((t) => renderItem(t, str(t.date_end || t.date_start) < date))}</ul>
-      ) : (
+        <ul className="plan-list">{(todas ? shown : shown.slice(0, PLAN_VISIBLES)).map(renderItem)}</ul>
+      ) : plan.loading || plan.error ? null : (
         <div className="okbox">
           <CheckIcon size={18} aria-hidden="true" />
-          <p>Sin tareas pendientes esta semana.</p>
+          <p>Nada vence ni parte esta semana.</p>
         </div>
       )}
-      {shownLate.length ? (
+      {conPlazo.length ? (
+        <p className="muted sm">
+          Además, {conPlazo.length === 1 ? 'hay 1 tarea abierta' : `hay ${conPlazo.length} tareas abiertas`} con más plazo en la <a href="#/plan-utp">Carta Gantt</a>.
+        </p>
+      ) : null}
+      {late.length ? (
         <div className="plan-late-wrap">
           <h4 className="plan-late-head">
-            Atrasadas de semanas previas <span className="tag pink">{shownLate.length}</span>
+            Atrasadas de semanas previas <span className="tag pink">{late.length}</span>
           </h4>
-          <ul className="plan-list">{shownLate.map((t) => renderItem(t, true))}</ul>
+          <ul className="plan-list">{(todas ? late : late.slice(0, PLAN_VISIBLES)).map(renderItem)}</ul>
         </div>
+      ) : null}
+      {ocultas ? (
+        <button type="button" className="btn sm" aria-expanded={todas} onClick={() => setTodas((x) => !x)}>
+          {todas ? 'Ver menos' : `Ver todas (${ocultas} más)`}
+        </button>
       ) : null}
     </div>
   );

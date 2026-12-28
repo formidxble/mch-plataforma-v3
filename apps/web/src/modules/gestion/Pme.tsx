@@ -179,7 +179,7 @@ export function Pme() {
       </a>
       <header className="page-head">
         <div>
-          <h1>Carta Gantt</h1>
+          <h1>Carta Gantt (PME) anterior</h1>
           <p className="muted">Planeación UTP {year} por área del PME · rombo = hito de un día · números arriba = hitos del calendario</p>
         </div>
         {editable ? (
@@ -194,6 +194,11 @@ export function Pme() {
         ) : null}
       </header>
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
+      <div className="alert info">
+        <span>
+          La planeación, también la del PME, se lleva ahora en <a href="#/plan-utp">Carta Gantt (plan UTP)</a>. Esta pantalla queda para consultar lo que se registró antes.
+        </span>
+      </div>
       <YearNotice g={g} />
       {pending ? (
         <div className="alert info">

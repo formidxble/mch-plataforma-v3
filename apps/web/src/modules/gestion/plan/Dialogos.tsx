@@ -247,12 +247,16 @@ export function Guia({ onClose }: { onClose: () => void }) {
         </ul>
         <h3>Vista anual</h3>
         <ul>
+          <li>
+            Cada acción pertenece a una <b>dimensión del PME</b>. Parte con la de su proyecto y se cambia en la ficha, o en varias a la vez marcándolas en la Gantt.
+          </li>
+          <li>Ordena las acciones por grupo de trabajo o por dimensión del PME. Presiona el nombre de un área para contraerla, o «Contraer todo» para ver solo los totales.</li>
           <li>Cada fila es una acción del año con todas sus fechas. Ábrela para ver cada una; «+ Fecha» agrega otra.</li>
           <li>Presiona un mes para abrir su primera semana en el tablero, o un día si filtraste un mes.</li>
           <li>Lo que se quita queda en la Papelera y se puede restaurar.</li>
           <li>Una fecha «Propuesta» es orientativa. Para marcarla «Validada», anota en Observaciones el oficio o acuerdo que la respalda.</li>
         </ul>
-        <p className="muted">Los cambios se guardan para todo el equipo. Este plan es aparte de la Carta Gantt (PME), que ordena los proyectos del PME.</p>
+        <p className="muted">Los cambios se guardan para todo el equipo. Este plan reúne toda la planeación, también la del PME.</p>
         <h3>Fuentes</h3>
         <dl>
           {FUENTES.map((f) => (

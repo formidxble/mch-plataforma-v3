@@ -3,8 +3,8 @@
  *
  * - `plan_config`: un registro por año (`plc_<AAAA>`) con los nombres o cargos del equipo principal, los
  *   colaboradores y los grupos.
- * - `plan_tasks`: reuniones, actividades y entregas del año. `codigo`, `project` y `source` salen de
- *   `schemas/plan-catalog.json`. Una tarea quitada queda con `trashed: true` (papelera) y se puede restaurar.
+ * - `plan_tasks`: reuniones, actividades y entregas del año. `codigo`, `project`, `source` y `pme` (dimensión
+ *   del PME; vacía: la de su proyecto) salen de `schemas/plan-catalog.json`. Una tarea quitada queda con `trashed: true` (papelera) y se puede restaurar.
  *
  * Se arma un objeto nuevo con los campos conocidos: lo demás se descarta.
  */
@@ -13,6 +13,7 @@ import { validation } from '../../shared/errors';
 
 const CODES = new Set(catalog.codigos.map((c) => c.id));
 const PROJECTS = new Set(catalog.proyectos.map((p) => p.id));
+const DIMENSIONS = new Set(['', ...catalog.dimensiones.map((x) => x.id)]);
 const SOURCES = new Set(catalog.fuentes.map((f) => f.id));
 const KINDS = new Set(['U', 'T', 'C', 'E']);
 const STATUSES = new Set(['pendiente', 'en_curso', 'hecha']);
@@ -68,6 +69,7 @@ export function preparePlanTask(d: Record<string, unknown>): Record<string, unkn
     title,
     action: text(d, 'action', 300) || title,
     project: oneOf(d, 'project', PROJECTS),
+    pme: oneOf(d, 'pme', DIMENSIONS),
     kind: oneOf(d, 'kind', KINDS),
     owner: text(d, 'owner', 200, true),
     source: oneOf(d, 'source', SOURCES),

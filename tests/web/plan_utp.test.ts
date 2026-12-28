@@ -7,11 +7,16 @@ import {
   barras,
   blankTask,
   columnaDe,
+  conDimension,
   delegar,
   devolver,
   divisiones,
   dormir,
   EQUIPO_BASE,
+  dimensionDe,
+  DIMENSIONES,
+  otrasDeLaAccion,
+  PROYECTOS,
   errorDeFicha,
   estadoDe,
   fechaPreguntar,
@@ -131,10 +136,37 @@ describe('plan UTP · cambios de estado', () => {
 describe('plan UTP · Gantt y filtros', () => {
   const tasks = [t('m2', '2027-04-05', '2027-04-05', { codigo: '24', action: 'Ensayo' }), t('m1', '2027-03-01', '2027-03-31', { codigo: '24', action: 'ensayo ' }), t('b', '2027-03-15', '2027-04-10', { codigo: '24', action: 'Otra' }), t('z', '2027-06-01', '2027-06-02', { codigo: '00' })];
   it('agrupa por acción sin distinguir mayúsculas, en el orden del catálogo', () => {
-    expect(agrupar(tasks).map((b) => [b.grupo, b.codigos.map((c) => c.acciones.map((a) => ids(a.tareas)))])).toEqual([
-      ['00', [[['z']]]],
-      ['21–29', [[['m1', 'm2'], ['b']]]],
+    expect(agrupar(tasks).map((b) => [b.key, b.codigos.map((c) => c.acciones.map((a) => ids(a.tareas)))])).toEqual([
+      ['grupo|00', [[['z']]]],
+      ['grupo|21–29', [[['m1', 'm2'], ['b']]]],
     ]);
+  });
+  it('dimensión del PME: la del proyecto, salvo que se elija otra', () => {
+    const a = t('a', W, W, { project: 'DAT' });
+    expect(dimensionDe(a)).toBe('Gestión Pedagógica');
+    const b = conDimension(a, 'Convivencia');
+    expect([b.pme, dimensionDe(b), dimensionDe({ ...b, project: 'DIR' })]).toEqual(['Convivencia', 'Convivencia', 'Convivencia']);
+    expect(conDimension(b, 'Gestión Pedagógica').pme).toBe('');
+    // Todos los proyectos del catálogo caen en una dimensión conocida.
+    expect(PROYECTOS.filter((p) => !DIMENSIONES.some((d) => d.id === p.area))).toEqual([]);
+    for (const d of DIMENSIONES) expect(() => preparePlanTask(toData(conDimension(a, d.id)))).not.toThrow();
+  });
+  it('agrupa por dimensión y filtra por ella', () => {
+    const list = [t('ped', W, W, { codigo: '24', project: 'DAT' }), t('conv', W, W, { codigo: '24', project: 'CON' }), t('lid', W, W, { codigo: '10', project: 'CON', pme: 'Liderazgo' })];
+    expect(agrupar(list, 'pme').map((b) => [b.nombre, b.codigos.map((c) => c.codigo)])).toEqual([
+      ['Gestión Pedagógica', ['24']],
+      ['Liderazgo', ['10']],
+      ['Convivencia Escolar', ['24']],
+    ]);
+    expect(ids(filtrar(list, { ...SIN_FILTROS, pme: 'Convivencia' }, 2027))).toEqual(['conv']);
+    const keys = agrupar(list, 'pme').flatMap((b) => [b.key, ...b.codigos.map((c) => c.key)]);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+  it('la dimensión es de la acción completa: encuentra sus otras fechas', () => {
+    const [m2, m1, otra] = tasks;
+    expect(ids(otrasDeLaAccion(tasks, conDimension(m1!, 'Liderazgo')))).toEqual([m2!.id.slice(4)]);
+    expect(otrasDeLaAccion(tasks, m1!)).toEqual([]);
+    expect(otrasDeLaAccion([otra!], conDimension(m1!, 'Liderazgo'))).toEqual([]);
   });
   it('barras: posición, recorte al mes y carriles', () => {
     const [a, b] = barras([tasks[1]!, tasks[2]!], 2027, '');
@@ -159,7 +191,7 @@ describe('plan UTP · Gantt y filtros', () => {
   it('Excel: tareas activas, acciones por mes y fuentes', () => {
     const [a, b, c] = hojasExcel([...tasks, t('x', W, W, { trashed: true })], W);
     expect([a!.rows.length, c!.name]).toEqual([5, 'Fuentes']);
-    expect(b!.rows[2]!.slice(1, 6)).toEqual(['ensayo ', '', '', 1, 1]);
+    expect(b!.rows[2]!.slice(1, 7)).toEqual(['ensayo ', 'Gestión Pedagógica', '', '', 1, 1]);
   });
 });
 

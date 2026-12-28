@@ -11,6 +11,8 @@ import type { Sheet } from './xlsx';
 
 export const GRUPOS = catalog.grupos;
 export const CODIGOS = catalog.codigos;
+/** Dimensiones del PME. La de cada proyecto está en `area`. */
+export const DIMENSIONES = catalog.dimensiones;
 export const PROYECTOS = catalog.proyectos;
 export const FUENTES = catalog.fuentes;
 
@@ -22,6 +24,7 @@ export const codigoLabel = (id: string) => `${id} · ${codigoDe.get(id)?.nombre 
 export const grupoLabel = (id: string) => `${id} · ${grupoDe.get(id)?.nombre ?? ''}`;
 export const grupoDeCodigo = (codigo: string) => codigoDe.get(codigo)?.grupo ?? '';
 export const proyecto = (id: string) => proyectoDe.get(id);
+export const dimensionLabel = (id: string) => DIMENSIONES.find((d) => d.id === id)?.nombre ?? id;
 
 export type Kind = 'U' | 'T' | 'C' | 'E';
 export type Lane = '' | 'espera' | 'revisar';
@@ -76,6 +79,8 @@ export interface PlanTask {
   /** Acción anual: agrupa en la Gantt las fechas que se repiten. */
   action: string;
   project: string;
+  /** Dimensión del PME elegida a mano. Vacía: la de su proyecto (ver `dimensionDe`). */
+  pme: string;
   kind: Kind;
   owner: string;
   source: string;
@@ -113,6 +118,7 @@ export function toTask(r: Rec): PlanTask {
     title: s(r.title),
     action: s(r.action) || s(r.title),
     project: s(r.project),
+    pme: s(r.pme),
     kind: (s(r.kind) || 'T') as Kind,
     owner: s(r.owner),
     source: s(r.source),
@@ -137,6 +143,10 @@ export function toData(t: PlanTask): Record<string, unknown> {
   const { id: _id, rev: _rev, ...data } = t;
   return data;
 }
+
+export const dimensionDe = (t: Pick<PlanTask, 'pme' | 'project'>): string => t.pme || (proyecto(t.project)?.area ?? '');
+/** Fija la dimensión. Si es la de su proyecto no se guarda aparte. */
+export const conDimension = (t: PlanTask, dimension: string): PlanTask => ({ ...t, pme: dimension === proyecto(t.project)?.area ? '' : dimension });
 
 export const sameTask = (a: PlanTask, b: PlanTask) => JSON.stringify(toData(a)) === JSON.stringify(toData(b));
 
@@ -180,15 +190,17 @@ export function semanaDesde(weeks: string[], iso: string, esMes: boolean): strin
 
 export interface Filtros {
   q: string;
+  pme: string;
   grupo: string;
   codigo: string;
   project: string;
+  kind: string;
   owner: string;
   month: string;
   status: string;
   check: string;
 }
-export const SIN_FILTROS: Filtros = { q: '', grupo: '', codigo: '', project: '', owner: '', month: '', status: '', check: '' };
+export const SIN_FILTROS: Filtros = { q: '', pme: '', grupo: '', codigo: '', project: '', kind: '', owner: '', month: '', status: '', check: '' };
 
 const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -206,15 +218,17 @@ export function filtrar(tasks: PlanTask[], f: Filtros, year: number): PlanTask[]
   const { from, to } = rango(year, f.month);
   return tasks.filter(
     (t) =>
+      (!f.pme || dimensionDe(t) === f.pme) &&
       (!f.grupo || grupoDeCodigo(t.codigo) === f.grupo) &&
       (!f.codigo || t.codigo === f.codigo) &&
       (!f.project || t.project === f.project) &&
+      (!f.kind || t.kind === f.kind) &&
       (!f.owner || t.owner === f.owner || t.delegate_to === f.owner) &&
       (!f.status || t.status === f.status) &&
       (!f.check || t.check === f.check) &&
       t.date_start <= to &&
       t.date_end >= from &&
-      (!q || norm([t.action, t.title, codigoLabel(t.codigo), grupoLabel(grupoDeCodigo(t.codigo)), t.drive_ref, t.owner, t.delegate_to, t.product, t.source, t.note, proyecto(t.project)?.nombre ?? ''].join(' ')).includes(q)),
+      (!q || norm([t.action, t.title, codigoLabel(t.codigo), grupoLabel(grupoDeCodigo(t.codigo)), t.drive_ref, t.owner, t.delegate_to, t.product, t.source, t.note, proyecto(t.project)?.nombre ?? '', dimensionLabel(dimensionDe(t))].join(' ')).includes(q)),
   );
 }
 
@@ -387,13 +401,26 @@ export interface Accion {
   nombre: string;
   tareas: PlanTask[];
 }
-export interface BloqueGantt {
-  grupo: string;
-  codigos: { codigo: string; acciones: Accion[] }[];
+export interface CodigoGantt {
+  key: string;
+  codigo: string;
+  acciones: Accion[];
 }
+export interface BloqueGantt {
+  key: string;
+  nombre: string;
+  codigos: CodigoGantt[];
+}
+/** Cómo se ordenan las acciones en la Gantt: por grupo de trabajo o por dimensión del PME. */
+export type Orden = 'grupo' | 'pme';
 
-/** Grupo → código → acción anual, en el orden del catálogo y con las fechas de cada acción ordenadas. */
-export function agrupar(tasks: PlanTask[]): BloqueGantt[] {
+const mismaAccion = (a: PlanTask, b: PlanTask) => a.codigo === b.codigo && norm(a.action.trim()) === norm(b.action.trim());
+
+/** Las demás fechas de la acción que quedarían en otra dimensión: la dimensión es de la acción completa. */
+export const otrasDeLaAccion = (tasks: PlanTask[], t: PlanTask): PlanTask[] => tasks.filter((x) => x.id !== t.id && x.anio === t.anio && mismaAccion(x, t) && dimensionDe(x) !== dimensionDe(t));
+
+/** Código → acción anual, en el orden del catálogo y con las fechas de cada acción ordenadas. */
+function porCodigo(tasks: PlanTask[], prefijo: string): CodigoGantt[] {
   const byCode = new Map<string, Map<string, Accion>>();
   for (const t of [...tasks].sort((a, b) => a.date_start.localeCompare(b.date_start) || porPlazo(a, b))) {
     const acciones = byCode.get(t.codigo) ?? new Map<string, Accion>();
@@ -401,18 +428,18 @@ export function agrupar(tasks: PlanTask[]): BloqueGantt[] {
     const k = norm(t.action.trim());
     const a = acciones.get(k);
     if (a) a.tareas.push(t);
-    else acciones.set(k, { key: `${t.codigo}|${k}`, nombre: t.action, tareas: [t] });
+    else acciones.set(k, { key: `${prefijo}|${t.codigo}|${k}`, nombre: t.action, tareas: [t] });
   }
-  const out: BloqueGantt[] = [];
-  for (const c of CODIGOS) {
-    const acciones = byCode.get(c.id);
-    if (!acciones) continue;
-    const last = out[out.length - 1];
-    const bloque = last?.grupo === c.grupo ? last : { grupo: c.grupo, codigos: [] };
-    if (bloque !== last) out.push(bloque);
-    bloque.codigos.push({ codigo: c.id, acciones: [...acciones.values()] });
-  }
-  return out;
+  return CODIGOS.filter((c) => byCode.has(c.id)).map((c) => ({ key: `${prefijo}|${c.id}`, codigo: c.id, acciones: [...byCode.get(c.id)!.values()] }));
+}
+
+/** Bloques de la Gantt: grupo de trabajo o dimensión del PME → código → acción anual. */
+export function agrupar(tasks: PlanTask[], orden: Orden = 'grupo'): BloqueGantt[] {
+  const bloques =
+    orden === 'pme'
+      ? DIMENSIONES.map((d) => ({ key: d.id, nombre: d.nombre, es: (t: PlanTask) => dimensionDe(t) === d.id }))
+      : GRUPOS.map((g) => ({ key: g.id, nombre: grupoLabel(g.id), es: (t: PlanTask) => grupoDeCodigo(t.codigo) === g.id }));
+  return bloques.map(({ key, nombre, es }) => ({ key: `${orden}|${key}`, nombre, codigos: porCodigo(tasks.filter(es), `${orden}|${key}`) })).filter((b) => b.codigos.length > 0);
 }
 
 /** Posición de cada barra (en % del rango) y su carril, para que las que se cruzan no se tapen. */
@@ -456,7 +483,7 @@ export function hojasExcel(tasks: PlanTask[], today: string): Sheet[] {
     t.action,
     t.title,
     proyecto(t.project)?.nombre ?? t.project,
-    proyecto(t.project)?.area ?? '',
+    dimensionLabel(dimensionDe(t)),
     labelIn(KINDS, t.kind),
     t.owner,
     estadoDe(t, today),
@@ -478,13 +505,13 @@ export function hojasExcel(tasks: PlanTask[], today: string): Sheet[] {
   return [
     {
       name: 'Tareas',
-      rows: [['Grupo', 'Código', 'Acción anual', 'Reunión, actividad o entrega', 'Proyecto', 'Área', 'Tipo', 'Responsable', 'Estado', 'Inicio', 'Fin', 'Validación de fecha', 'Fuente', 'Producto y respaldo', 'Delegada a', 'Preguntar el', 'Recibidas', 'Observaciones', 'Referencia Drive'], ...activas.map(fila)],
+      rows: [['Grupo', 'Código', 'Acción anual', 'Reunión, actividad o entrega', 'Proyecto', 'Dimensión PME', 'Tipo', 'Responsable', 'Estado', 'Inicio', 'Fin', 'Validación de fecha', 'Fuente', 'Producto y respaldo', 'Delegada a', 'Preguntar el', 'Recibidas', 'Observaciones', 'Referencia Drive'], ...activas.map(fila)],
     },
     {
       name: 'Acciones',
       rows: [
-        ['Código', 'Acción anual', ...MESES, 'Fechas', 'Hechas'],
-        ...agrupar(activas).flatMap((b) => b.codigos.flatMap((c) => c.acciones.map((a) => [codigoLabel(c.codigo), a.nombre, ...MESES.map((_, m) => cuenta(a.tareas, m)), a.tareas.length, a.tareas.filter((t) => t.status === 'hecha').length]))),
+        ['Código', 'Acción anual', 'Dimensión PME', ...MESES, 'Fechas', 'Hechas'],
+        ...agrupar(activas).flatMap((b) => b.codigos.flatMap((c) => c.acciones.map((a) => [codigoLabel(c.codigo), a.nombre, [...new Set(a.tareas.map((t) => dimensionLabel(dimensionDe(t))))].join(' / '), ...MESES.map((_, m) => cuenta(a.tareas, m)), a.tareas.length, a.tareas.filter((t) => t.status === 'hecha').length]))),
       ],
     },
     { name: 'Fuentes', rows: [['Clave', 'Referencia', 'Enlace'], ...FUENTES.map((x) => [x.id, x.texto, x.url])] },

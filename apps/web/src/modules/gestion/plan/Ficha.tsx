@@ -1,6 +1,6 @@
 /** Ficha de una tarea del plan. */
 import { useState } from 'react';
-import { CHECKS, CODIGOS, codigoLabel, errorDeFicha, FUENTES, KINDS, type Kind, ordenar, type PlanTask, PROYECTOS, STATUSES } from '../../../lib/planUtp';
+import { CHECKS, CODIGOS, codigoLabel, conDimension, DIMENSIONES, dimensionDe, errorDeFicha, FUENTES, KINDS, type Kind, ordenar, type PlanTask, PROYECTOS, STATUSES } from '../../../lib/planUtp';
 import { useApp } from '../../../ui/context';
 import { Modal } from '../../../ui/kit';
 import { Fld, ModalFoot, Seg } from '../ActForm';
@@ -39,6 +39,13 @@ export function Ficha({ task, personas, editable, onGuardar, onQuitar, onClose }
           {(id) => (
             <select id={id} value={t.project} onChange={set('project')}>
               {opciones(PROYECTOS.map((p) => ({ value: p.id, label: p.nombre })))}
+            </select>
+          )}
+        </Fld>
+        <Fld label="Dimensión PME" w="half" hint="Vale para todas las fechas de la acción.">
+          {(id) => (
+            <select id={id} value={dimensionDe(t)} onChange={(e) => setT((x) => conDimension(x, e.target.value))}>
+              {opciones(DIMENSIONES.map((d) => ({ value: d.id, label: d.nombre })))}
             </select>
           )}
         </Fld>
