@@ -11,13 +11,15 @@ const TASK = { anio: 2027, codigo: '24', status: 'pendiente', date_start: '2027-
 describe('plan de trabajo UTP · reglas del servidor', () => {
   it('completa la acción, descarta campos desconocidos y recorta espacios', () => {
     const d = preparePlanTask({ ...TASK, title: '  Tarea ficticia ', rut: '1-9' });
-    expect(d).toMatchObject({ title: 'Tarea ficticia', action: 'Tarea ficticia', check: 'propuesta', trashed: false, lane: '', total: '' });
+    expect(d).toMatchObject({ title: 'Tarea ficticia', action: 'Tarea ficticia', check: 'propuesta', trashed: false, lane: '', total: '', pme: '' });
+    expect(preparePlanTask({ ...TASK, pme: 'Liderazgo' }).pme).toBe('Liderazgo');
     expect(d).not.toHaveProperty('rut');
   });
 
   it.each([
     ['código fuera del catálogo', { codigo: '99' }],
     ['proyecto desconocido', { project: 'ZZZ' }],
+    ['dimensión PME desconocida', { pme: 'Otra' }],
     ['fechas invertidas', { date_start: '2027-03-20' }],
     ['fecha de otro año', { date_end: '2028-01-02' }],
     ['fecha inexistente', { date_end: '2027-02-30' }],

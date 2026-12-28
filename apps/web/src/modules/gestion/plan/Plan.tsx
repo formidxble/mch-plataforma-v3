@@ -2,7 +2,7 @@
  * Plan de trabajo UTP: las tareas del año en dos vistas, «Semana» (tablero) y «Año» (Gantt). Vive en `DB_CORE`
  * con su año, así que el plan del año siguiente se trabaja antes del cierre y nada se copia al cambiar de año.
  */
-import { BookOpen, Download, Plus, Upload } from 'lucide-react';
+import { BookOpen, Download, Plus, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { isClosedYear } from '../../../lib/anios';
 import { addDays, todayIso } from '../../../lib/dates';
@@ -13,6 +13,10 @@ import {
   CHECKS,
   CODIGOS,
   codigoLabel,
+  conDimension,
+  DIMENSIONES,
+  dimensionDe,
+  dimensionLabel,
   type Equipo,
   filtrar,
   type Filtros,
@@ -21,7 +25,10 @@ import {
   hojasExcel,
   KINDS,
   type Kind,
+  labelIn,
   MESES,
+  type Orden,
+  otrasDeLaAccion,
   type PlanTask,
   proyecto,
   PROYECTOS,
@@ -53,7 +60,6 @@ import './plan.css';
 const LOTE = 400;
 const VISTA = 'mch:plan-vista';
 type Vista = 'semana' | 'anio';
-export type Pestana = '' | Kind | 'papelera';
 
 export type Dialogo =
   | { tipo: 'ficha'; task: PlanTask }
@@ -98,8 +104,11 @@ export function Plan() {
       /* sin sessionStorage */
     }
   };
-  const [pestana, setPestana] = useState<Pestana>('');
+  const [verPapelera, setVerPapelera] = useState(false);
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
+  const [verFiltros, setVerFiltros] = useState(false);
+  const [orden, setOrden] = useState<Orden>('grupo');
+  const [contraidas, setContraidas] = useState<ReadonlySet<string>>(new Set());
   const weeks = useMemo(() => semanasDe(year), [year]);
   const semanaActual = semanaDe(weeks, today);
   const [semana, setSemana] = useState('');
@@ -114,11 +123,10 @@ export function Plan() {
   }, [aviso]);
 
   const enSemana = vista === 'semana';
-  const tab = enSemana && pestana === 'papelera' ? '' : pestana;
-  const deTab = (k: Pestana) => tasks.filter((t) => (k === 'papelera' ? t.trashed : !t.trashed && (!k || t.kind === k)));
+  const papelera = !enSemana && verPapelera;
   // El tablero ya acota por semana: el mes solo filtra la Gantt.
   const f = enSemana ? { ...filtros, month: '' } : filtros;
-  const visible = filtrar(deTab(tab), f, year);
+  const visible = filtrar(tasks.filter((t) => t.trashed === papelera), f, year);
   const setF = (k: keyof Filtros) => (v: string) => setFiltros((x) => ({ ...x, [k]: v, ...(k === 'grupo' ? { codigo: '' } : {}) }));
 
   const op = (t: PlanTask): MutateOp => ({ table: 'plan_tasks', op: 'upsert', id: t.id, expectedRev: t.rev, data: toData(t) });
@@ -151,10 +159,13 @@ export function Plan() {
   };
 
   const guardarFicha = (t: PlanTask) => {
-    commit([op(t.id ? t : { ...t, id: newId('plt_') })], 'Tarea guardada.');
+    // La dimensión es de la acción: si se cambió en la ficha, la siguen sus demás fechas.
+    const otras = dialogo?.tipo === 'ficha' && dimensionDe(dialogo.task) !== dimensionDe(t) ? otrasDeLaAccion(tasks, t) : [];
+    commit([t.id ? t : { ...t, id: newId('plt_') }, ...otras.map((x) => conDimension(x, dimensionDe(t)))].map(op), otras.length ? `Tarea guardada. La acción completa quedó en ${dimensionLabel(dimensionDe(t))}.` : 'Tarea guardada.');
     if (!t.id) {
       setFiltros(SIN_FILTROS);
-      setPestana('');
+      setVerPapelera(false);
+      setContraidas(new Set());
     }
     setDialogo(null);
   };
@@ -193,14 +204,14 @@ export function Plan() {
     const project = filtros.project || 'CUR';
     const codigo = filtros.codigo || (filtros.grupo ? CODIGOS.find((c) => c.grupo === filtros.grupo)!.id : '00');
     const start = enSemana ? week : `${year}-${String(filtros.month || 3).padStart(2, '0')}-01`;
-    const kind = tab && tab !== 'papelera' ? tab : 'U';
+    const kind = (filtros.kind || 'U') as Kind;
     setDialogo({ tipo: 'ficha', task: blankTask(year, { project, codigo, kind, date_start: start, date_end: enSemana ? addDays(week, 4) : start, owner: proyecto(project)?.responsable ?? 'UTP' }) });
   };
   /** Otra fecha para la misma acción: copia lo estable y deja en blanco título, fechas y avance. */
   const otraFecha = (t: PlanTask) =>
     setDialogo({
       tipo: 'ficha',
-      task: blankTask(t.anio, { codigo: t.codigo, project: t.project, kind: t.kind, owner: t.owner, source: t.source, product: t.product, drive_ref: t.drive_ref, action: t.action, title: `${t.action} · ` }),
+      task: blankTask(t.anio, { codigo: t.codigo, project: t.project, pme: t.pme, kind: t.kind, owner: t.owner, source: t.source, product: t.product, drive_ref: t.drive_ref, action: t.action, title: `${t.action} · ` }),
     });
   const anotar = (title: string) =>
     cambiar('Anotada para esta semana', [
@@ -209,7 +220,7 @@ export function Plan() {
         title,
         project: filtros.project || 'RUT',
         codigo: filtros.codigo || (filtros.grupo ? CODIGOS.find((c) => c.grupo === filtros.grupo)!.id : '00'),
-        kind: tab && tab !== 'papelera' ? tab : 'T',
+        kind: (filtros.kind || 'T') as Kind,
         owner: filtros.owner || 'UTP',
         date_start: week,
         date_end: addDays(week, 4),
@@ -229,7 +240,18 @@ export function Plan() {
 
   const personas = [...new Set([...roster(equipo), ...tasks.flatMap((t) => [t.owner, t.delegate_to])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   const cerrar = () => setDialogo(null);
-  const pestanas: { k: Pestana; label: string }[] = [{ k: '', label: 'Todas' }, ...KINDS.map((k) => ({ k: k.value as Pestana, label: k.label })), ...(enSemana ? [] : [{ k: 'papelera' as Pestana, label: 'Papelera' }])];
+  const campos: { k: Exclude<keyof Filtros, 'q'>; label: string; todos: string; options: { value: string; label: string }[] }[] = [
+    { k: 'pme', label: 'Dimensión PME', todos: 'Todas', options: DIMENSIONES.map((d) => ({ value: d.id, label: d.nombre })) },
+    { k: 'grupo', label: 'Grupo de trabajo', todos: 'Todos', options: GRUPOS.map((x) => ({ value: x.id, label: grupoLabel(x.id) })) },
+    { k: 'codigo', label: 'Código de trabajo', todos: 'Todos', options: CODIGOS.filter((c) => !filtros.grupo || c.grupo === filtros.grupo).map((c) => ({ value: c.id, label: codigoLabel(c.id) })) },
+    { k: 'project', label: 'Proyecto', todos: 'Todos', options: PROYECTOS.map((p) => ({ value: p.id, label: p.nombre })) },
+    { k: 'kind', label: 'Tipo', todos: 'Todos', options: KINDS },
+    { k: 'owner', label: 'Responsable', todos: 'Todos los equipos', options: personas.map((p) => ({ value: p, label: p })) },
+    ...(enSemana ? [] : [{ k: 'month' as const, label: 'Mes', todos: 'Año completo', options: MESES.map((m, i) => ({ value: String(i + 1), label: m })) }]),
+    { k: 'status', label: 'Estado', todos: 'Todos', options: STATUSES },
+    { k: 'check', label: 'Validación de fecha', todos: 'Todas', options: CHECKS },
+  ];
+  const activos = campos.filter((c) => filtros[c.k]);
   const dlg = dialogo;
 
   return (
@@ -237,7 +259,7 @@ export function Plan() {
       <header className="page-head">
         <div>
           <h1>Plan de trabajo UTP {year}</h1>
-          <p className="muted">{enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : 'Carta Gantt del año por código de trabajo · rombo = un solo día'}</p>
+          <p className="muted">{enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : `Carta Gantt del año por ${orden === 'pme' ? 'dimensión del PME' : 'grupo de trabajo'} · rombo = un solo día`}</p>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => setDialogo({ tipo: 'guia' })}>
@@ -274,38 +296,51 @@ export function Plan() {
             </button>
           ))}
         </div>
-        <div className="pills scroll" role="toolbar" aria-label="Año y tipo de tarea">
+        <div className="pills scroll" role="toolbar" aria-label="Año del plan">
           {years.map((y) => (
             <button key={y} className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setElegido(y)}>
               {y}
             </button>
           ))}
-          <span className="sep" />
-          {pestanas.map(({ k, label }) => (
-            <button key={k} className={`pill sm${k === tab ? ' on' : ''}`} aria-pressed={k === tab} onClick={() => setPestana(k)}>
-              {k && k !== 'papelera' ? <span className={`dot k-${k}`} /> : null}
-              {label}
-              {enSemana ? null : <i>{deTab(k).length}</i>}
-            </button>
-          ))}
+        </div>
+        <div className="plan-buscar">
+          <input type="search" value={filtros.q} placeholder="Buscar tarea, producto o fuente…" aria-label="Buscar" onChange={(e) => setF('q')(e.target.value)} />
+          <button type="button" className="btn" aria-expanded={verFiltros} aria-controls="plan-filtros" onClick={() => setVerFiltros((x) => !x)}>
+            <SlidersHorizontal size={16} aria-hidden="true" /> Filtros{activos.length ? ` (${activos.length})` : ''}
+          </button>
         </div>
       </div>
 
-      <div className="plan-filtros">
-        <input type="search" value={filtros.q} placeholder="Buscar tarea, producto o fuente…" aria-label="Buscar" onChange={(e) => setF('q')(e.target.value)} />
-        <Filtro label="Grupo de trabajo" todos="Todos los grupos" value={filtros.grupo} onChange={setF('grupo')} options={GRUPOS.map((x) => ({ value: x.id, label: grupoLabel(x.id) }))} />
-        <Filtro label="Código de trabajo" todos="Todos los códigos" value={filtros.codigo} onChange={setF('codigo')} options={CODIGOS.filter((c) => !filtros.grupo || c.grupo === filtros.grupo).map((c) => ({ value: c.id, label: codigoLabel(c.id) }))} />
-        <Filtro label="Proyecto" todos="Todos los proyectos" value={filtros.project} onChange={setF('project')} options={PROYECTOS.map((p) => ({ value: p.id, label: p.nombre }))} />
-        <Filtro label="Responsable" todos="Todos los equipos" value={filtros.owner} onChange={setF('owner')} options={personas.map((p) => ({ value: p, label: p }))} />
-        {enSemana ? null : <Filtro label="Mes" todos="Año completo" value={filtros.month} onChange={setF('month')} options={MESES.map((m, i) => ({ value: String(i + 1), label: m }))} />}
-        <Filtro label="Estado" todos="Todos los estados" value={filtros.status} onChange={setF('status')} options={STATUSES} />
-        <Filtro label="Validación de fecha" todos="Todas las fechas" value={filtros.check} onChange={setF('check')} options={CHECKS} />
-        {JSON.stringify(filtros) !== JSON.stringify(SIN_FILTROS) ? (
-          <button className="btn" onClick={() => setFiltros(SIN_FILTROS)}>
+      {verFiltros ? (
+        <div className="plan-filtros card" id="plan-filtros" role="group" aria-label="Filtros">
+          {campos.map((c) => (
+            <label key={c.k}>
+              {c.label}
+              <select value={filtros[c.k]} className={filtros[c.k] ? 'on' : ''} onChange={(e) => setF(c.k)(e.target.value)}>
+                <option value="">{c.todos}</option>
+                {c.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {activos.length ? (
+        <div className="plan-activos" role="group" aria-label="Filtros aplicados">
+          {activos.map((c) => (
+            <button key={c.k} type="button" className="pill sm on" aria-label={`Quitar filtro ${c.label}`} onClick={() => setF(c.k)('')}>
+              {c.label}: {labelIn(c.options, filtros[c.k])}
+              <X size={13} aria-hidden="true" />
+            </button>
+          ))}
+          <button type="button" className="btn sm" onClick={() => setFiltros((x) => ({ ...SIN_FILTROS, q: x.q }))}>
             Limpiar filtros
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {!tasks.length && !g.loading && !g.error ? (
         <div className="card plan-vacio">
@@ -330,7 +365,7 @@ export function Plan() {
           onAviso={(texto) => setAviso({ texto, deshacer: null })}
         />
       ) : (
-        <GanttAnual key={tab} visible={visible} year={year} month={filtros.month} today={today} papelera={tab === 'papelera'} editable={editable} onFicha={(task) => setDialogo({ tipo: 'ficha', task })} onFecha={otraFecha} onSemana={abrirSemana} cambiar={cambiar} />
+        <GanttAnual key={String(papelera)} visible={visible} year={year} month={filtros.month} today={today} papelera={papelera} enPapelera={tasks.filter((t) => t.trashed).length} orden={orden} contraidas={contraidas} editable={editable} onFicha={(task) => setDialogo({ tipo: 'ficha', task })} onFecha={otraFecha} onSemana={abrirSemana} onPapelera={() => setVerPapelera((x) => !x)} onOrden={setOrden} onContraer={setContraidas} cambiar={cambiar} />
       )}
 
       {aviso ? (
@@ -354,18 +389,5 @@ export function Plan() {
       {dlg?.tipo === 'guia' ? <Guia onClose={cerrar} /> : null}
       {dlg?.tipo === 'importar' ? <Importar existentes={all} onCargar={importar} onClose={cerrar} /> : null}
     </section>
-  );
-}
-
-function Filtro({ label, todos, value, options, onChange }: { label: string; todos: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
-  return (
-    <select aria-label={label} value={value} className={value ? 'on' : ''} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{todos}</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
   );
 }

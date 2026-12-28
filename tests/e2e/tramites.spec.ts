@@ -17,20 +17,20 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a').allInnerTexts();
-    const expected = ['Hoy', 'Semana', 'Calendario', 'Horarios', 'Actividades permanentes', 'Carta Gantt (plan UTP)', 'Carta Gantt (PME)', 'Permisos administrativos', 'Licencias médicas', 'Espacios', 'Datos y nóminas', 'Revisión de datos'];
+    const expected = ['Hoy', 'Semana', 'Calendario', 'Horarios', 'Actividades permanentes', 'Carta Gantt (plan UTP)', 'Permisos administrativos', 'Licencias médicas', 'Espacios', 'Datos y nóminas', 'Revisión de datos'];
     expect(labels.map((l) => l.trim())).toEqual(expected);
     expect(labels).not.toContain('Cursos sin clases');
     expect(labels).not.toContain('Personal');
     await expect(nav.locator('.nav-group h3')).toContainText(['Operación diaria', 'Organización académica', 'Trámites y espacios', 'Administración']);
   });
 
-  test('Carta Gantt: UTP crea un proyecto y una tarea con su barra semanal', async ({ page, login, backend }) => {
+  test('Carta Gantt (PME) anterior, fuera del menú: UTP crea un proyecto y una tarea con su barra semanal', async ({ page, login, backend }) => {
     const { today } = todayParts();
     backend.seed('DB_GESTION', 'school_weeks', [{ id: 'wk_1', inicio: shift(today, -7), fin: shift(today, -3), tipo: 'lectiva', semestre: 2, etiqueta: '' }]);
     backend.seed('DB_GESTION', 'calendar_events', [{ id: 'cal_hito', date: today, title: 'Entrega de notas', time: '', section: 'INFO', web: false }]);
     await login('utp');
-    await goTo(page, 'Carta Gantt (PME)');
-    await expect(page.getByRole('heading', { name: 'Carta Gantt' })).toBeVisible();
+    await page.goto('/#/pme');
+    await expect(page.getByRole('heading', { name: 'Carta Gantt (PME) anterior' })).toBeVisible();
     await expect(page.getByText('Hitos del calendario', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Proyecto', exact: true }).click();

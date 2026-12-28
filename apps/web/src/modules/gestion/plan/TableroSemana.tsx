@@ -9,6 +9,8 @@ import {
   conDia,
   corta,
   devolver,
+  dimensionDe,
+  dimensionLabel,
   enCurso,
   type Equipo,
   LIMITE,
@@ -127,6 +129,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
         {t.lane === 'espera' ? <span className={t.ask_date <= sun ? 'p-ojo' : ''}>Preguntar {conDia(t.ask_date)} · </span> : null}
         {plazo(t)}
       </small>
+      <small>{dimensionLabel(dimensionDe(t))}</small>
       {t.sleep_until && t.sleep_why && columnaDe(t) === 'tomar' ? <small>Esperaba: {t.sleep_why}</small> : null}
       {editable ? <div className="plan-acc">{acciones(t)}</div> : null}
     </article>

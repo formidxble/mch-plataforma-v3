@@ -261,7 +261,7 @@ test.describe('pulido 2027', () => {
 
     test('sin conexión: el cambio se ve, queda en espera y se guarda al reconectar', async ({ page, login, backend }) => {
       await login('utp');
-      await goTo(page, 'Carta Gantt (PME)');
+      await page.goto('/#/pme');
       const corte = await cortarEscrituras(page);
       await editarProyecto(page, 'Plan lector', 'Plan lector 2027');
       await expect(page.locator('.gtit', { hasText: 'Plan lector 2027' })).toBeVisible();
@@ -278,7 +278,7 @@ test.describe('pulido 2027', () => {
 
     test('otra persona lo cambió antes: avisa y permite guardar la versión propia', async ({ page, login, backend }) => {
       await login('utp');
-      await goTo(page, 'Carta Gantt (PME)');
+      await page.goto('/#/pme');
       await page.locator('.gtit', { hasText: 'Plan lector' }).click();
       const dlg = page.getByRole('dialog', { name: 'Editar proyecto' });
       await dlg.getByLabel('Proyecto', { exact: true }).fill('Mi versión');
@@ -295,7 +295,7 @@ test.describe('pulido 2027', () => {
 
     test('salir justo después de guardar envía el cambio antes de cerrar la sesión', async ({ page, login, backend }) => {
       await login('utp');
-      await goTo(page, 'Carta Gantt (PME)');
+      await page.goto('/#/pme');
       await page.route(/^https:\/\/e2e\.invalid\/core$/, async (route) => {
         if ((route.request().postData() ?? '').includes('"mutate"')) await new Promise((r) => setTimeout(r, 800));
         await route.fallback();

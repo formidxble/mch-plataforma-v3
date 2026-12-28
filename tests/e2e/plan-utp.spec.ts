@@ -111,10 +111,76 @@ test.describe('plan de trabajo UTP', () => {
     await page.getByRole('button', { name: 'Restaurar (1)' }).click();
     await expect.poll(() => row(backend, 'b')?.trashed).toBe(false);
 
-    await page.getByRole('button', { name: /^Todas/ }).click();
+    await page.getByRole('button', { name: 'Volver al plan' }).click();
     await table.getByRole('button', { name: 'May', exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Semana' })).toHaveValue('2027-05-03');
     await expect(page.getByRole('region', { name: 'Por tomar' })).toContainText('Tarea b');
+  });
+
+  test('dimensión PME: filtrar, agrupar, contraer áreas y clasificar acciones', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' }), tarea('c', { codigo: '36', project: 'CON', action: 'Encuentro de cursos' })]);
+    await login('utp');
+    await goTo(page, 'Carta Gantt (plan UTP)');
+    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    const table = page.getByRole('table');
+
+    // Los filtros están plegados; lo aplicado queda a la vista al cerrarlos.
+    await expect(page.getByLabel('Dimensión PME')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Filtros' }).click();
+    await page.getByLabel('Dimensión PME').selectOption({ label: 'Convivencia Escolar' });
+    await expect(page.getByText('1 acción · 1 fecha · 0 hechas · 1 por validar')).toBeVisible();
+    await page.getByRole('button', { name: 'Filtros (1)' }).click();
+    await expect(page.getByRole('group', { name: 'Filtros', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Quitar filtro Dimensión PME' }).click();
+    await expect(table.getByRole('button', { name: 'Ensayo SIMCE', exact: true })).toBeVisible();
+
+    // Contraer un área, y todas.
+    await page.getByRole('button', { name: 'Por dimensión PME' }).click();
+    const pedagogica = table.getByRole('button', { name: /^Gestión Pedagógica 1 acción · 0 de 2 fechas hechas/ });
+    await pedagogica.click();
+    await expect(pedagogica).toHaveAttribute('aria-expanded', 'false');
+    await expect(table.getByRole('button', { name: 'Ensayo SIMCE', exact: true })).toHaveCount(0);
+    await expect(table.getByRole('button', { name: 'Tarea c', exact: true })).toBeVisible();
+    // Lo contraído no se selecciona.
+    await page.getByRole('button', { name: 'Seleccionar visibles' }).click();
+    await expect(page.getByRole('button', { name: 'Quitar (1)' })).toBeVisible();
+    await page.getByRole('button', { name: 'Desmarcar' }).click();
+    await page.getByRole('button', { name: 'Contraer todo' }).click();
+    await expect(table.getByRole('button', { name: 'Tarea c', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Expandir todo' }).click();
+
+    // Clasificar una acción marcada, con deshacer.
+    await table.getByRole('checkbox', { name: 'Seleccionar Ensayo SIMCE' }).check();
+    await page.getByLabel('Dimensión PME de las seleccionadas').selectOption('Liderazgo');
+    await expect(table.getByRole('button', { name: /^Liderazgo 1 acción/ })).toBeVisible();
+    await expect.poll(() => [row(backend, 'a')?.pme, row(backend, 'b')?.pme]).toEqual(['Liderazgo', 'Liderazgo']);
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect.poll(() => [row(backend, 'a')?.pme, row(backend, 'b')?.pme]).toEqual(['', '']);
+
+    // En la ficha de una fecha, el cambio sigue a toda la acción.
+    await table.getByRole('button', { name: 'Ensayo SIMCE', exact: true }).click();
+    await table.getByRole('button', { name: 'Tarea b', exact: true }).click();
+    const ficha = page.getByRole('dialog', { name: 'Ficha de tarea' });
+    await ficha.getByLabel('Dimensión PME').selectOption('Gestión de Recursos');
+    await ficha.getByRole('button', { name: 'Guardar' }).click();
+    await expect.poll(() => [row(backend, 'a')?.pme, row(backend, 'b')?.pme]).toEqual(['Gestión de Recursos', 'Gestión de Recursos']);
+  });
+
+  test('Hoy muestra la semana del plan y permite marcar hecha, con deshacer', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'plan_tasks', [tarea('a'), tarea('larga', { date_end: '2027-06-30' }), tarea('vieja', { date_start: '2027-02-01', date_end: '2027-02-26' }), ...[1, 2, 3, 4, 5, 6].map((n) => tarea(`z${n}`))]);
+    await login('utp');
+    await goTo(page, 'Hoy');
+    await expect(page.getByText('Atrasadas de semanas previas 1')).toBeVisible();
+    await expect(page.getByText('hay 1 tarea abierta con más plazo')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Marcar hecha: Tarea z6' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ver todas (2 más)' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Marcar hecha: Tarea z6' })).toBeVisible();
+    const hecha = page.getByRole('checkbox', { name: 'Marcar hecha: Tarea a' });
+    await hecha.click();
+    await expect.poll(() => row(backend, 'a')?.status).toBe('hecha');
+    await expect(hecha).toHaveCount(0);
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect.poll(() => row(backend, 'a')?.status).toBe('pendiente');
   });
 
   test('con permiso de solo lectura se consulta y no se edita; un docente no lo ve', async ({ page, login, backend }) => {

@@ -75,6 +75,12 @@
     {"id": "59", "grupo": "51–60", "nombre": "Vinculación con instituciones"},
     {"id": "60", "grupo": "51–60", "nombre": "Otros programas externos"}
   ],
+  "dimensiones": [
+    {"id": "Gestión Pedagógica", "nombre": "Gestión Pedagógica"},
+    {"id": "Liderazgo", "nombre": "Liderazgo"},
+    {"id": "Convivencia", "nombre": "Convivencia Escolar"},
+    {"id": "Gestión de Recursos", "nombre": "Gestión de Recursos"}
+  ],
   "proyectos": [
     {"id": "DIR", "nombre": "Calendario y gestión institucional", "area": "Liderazgo", "responsable": "Dirección"},
     {"id": "PME", "nombre": "PEI, PME y seguimiento territorial", "area": "Liderazgo", "responsable": "Dirección + UTP"},
