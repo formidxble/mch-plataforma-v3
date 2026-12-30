@@ -4,9 +4,26 @@
  */
 
 export type Cell = string | number | boolean | null | undefined;
+/** Formatos fijos para las planillas que se completan a mano (p. ej. el formato PIE). */
+const ESTILOS = ['titulo', 'nota', 'cabeza', 'calculado', 'entrada', 'dato'] as const;
+export type Estilo = (typeof ESTILOS)[number];
+/** Celda con formato y, si se quiere, fórmula (`v` es su resultado ya calculado). */
+export interface CeldaConEstilo {
+  v?: string | number;
+  f?: string;
+  s?: Estilo;
+}
 export interface Sheet {
   name: string;
-  rows: Cell[][];
+  rows: (Cell | CeldaConEstilo)[][];
+  /** Anchos de columna; si faltan, se estiman desde el contenido. */
+  anchos?: number[];
+  /** Columnas ocultas (desde 0). */
+  ocultas?: number[];
+  /** Filas y columnas fijas; por defecto, la primera fila. */
+  fijar?: { filas: number; columnas: number };
+  /** Reglas de ingreso: un número entre 0 y `max`, o una lista de sugerencias (admite otros textos). */
+  reglas?: { rango: string; max?: number; lista?: string[] }[];
 }
 
 const CRC_TABLE = (() => {
@@ -89,7 +106,7 @@ export function sheetName(name: string, used: Set<string>): string {
   return out;
 }
 
-function colName(i: number): string {
+export function colName(i: number): string {
   let s = '';
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
@@ -115,13 +132,33 @@ export function colWidths(rows: Cell[][]): number[] {
   return widths;
 }
 
-function sheetXml(rows: Cell[][]): string {
-  const widths = colWidths(rows);
-  const colsXml = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+const esEstilo = (v: Cell | CeldaConEstilo): v is CeldaConEstilo => typeof v === 'object' && v !== null;
+
+function reglaXml(r: NonNullable<Sheet['reglas']>[number]): string {
+  if (r.lista) return `<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="${r.rango}"><formula1>${xmlText(`"${r.lista.join(',')}"`)}</formula1></dataValidation>`;
+  const max = r.max ?? 44;
+  return `<dataValidation type="decimal" operator="between" allowBlank="1" showErrorMessage="1" errorTitle="Horas" error="Escriba un número entre 0 y ${max}." sqref="${r.rango}"><formula1>0</formula1><formula2>${max}</formula2></dataValidation>`;
+}
+
+function sheetXml(sheet: Sheet): string {
+  const { rows, fijar = { filas: 1, columnas: 0 }, reglas = [] } = sheet;
+  const widths = sheet.anchos ?? colWidths(rows.map((r) => r.map((c) => (esEstilo(c) ? c.v : c))));
+  const ocultas = new Set(sheet.ocultas);
+  const pane = `<pane${fijar.columnas ? ` xSplit="${fijar.columnas}"` : ''} ySplit="${fijar.filas}" topLeftCell="${colName(fijar.columnas)}${fijar.filas + 1}" activePane="${fijar.columnas ? 'bottomRight' : 'bottomLeft'}" state="frozen"/>`;
+  const colsXml = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}"${ocultas.has(i) ? ' hidden="1"' : ''} customWidth="1"/>`).join('')}</cols>` : '';
   const body = rows
     .map((row, r) => {
       const cells = row
-        .map((v, c) => {
+        .map((celda, c) => {
+          const estilo = esEstilo(celda) && celda.s ? ESTILOS.indexOf(celda.s) + 2 : 0;
+          if (esEstilo(celda)) {
+            const { v } = celda;
+            const at = `r="${colName(c)}${r + 1}"${estilo ? ` s="${estilo}"` : ''}`;
+            if (celda.f) return `<c ${at}><f>${xmlText(celda.f)}</f><v>${Number(v) || 0}</v></c>`;
+            if (v === undefined || v === '') return estilo ? `<c ${at}/>` : '';
+            return typeof v === 'number' ? `<c ${at}><v>${v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
+          }
+          const v = celda;
           if (v === null || v === undefined || v === '') return '';
           const ref = `${colName(c)}${r + 1}`;
           if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"><v>${v}</v></c>`;
@@ -132,8 +169,20 @@ function sheetXml(rows: Cell[][]): string {
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${colsXml}<sheetData>${body}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>${colsXml}<sheetData>${body}</sheetData>${reglas.length ? `<dataValidations count="${reglas.length}">${reglas.map(reglaXml).join('')}</dataValidations>` : ''}</worksheet>`;
 }
+
+/** Formatos de celda, en el orden de `ESTILOS` (después de los dos básicos). */
+const XF_ESTILOS = [
+  { font: 2, fill: 0, border: 0, centro: false },
+  { font: 3, fill: 0, border: 0, centro: false },
+  { font: 1, fill: 2, border: 1, centro: true },
+  { font: 1, fill: 3, border: 1, centro: true },
+  { font: 0, fill: 4, border: 1, centro: true },
+  { font: 0, fill: 0, border: 1, centro: false },
+]
+  .map((x) => `<xf numFmtId="0" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${x.centro ? '<alignment horizontal="center" vertical="center" wrapText="1"/>' : ''}</xf>`)
+  .join('');
 
 /** Arma el `.xlsx` (bytes) con las hojas dadas, en orden. */
 export function buildXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
@@ -160,9 +209,9 @@ export function buildXlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
     },
     {
       name: 'xl/styles.xml',
-      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF555555"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${['FFD9E2F3', 'FFEDEDED', 'FFFFF9E5'].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`).join('')}</fills><borders count="2"><border/><border>${['left', 'right', 'top', 'bottom'].map((l) => `<${l} style="thin"><color rgb="FFBFBFBF"/></${l}>`).join('')}</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>${XF_ESTILOS}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     },
-    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows) })),
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s) })),
   ];
   return zipStored(files.map((f) => ({ name: f.name, data: enc.encode(f.data) })));
 }

@@ -229,3 +229,25 @@ describe('students.ficha_matricula', () => {
     }
   });
 });
+
+describe('Completar · quitar (solo dotación)', () => {
+  const asignacion = (id: string, horas = 4): Rec => ({ id, anio: 2027, docente_id: '', asignatura: 'pie', tipo: 'PIE', horas, cursos: ['1MA'] });
+  const base = [asignacion('sta_queda'), asignacion('sta_sale'), asignacion('sta_editada')];
+  const dotacion = (extra: Partial<Entrada> = {}) => entrada(base, [asignacion('sta_queda')], { tabla: 'staffing_assignments', anio: undefined, quitar: true, ...extra });
+
+  it('elimina lo que ya no está en el archivo, salvo lo editado después; sin la opción no toca nada', async () => {
+    const core = como(CARGA, 'API_CORE');
+    await ok(core, 'admin.importBatch', { table: 'staffing_assignments', records: base });
+    const ids = async () => ((await ok(core, 'sync', { tables: ['staffing_assignments'], sinceRev: 0 })).changes as Record<string, { upserts: { id: string; rev: number }[] }>).staffing_assignments!.upserts;
+    const editada = (await ids()).find((r) => r.id === 'sta_editada')!;
+    await ok(como(session('usr_otra', 'admin'), 'API_CORE'), 'mutate', { ops: [{ table: 'staffing_assignments', op: 'upsert', id: 'sta_editada', expectedRev: editada.rev, data: asignacion('sta_editada', 6) }] });
+    expect(await completar(dotacion({ quitar: false }), core)).toMatchObject({ por_quitar: 0, sin_objetivo: 2, aplicados: 0 });
+    expect(await completar(dotacion(), core)).toMatchObject({ por_quitar: 1, aplicados: 1, omitidos: { por_quitar_editado_despues: ['sta_editada'] } });
+    expect((await ids()).map((r) => r.id).sort()).toEqual(['sta_editada', 'sta_queda']);
+  });
+
+  it('se niega en las demás tablas y con un archivo vacío', () => {
+    expect(() => planificar(dotacion({ tabla: 'student_events' }), [])).toThrow(/solo sirve para la dotación/);
+    expect(() => planificar(dotacion({ objetivo: [] }), [])).toThrow(/no se elimina nada/);
+  });
+});

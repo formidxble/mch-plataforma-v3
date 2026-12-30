@@ -2,11 +2,15 @@
  * PIE (decreto 170): reemplaza las hojas «PIE», «PIE sin JEC» y «Carga PIE». Con la matrícula NEET y NEEP de
  * cada curso se calculan las horas requeridas, las del docente diferencial, el contrato y otros profesionales.
  */
-import { Pencil, Scale, UserPlus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Download, Pencil, Scale, Upload, UserPlus } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { fmtN } from '../../lib/dotacion';
-import { maxAula, otherPieTeachers, pieLoads, pieTotals, pieWithoutJec, type PieCurso, type PieRow, type PlanConfig } from '../../lib/mantenimiento';
+import { horasProfPie, maxAula, otherPieTeachers, pieLoads, pieTotals, pieWithoutJec, profesionalesPie, type PieCurso, type PieRow, type PlanConfig } from '../../lib/mantenimiento';
+import { hojasFormatoPie, HOJA_PROFESIONALES, leerFormatoPie, opsFormatoPie, type FormatoLeido } from '../../lib/pieFormato';
 import { newId, type MutateOp, type Rec } from '../../lib/sync';
+import { buildXlsx } from '../../lib/xlsx';
+import { leerXlsx } from '../../lib/xlsxLeer';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
@@ -27,7 +31,25 @@ export function Pie() {
   const [newPie, setNewPie] = useState(false);
   const [editTeacher, setEditTeacher] = useState<Rec | null>(null);
   const [assign, setAssign] = useState<PieRow | null>(null);
-  const T = useMemo(() => pieTotals(plan, assignments), [plan, assignments]);
+  const [leido, setLeido] = useState<FormatoLeido | null>(null);
+  const [error, setError] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const T = useMemo(() => pieTotals(plan, assignments, s.teachers), [plan, assignments, s.teachers]);
+
+  const bajar = () => {
+    const hojas = hojasFormatoPie(s);
+    setError(hojas.length ? '' : 'No hay cursos con PIE. Márquelos primero en «Horas por curso».');
+    if (hojas.length) downloadBytes(`Formato carga PIE ${s.anio}.xlsx`, buildXlsx(hojas), XLSX_MIME);
+  };
+  const subir = async (file: File) => {
+    setError('');
+    try {
+      if (!/\.xlsx$/i.test(file.name)) throw new Error('Solo se admite el archivo .xlsx que se baja con «Bajar formato».');
+      setLeido(leerFormatoPie(await leerXlsx(new Uint8Array(await file.arrayBuffer())), s));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo leer el archivo.');
+    }
+  };
 
   const setCourse = (cid: string, patch: Partial<PieCurso>) => s.saveConfig((p) => ({ ...p, pie: { ...p.pie, cursos: { ...p.pie.cursos, [cid]: { ...p.pie.cursos[cid], ...patch } } } }));
   const setCoord = (patch: Partial<PlanConfig['pie']['coord']>) => s.saveConfig((p) => ({ ...p, pie: { ...p.pie, coord: { ...p.pie.coord, ...patch } } }));
@@ -41,21 +63,49 @@ export function Pie() {
       title="PIE (decreto 170)"
       lede={`Reemplaza las hojas "PIE ${s.anio}", "PIE sin JEC" y "Carga PIE". Ingrese la matrícula NEET y NEEP de cada curso: las horas requeridas, las del docente diferencial y el contrato (tabla 65/35) se calculan solas. Las horas de apoyo en aula se asignan al docente PIE y suman en su carga y en la entrega.`}
       actions={
-        <button className="m-btn" onClick={() => setNewPie(true)}>
-          <UserPlus size={16} aria-hidden="true" /> Docente PIE
-        </button>
+        <>
+          <button className="m-btn" title="Excel con el equipo PIE y los cursos, para completar las horas" onClick={bajar} disabled={s.loading}>
+            <Download size={16} aria-hidden="true" /> Bajar formato
+          </button>
+          <button className="m-btn m-btn--primary" onClick={() => fileRef.current?.click()} disabled={s.loading}>
+            <Upload size={16} aria-hidden="true" /> Subir formato
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx"
+            hidden
+            aria-label="Elegir formato PIE"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void subir(f);
+            }}
+          />
+          <button className="m-btn" onClick={() => setNewPie(true)}>
+            <UserPlus size={16} aria-hidden="true" /> Docente PIE
+          </button>
+        </>
       }
     >
+      {error ? (
+        <div className="alert warn" role="alert">
+          {error}
+        </div>
+      ) : null}
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
       <MTabs tabs={TABS} value={tab} onChange={setTab} label="Vista PIE" />
       <div className="m-stats m-stats--4">
         <Stat value={`${fmtN(T.neet)} / ${fmtN(T.neep)}`} label="estudiantes NEET / NEEP" />
         <Stat value={fmtN(T.ped)} label={`horas pedagógicas docente diferencial (${fmtN(T.asignadas)} asignadas)`} />
         <Stat value={fmtN(T.contratoTotal)} label="horas de contrato (incluye coordinación)" />
-        <Stat value={T.prof.toLocaleString('es-CL', { maximumFractionDigits: 1 })} label="horas cronológicas de otros profesionales" />
+        <Stat value={T.prof.toLocaleString('es-CL', { maximumFractionDigits: 1 })} label={`horas cronológicas de otros profesionales (${T.profAsig.toLocaleString('es-CL', { maximumFractionDigits: 1 })} asignadas)`} />
       </div>
       {tab === 'carga' ? (
-        <CargaPie s={s} onEdit={setEditTeacher} />
+        <>
+          <CargaPie s={s} onEdit={setEditTeacher} />
+          <ProfesionalesPie s={s} onEdit={setEditTeacher} />
+        </>
       ) : (
         <section className="m-panel">
           {plan.cursos.length === 0 ? (
@@ -134,7 +184,15 @@ export function Pie() {
                         </td>
                         <td className="t-num">{n2(f.crono)}</td>
                         <td className="t-num">{f.contrato === null ? '¿?' : fmtN(f.contrato)}</td>
-                        <td className="t-num">{n2(f.prof)}</td>
+                        <td className="t-num">
+                          {n2(f.prof)}
+                          {f.profAsig ? (
+                            <>
+                              <br />
+                              <span className="small muted">{n2(f.profAsig)} asig.</span>
+                            </>
+                          ) : null}
+                        </td>
                         <td className="m-pie__doc">
                           {f.asigs.map((a, i) => (
                             <span key={a.id}>
@@ -220,6 +278,7 @@ export function Pie() {
       )}
       {newPie ? <TeacherEditor anio={s.anio} record={null} users={s.users} preset={{ depto: 'PIE' }} title="Nuevo docente PIE" onClose={() => setNewPie(false)} /> : null}
       {editTeacher ? <TeacherEditor anio={s.anio} record={editTeacher} users={s.users} onClose={() => setEditTeacher(null)} /> : null}
+      {leido ? <SubirFormato s={s} leido={leido} onClose={() => setLeido(null)} onDone={() => setTab('carga')} /> : null}
       {assign ? <AssignPie s={s} row={assign} onClose={() => setAssign(null)} /> : null}
     </MantPage>
   );
@@ -338,6 +397,127 @@ function CargaPie({ s, onEdit }: { s: Staffing; onEdit: (t: Rec) => void }) {
   );
 }
 
+/** Profesionales del equipo PIE con sus horas cronológicas por curso (se cambian con el formato). */
+function ProfesionalesPie({ s, onEdit }: { s: Staffing; onEdit: (t: Rec) => void }) {
+  const list = profesionalesPie(s.teachers);
+  return (
+    <section className="m-panel" aria-label="Otros profesionales PIE">
+      <div className="m-panel__head">
+        <h2>Otros profesionales PIE</h2>
+      </div>
+      {!list.length ? (
+        <p className="m-empty">Todavía no hay profesionales. Agréguelos en la hoja «{HOJA_PROFESIONALES}» del formato.</p>
+      ) : (
+        <>
+          <div className="m-table-wrap">
+            <table className="m-table m-table--dense">
+              <thead>
+                <tr>
+                  <th>Profesional</th>
+                  <th>Función</th>
+                  <th>Cursos (horas cronológicas)</th>
+                  <th className="t-num">Total cursos</th>
+                  <th className="t-num">PIE titular</th>
+                  <th className="t-num">PIE contrata</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((t) => {
+                  const h = (t.horas ?? {}) as Record<string, unknown>;
+                  const cursos = s.plan.cursos.map((c) => ({ nombre: c.nombre, horas: horasProfPie(t, c.id) })).filter((c) => c.horas);
+                  return (
+                    <tr key={t.id}>
+                      <td>
+                        <strong>{str(t.nombre)}</strong>
+                        {t.vacante === true ? (
+                          <>
+                            {' '}
+                            <Chip tone="warn">vacante</Chip>
+                          </>
+                        ) : null}
+                      </td>
+                      <td>{str(t.cargo)}</td>
+                      <td className="small">{cursos.map((c) => `${c.nombre} (${n2(c.horas)})`).join(' · ') || 'Sin cursos'}</td>
+                      <td className="t-num">{n2(cursos.reduce((a, c) => a + c.horas, 0))}</td>
+                      <td className="t-num">{Number(h.pie_tit) ? fmtN(Number(h.pie_tit)) : ''}</td>
+                      <td className="t-num">{Number(h.pie_cta) ? fmtN(Number(h.pie_cta)) : ''}</td>
+                      <td>
+                        <button className="m-icon-btn" aria-label={`Editar ficha ${str(t.nombre)}`} onClick={() => onEdit(t)}>
+                          <Pencil size={14} aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Note>Las horas por curso de los profesionales se cambian con el formato: bájelo, edítelo y súbalo.</Note>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Lo leído del formato, para revisarlo antes de guardar. */
+function SubirFormato({ s, leido, onClose, onDone }: { s: Staffing; leido: FormatoLeido; onClose: () => void; onDone: () => void }) {
+  const cambian = leido.personas.filter((p) => p.cambia);
+  const horas = (prof: boolean) => leido.personas.filter((p) => p.prof === prof).reduce((t, p) => t + Object.values(p.horas).reduce((a, h) => a + h, 0), 0);
+  const save = () => {
+    s.commit(opsFormatoPie(leido, s, newId), `Carga PIE guardada: ${cambian.length} ${cambian.length === 1 ? 'persona actualizada' : 'personas actualizadas'}.`);
+    onDone();
+    onClose();
+  };
+  return (
+    <Modal title="Subir formato PIE" onClose={onClose} wide>
+      <div className="m-stats m-stats--4">
+        <Stat value={leido.personas.length} label="personas leídas" />
+        <Stat value={leido.personas.filter((p) => !p.teacher).length} label="personas nuevas" />
+        <Stat value={fmtN(horas(false))} label="horas pedagógicas de profesoras" />
+        <Stat value={fmtN(horas(true))} label="horas cronológicas de profesionales" />
+      </div>
+      {leido.avisos.map((a, i) => (
+        <Note key={i} warn>
+          {a}
+        </Note>
+      ))}
+      {cambian.length ? (
+        <div className="m-table-wrap">
+          <table className="m-table m-table--dense">
+            <thead>
+              <tr>
+                <th>Persona</th>
+                <th>Cambios</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cambian.map((p, i) => (
+                <tr key={i}>
+                  <td>
+                    <strong>{p.nombre}</strong> {p.teacher ? null : <Chip tone="plan">nueva</Chip>}
+                    <br />
+                    <span className="small muted">{p.prof ? 'Profesional' : 'Profesora'}</span>
+                  </td>
+                  <td className="small">{p.cambios.length ? p.cambios.map((c, k) => <div key={k}>{c}</div>) : 'Se agrega sin horas'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>El archivo coincide con lo que ya está guardado: no hay cambios.</p>
+      )}
+      <div className="row end">
+        <button className="ghost" onClick={onClose}>
+          {cambian.length ? 'Cancelar' : 'Cerrar'}
+        </button>
+        {cambian.length ? <button onClick={save}>Guardar cambios ({cambian.length})</button> : null}
+      </div>
+    </Modal>
+  );
+}
+
 const pieHours = (t: Rec) => {
   const h = (t.horas ?? {}) as Record<string, unknown>;
   return (Number(h.pie_tit) || 0) + (Number(h.pie_cta) || 0);
@@ -348,7 +528,7 @@ function AssignPie({ s, row, onClose }: { s: Staffing; row: PieRow; onClose: () 
   const initial = row.asigs.length ? row.asigs.map((a) => ({ id: a.id, docente: str(a.docente_id), horas: String(Number(a.horas) || '') })) : [{ id: '', docente: '', horas: row.ped ? String(row.ped) : '' }];
   while (initial.length < 2) initial.push({ id: '', docente: '', horas: '' });
   const [rows, setRows] = useState(initial);
-  const isPie = (t: Rec) => str(t.depto).toLowerCase() === 'pie' || pieHours(t) > 0;
+  const isPie = (t: Rec) => t.pie_prof !== true && (str(t.depto).toLowerCase() === 'pie' || pieHours(t) > 0);
   const sorted = s.teachers.slice().sort((a, b) => str(a.nombre).localeCompare(str(b.nombre), 'es'));
   const save = async () => {
     const ops: MutateOp[] = [];
