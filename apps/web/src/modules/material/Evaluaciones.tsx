@@ -4,11 +4,12 @@
  * servidor y lo ven UTP y los docentes del curso. El máximo diario, la anticipación y los días bloqueados los define UTP
  * (`lib/reglasEvaluaciones.ts`): un docente no puede agendar fuera de las reglas; UTP sí, como excepción.
  */
-import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Plus, Printer, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { todayIso as today } from '../../lib/dates';
 import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, MAX_TITULO, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
+import { enlacePublico } from '../../lib/publico';
 import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type ContextoReglas } from '../../lib/reglasEvaluaciones';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
@@ -98,6 +99,11 @@ export function Evaluaciones() {
             <button className="mt-btn sm" onClick={() => copy(calendarText(inCalMonth, { month: calMonth, courseName, subjectName, ...(course ? { course } : {}) }), 'Calendario copiado.')}>
               <Copy size={14} aria-hidden="true" /> Copiar texto
             </button>
+            {import.meta.env.VITE_EVALUACIONES_FAMILIAS === 'si' ? (
+              <button className="mt-btn sm" title="Muestra solo fecha, asignatura y tipo de evaluación" onClick={() => copy(enlacePublico(window.location.href, course), course ? `Enlace de ${courseName(course)} copiado.` : 'Enlace copiado: la familia elige el curso.')}>
+                <Link2 size={14} aria-hidden="true" /> Enlace para familias
+              </button>
+            ) : null}
             <button className="mt-btn sm" onClick={() => window.print()}>
               <Printer size={14} aria-hidden="true" /> Imprimir
             </button>

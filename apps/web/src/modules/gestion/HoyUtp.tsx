@@ -48,6 +48,7 @@ import { AbsenceEditor } from './Ausencia';
 import { DayBar } from './DayBar';
 import './hoy.css';
 import { ParteDiarioModal } from './ParteDiarioModal';
+import { MuroNoticias } from './Noticias';
 import { Resolve } from './Permisos';
 
 export { shortName };
@@ -89,6 +90,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       <YearNotice g={g}>
         Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/licencias">Licencias médicas</a> o <a href="#/permisos-adm">Permisos administrativos</a>: queda guardada en {g.active}.
       </YearNotice>
+      <MuroNoticias />
       {pendingRequests.length ? (
         <div className="card g-card sol-card">
           <div className="g-ch">

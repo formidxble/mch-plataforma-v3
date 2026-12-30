@@ -90,7 +90,10 @@ export function createBackend({ now = Date.now(), activeYear, separate = false }
   function handle(service: ServiceName, body: string | undefined): ApiResponse {
     return routers[service].handlePost(body);
   }
-  return { env, envs, year, mail, seed, edit, rows, addYear, handle };
+  function handleGet(service: ServiceName, params: Record<string, string>): ApiResponse {
+    return routers[service].handleGet(params);
+  }
+  return { env, envs, year, mail, seed, edit, rows, addYear, handle, handleGet };
 }
 
 export type Backend = ReturnType<typeof createBackend>;

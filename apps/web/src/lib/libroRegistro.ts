@@ -535,7 +535,8 @@ export function opsAsistencia(list: Rec[], date: string, students: Destinatario[
 
 /** ¿Puede editar o anular este registro? Autor o `libro.edit_fichas`, con acceso completo (no reservado). */
 export function puedeEditarEvento(u: User & { id: string }, e: Rec): boolean {
-  if (e.restricted === true || anulado(e)) return false;
+  // Los trámites se corrigen en su pantalla, con sus reglas.
+  if (e.restricted === true || anulado(e) || esTramite(e)) return false;
   if (!can(u, 'libro.create_events')) return false;
   return e.author_id === u.id || can(u, 'libro.edit_fichas');
 }
@@ -587,7 +588,7 @@ export function conteosPorEstudiante(events: Rec[], attendance: Rec[]): Map<stri
 export function registros30(events: Rec[], attendance: Rec[], today: string): { total: number; atrasos: number; inasistencias: number; negativas: number } {
   const from = addDays(today, -30);
   const inRange = (d: string) => d >= from && d <= today;
-  const ev = events.filter((e) => !anulado(e) && inRange(s(e.date)));
+  const ev = events.filter((e) => !anulado(e) && !esTramite(e) && inRange(s(e.date)));
   const negativas = ev.filter((e) => e.kind === 'anotacion' && obj(e.details).polaridad === 'negativa').length;
   let atrasos = 0;
   let inasistencias = 0;
@@ -611,8 +612,21 @@ export function pendientesDe(agreements: Rec[], userId: string): Rec[] {
 /** «Apellido Apellido Nombres», como en las listas de la plataforma anterior. */
 export function nombreLista(x: Rec | undefined): string {
   if (!x) return '';
-  return `${s(x.apellido_paterno)} ${s(x.apellido_materno)} ${s(x.nombres)}`.replace(/\s+/g, ' ').trim() || x.id;
+  return `${s(x.apellido_paterno)} ${s(x.apellido_materno)} ${nombrePila(x)}`.replace(/\s+/g, ' ').trim() || x.id;
 }
+
+/** Nombre con que se le llama: el social si está registrado en su ficha; si no, el de la matrícula. */
+export const nombrePila = (x: Rec): string => s(x.nombre_social).trim() || s(x.nombres);
+
+/** Nombre de la matrícula, para certificados, actas y declaraciones. */
+export function nombreLegal(x: Rec | undefined): string {
+  if (!x) return '';
+  return `${s(x.nombres)} ${s(x.apellido_paterno)} ${s(x.apellido_materno)}`.replace(/\s+/g, ' ').trim() || x.id;
+}
+
+/** Trámites con pantalla propia (docs/04): no son registros de seguimiento ni se cuentan como tales. */
+const TRAMITES = new Set(['salida', 'certificado', 'informe_hogar']);
+export const esTramite = (e: Rec) => TRAMITES.has(s(e.kind));
 
 const norm = (v: string) =>
   v
@@ -630,7 +644,7 @@ export function coincideEstudiante(x: Rec, q: string): boolean {
       .replace(/[^0-9kK]/g, '')
       .toLowerCase()
       .startsWith(digits.toLowerCase());
-  const name = norm(`${s(x.nombres)} ${s(x.apellido_paterno)} ${s(x.apellido_materno)}`);
+  const name = norm(`${s(x.nombre_social)} ${s(x.nombres)} ${s(x.apellido_paterno)} ${s(x.apellido_materno)}`);
   return norm(query)
     .split(/\s+/)
     .every((w) => name.includes(w));

@@ -1,0 +1,102 @@
+.adh-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.adh-top h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+.adh .adh-mas {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.adh-lista {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.adh-nota {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #1f2937;
+}
+.adh-nota input {
+  flex: none;
+  margin-top: 3px;
+}
+.adh .adh-nota > button {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.adh-nota small {
+  display: block;
+  color: #475569;
+  font-weight: 400;
+}
+.adh-nota small.tarde {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.adh-nota.hecha > button {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+.amarillo {
+  background: #fef3c7;
+}
+.celeste {
+  background: #dbeafe;
+}
+.verde {
+  background: #dcfce7;
+}
+.rosado {
+  background: #fce7f3;
+}
+.adh-pie {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+.adh-colores {
+  display: flex;
+  gap: 8px;
+}
+.adh-colores .adh-color {
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.adh-colores .adh-color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--navy);
+}
+.adh-color.amarillo { background: #fef3c7; }
+.adh-color.celeste { background: #dbeafe; }
+.adh-color.verde { background: #dcfce7; }
+.adh-color.rosado { background: #fce7f3; }

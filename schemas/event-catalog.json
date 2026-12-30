@@ -68,6 +68,30 @@
         "defaultConfidentiality": "normal",
         "requiredFields": ["tipo_carta", "summary"],
         "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
+      },
+      "salida": {
+        "label": "Retiro durante la jornada",
+        "areas": ["inspectoria", "utp", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["hora_salida", "motivo", "retira_nombre"],
+        "optionalFlags": [],
+        "ownScreen": true
+      },
+      "certificado": {
+        "label": "Certificado emitido",
+        "areas": ["utp", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["tipo", "finalidad"],
+        "optionalFlags": [],
+        "ownScreen": true
+      },
+      "informe_hogar": {
+        "label": "Informe al hogar",
+        "areas": ["docente", "utp", "direccion"],
+        "defaultConfidentiality": "normal",
+        "requiredFields": ["periodo"],
+        "optionalFlags": [],
+        "ownScreen": true
       }
     },
     "flags": {
@@ -141,6 +165,13 @@
         "areas": ["utp", "docente", "convivencia", "pie", "direccion"],
         "requiredFields": ["fortalezas", "desafios", "recomendaciones"],
         "optionalFlags": ["es_cierre_ciclo", "sintesis_ia", "adjuntar_archivo"]
+      },
+      "salida_pedagogica": {
+        "label": "Salida pedagógica",
+        "areas": ["docente", "utp", "convivencia", "pie", "orientacion", "direccion"],
+        "requiredFields": ["title", "destino", "hora_salida", "hora_regreso"],
+        "optionalFlags": [],
+        "ownScreen": true
       }
     }
   },

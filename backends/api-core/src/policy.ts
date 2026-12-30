@@ -25,6 +25,7 @@ import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import { filtrarRetiro, prepareNoticia, prepareStudent } from './student_rules';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
 import { canReadHealth, healthAuthorize, healthVisible, prepareHealth } from './health_rules';
 import { preparePlanConfig, preparePlanTask } from './plan_rules';
@@ -122,7 +123,7 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
         return userAdmin || r.id === u.sub ? r : omit(r, USER_INTERNAL_FIELDS);
       case 'students':
         if (!admin && !inScope(u, r.course_id)) return null;
-        return fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS);
+        return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
       case 'plan_tasks':
         return planCompleto || esPlanGestion(r) ? r : null;
       case 'student_health':
@@ -228,7 +229,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
 
 /** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */
 export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
-  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula'],
+  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula', 'nombre_social', 'retiro'],
   users: ['cursos_por_anio'],
 };
 
@@ -290,6 +291,8 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'plan_config') return { ...op, data: preparePlanConfig(op.id, op.data) };
     if (op.table === 'student_health') return { ...op, data: prepareHealth(op) };
     if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data, () => ctx.currentByIds('plan_tasks', [op.id]).get(op.id)) };
+    if (op.table === 'students') return { ...op, data: prepareStudent(op.data) };
+    if (op.table === 'libro_config' && op.id.startsWith('lcf_noticia_')) return { ...op, data: prepareNoticia(op.id, op.data, new Date().toISOString(), _u.sub) };
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
     if (op.table === 'staffing_teachers') return { ...op, data: prepareStaffingTeacher(op.data) };

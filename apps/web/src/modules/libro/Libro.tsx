@@ -7,8 +7,9 @@
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
-import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
+import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, esTramite, nombreLegal, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
+import { ownFields } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
@@ -23,13 +24,14 @@ import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
-import { Card, Empty, Page, Status } from './ui';
+import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
 import './libro.css';
 
 const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
 const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
 const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
 const Documentos = lazy(() => import('./areas/pie/Documentos'));
+const AvisoSalud = lazy(() => import('./areas/enfermeria/FichaSalud'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 
@@ -159,7 +161,7 @@ function Curso({ id }: { id: string }) {
   const conteos = useMemo(() => conteosPorEstudiante(events, attendance), [events, attendance]);
   const ctx = useCardCtx(libro.data.agreements ?? [], libro.data.evidences);
   const recientes = events
-    .filter((e) => !anulado(e))
+    .filter((e) => !anulado(e) && !esTramite(e))
     .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
     .slice(0, 30);
   const editaAsistencia = can(user, 'libro.attendance_edit');
@@ -391,7 +393,7 @@ function Estudiante({ id }: { id: string }) {
   const mine = (t: string) => (libro.data[t] ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id));
   const quick = !tables.includes('agreements');
   const ctx = useCardCtx(mine('agreements'), libro.data.evidences);
-  const eventos = mine('student_events').sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev);
+  const eventos = mine('student_events').filter((e) => !esTramite(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev);
   const vigentes = eventos.filter((e) => !anulado(e));
   const tiposPresentes = [...new Set(vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t))];
   const listaRegistros = (verAnulados ? eventos : vigentes).filter((e) => filtro === 'todos' || tipoDeEvento(e) === filtro);
@@ -449,6 +451,11 @@ function Estudiante({ id }: { id: string }) {
     >
       <Status loading={libro.loading} error={libro.error} onRetry={() => void libro.refresh()} />
       {agendar ? <AgendarEntrevista studentId={id} onClose={() => setAgendar(false)} /> : null}
+      {can(user, 'libro.view_fichas') ? (
+        <Suspense fallback={null}>
+          <AvisoSalud studentId={id} />
+        </Suspense>
+      ) : null}
       <Seg label="Secciones de la ficha" tabs={tabs} value={tab} onChange={setTab} />
 
       {tab === 'resumen' ? (
@@ -615,7 +622,33 @@ function Estudiante({ id }: { id: string }) {
   );
 }
 
+/** Lo registra UTP a pedido de la familia o del estudiante. Los documentos oficiales siguen con el nombre legal. */
+function NombreSocial({ s, onClose }: { s: Rec; onClose: () => void }) {
+  const { commit } = useApp();
+  const [v, setV] = useState(str(s.nombre_social));
+  return (
+    <Modal title="Nombre social" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          commit([{ table: 'students', op: 'upsert', id: s.id, expectedRev: s.rev, data: { ...ownFields(s), nombre_social: v.trim() } }], 'Nombre social guardado.');
+          onClose();
+        }}
+      >
+        <TextInput label="Nombre con que se le llama (sin apellidos)" value={v} onChange={(x) => setV(x.slice(0, 80))} />
+        <p className="muted small">Se verá en las listas, el libro y los registros. Certificados, actas y nóminas oficiales siguen con el nombre legal. Déjelo vacío para volver al nombre legal.</p>
+        <div className="row end">
+          <button type="submit">Guardar</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
+  const { user } = useApp();
+  const [social, setSocial] = useState(false);
   const titular = obj(obj(s.contacto).titular);
   const row = (label: string, value: ReactNode) => (
     <div>
@@ -625,7 +658,21 @@ function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
   );
   return (
     <dl className="details card">
-      {row('Nombre', studentName(s))}
+      {row('Nombre', nombreLegal(s))}
+      {str(s.nombre_social).trim() || can(user, 'libro.edit_fichas')
+        ? row(
+            'Nombre social',
+            <>
+              {str(s.nombre_social).trim() || '—'}{' '}
+              {can(user, 'libro.edit_fichas') ? (
+                <button type="button" className="link" onClick={() => setSocial(true)}>
+                  {str(s.nombre_social).trim() ? 'Cambiar' : 'Registrar'}
+                </button>
+              ) : null}
+              {social ? <NombreSocial s={s} onClose={() => setSocial(false)} /> : null}
+            </>,
+          )
+        : null}
       {row('Fecha de nacimiento', formatDate(s.fecha_nacimiento))}
       {s.rut ? row('RUN', str(s.rut)) : null}
       {row('Apoderado(a)', str(titular.nombre))}

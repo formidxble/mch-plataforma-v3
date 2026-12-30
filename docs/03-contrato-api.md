@@ -10,6 +10,8 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 - **Excepción `GET`:**
   - `GET ?action=health` → `{ ok: true, service, version, time }`
   - `GET ?action=public.webFeed` *(solo `API_CORE`)* → feed público cacheado para `colegiomarinadechile.cl` (sin PII).
+  - `GET ?action=public.cursos` *(`API_CORE` 0.17.0)* → `{ cursos: [{ id, nombre }] }`, en caché.
+  - `GET ?action=public.evaluaciones&curso=crs_…` *(`API_LIBRO` 0.10.0)* → `{ year, curso, evaluaciones: [{ fecha, asignatura, tipo }] }`, en caché 20 minutos. **Nunca** título, notas ni autor. Solo las usa `npm run build:familias` para armar las páginas estáticas `evaluaciones/<curso>.html`; las familias no consultan a Google.
 
 ### Solicitud estándar (`POST`)
 ```json
@@ -69,6 +71,7 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 - **Primer administrador:** si `DB_CORE.users` no tiene ningún admin activo, la cuenta de la propiedad `BOOTSTRAP_ADMIN_EMAIL` se crea como admin (`usr_admin_inicial`) en su primer ingreso. Con un admin activo, la propiedad deja de tener efecto.
 - Los permisos del JWT son los del perfil + `users.perms[]` − `users.revoked_perms[]` (`backends/shared/rbac.ts`). Los cursos son `assigned_courses` (más los del titular si `replaces_user_id`); vacío equivale a todo el colegio solo para `admin`, `directivo_utp` y `convivencia`.
 - `auth.refresh` relee el usuario: si está inactivo, cambió de correo o su `session_ver` es mayor que la del token, responde `AUTH_INVALID`.
+- **Precarga (API_CORE 0.17.0):** `auth.loginGoogle` admite `precarga: [{ tables[] }]` (máximo 2 grupos, cada uno de un mismo libro) y agrega a la respuesta `precarga: [{ tables, year?, data }]`, donde `data` es lo que daría un `sync` completo de ese usuario, con los mismos permisos. Ahorra un viaje a Google. Lo que no se pueda leer se omite sin impedir el ingreso; una API anterior ignora el campo y el navegador sincroniza como siempre.
 - Bitácora: `auth.login`, `auth.login_denied` (con motivo), `auth.first_admin` y `auth.logout`.
 
 ### 2.2 Sincronización incremental (`sync` — en los 3 backends)

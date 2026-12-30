@@ -5,11 +5,12 @@
 import { ArrowRight, ChevronDown, Copy, FolderOpen, ShieldCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cicloSummary, coverageRows, privacyCheck } from '../../lib/coberturaOa';
-import { can } from '../../lib/nav';
+import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { MtHead, useCopy } from './bancoComun';
+import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
+import { Ensenado } from './Ensenado';
 import { openPlanificadorWith } from './planTarget';
 import { useCatalog } from './useCatalog';
 
@@ -21,7 +22,8 @@ const fmtPct = (n: number) => `${Math.round(n * 10) / 10}%`;
 const PAGE = 120;
 
 export function Cobertura() {
-  const { user } = useApp();
+  const { user, info } = useApp();
+  const [vista, setVista] = useState<'material' | 'ensenado'>('material');
   const planifica = can(user, 'material.plan_edit');
   const t = useTables(['materials']);
   const { index, error } = useCatalog();
@@ -56,9 +58,12 @@ export function Cobertura() {
   return (
     <section className="mt-page" aria-label="Cobertura OA y privacidad">
       <MtHead title="Cobertura Curricular OA y Preparación de Material" subtitle="Identifica rápidamente qué Objetivos de Aprendizaje aún no tienen guías o pruebas, y verifica tu archivo nuevo con la barrera de privacidad antes de subirlo a Drive." />
+      {veApuntes(user, info.activeYear) ? <MtTabs label="Vista de cobertura" value={vista} onChange={setVista} tabs={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {!index ? (
         !error ? <p className="mt-muted">Cargando catálogo curricular…</p> : null
+      ) : vista === 'ensenado' ? (
+        <Ensenado index={index} />
       ) : (
         <>
           <div className="mt-cov-cards">

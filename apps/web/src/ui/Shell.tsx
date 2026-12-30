@@ -33,6 +33,8 @@ const PlanGestion = lazy(() => import('../modules/gestion/plan/PlanGestion').the
 const Pme = lazy(() => import('../modules/gestion/Pme').then((m) => ({ default: m.Pme })));
 const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ default: m.Semana })));
 const SinClases = lazy(() => import('../modules/gestion/SinClases').then((m) => ({ default: m.SinClases })));
+const PanelDirectivo = lazy(() => import('../modules/gestion/PanelDirectivo').then((m) => ({ default: m.PanelDirectivo })));
+const Noticias = lazy(() => import('../modules/gestion/Noticias').then((m) => ({ default: m.Noticias })));
 const Libro = lazy(() => import('../modules/libro/Libro'));
 const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
@@ -71,6 +73,8 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/mi-semana') return <MiSemana />;
   if (path === '/pedir-espacio') return <PedirEspacio />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
+  if (path === '/panel-directivo' && allowed('/panel-directivo')) return <PanelDirectivo />;
+  if (path === '/noticias' && allowed('/noticias')) return <Noticias />;
   if (path === '/plan-utp' && allowed('/plan-utp')) return <Plan />;
   if (path === '/plan-gestion' && allowed('/plan-gestion')) return <PlanGestion />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;

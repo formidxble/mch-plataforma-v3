@@ -11,6 +11,7 @@ import { Badge, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/
 import { navigate } from '../../../../ui/router';
 import { VistaDocumento } from '../pie/VistaDocumento';
 import { Pestanas, SelectCurso, useBase, useImprimir, type Base } from './comun';
+import { Certificados } from './Certificados';
 import { Firmas, Generar } from './Generar';
 import { HojaCarta } from './HojaCarta';
 import { CambiarAsignacion, SubirActas } from './SubirActas';
@@ -30,9 +31,10 @@ export default function Cartas({ path }: { path: string }) {
   const cartas = eventos.filter((e) => e.kind === 'carta').sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev);
   const actas = vigentes(evidences).filter(esActa);
   const emite = areasDe(user, TIPO.carta).length > 0;
+  const certifica = can(user, 'libro.edit_fichas');
   const pedida = path.split('/')[3] ?? '';
-  const tab = pedida === 'actas' || (pedida === 'generar' && emite) ? pedida : 'cartas';
-  const tabs = [{ id: 'cartas', label: 'Cartas' }, ...(emite ? [{ id: 'generar', label: 'Generar cartas' }] : []), { id: 'actas', label: 'Actas firmadas' }];
+  const tab = pedida === 'actas' || (pedida === 'generar' && emite) || (pedida === 'certificados' && certifica) ? pedida : 'cartas';
+  const tabs = [{ id: 'cartas', label: 'Cartas' }, ...(emite ? [{ id: 'generar', label: 'Generar cartas' }] : []), { id: 'actas', label: 'Actas firmadas' }, ...(certifica ? [{ id: 'certificados', label: 'Certificados' }] : [])];
   return (
     <Page title="Cartas y actas" subtitle="Compromisos con las familias y sus respaldos firmados">
       <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => (void libro.refresh(), base.refresh())} />
@@ -40,6 +42,7 @@ export default function Cartas({ path }: { path: string }) {
       {tab === 'cartas' ? <ListaCartas base={base} cartas={cartas} actas={actas} imprimir={imprimir} /> : null}
       {tab === 'generar' ? <Generar base={base} cartas={cartas} grades={grades} attendance={attendance} imprimir={imprimir} /> : null}
       {tab === 'actas' ? <ListaActas base={base} cartas={cartas} actas={actas} /> : null}
+      {tab === 'certificados' ? <Certificados base={base} eventos={eventos} imprimir={imprimir} /> : null}
       {nodo}
     </Page>
   );

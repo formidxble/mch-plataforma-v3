@@ -32,6 +32,10 @@
   font-size: 14px;
   font-weight: 600;
 }
+a.lib-primary {
+  color: #fff;
+  text-decoration: none;
+}
 .lib-primary:hover:not(:disabled) {
   background: var(--navy-3);
   border-color: var(--navy-3);
@@ -334,7 +338,8 @@
   background: rgba(255, 255, 255, 0.6);
   color: var(--ink);
 }
-.lib-seg button.on {
+.lib-seg button.on,
+.lib-seg button.on:hover:not(:disabled) {
   background: #fff;
   color: var(--navy);
   font-weight: 600;

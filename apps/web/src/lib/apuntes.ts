@@ -7,7 +7,7 @@ import { ownFields } from './horarios';
 import type { MutateOp, Rec, SyncClient } from './sync';
 
 export const TABLA = 'teacher_records';
-export type Tipo = 'notas' | 'clases';
+export type Tipo = 'notas' | 'clases' | 'plano';
 export type Datos = Record<string, unknown>;
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -17,13 +17,13 @@ export interface Clave {
   kind: Tipo;
   course_id: string;
   asignatura: string;
-  /** `s1`/`s2` en las notas; `AAAA-MM` en el leccionario. */
+  /** `s1`/`s2` en las notas; `AAAA-MM` en el leccionario; `general` en el plano de sala (que no lleva asignatura). */
   periodo: string;
   author_id: string;
 }
 
 /** Id de la planilla: hay una sola por curso, asignatura, período y autor (igual que `teacherRecordId` del servidor). */
-export const idApunte = (k: Clave) => `trc_${[k.kind, sinPrefijo(k.course_id), k.asignatura, k.periodo, sinPrefijo(k.author_id)].join('_')}`;
+export const idApunte = (k: Clave) => `trc_${[k.kind, sinPrefijo(k.course_id), k.asignatura, k.periodo, sinPrefijo(k.author_id)].filter(Boolean).join('_')}`;
 
 const mismaMateria = (r: Rec, k: Clave) => r.kind === k.kind && r.course_id === k.course_id && r.asignatura === k.asignatura && r.author_id === k.author_id;
 

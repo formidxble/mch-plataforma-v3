@@ -21,6 +21,11 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Cursos sin reportes | `/libro/sin-reportes` | estudiantes sin registros y resumen de cursos |
 | Informes | `/libro/informes` | imprimir y reportes, presentaciones, historial de funcionario |
 | Mis acciones | `/libro/mis-acciones` | lo registrado por cada persona |
+| Retiros | `/libro/retiros` | — salidas durante la jornada, autorizados y restricción |
+| Avisos a familias | `/libro/avisos` | — correo al curso en copia oculta, desde el Gmail de la persona |
+| Salidas pedagógicas | `/libro/salidas` | — solicitud, autorizaciones, acompañantes y aprobación |
+| Talleres | `/libro/talleres` | — inscripción con cupos y asistencia por sesión |
+| Informe al hogar | `/libro/informe-hogar` | — hoja semestral por estudiante |
 | Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
 | Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
 
@@ -57,6 +62,16 @@ Se guardan en `cases`, un registro por caso. La plataforma no es un canal de den
 - **IA:** nada de un caso se envía a IA.
 
 El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
+
+## Funciones agregadas en las etapas 3 y 4
+
+- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Cartas y actas), plano de sala (curso), trámites (estudiante).
+- **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
+- **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
+- **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.
+- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Asistencia → Control (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
+- **Nombres:** en pantalla `nombreLista`; en un documento oficial `nombreLegal`.
+- **Una pantalla no mezcla libros** en un mismo `useTables`: falla completa. Lo revisa `tests/web/etapas_3_4.test.ts`.
 
 ## Formatos compartidos
 

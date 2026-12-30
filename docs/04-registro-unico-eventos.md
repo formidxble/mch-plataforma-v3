@@ -29,6 +29,17 @@ Toda interacción, atención o incidencia de un estudiante se guarda en **una so
 | `orientacion` | `entrevista`, `atencion`, `derivacion` | Red externa, confidencialidad opcional, acuerdos |
 | `direccion` | Todos los anteriores | Control y seguimiento institucional |
 
+### Trámites con pantalla propia (`ownScreen`)
+
+Se guardan en el registro único, pero no aparecen en «Nuevo registro». Reglas en `backends/api-libro/src/tramites_rules.ts` (API_LIBRO 0.10.0). No se eliminan: se anulan.
+
+| `kind` | Tabla | Quién escribe | Particularidad |
+| --- | --- | --- | --- |
+| `salida` | `student_events` | `libro.attendance_edit`; UTP | Retiro durante la jornada, con hora de regreso opcional. Inspectoría recibe solo este tipo. |
+| `certificado` | `student_events` | `libro.edit_fichas` | Folio en el id (`sev_crt_<AAAA>_<NNNN>`). Emitido no cambia; solo se anula. |
+| `informe_hogar` | `student_events` | Su autor y UTP | Uno por estudiante y semestre (`sev_ih_<estudiante>_<s1\|s2>`). |
+| `salida_pedagogica` | `course_events` | Quien la pide; aprueba `libro.edit_fichas` | Si su autor cambia fecha, destino u horario después de aprobada, vuelve a quedar solicitada. |
+
 ### Qué gana la ficha del estudiante
 - **Una sola línea de tiempo cronológica** filtrable en un clic por área (`Todas`, `Convivencia`, `PIE`, `Enfermería`, `Inspectoría`, `UTP`, `Docente`), por tipo o por año.
 - **Conteos e indicadores nativos:** los resúmenes de entrevistas y alertas preventivas se calculan directamente desde `student_events` a medida que los profesores y equipos registran (sin planillas intermedias en papel).

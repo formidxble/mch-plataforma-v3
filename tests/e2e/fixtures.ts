@@ -42,9 +42,10 @@ export const test = base.extend<{ momento: Momento | null; simulador: { now?: nu
     else if (simulador.now) await page.clock.install({ time: simulador.now });
     seedSchool(backend, today, weekday);
     await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
-    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {
-      const service = SERVICE_BY_PATH[new URL(route.request().url()).pathname.slice(1)]!;
-      const res = backend.handle(service, route.request().postData() ?? undefined);
+    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)(\?.*)?$/, async (route) => {
+      const url = new URL(route.request().url());
+      const service = SERVICE_BY_PATH[url.pathname.slice(1)]!;
+      const res = route.request().method() === 'GET' ? backend.handleGet(service, Object.fromEntries(url.searchParams)) : backend.handle(service, route.request().postData() ?? undefined);
       await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
     });
     await use(backend);
@@ -89,6 +90,13 @@ const APP_OF: Record<string, string> = {
   'Casos de convivencia': 'Libro de Clases',
   'Plan de Gestión': 'Libro de Clases',
   'Mis notas': 'Libro de Clases',
+  Retiros: 'Libro de Clases',
+  'Avisos a familias': 'Libro de Clases',
+  'Salidas pedagógicas': 'Libro de Clases',
+  Talleres: 'Libro de Clases',
+  'Informe al hogar': 'Libro de Clases',
+  'Panel directivo': 'Actividades',
+  Noticias: 'Actividades',
   Leccionario: 'Libro de Clases',
   'Mi planificación': 'Clases y Material',
   'Cronograma anual': 'Clases y Material',

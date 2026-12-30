@@ -515,3 +515,8 @@
   gap: 8px;
   margin-bottom: 10px;
 }
+
+.dc-apoyos { margin-top: 4px; font-size: 13px; }
+.dc-apoyos summary { cursor: pointer; color: var(--info); padding: 4px 0; }
+.dc-apoyos ul { margin: 4px 0; padding-left: 16px; }
+.dc-apoyos ul ul { color: var(--muted); }

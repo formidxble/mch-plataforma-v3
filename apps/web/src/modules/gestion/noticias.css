@@ -1,0 +1,29 @@
+.not-muro h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.not-muro article {
+  padding: 8px 0 8px 12px;
+  border-left: 3px solid var(--line);
+  margin-bottom: 8px;
+}
+.not-muro article.destacada,
+.not-una.destacada {
+  border-left: 3px solid var(--gold, #d4a017);
+}
+.not-muro p,
+.not-una p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.not-una {
+  margin-bottom: 12px;
+}
+.not-una h2 {
+  margin: 0;
+  font-size: 17px;
+}

@@ -147,6 +147,7 @@ export function coreAuthActions(verifier: () => GoogleTokenInfo): Record<string,
 
     'auth.loginGoogle': {
       public: true,
+      precarga: true,
       handler(ctx) {
         const identity = verifyGoogleIdToken(ctx.payload.idToken, verifier(), {
           clientId: ctx.deps.props.get('GOOGLE_CLIENT_ID') ?? '',
