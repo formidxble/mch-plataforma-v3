@@ -9,6 +9,7 @@
  * - SR y PIE: disponibles = máximo de aula de su contrato (tabla 65/35) − horas asignadas de ese tipo.
  * - SEP: todas las horas de contrato SEP figuran como disponibles (no pasan por la tabla).
  * - Profesor/a jefe de un curso = quien tiene Orientación en ese curso.
+ * - Asistentes de la educación (incluye profesionales PIE) sin horas de aula: no se les aplica la tabla 65/35.
  */
 import type { Rec } from './sync';
 
@@ -108,6 +109,13 @@ export const contractByType = (t: Rec, type: HourType) => {
 };
 export const contractTotal = (t: Rec) => HOUR_TYPES.reduce((s, ty) => s + contractByType(t, ty), 0);
 
+/** Asistente de la educación: profesionales PIE y quienes estén marcados así en su ficha (o por su departamento o función). */
+export function esAsistente(t: Pick<Rec, 'id'> & Record<string, unknown>): boolean {
+  if (t.pie_prof === true) return true;
+  if (typeof t.asistente === 'boolean') return t.asistente;
+  return /asistente|paradocente/.test(norm(`${str(t.depto)} ${str(t.cargo)}`));
+}
+
 export interface TeacherLoad {
   assignments: Rec[];
   porTipo: Record<HourType, number>;
@@ -117,6 +125,8 @@ export interface TeacherLoad {
   sr: number;
   sep: number;
   pie: number;
+  /** Máximo de aula de su contrato total (tabla 65/35); 0 para asistentes de la educación sin horas de aula. */
+  max: number;
   maxSr: number;
   difSr: number;
   dispSep: number;
@@ -132,9 +142,11 @@ export function teacherLoad(teacher: Rec, assignments: Rec[], t: Record<string, 
   const sr = contractByType(teacher, 'SR');
   const sep = contractByType(teacher, 'SEP');
   const pie = contractByType(teacher, 'PIE');
-  const maxSr = maxAula(sr, t);
-  const maxPie = maxAula(pie, t);
-  return { assignments: list, porTipo, aula, crono: cronoDeAula(aula), contrato: sr + sep + pie, sr, sep, pie, maxSr, difSr: maxSr - porTipo.SR, dispSep: sep, maxPie, difPie: maxPie - porTipo.PIE };
+  const sinAula = !list.length && esAsistente(teacher);
+  const tope = (contrato: number) => (sinAula ? 0 : maxAula(contrato, t));
+  const maxSr = tope(sr);
+  const maxPie = tope(pie);
+  return { assignments: list, porTipo, aula, crono: cronoDeAula(aula), contrato: sr + sep + pie, sr, sep, pie, max: tope(sr + sep + pie), maxSr, difSr: maxSr - porTipo.SR, dispSep: sep, maxPie, difPie: maxPie - porTipo.PIE };
 }
 
 const PARTICLES = new Set(['de', 'del', 'la', 'las', 'los', 'san', 'van', 'von']);

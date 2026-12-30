@@ -1,8 +1,8 @@
 /** Entrega de carga horaria: documento por docente («Propuesta <año>») y planilla consolidada. */
 import { FileSpreadsheet, Pencil, Printer, Table2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { contractByType, fmtN, type HourType } from '../../lib/dotacion';
-import { jefaturasDe, lineasLectivas, planillaConsolidada, textoEntrega } from '../../lib/horarioDocente';
+import { contractByType, esAsistente, fmtN, type HourType } from '../../lib/dotacion';
+import { cursosProfesional, fmtHM, funcionEntrega, grupoEntrega, gruposEntrega, imprimible, jefaturasDe, lineasLectivas, planillaConsolidada, sinNombreTaller, textoEntrega } from '../../lib/horarioDocente';
 import { teacherCodes } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
@@ -17,12 +17,20 @@ import { useStaffing, type Staffing } from './useStaffing';
 const TYPES: HourType[] = ['SR', 'SEP', 'PIE'];
 const TAB_KEY = 'mch.mant.entrega.tab';
 const HIDE_KEY = 'mch.mant.entrega.talleres';
+const GROUP_KEY = 'mch.mant.entrega.grupo';
 
 const today = () => new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/-/g, '/');
 
 export function Entrega() {
   const s = useStaffing();
-  const list = useMemo(() => sortedTeachers(s), [s.teachers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [grupoSel, setGrupoState] = useState(() => sessionStorage.getItem(GROUP_KEY) ?? '');
+  const setGrupo = (v: string) => (sessionStorage.setItem(GROUP_KEY, v), setGrupoState(v));
+  const grupos = useMemo(() => gruposEntrega(s.teachers, s.plan, s.assignments), [s.teachers, s.plan, s.assignments]);
+  const grupo = [...grupos.ciclos, ...grupos.otros].find((g) => g.value === grupoSel);
+  const list = useMemo(() => sortedTeachers(s).filter((x) => !grupo || grupoEntrega(x, s.plan, s.assignments) === grupo.value), [s.teachers, s.plan, s.assignments, grupo?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imprimibles = useMemo(() => list.filter((x) => imprimible(x, s.plan, s.assignments)), [list, s.plan, s.assignments]);
+  const activas = useMemo(() => list.filter((x) => x.vacante !== true), [list]);
+  const sufijo = grupo ? ` - ${grupo.label}` : '';
   const [t, choose, move] = useSelectedTeacher(list);
   const [tab, setTabState] = useState(() => sessionStorage.getItem(TAB_KEY) ?? 'doc');
   const setTab = (v: string) => (sessionStorage.setItem(TAB_KEY, v), setTabState(v));
@@ -39,26 +47,27 @@ export function Entrega() {
     const main: Cell[][] = [head, ...rows.map((r) => [str(r.teacher.nombre), codes.get(r.teacher.id) ?? '', r.jefatura.join(', '), r.contrato, r.max, r.aula, r.crono, r.dif, r.asignacion.join('\n'), r.otras])];
     const detalle: Cell[][] = [['Curso', 'Asignatura', 'Nombre', 'Docente', 'Código', 'Horas', 'Tipo', 'Franja', 'Sala']];
     const order = new Map(s.plan.cursos.map((c) => [c.id, c.orden]));
-    const sorted = s.assignments.filter((a) => Number(a.horas) > 0).sort((a, b) => (order.get(String((a.cursos as string[])?.[0])) ?? 999) - (order.get(String((b.cursos as string[])?.[0])) ?? 999));
+    const ids = grupo ? new Set(list.map((x) => x.id)) : null;
+    const sorted = s.assignments.filter((a) => Number(a.horas) > 0 && (!ids || ids.has(str(a.docente_id)))).sort((a, b) => (order.get(String((a.cursos as string[])?.[0])) ?? 999) - (order.get(String((b.cursos as string[])?.[0])) ?? 999));
     for (const a of sorted) {
       const doc = s.teacherById.get(str(a.docente_id));
       const sala = s.plan.espacios.find((e) => e.id === str(a.espacio))?.nombre ?? '';
       for (const cid of Array.isArray(a.cursos) ? (a.cursos as string[]) : []) {
-        detalle.push([s.plan.cursos.find((c) => c.id === cid)?.nombre ?? cid, s.plan.asignaturas.find((x) => x.id === a.asignatura)?.nombre ?? str(a.asignatura), hide && /^ta\d$/.test(str(a.asignatura)) ? '' : str(a.nombre), str(doc?.nombre), codes.get(str(a.docente_id)) ?? '', Number(a.horas), str(a.tipo) || 'SR', str(a.franja), sala]);
+        detalle.push([s.plan.cursos.find((c) => c.id === cid)?.nombre ?? cid, s.plan.asignaturas.find((x) => x.id === a.asignatura)?.nombre ?? str(a.asignatura), str(sinNombreTaller(a, hide).nombre), str(doc?.nombre), codes.get(str(a.docente_id)) ?? '', Number(a.horas), str(a.tipo) || 'SR', str(a.franja), sala]);
       }
     }
     const bytes = buildXlsx([
       { name: `Carga ${s.anio}`, rows: main },
       { name: 'Detalle por asignación', rows: detalle },
     ]);
-    downloadBytes(fileName(`Entrega de carga ${s.anio} consolidada.xlsx`), bytes, XLSX_MIME);
+    downloadBytes(fileName(`Entrega de carga ${s.anio} consolidada${sufijo}.xlsx`), bytes, XLSX_MIME);
   };
 
   const excelPorDocente = () => {
     const resumen: Cell[][] = [['Docente', 'Correo', 'Ciclo', ...TYPES, 'Total', 'Horas lectivas']];
-    for (const x of list) resumen.push([str(x.nombre), emailOf(s, x), str(x.ciclo), ...TYPES.map((ty) => contractByType(x, ty)), TYPES.reduce((a, ty) => a + contractByType(x, ty), 0), lineasLectivas(x, s.assignments, s.plan, hide).reduce((a, l) => a + l.horas, 0)]);
-    const sheets = [{ name: 'Resumen', rows: resumen }, ...list.map((x) => ({ name: str(x.nombre) || x.id, rows: propuestaRows(s, x, hide) }))];
-    downloadBytes(fileName(`Entrega de carga ${s.anio}.xlsx`), buildXlsx(sheets), XLSX_MIME);
+    for (const x of activas) resumen.push([str(x.nombre), emailOf(s, x), str(x.ciclo), ...TYPES.map((ty) => contractByType(x, ty)), TYPES.reduce((a, ty) => a + contractByType(x, ty), 0), lineasLectivas(x, s.assignments, s.plan, hide).reduce((a, l) => a + l.horas, 0)]);
+    const sheets = [{ name: 'Resumen', rows: resumen }, ...activas.map((x) => ({ name: str(x.nombre) || x.id, rows: propuestaRows(s, x, hide) }))];
+    downloadBytes(fileName(`Entrega de carga ${s.anio}${sufijo}.xlsx`), buildXlsx(sheets), XLSX_MIME);
   };
 
   return (
@@ -74,13 +83,13 @@ export function Entrega() {
         <label className="m-check">
           <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> Ocultar nombres de talleres
         </label>
-        <button className="m-btn" onClick={() => print(list)} disabled={!list.length}>
-          <Printer size={16} aria-hidden="true" /> Imprimir todas
+        <button className="m-btn" onClick={() => print(imprimibles)} disabled={!imprimibles.length}>
+          <Printer size={16} aria-hidden="true" /> {grupo ? 'Imprimir este grupo' : 'Imprimir todas'} ({imprimibles.length})
         </button>
         <button className="m-btn" onClick={excelConsolidado} disabled={!list.length}>
           <Table2 size={16} aria-hidden="true" /> Excel consolidado
         </button>
-        <button className="m-btn m-btn--primary" onClick={excelPorDocente} disabled={!list.length}>
+        <button className="m-btn m-btn--primary" onClick={excelPorDocente} disabled={!activas.length}>
           <FileSpreadsheet size={16} aria-hidden="true" /> Excel (1 hoja por docente)
         </button>
       </div>
@@ -93,10 +102,36 @@ export function Entrega() {
           { id: 'planilla', label: 'Planilla consolidada' },
         ]}
       />
+      <label className="m-field m-entrega-grupo">
+        <span className="m-field__label">Mostrar, imprimir y exportar</span>
+        <select className="m-input" value={grupo?.value ?? ''} onChange={(e) => setGrupo(e.target.value)}>
+          <option value="">Todo el personal</option>
+          {(
+            [
+              ['Por ciclo', grupos.ciclos],
+              ['PIE y asistentes', grupos.otros],
+            ] as const
+          ).map(([label, xs]) => (
+            <optgroup key={label} label={label}>
+              {xs.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
       <section className="m-panel">
         {!t ? (
-          <p className="m-empty">No hay docentes en la dotación {s.anio}.</p>
+          <p className="m-empty">
+            {!grupo
+              ? `No hay docentes en la dotación ${s.anio}.`
+              : grupo.value === 'asis'
+                ? 'No hay asistentes de la educación. Los profesionales PIE se cargan con el formato de la vista PIE; a los demás, márquelos en su ficha (Docentes y carga) como «Es asistente de la educación».'
+                : 'No hay personas en este grupo.'}
+          </p>
         ) : tab === 'doc' ? (
           <>
             <div className="m-toolbar m-toolbar--between">
@@ -177,6 +212,9 @@ const emailOf = (s: Staffing, t: Rec) => str(s.usersById.get(str(t.user_id))?.em
 export function PropuestaSheet({ s, t, hide }: { s: Staffing; t: Rec; hide: boolean }) {
   const lineas = lineasLectivas(t, s.assignments, s.plan, hide);
   const total = TYPES.reduce((a, ty) => a + contractByType(t, ty), 0);
+  const asis = esAsistente(t);
+  const funcion = funcionEntrega(t, s.plan);
+  const cursos = cursosProfesional(t, s.plan);
   return (
     <article className="m-doc m-doc--prop" aria-label={`Entrega de carga de ${str(t.nombre)}`}>
       <div className="m-doc__body">
@@ -195,10 +233,18 @@ export function PropuestaSheet({ s, t, hide }: { s: Staffing; t: Rec; hide: bool
               <th>Correo</th>
               <td>{emailOf(s, t)}</td>
             </tr>
-            <tr>
-              <th>Ciclo</th>
-              <td>{str(t.ciclo)}</td>
-            </tr>
+            {funcion ? (
+              <tr>
+                <th>Función</th>
+                <td>{funcion}</td>
+              </tr>
+            ) : null}
+            {asis && !str(t.ciclo) ? null : (
+              <tr>
+                <th>Ciclo</th>
+                <td>{str(t.ciclo)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
         <h4 className="m-doc__h4">Horas</h4>
@@ -222,42 +268,72 @@ export function PropuestaSheet({ s, t, hide }: { s: Staffing; t: Rec; hide: bool
             </tr>
           </tbody>
         </table>
-        <h4 className="m-doc__h4">Horas lectivas</h4>
-        <table className="m-doc-t m-doc-t--lect">
-          <thead>
-            <tr>
-              <th>Curso</th>
-              <th>Asignatura</th>
-              <th className="t-num">Horas</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lineas.length ? (
-              lineas.map((l, i) => (
-                <tr key={i}>
-                  <td>{l.curso}</td>
-                  <td>{l.asignatura}</td>
-                  <td className="t-num">
-                    {fmtN(l.horas)}
-                    {l.tipo !== 'SR' ? ` ${l.tipo}` : ''}
-                  </td>
+        {asis && !lineas.length ? (
+          cursos.length ? (
+            <>
+              <h4 className="m-doc__h4">Horas por curso (cronológicas)</h4>
+              <table className="m-doc-t m-doc-t--lect">
+                <thead>
+                  <tr>
+                    <th>Curso</th>
+                    <th className="t-num">Horas (h:min)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cursos.map((c) => (
+                    <tr key={c.curso}>
+                      <td>{c.curso}</td>
+                      <td className="t-num">{fmtHM(c.min)}</td>
+                    </tr>
+                  ))}
+                  <tr className="is-total">
+                    <th className="t-num">Total</th>
+                    <th className="t-num">{fmtHM(cursos.reduce((a, c) => a + c.min, 0))}</th>
+                  </tr>
+                </tbody>
+              </table>
+            </>
+          ) : null
+        ) : (
+          <>
+            <h4 className="m-doc__h4">Horas lectivas</h4>
+            <table className="m-doc-t m-doc-t--lect">
+              <thead>
+                <tr>
+                  <th>Curso</th>
+                  <th>Asignatura</th>
+                  <th className="t-num">Horas</th>
                 </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={3} className="m-doc__none">
-                  Sin horas lectivas asignadas.
-                </td>
-              </tr>
-            )}
-            <tr className="is-total">
-              <th colSpan={2} className="t-num">
-                Total
-              </th>
-              <th className="t-num">{fmtN(lineas.reduce((a, l) => a + l.horas, 0))}</th>
-            </tr>
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {lineas.length ? (
+                  lineas.map((l, i) => (
+                    <tr key={i}>
+                      <td>{l.curso}</td>
+                      <td>{l.asignatura}</td>
+                      <td className="t-num">
+                        {fmtN(l.horas)}
+                        {l.tipo !== 'SR' ? ` ${l.tipo}` : ''}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={3} className="m-doc__none">
+                      Sin horas lectivas asignadas.
+                    </td>
+                  </tr>
+                )}
+                <tr className="is-total">
+                  <th colSpan={2} className="t-num">
+                    Total
+                  </th>
+                  <th className="t-num">{fmtN(lineas.reduce((a, l) => a + l.horas, 0))}</th>
+                </tr>
+              </tbody>
+            </table>
+          </>
+        )}
       </div>
       <footer className="m-doc__foot">Fecha de entrega: {today()} · Esta es información propuesta y puede sufrir modificaciones.</footer>
     </article>
@@ -266,6 +342,22 @@ export function PropuestaSheet({ s, t, hide }: { s: Staffing; t: Rec; hide: bool
 
 function propuestaRows(s: Staffing, t: Rec, hide: boolean): Cell[][] {
   const lineas = lineasLectivas(t, s.assignments, s.plan, hide);
+  const funcion = funcionEntrega(t, s.plan);
+  const cursos = cursosProfesional(t, s.plan);
+  const carga: Cell[][] =
+    esAsistente(t) && !lineas.length
+      ? [
+          ['Horas por curso (cronológicas)'],
+          ['Curso', 'Función', 'Horas (h:min)'],
+          ...(cursos.length ? cursos.map((c) => [c.curso, str(t.cargo), fmtHM(c.min)]) : [['Sin horas por curso.']]),
+          ['', 'Total', fmtHM(cursos.reduce((a, c) => a + c.min, 0))],
+        ]
+      : [
+          ['Horas lectivas'],
+          ['Curso', 'Asignatura', 'Horas'],
+          ...(lineas.length ? lineas.map((l) => [l.curso, l.asignatura, l.horas]) : [['Sin horas lectivas asignadas.']]),
+          ['', 'Total', lineas.reduce((a, l) => a + l.horas, 0)],
+        ];
   return [
     [s.est.nombre],
     ['UTP'],
@@ -275,16 +367,14 @@ function propuestaRows(s: Staffing, t: Rec, hide: boolean): Cell[][] {
     ['Nombre', str(t.nombre)],
     ['Correo', emailOf(s, t)],
     ['Ciclo', str(t.ciclo)],
+    ...(funcion ? [['Función', funcion]] : []),
     [],
     ['Horas'],
     ['Tipo', 'Total'],
     ...TYPES.map((ty) => [ty, contractByType(t, ty)]),
     ['Total', TYPES.reduce((a, ty) => a + contractByType(t, ty), 0)],
     [],
-    ['Horas lectivas'],
-    ['Curso', 'Asignatura', 'Horas'],
-    ...(lineas.length ? lineas.map((l) => [l.curso, l.asignatura, l.horas]) : [['Sin horas lectivas asignadas.']]),
-    ['', 'Total', lineas.reduce((a, l) => a + l.horas, 0)],
+    ...carga,
     [],
     [textoEntrega(s.est, s.anio)],
     [],

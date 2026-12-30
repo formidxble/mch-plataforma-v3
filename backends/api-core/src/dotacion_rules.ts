@@ -16,6 +16,9 @@
  * parámetros para FET y los bloques sin clases de cada curso; el docente, sus bloques no lectivos, sus horarios
  * «no disponible» y sus condiciones para FET.
  *
+ * Desde 0.14.0 el docente guarda además su función (`cargo`), si es asistente de la educación (`asistente`) y, para
+ * los profesionales PIE (`pie_prof`), sus horas cronológicas por curso (`pie_cursos`).
+ *
  * Se arma un objeto nuevo con los campos conocidos: lo demás se descarta (sin RUT ni otros datos personales).
  */
 import { validation } from '../../shared/errors';
@@ -276,6 +279,19 @@ export function prepareStaffingConfig(id: string, d: Record<string, unknown>): R
   return { anio, tabla6535: normTable6535(d.tabla6535), cursos, jornadas, sedes, espacios, asignaturas, pie: normPie(d.pie, seen), pie_reglas, actividades: normActivities(d.actividades), establecimiento: normSchool(d.establecimiento), fet: normFet(d.fet) };
 }
 
+/** Horas cronológicas por curso de un profesional PIE; los cursos en cero se omiten. */
+function normPieCourses(v: unknown): Record<string, number> {
+  const entries = Object.entries(obj(v, 'pie_cursos'));
+  if (entries.length > 60) throw validation('pie_cursos inválido', { field: 'pie_cursos' });
+  const out: Record<string, number> = {};
+  for (const [cid, h] of entries) {
+    if (!COURSE_RE.test(cid)) throw validation('pie_cursos: curso inválido', { field: 'pie_cursos' });
+    const n = hours(h, 'pie_cursos');
+    if (n > 0) out[cid] = n;
+  }
+  return out;
+}
+
 export function prepareStaffingTeacher(d: Record<string, unknown>): Record<string, unknown> {
   const user_id = text(d.user_id, 'user_id', 90);
   if (user_id && !USER_RE.test(user_id)) throw validation('user_id inválido', { field: 'user_id' });
@@ -300,6 +316,11 @@ export function prepareStaffingTeacher(d: Record<string, unknown>): Record<strin
     depto: text(d.depto, 'depto', 60),
     ciclo: text(d.ciclo, 'ciclo', 40),
     vacante: d.vacante === true,
+    cargo: text(d.cargo, 'cargo', 60),
+    // `null`: sin marcar a mano; la interfaz lo deduce del departamento o la función.
+    asistente: typeof d.asistente === 'boolean' ? d.asistente : null,
+    pie_prof: d.pie_prof === true,
+    pie_cursos: d.pie_prof === true ? normPieCourses(d.pie_cursos) : {},
     horas,
     contrato_anterior: d.contrato_anterior === undefined || d.contrato_anterior === null || d.contrato_anterior === '' ? null : hours(d.contrato_anterior, 'contrato_anterior'),
     sep_funciones: hours(d.sep_funciones, 'sep_funciones'),
