@@ -6,8 +6,8 @@
  * Todo lo del año vive en `staffing_config` (`actividades`, `establecimiento`, `fet`) y en `staffing_teachers`
  * (`bloques`, `no_disponible`, `fet`), validado por API_CORE 0.9.0.
  */
-import { contractByType, contractTotal, fmtN, maxAula, teacherLoad, type HourType } from './dotacion';
-import { assignmentText, jornadaOf, summarizeCourses, toMin, fmtMin, type Curso, type PlanConfig, type Unit } from './mantenimiento';
+import { contractByType, contractTotal, esAsistente, fmtN, teacherLoad, type HourType } from './dotacion';
+import { assignmentText, horasProfPie, jornadaOf, summarizeCourses, toMin, fmtMin, type Curso, type PlanConfig, type Unit } from './mantenimiento';
 import type { Rec } from './sync';
 
 const num = (v: unknown) => {
@@ -558,10 +558,10 @@ export function autocompletarNoLectivas(items: DocItem[], nl: NoLectivas, existi
 
 /* ───────────────────────── Entrega de carga ───────────────────────── */
 
-const TALLERES = new Set(['ta1', 'ta2', 'ta3']);
+const TALLER_RE = /^ta\d+$/;
 
 /** Asignación sin el nombre del taller («Taller 1» en vez de «Taller 1: Robótica»). */
-export const sinNombreTaller = (a: Rec, ocultar: boolean): Rec => (ocultar && TALLERES.has(str(a.asignatura)) ? { ...a, nombre: '' } : a);
+export const sinNombreTaller = (a: Rec, ocultar: boolean): Rec => (ocultar && TALLER_RE.test(str(a.asignatura)) ? { ...a, nombre: '' } : a);
 
 export interface LineaLectiva {
   curso: string;
@@ -592,6 +592,69 @@ export function lineasLectivas(t: Rec, assignments: Rec[], plan: PlanConfig, ocu
     });
 }
 
+/** Cursos y minutos cronológicos de un profesional PIE, en el orden del año. */
+export const cursosProfesional = (t: Rec, plan: PlanConfig): { curso: string; min: number }[] =>
+  plan.cursos.filter((c) => horasProfPie(t, c.id) > 0).map((c) => ({ curso: c.nombre, min: horasProfPie(t, c.id) * 60 }));
+
+const esCoordPie = (t: Rec, plan: PlanConfig) => plan.pie.coord.docente === t.id;
+const coordPieTexto = (plan: PlanConfig) => `Coordinación PIE (${fmtN(plan.pie.coord.horas)} h)`;
+
+/** Función que se muestra en la entrega: la de los asistentes de la educación y la coordinación PIE (vacía para el resto). */
+export function funcionEntrega(t: Rec, plan: PlanConfig): string {
+  const asis = esAsistente(t);
+  return [asis ? str(t.cargo) || 'Asistente de la educación' : '', esCoordPie(t, plan) ? coordPieTexto(plan) : '', asis ? str(t.otras) : ''].filter(Boolean).join(' · ');
+}
+
+const CICLO_RE = [/parvul|\bnt[12]\b|kinder/, /primer|\b1\s*[°ºa-z]{0,3}\.?\s*(ciclo|y\b|e\b|[-/,])/, /segundo|\b2\s*[°ºa-z]{0,3}\.?\s*ciclo/, /media|medio/];
+const ciclosDe = (plan: PlanConfig) => [...new Set(plan.cursos.map((c) => c.ciclo).filter(Boolean))];
+
+/**
+ * Grupo de cada persona en la entrega (uno solo, para que nadie se imprima dos veces): `asis` (profesionales PIE y
+ * otros asistentes), `pie` (profesores/as PIE), `c:<ciclo>` o `sin`. El ciclo es el de su ficha; si no se reconoce o
+ * nombra varios, aquel donde tiene más horas.
+ */
+export function grupoEntrega(t: Rec, plan: PlanConfig, assignments: Rec[]): string {
+  if (esAsistente(t)) return 'asis';
+  const mias = assignments.filter((a) => a.docente_id === t.id && num(a.horas) > 0);
+  if (norm(str(t.depto)) === 'pie' || (mias.length && mias.every((a) => a.asignatura === 'pie'))) return 'pie';
+  const ciclos = ciclosDe(plan);
+  const dicho = norm(str(t.ciclo));
+  if (dicho) {
+    const igual = ciclos.find((c) => norm(c) === dicho);
+    if (igual) return `c:${igual}`;
+    const nombrados = ciclos.filter((c) => CICLO_RE.find((re) => re.test(norm(c)))?.test(dicho));
+    if (nombrados.length === 1) return `c:${nombrados[0]}`;
+  }
+  const horas = new Map<string, number>();
+  for (const a of mias) {
+    const ciclo = plan.cursos.find((c) => c.id === arr(a.cursos)[0])?.ciclo;
+    if (ciclo) horas.set(ciclo, (horas.get(ciclo) ?? 0) + num(a.horas));
+  }
+  const mayor = ciclos.filter((c) => horas.has(c)).sort((a, b) => horas.get(b)! - horas.get(a)!)[0];
+  return mayor ? `c:${mayor}` : 'sin';
+}
+
+export interface GrupoOpcion {
+  value: string;
+  label: string;
+}
+/** Opciones del filtro de la entrega; «Sin ciclo asignado» solo aparece si alguien quedó ahí. */
+export function gruposEntrega(teachers: Rec[], plan: PlanConfig, assignments: Rec[]): { ciclos: GrupoOpcion[]; otros: GrupoOpcion[] } {
+  const ciclos = ciclosDe(plan).map((c) => ({ value: `c:${c}`, label: c }));
+  if (teachers.some((t) => grupoEntrega(t, plan, assignments) === 'sin')) ciclos.push({ value: 'sin', label: 'Sin ciclo asignado' });
+  return {
+    ciclos,
+    otros: [
+      { value: 'pie', label: 'Profesores/as PIE' },
+      { value: 'asis', label: 'Profesionales PIE y otros asistentes de la educación' },
+    ],
+  };
+}
+
+/** Se imprimen quienes tienen carga; de los asistentes y la coordinación PIE, también quienes no tienen cursos. */
+export const imprimible = (t: Rec, plan: PlanConfig, assignments: Rec[]): boolean =>
+  t.vacante !== true && (assignments.some((a) => a.docente_id === t.id && num(a.horas) > 0) || esAsistente(t) || esCoordPie(t, plan));
+
 export interface FilaConsolidada {
   teacher: Rec;
   jefatura: string[];
@@ -617,7 +680,7 @@ export function planillaConsolidada(
   const first = (a: Rec) => order.get(arr(a.cursos)[0] ?? '') ?? 999;
   return teachers.map((t) => {
     const l = teacherLoad(t, assignments, tbl);
-    const max = maxAula(l.contrato, tbl);
+    const { max } = l;
     return {
       teacher: t,
       jefatura: jefaturas(t.id),
@@ -626,10 +689,14 @@ export function planillaConsolidada(
       aula: l.aula,
       crono: Math.round(l.crono * 10) / 10,
       dif: max - l.aula,
-      asignacion: l.assignments
-        .slice()
-        .sort((a, b) => first(a) - first(b))
-        .map((a) => assignmentText(sinNombreTaller(a, ocultarTalleres), plan.cursos, plan.asignaturas)),
+      asignacion: [
+        ...l.assignments
+          .slice()
+          .sort((a, b) => first(a) - first(b))
+          .map((a) => assignmentText(sinNombreTaller(a, ocultarTalleres), plan.cursos, plan.asignaturas)),
+        ...cursosProfesional(t, plan).map((c) => `${c.curso} · ${str(t.cargo) || 'Profesional PIE'} (${fmtHM(c.min)} h cronológicas)`),
+        ...(esCoordPie(t, plan) ? [coordPieTexto(plan)] : []),
+      ],
       otras: str(t.otras),
     };
   });

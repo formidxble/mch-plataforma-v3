@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { buildXlsx } from '../../apps/web/src/lib/xlsx';
+import { leerXlsx } from '../../apps/web/src/lib/xlsxLeer';
 import { expect, goTo, test } from './fixtures';
 
 /** Mantenimiento (planificación del año siguiente). Los datos base vienen de `seedSchool` (nombres ficticios). */
@@ -69,6 +72,37 @@ test.describe('mantenimiento', () => {
 
     await page.getByRole('tab', { name: 'Carga de docentes PIE' }).click();
     await expect(page.getByRole('tab', { name: 'Carga de docentes PIE' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('PIE: bajar el formato, completarlo en Excel y subirlo', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'staffing_teachers', [
+      { id: 'stt_pia', anio: 2027, nombre: 'Pía Ficticia Prueba', depto: 'PIE', horas: { pie_tit: 20 } },
+      { id: 'stt_fono', anio: 2027, nombre: 'Flora Inventada Prueba', depto: 'PIE', cargo: 'Fonoaudiólogo/a', pie_prof: true, pie_cursos: {}, horas: { pie_cta: 10 } },
+    ]);
+    await login('utp');
+    await page.goto('./#/mantenimiento/pie');
+    await expect(page.getByLabel('1° Medio A: NEET')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Bajar formato' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
+    const hojas = await leerXlsx(new Uint8Array(await readFile((await file.path())!)));
+    const poner = (hoja: number, nombre: string, valor: string) => {
+      const { rows } = hojas[hoja]!;
+      rows.find((r) => r.includes(nombre))![rows[5]!.indexOf('1° Medio A')] = valor;
+    };
+    poner(0, 'Pía Ficticia Prueba', '6');
+    poner(1, 'Flora Inventada Prueba', '1,5');
+    const subir = async () => page.getByLabel('Elegir formato PIE').setInputFiles({ name: 'PIE.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(buildXlsx(hojas)) });
+    await subir();
+    const dlg = page.getByRole('dialog', { name: 'Subir formato PIE' });
+    await expect(dlg.getByText('1° Medio A: 6 h')).toBeVisible();
+    await dlg.getByRole('button', { name: 'Guardar cambios (2)' }).click();
+    await expect.poll(() => backend.rows('DB_CORE', 'staffing_assignments').find((a) => a.docente_id === 'stt_pia')).toMatchObject({ horas: 6, tipo: 'PIE', cursos: ['1MA'] });
+    await expect.poll(() => backend.rows('DB_CORE', 'staffing_teachers').find((t) => t.id === 'stt_fono')?.pie_cursos).toEqual({ '1MA': 1.5 });
+    // El mismo archivo otra vez: ya no hay nada que guardar.
+    await subir();
+    await expect(dlg.getByText('no hay cambios', { exact: false })).toBeVisible();
   });
 
   test('cursos, sedes y bloques', async ({ page, login, backend }) => {
@@ -174,6 +208,35 @@ test.describe('mantenimiento', () => {
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Excel consolidado' }).click();
     expect((await download).suggestedFilename()).toBe('Entrega de carga 2027 consolidada.xlsx');
+  });
+
+  test('entrega de carga: filtrar por grupo y asistentes de la educación con su propia hoja', async ({ page, login, backend }) => {
+    backend.seed('DB_CORE', 'staffing_teachers', [{ id: 'stt_fono', anio: 2027, nombre: 'Flora Inventada Prueba', depto: 'PIE', cargo: 'Fonoaudiólogo/a', pie_prof: true, pie_cursos: { '1MA': 1.5 }, horas: { pie_cta: 10 } }]);
+    await login('utp');
+    await page.goto('./#/mantenimiento/entrega');
+    await expect(page.getByRole('button', { name: 'Imprimir todas (3)' })).toBeVisible();
+    await page.getByLabel('Mostrar, imprimir y exportar').selectOption('asis');
+    await expect(page.getByRole('button', { name: 'Imprimir este grupo (1)' })).toBeVisible();
+    const doc = page.getByRole('article', { name: /Entrega de carga de Flora Inventada Prueba/ });
+    await expect(doc.getByText('Fonoaudiólogo/a').first()).toBeVisible();
+    await expect(doc.getByRole('row', { name: /1° Medio A 1:30/ })).toBeVisible();
+    await page.getByRole('tab', { name: 'Planilla consolidada' }).click();
+    await expect(page.getByRole('row', { name: /Flora Inventada/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Bruno Ejemplo Soto/ })).toHaveCount(0);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel consolidado' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^Entrega de carga 2027 consolidada - .+\.xlsx$/);
+  });
+
+  test('ficha: marcar a una persona como asistente de la educación', async ({ page, login, backend }) => {
+    await login('utp');
+    await page.goto('./#/dotacion');
+    await page.getByTitle('Bruno Ejemplo Soto', { exact: true }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('Función (asistentes de la educación)').fill('Inspector de patio');
+    await dlg.getByLabel('Es asistente de la educación (no docente)').check();
+    await dlg.getByRole('button', { name: /^Guardar/ }).click();
+    await expect.poll(() => backend.rows('DB_CORE', 'staffing_teachers').find((t) => t.id === 'stt_bruno')).toMatchObject({ cargo: 'Inspector de patio', asistente: true });
   });
 
   test('importar planillas: DOTACIÓN exportada y vuelta a cargar con la carga masiva', async ({ page, login, backend }) => {

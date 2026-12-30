@@ -1,6 +1,6 @@
 /** Ventanas de edición compartidas por las pantallas de Mantenimiento: ficha del docente y asignación. */
 import { useState } from 'react';
-import { contractTotal, fmtN, HOUR_TYPES, hoursOf, type HourKey, type HourType } from '../../lib/dotacion';
+import { contractTotal, esAsistente, fmtN, HOUR_TYPES, hoursOf, type HourKey, type HourType } from '../../lib/dotacion';
 import type { Asignatura, Curso, Espacio } from '../../lib/mantenimiento';
 import { DIAS, noDisponible, type NoDisponible } from '../../lib/horarioDocente';
 import { newId, type Rec } from '../../lib/sync';
@@ -32,6 +32,8 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
     depto: str(record?.depto) || (preset?.depto ?? ''),
     ciclo: str(record?.ciclo),
     vacante: record?.vacante === true,
+    cargo: str(record?.cargo),
+    asistente: typeof record?.asistente === 'boolean' ? record.asistente : null,
     sep_funciones: record?.sep_funciones ? fmtN(Number(record.sep_funciones) || 0) : '',
     contrato_anterior:
       record?.contrato_anterior !== null && record?.contrato_anterior !== undefined && record?.contrato_anterior !== ''
@@ -94,6 +96,8 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
       depto: f.depto.trim(),
       ciclo: f.ciclo.trim(),
       vacante: f.vacante,
+      cargo: f.cargo.trim(),
+      asistente: f.asistente,
       sep_funciones: sepFunciones,
       contrato_anterior: contratoAnterior,
       jef_hist,
@@ -122,6 +126,12 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
           <TextInput label="Departamento" value={f.depto} onChange={(v) => setF((x) => ({ ...x, depto: v }))} />
           <TextInput label="Ciclo" value={f.ciclo} onChange={(v) => setF((x) => ({ ...x, ciclo: v }))} />
         </div>
+        <TextInput label="Función (asistentes de la educación)" value={f.cargo} placeholder="Ej.: Fonoaudióloga, Asistente de aula, Inspector/a" onChange={(v) => setF((x) => ({ ...x, cargo: v.slice(0, 60) }))} />
+        {record?.pie_prof === true ? (
+          <p className="small muted">Profesional PIE: sus horas por curso se cargan con el formato de la vista PIE.</p>
+        ) : (
+          <Check label="Es asistente de la educación (no docente)" checked={esAsistente({ id: '', depto: f.depto, cargo: f.cargo, asistente: f.asistente })} onChange={(v) => setF((x) => ({ ...x, asistente: v }))} />
+        )}
         <Check label="Cargo vacante" checked={f.vacante} onChange={(v) => setF((x) => ({ ...x, vacante: v }))} />
         <fieldset className="hours-grid">
           <legend>Horas de contrato (total {fmtN(total)} de 44)</legend>

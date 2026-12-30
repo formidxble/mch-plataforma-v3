@@ -110,6 +110,21 @@ Requiere API_CORE 0.10.0 y API_LIBRO 0.7.0 publicadas y `bootstrap` ejecutado (c
    `attendance`, `course_sections` y `results`.
 3. `student_events`, `agreements` y `plans` llevan `--corregir`: hay un nivel de reserva, textos cortados y estados.
 
+## Dotación: traer los cambios de la planilla anterior
+
+`Dotacion_UTP` se convierte con `etapa4_dotacion.py` (necesita `users.json`, que deja `etapa1`). Requiere API_CORE 0.14.0
+publicada: las versiones anteriores descartan la función, los asistentes y las horas de los profesionales PIE.
+
+```bash
+for t in staffing_config staffing_teachers staffing_assignments; do
+  node scripts/migracion/completar.ts --tabla $t --corregir --archivo $CORTE/datos/convertido/$t.json   # agregar --enviar
+done
+node scripts/migracion/completar.ts --tabla staffing_assignments --corregir --quitar --archivo $CORTE/datos/convertido/staffing_assignments.json
+```
+
+`--quitar` elimina las asignaciones que se cargaron y ya no están en la planilla, salvo las que alguien editó en la
+plataforma. Solo sirve para `staffing_teachers` y `staffing_assignments`: en las demás tablas nada se elimina.
+
 ## Lo registrado en el sistema anterior después de la carga
 
 Se convierte un corte nuevo en su propia carpeta y se compara con lo que ya se cargó. Nunca se reemplaza

@@ -9,6 +9,7 @@
  * - `--base`: lo que se importó antes (por defecto `datos/convertido/<tabla>.json`; si no existe, todo es nuevo).
  * - `--corregir`: además cambia los valores corregidos, si el vigente sigue siendo el de la base.
  * - `--incluir-editados`: agrega campos vacíos también en registros editados después de la carga.
+ * - `--quitar` (solo dotación): elimina lo que se cargó y ya no está en el archivo, si nadie lo editó después.
  * - `--cargador`: `updated_by` de la carga (por defecto, el de `emitirTokenPrueba`).
  * - `--local`: compara base y archivo sin conectarse.
  */
@@ -34,6 +35,7 @@ const { values: args } = parseArgs({
     cargador: { type: 'string', default: 'usr_prueba_despliegue' },
     corregir: { type: 'boolean', default: false },
     'incluir-editados': { type: 'boolean', default: false },
+    quitar: { type: 'boolean', default: false },
     simular: { type: 'boolean', default: false },
     enviar: { type: 'boolean', default: false },
     local: { type: 'boolean', default: false },
@@ -81,7 +83,8 @@ function informar(c: Conteos, corregir: boolean) {
   console.log(`  nuevos ${c.nuevos} · por completar ${c.por_completar} (de ellos, reservados que no se pueden leer: ${c.reservados})`);
   if (c.correcciones) console.log(`  valores distintos que no se cambian: ${c.correcciones}${corregir ? '' : ' (con --corregir se cambian los no editados)'}`);
   for (const [motivo, ids] of Object.entries(c.omitidos)) console.log(`  omitidos · ${motivo}: ${ids.length}`);
-  if (c.sin_objetivo) console.log(`  estaban en la base y no en el archivo (no se tocan): ${c.sin_objetivo}`);
+  if (c.por_quitar) console.log(`  por quitar: ${c.por_quitar}`);
+  if (c.sin_objetivo > c.por_quitar) console.log(`  estaban en la base y no en el archivo (no se tocan): ${c.sin_objetivo - c.por_quitar}`);
 }
 
 async function main() {
@@ -101,6 +104,7 @@ async function main() {
     cargador: args.cargador,
     corregir: args.corregir,
     incluirEditados: args['incluir-editados'],
+    quitar: args.quitar,
     enviar: args.enviar,
     log: (l) => console.log(l),
   };

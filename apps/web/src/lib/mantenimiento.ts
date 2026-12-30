@@ -425,7 +425,7 @@ export interface LoadRow {
 export function loadLists(teachers: Rec[], assignments: Rec[], tbl: Record<string, number>): { sobre: LoadRow[]; bajo: LoadRow[] } {
   const rows = teachers.map((t) => {
     const l = teacherLoad(t, assignments, tbl);
-    const max = maxAula(l.contrato, tbl);
+    const { max } = l;
     return { teacher: t, contrato: l.contrato, max, aula: l.aula, dif: max - l.aula };
   });
   return {
@@ -470,7 +470,7 @@ export function diagnostics(p: PlanConfig, teachers: Rec[], assignments: Rec[], 
   }
   for (const t of teachers) {
     const l = teacherLoad(t, assignments, tbl);
-    const max = maxAula(l.contrato, tbl);
+    const { max } = l;
     if (t.vacante === true && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula sin docente contratado (vacante)` });
     else if (l.contrato && l.aula > max) out.push({ nivel: 'proto', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula superan el máximo de ${max} h para ${fmtN(l.contrato)} h de contrato (65/35)` });
     else if (!l.contrato && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: tiene ${fmtN(l.aula)} h de aula pero no tiene horas de contrato registradas` });
@@ -750,6 +750,7 @@ export function planCopiaAnio(src: CopiaAnioFuente, opts: CopiaAnioOpciones, mak
       anio: src.anioDestino,
       contrato_anterior: prevTotal > 0 ? Math.min(44, prevTotal) : null,
       jef_hist,
+      ...(opts.pie ? {} : { pie_cursos: {} }),
     });
   });
 
@@ -825,14 +826,20 @@ export interface PieRow {
   contrato: number | null;
   /** Horas cronológicas de otros profesionales. */
   prof: number;
+  /** De esas, las ya repartidas entre profesionales PIE. */
+  profAsig: number;
   asigs: Rec[];
   asignadas: number;
 }
 
+/** Profesionales PIE (fonoaudiología, psicología…): horas cronológicas por curso, que no son asignaciones de aula. */
+export const profesionalesPie = (teachers: Rec[]): Rec[] => teachers.filter((t) => t.pie_prof === true).sort((a, b) => str(a.nombre).localeCompare(str(b.nombre), 'es'));
+export const horasProfPie = (t: Rec, cursoId: string): number => (t.pie_prof === true && isObj(t.pie_cursos) ? num(t.pie_cursos[cursoId]) : 0);
+
 const has = (v: unknown) => v !== undefined && v !== null && v !== '';
 
 /** Una fila de la hoja «PIE»: el curso con JEC usa la base y las horas por NEET de JEC. */
-export function pieRow(curso: Curso, p: PlanConfig, assignments: Rec[]): PieRow {
+export function pieRow(curso: Curso, p: PlanConfig, assignments: Rec[], teachers: Rec[] = []): PieRow {
   const d = p.pie.cursos[curso.id] ?? {};
   const r = p.pie_reglas;
   const tbl = tablaOf(p);
@@ -850,7 +857,7 @@ export function pieRow(curso: Curso, p: PlanConfig, assignments: Rec[]): PieRow 
   const ped = hN + hP;
   const crono = (ped * 45) / 60;
   const asigs = assignments.filter((a) => a.asignatura === 'pie' && arr(a.cursos).includes(curso.id));
-  return { curso, data: d, activo, jec, neet, neep, base, baseRegla, hNeet, hNeetRegla, req, hN, hP, ped, crono, contrato: ped ? contratoDeAula(ped, tbl) : 0, prof: activo ? req - crono : 0, asigs, asignadas: asigs.reduce((s, a) => s + num(a.horas), 0) };
+  return { curso, data: d, activo, jec, neet, neep, base, baseRegla, hNeet, hNeetRegla, req, hN, hP, ped, crono, contrato: ped ? contratoDeAula(ped, tbl) : 0, prof: activo ? req - crono : 0, profAsig: teachers.reduce((s, t) => s + horasProfPie(t, curso.id), 0), asigs, asignadas: asigs.reduce((s, a) => s + num(a.horas), 0) };
 }
 
 export interface PieTotals {
@@ -864,12 +871,13 @@ export interface PieTotals {
   /** Contrato más las horas de coordinación. */
   contratoTotal: number;
   prof: number;
+  profAsig: number;
   asignadas: number;
   overrides: boolean;
 }
 
-export function pieTotals(p: PlanConfig, assignments: Rec[]): PieTotals {
-  const rows = p.cursos.map((c) => pieRow(c, p, assignments));
+export function pieTotals(p: PlanConfig, assignments: Rec[], teachers: Rec[] = []): PieTotals {
+  const rows = p.cursos.map((c) => pieRow(c, p, assignments, teachers));
   const t = (f: (r: PieRow) => number) => rows.reduce((s, r) => s + f(r), 0);
   const contrato = t((r) => r.contrato ?? 0);
   return {
@@ -882,6 +890,7 @@ export function pieTotals(p: PlanConfig, assignments: Rec[]): PieTotals {
     contrato,
     contratoTotal: contrato + p.pie.coord.horas,
     prof: t((r) => r.prof),
+    profAsig: t((r) => r.profAsig),
     asignadas: t((r) => r.asignadas),
     overrides: Object.values(p.pie.cursos).some((d) => has(d.base) || has(d.h_neet)),
   };
@@ -919,7 +928,7 @@ export interface PieLoad {
   dif: number | null;
 }
 
-const isPieTeacher = (t: Rec) => norm(str(t.depto)) === 'pie';
+const isPieTeacher = (t: Rec) => t.pie_prof !== true && norm(str(t.depto)) === 'pie';
 
 /** Carga de cada docente PIE (hoja «Carga PIE»): cursos atendidos, horas de aula y contrato necesario. */
 export function pieLoads(p: PlanConfig, teachers: Rec[], assignments: Rec[]): PieLoad[] {
@@ -946,7 +955,7 @@ export function pieLoads(p: PlanConfig, teachers: Rec[], assignments: Rec[]): Pi
 /** Docentes de otras asignaturas con horas PIE en su contrato (no figuran en la carga PIE). */
 export function otherPieTeachers(loads: PieLoad[], teachers: Rec[]): Rec[] {
   const ids = new Set(loads.map((l) => l.teacher.id));
-  return teachers.filter((t) => !ids.has(t.id) && contractByType(t, 'PIE') > 0).sort((a, b) => str(a.nombre).localeCompare(str(b.nombre), 'es'));
+  return teachers.filter((t) => !ids.has(t.id) && t.pie_prof !== true && contractByType(t, 'PIE') > 0).sort((a, b) => str(a.nombre).localeCompare(str(b.nombre), 'es'));
 }
 
 /* ───────────────────────── Vincular con la plataforma ───────────────────────── */
