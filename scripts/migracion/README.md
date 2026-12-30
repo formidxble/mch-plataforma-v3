@@ -32,8 +32,11 @@ Cada archivo (CSV con coma, punto y coma o tabulador, o JSON) tiene en la primer
 | 4 | `spaces`, `school_weeks`, `weekly_matrix`, `schedule_blocks`, `calendar_events` | `... --tabla schedule_blocks --archivo datos/horarios.csv --anio 2026` |
 | 5 | Libro vigente: `grades`, `attendance` (y eventos vigentes transformados) | `... --tabla grades --archivo datos/notas.csv --anio 2026` |
 | 6 | `materials` (conservando los `drive_id` existentes) | `... --tabla materials --archivo datos/materiales.csv` |
+| 7 | `plan_history_detail` → `plan_history` → `plan_expectations` (API_MATERIAL 0.7.0, tras ejecutar `bootstrap`) | `... --tabla plan_history_detail --archivo datos/plan_history_detail.json` y repetir con las otras dos tablas en ese orden. |
+| 8 | `materials` nuevos del banco anterior y `material_reports` (docs/13) | `node scripts/material/traer-banco-anterior.ts --origen <carpeta>` y luego `... --tabla materials --archivo datos/convertido/etapa8/materials.json` y `... --tabla material_reports --archivo datos/convertido/etapa8/material_reports.json` |
 
-- `--simular` muestra los nombres de los campos, sin enviar nada.
+- Cada lote contiene hasta 500 registros y 3 MB de JSON en UTF-8. `--simular` muestra la cantidad de lotes y los nombres de los campos sin enviar nada.
+- Para `plan_history_detail`, verifique los totales de la importación. La tabla no admite `--conteo` porque no se sincroniza.
 - Reimportar el mismo archivo es seguro: lo que no cambió queda «sin cambios».
 - `--ids rut|email` guarda el mapa en `datos/mapa-ids.json`: **respaldar ese archivo** junto a los datos (sin él,
   una reimportación crearía ids nuevos).

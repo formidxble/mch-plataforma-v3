@@ -254,8 +254,8 @@ export class HeadlessBook {
   }
 
   /**
-   * Lee solo las filas pedidas usando el índice `id -> rowNumber` cacheado cuando coincide con
-   * `table_rev` y el lote es pequeño (≤ 32 rangos). Si falta el índice o hay discrepancia, cae a lectura completa.
+   * Lee solo las filas pedidas. Si falta un índice vigente, lo reconstruye desde la columna id.
+   * Una discrepancia de encabezado o filas obliga a releer la tabla con la validación normal.
    */
   readByIds(tableName: string, ids: string[]): Map<string, HeadlessRecord> {
     const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id !== ''))];
@@ -272,45 +272,59 @@ export class HeadlessBook {
       }
       return out;
     };
-    if (unique.length > 31) return fullFallback();
-    const idx = this.loadIndex(table.name);
-    if (!idx || idx.trev !== meta.tableRevs[table.name]) return fullFallback();
+    const headerRange = rowRange(table.name, 1, 0, table.columns.length - 1);
+    const validHeader = (part?: ValueRange) => table.columns.every((c, i) => part?.values?.[0]?.[i] === c);
+    const trev = meta.tableRevs[table.name] ?? -1;
+    const cached = this.loadIndex(table.name);
+    const cacheHit = cached !== null && cached.trev === trev;
+    let idx: IndexEntry;
+    if (cacheHit) {
+      idx = cached;
+    } else {
+      const [header, column] = this.deps.sheets.batchGet(this.spreadsheetId, [headerRange, columnRange(table.name, table.col.id!)]);
+      const rows = column?.values ?? [];
+      if (!validHeader(header) || rows[0]?.[0] !== 'id') return fullFallback();
+      idx = { trev, maxRow: rows.length, ids: {} };
+      for (let i = 1; i < rows.length; i++) {
+        const id = rows[i]?.[0];
+        // Incluir eliminados: un tombstone posterior prevalece sobre una fila anterior activa.
+        if (typeof id === 'string' && id !== '') idx.ids[id] = i + 1;
+      }
+    }
 
     const targets = new Map<number, string>();
     for (const id of unique) {
       const row = idx.ids[id];
-      if (row !== undefined) targets.set(row, id);
+      if (typeof row === 'number') targets.set(row, id);
     }
-    if (targets.size === 0) return out;
+    if (cacheHit && !targets.size) return out;
     const sorted = [...targets.keys()].sort((a, b) => a - b);
-    const ranges: string[] = [rowRange(table.name, 1, 0, table.columns.length - 1)];
-    const expected: { id: string }[] = [];
+    const ranges = cacheHit ? [headerRange] : [];
     for (let i = 0; i < sorted.length; i++) {
       const first = sorted[i]!;
-      expected.push({ id: targets.get(first)! });
-      while (i + 1 < sorted.length && sorted[i + 1] === sorted[i]! + 1) {
-        i++;
-        expected.push({ id: targets.get(sorted[i]!)! });
-      }
+      while (i + 1 < sorted.length && sorted[i + 1] === sorted[i]! + 1) i++;
       ranges.push(`${quoteSheet(table.name)}!A${first}:${columnLetter(table.columns.length - 1)}${sorted[i]}`);
     }
-    if (ranges.length > 32) return fullFallback();
-    let parts: ValueRange[];
+    const parts: ValueRange[] = [];
     try {
-      parts = this.deps.sheets.batchGet(this.spreadsheetId, ranges);
+      // Limitar el largo de cada URL sin traer las filas intermedias de una selección dispersa.
+      for (let i = 0; i < ranges.length; i += 32) {
+        parts.push(...this.deps.sheets.batchGet(this.spreadsheetId, ranges.slice(i, i + 32)));
+      }
     } catch (err) {
       if (!/grid limits|exceeds grid|fuera de la grilla/i.test(String(err))) throw err;
       return fullFallback();
     }
-    const header = parts[0]?.values?.[0] ?? [];
-    if (!table.columns.every((c, i) => header[i] === c)) return fullFallback();
-    const values = parts.slice(1).flatMap((p) => p.values ?? []);
-    if (values.length !== expected.length) return fullFallback();
-    for (let i = 0; i < expected.length; i++) {
-      const row = values[i]!;
-      if (cell(row, table.col.id) !== expected[i]!.id) return fullFallback();
+    if (cacheHit && !validHeader(parts.shift())) return fullFallback();
+    const values = parts.flatMap((p) => p.values ?? []);
+    if (values.length !== sorted.length || values.some((row, i) => cell(row, table.col.id) !== targets.get(sorted[i]!))) return fullFallback();
+    for (const row of values) {
       const rec = this.rowToRecord(table, row);
       if (rec && rec.deleted_at === '') out.set(rec.id, rec);
+    }
+    // Sin lock de lectura: si durante la consulta se publicó otra revisión, conservar su índice.
+    if (!cacheHit && trev >= 0 && (!cached || cached.trev < trev) && this.getMeta().tableRevs[table.name] === trev) {
+      putLarge(this.deps.cache, this.indexCacheKey(table.name), JSON.stringify(idx));
     }
     return out;
   }
