@@ -1,0 +1,136 @@
+.ap-compartir {
+  display: grid;
+  align-content: end;
+  gap: 2px;
+}
+.ap-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 12px 0 8px;
+}
+.ap-tabla {
+  overflow: auto;
+  max-height: 72vh;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+}
+.ap-tabla table {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+}
+.ap-tabla th,
+.ap-tabla td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ap-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--soft);
+  vertical-align: bottom;
+}
+.ap-tabla tfoot th,
+.ap-tabla tfoot td {
+  background: var(--soft);
+  font-weight: 600;
+}
+.ap-tabla tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 190px;
+  max-width: 240px;
+  text-align: left;
+  font-weight: 500;
+}
+.ap-tabla thead tr > :first-child {
+  z-index: 3;
+}
+.ap-tabla .ap-col {
+  display: block;
+  width: 104px;
+  min-height: 0;
+  margin: 0 auto;
+  box-shadow: none;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+button.ap-col:hover {
+  background: var(--hover);
+}
+.ap-col small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.ap-nota {
+  width: 58px;
+  height: 36px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 16px;
+}
+.ap-nota.baja,
+.ap-baja {
+  color: var(--danger);
+  font-weight: 600;
+}
+.ap-nota.mala {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+.ap-dia {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ap-dia > b {
+  flex: none;
+  width: 118px;
+  color: var(--navy);
+  font-size: 13.5px;
+}
+.ap-dia > b small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.ap-dia > div {
+  flex: 1;
+  min-width: 0;
+}
+.ap-dia p {
+  margin: 0 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ap-tabla tr > :first-child {
+    min-width: 124px;
+    max-width: 124px;
+    font-size: 12.5px;
+  }
+  .ap-dia {
+    flex-wrap: wrap;
+  }
+  .ap-dia > b {
+    width: 100%;
+  }
+}

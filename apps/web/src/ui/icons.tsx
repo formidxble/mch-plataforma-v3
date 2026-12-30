@@ -69,6 +69,9 @@ import {
 import type { AppId } from '../lib/nav';
 
 const NAV_ICONS: Record<string, LucideIcon> = {
+  notas: Sheet,
+  leccionario: NotebookPen,
+  mas: LayoutGrid,
   hoy: House,
   semana: Columns3,
   calendario: Calendar,

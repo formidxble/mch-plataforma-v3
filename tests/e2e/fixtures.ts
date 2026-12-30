@@ -86,6 +86,8 @@ const APP_OF: Record<string, string> = {
   Registrar: 'Libro de Clases',
   'Alertas y agenda': 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
+  'Mis notas': 'Libro de Clases',
+  Leccionario: 'Libro de Clases',
   'Mi planificación': 'Clases y Material',
   'Cronograma anual': 'Clases y Material',
   'Historial de planificaciones': 'Clases y Material',
@@ -124,7 +126,8 @@ const APP_OF: Record<string, string> = {
  * lateral; en móvil despliega el menú, elige la aplicación y luego la sección. Mantenimiento no está en la barra:
  * se entra por el enlace al pie del menú de Actividades.
  */
-export async function goTo(page: Page, label: string) {
+export async function goTo(page: Page, seccion: string) {
+  let label = seccion;
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
   const toggle = page.getByRole('button', { name: 'Menú' });
@@ -150,5 +153,19 @@ export async function goTo(page: Page, label: string) {
   } else {
     await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
   }
+  label = await abrirMas(page, label);
   await nav.getByRole('link', { name: label, exact: true }).click();
+}
+
+/** Nombres del menú corto del docente para secciones que en el menú completo se llaman de otra forma. */
+const CORTO: Record<string, string> = { 'Inicio y pendientes': 'Inicio del Libro', Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Todos los ciclos': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
+
+/** El menú corto del docente guarda el resto de las secciones en «Más». Devuelve el nombre con que aparece la sección. */
+export async function abrirMas(page: Page, label: string): Promise<string> {
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  const mas = nav.getByRole('button', { name: 'Más', exact: true });
+  if (!(await mas.count())) return label;
+  const corto = CORTO[label] ?? label;
+  if ((await mas.getAttribute('aria-expanded')) === 'false' && !(await nav.getByRole('link', { name: corto, exact: true }).count())) await mas.click();
+  return corto;
 }

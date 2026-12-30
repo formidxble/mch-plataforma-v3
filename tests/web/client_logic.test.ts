@@ -3,7 +3,7 @@ import { anonymize, studentNameParts } from '../../apps/web/src/lib/anonymize';
 import { cellValue, chunks, parseCsv, toRecords } from '../../apps/web/src/lib/csv';
 import { addDays, inRange, isoWeekday, mondayOf, sameWeekday } from '../../apps/web/src/lib/dates';
 import { areasFor, buildEventData, formSpec, kindsFor, validAgreements, validateForm } from '../../apps/web/src/lib/eventForm';
-import { appsFor, can, navFor, searchNav } from '../../apps/web/src/lib/nav';
+import { appsFor, can, menuCorto, navFor, searchNav } from '../../apps/web/src/lib/nav';
 import { firstLastName, IdleTracker, loadSession, needsRefresh, type Session, type SessionUser } from '../../apps/web/src/lib/session';
 import { effectivePerms, type Role } from '../../backends/shared/rbac';
 
@@ -49,6 +49,20 @@ describe('navegación por rol', () => {
     expect(navFor(user('asistente_enfermeria')).map((i) => i.path)).not.toContain('/acuerdos');
     const para = navFor(user('paradocente')).filter((i) => i.app === 'libro').map((i) => i.path);
     expect(para).toEqual(['/registro', '/libro/asistencia']);
+  });
+
+  it('menú corto solo para el docente; nada se pierde: lo demás está en «Más»', () => {
+    const items = navFor(user('docente'), 2027).filter((i) => i.profile !== 'utp');
+    const m = menuCorto(user('docente'), items)!;
+    expect(m.principal.map((c) => c.path)).toEqual(['/hoy', '/cursos', '/registro', '/mi-planificacion', '/banco', '/permisos']);
+    const todas = [...m.principal.map((c) => c.path), ...m.mas.flatMap(([, l]) => l.map((i) => i.path))];
+    expect(todas.sort()).toEqual(items.filter((i) => !i.hidden).map((i) => i.path).sort());
+    for (const r of ['convivencia', 'pie', 'directivo_utp', 'admin'] as const) expect(menuCorto(user(r), items)).toBeNull();
+  });
+
+  it('notas y leccionario: docentes desde 2027; UTP antes, para probar', () => {
+    const ve = (r: Parameters<typeof user>[0], y: number) => navFor(user(r), y).some((i) => i.path === '/libro/notas');
+    expect([ve('docente', 2026), ve('docente', 2027), ve('directivo_utp', 2026), ve('paradocente', 2027)]).toEqual([false, true, true, false]);
   });
 
   it('barra superior: Actividades, Libro de Clases y Clases y Material; Mantenimiento no va ahí', () => {

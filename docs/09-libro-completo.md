@@ -24,6 +24,21 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
 | Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
 
+## Apuntes del docente (`notas` y `leccionario`)
+
+Opcionales y personales: el documento oficial es el libro de papel. Se guardan en `teacher_records`, nunca en `grades`.
+
+- **Quién los ve:** solo su autor. «Compartir con UTP» vale para todo el curso y asignatura, también en los períodos siguientes; UTP lee, no edita.
+- **Desde cuándo:** docentes, con 2027 como año activo (`APUNTES_DESDE` en `lib/nav.ts`). UTP y administración los ven antes, para probarlos.
+- **Notas:** acepta 45, 4,5 o 5; `NA` y vacío no entran al promedio. Las columnas se crean a mano o se traen del calendario de evaluaciones
+  (sin formativas). Se puede pegar una columna desde una planilla de cálculo.
+- **Leccionario:** una anotación por clase, desde «Mi día» o desde el área. «Traer de mi planificación» llena solo los campos vacíos. Una clase sin
+  anotar no genera avisos.
+- **Asignatura:** el horario la guarda como texto libre; `asignaturaDeTexto` la busca en el catálogo del curso y, si no calza, usa el mismo texto.
+- **Guardado:** `guardarApunte` envía cambios pequeños. Si otro dispositivo guardó antes, trae esa versión y vuelve a aplicar solo lo nuevo.
+
+El docente (`role: 'docente'`) tiene un menú corto igual en las tres aplicaciones; el resto está en «Más» (`menuCorto` en `lib/nav.ts`).
+
 ## Formatos compartidos
 
 Todo registro nuevo usa las tablas existentes; no se crean tablas por función. Excepción: `teacher_records`, `cases`, `workshops` y

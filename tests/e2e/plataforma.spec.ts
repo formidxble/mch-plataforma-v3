@@ -41,8 +41,10 @@ test.describe('ingreso y sesión', () => {
       const mobile = await toggle.isVisible();
       if (mobile) await toggle.click();
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-      const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-      await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+      // En el teléfono, el menú corto reúne las tres aplicaciones y no hace falta elegir una.
+      if (!mobile) await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      await expect(nav.getByRole('link', { name: 'Mis cursos', exact: true })).toBeVisible();
       await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);

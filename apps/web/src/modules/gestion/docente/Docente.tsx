@@ -417,6 +417,7 @@ export function PedirEspacio() {
 
   return (
     <section className="page org docente">
+      <PermisosYEspacios actual="/pedir-espacio" />
       <PHead
         title="Pedir espacio"
         sub="Elige el día, el espacio y los bloques que necesitas"
@@ -693,6 +694,7 @@ export function PermisoDocente() {
 
   return (
     <section className="page org docente">
+      <PermisosYEspacios actual="/permisos" />
       <PHead title="Solicitar permiso" sub={`Días administrativos y otros permisos${used ? ` · has usado ${String(used).replace('.', ',')} día${used === 1 ? '' : 's'} administrativo${used === 1 ? '' : 's'} en ${year}` : ''}`} />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
@@ -820,5 +822,21 @@ export function PermisoDocente() {
         )}
       </div>
     </section>
+  );
+}
+
+/** El menú corto del docente tiene una sola entrada para ambos trámites. */
+function PermisosYEspacios({ actual }: { actual: string }) {
+  return (
+    <nav className="dc-tramites" aria-label="Permisos y espacios">
+      {[
+        ['/permisos', 'Permiso'],
+        ['/pedir-espacio', 'Espacio'],
+      ].map(([path, label]) => (
+        <a key={path} className={path === actual ? 'btn dark' : 'btn ghost'} href={`#${path}`} aria-current={path === actual ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
   );
 }

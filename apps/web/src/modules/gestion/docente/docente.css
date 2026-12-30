@@ -510,3 +510,8 @@
     flex-wrap: wrap;
   }
 }
+.docente .dc-tramites {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
