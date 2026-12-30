@@ -70,7 +70,7 @@ export function fileActions(opts: FileActionsOptions): Record<string, ActionDef>
         const year = ctx.schema.books[opts.bookKey]?.sharding === 'yearly' ? ctx.payload.year : undefined;
         const scope = Number.isInteger(year) ? claimsForYear(u, year as number, ctx.activeYear()) : u;
         const rec = ctx.openBook(opts.bookKey, year).readByIds(opts.table, [id]).get(id);
-        const visible: HeadlessRecord | null = rec ? opts.readFilter(scope)(opts.table, rec) : null;
+        const visible = rec ? opts.readFilter(scope)(opts.table, rec) : null;
         if (!visible || visible.restricted === true || typeof visible.drive_id !== 'string' || visible.drive_id === '') {
           throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
         }

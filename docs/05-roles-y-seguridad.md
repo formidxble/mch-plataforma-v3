@@ -55,6 +55,19 @@ Los planes PIE y de convivencia son siempre, al menos, `area`. Un PAI o PACI de 
 
 **Pedir acceso (`backends/api-libro/src/entrevistas_rules.ts`):** quien ve un registro redactado puede pedirlo con un motivo (`event.requestAccess`). Solo su autor o quien tiene `libro.protocolos` lo comparte o deja de compartirlo (`event.setAccess`); ni `admin` ni `libro.edit_fichas` bastan, tampoco por `mutate`. Ambas acciones quedan en la bitácora sin el motivo.
 
+### Apuntes del docente, casos, talleres y ficha de salud
+
+Sus reglas se aplican antes que cualquier excepción de administración: ser `admin` no da acceso por sí solo.
+
+| Tabla | Quién la lee | Quién la escribe |
+| --- | --- | --- |
+| `teacher_records` | Su autor. Si la comparte, también `libro.edit_fichas` (UTP y administración). Las adhesivas, nadie más. | Solo su autor; quien lo reemplaza no la hereda. |
+| `cases` | `libro.protocolos` explícito (con cursos asignados, solo si todos los del caso son suyos), el responsable y `shared_with[]`. | `libro.protocolos`. |
+| `workshops` | `libro.edit_fichas` y los responsables del taller. | `libro.edit_fichas`; el responsable, solo las sesiones. |
+| `student_health` | Enfermería, completa. `libro.view_fichas` en sus cursos (también UTP y administración), solo «qué hacer». | Enfermería. |
+
+Para el resto no hay rastro de apuntes ni de casos: `sync` no entrega un redactado ni informa el id. La bitácora sí anota tabla, id y autor, sin contenido, y los respaldos diarios incluyen todas las tablas: la carpeta de respaldos debe seguir restringida.
+
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:
   - En `API_CORE`: hereda el horario (`schedule_blocks`) del titular para cálculos de disponibilidad y coberturas.

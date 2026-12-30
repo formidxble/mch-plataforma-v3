@@ -26,7 +26,8 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 
 ## Formatos compartidos
 
-Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
+Todo registro nuevo usa las tablas existentes; no se crean tablas por función. Excepción: `teacher_records`, `cases`, `workshops` y
+`student_health`, cuyas reglas de acceso no caben en las demás (`docs/05 §3`).
 
 - **Entrevista agendada:** `agreements` con `kind: 'entrevista'`, `due_date`, `time`, `motivo`, `with`, `participantes[]` (funcionarios), `status` y, si no se realizó, `outcome: { asistio: false, motivo, reagendada_a }`. La cita nueva lleva `reagenda_de`. Cancelada: `no_cumplido` con `outcome: { cancelada: true, motivo }`. Al registrar la entrevista queda `cumplido` con `event_id`. Un `no_cumplido` sin `outcome` (datos anteriores) cuenta como no asistió.
 - **Entrevista registrada:** `student_events` `entrevista` con `details` (`participantes`, `motivo`, `hora`, `lugar`, `presentes`, `acompanan`) y `entrevista: { apoyo[], cita_id, realizada_por }` (`realizada_por` si la cargó otra persona). El entrevistador es `realizada_por` o, si no hay, `author_id`. Los acuerdos del apoderado o del estudiante llevan `responsible_id: ''` y `external_party: 'apoderado' | 'estudiante'`.

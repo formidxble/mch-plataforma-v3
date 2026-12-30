@@ -81,7 +81,9 @@ export function runBackup(ctx: Pick<ActionContext, 'deps' | 'schema' | 'service'
     if (!book) continue;
     const id = ctx.deps.props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
     if (!id) continue;
-    const tables = ['_meta', ...dataTables(book).map((t) => t.name)].filter((t) => book.tables[t]);
+    // Una tabla nueva sin `bootstrap` todavía no tiene pestaña: no debe impedir el respaldo de las demás.
+    const existing = new Set(ctx.deps.sheets.getSheets(id).map((s) => s.title));
+    const tables = ['_meta', ...dataTables(book).map((t) => t.name)].filter((t) => book.tables[t] && existing.has(t));
     const res = ctx.deps.sheets.batchGet(id, tables.map(quoteSheet));
     books[key] = Object.fromEntries(tables.map((t, i) => [t, res[i]?.values ?? []]));
   }

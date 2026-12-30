@@ -37,15 +37,21 @@
  *   `{ id, rev, date, area, kind, student_id, course_id, restricted: true }`. Forzado con `kind = 'protocolo'`
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
  * - Pedir y dar acceso a lo reservado: `entrevistas_rules.ts`.
+ *
+ * `teacher_records`, `cases` y `workshops` tienen reglas propias, que se aplican antes que cualquier excepción de
+ * administración: `teacher_rules.ts`, `case_rules.ts` y `workshop_rules.ts`.
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { porAsignar, prepareAttendanceRecord, prepareCertificate } from './asistencia_rules';
+import { caseAuthorize, caseVisible, prepareCase } from './case_rules';
 import { conMiSolicitud, sellarCompartir, sinSolicitudes } from './entrevistas_rules';
 import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
 import { planAuthorize, preparePlan } from './plan_rules';
 import { esLectorDeNuevo, esNuevo, nuevoVisible, prepareSeccion, seccionPermitida } from './traspaso_rules';
 import { prepareResult, soloNotasDeResultado } from './results_rules';
+import { prepareTeacherRecord, teacherAuthorize, teacherVisible, usaLibro } from './teacher_rules';
+import { prepareWorkshop, workshopAuthorize, workshopVisible } from './workshop_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
@@ -64,6 +70,8 @@ const CONFIDENTIAL_TABLES = new Set(['student_events', 'evidences', 'plans']);
 /** Áreas cuyos planes contienen diagnósticos o situaciones familiares. */
 const SENSITIVE_PLAN_AREAS = new Set(['pie', 'convivencia']);
 const LEVELS = ['normal', 'area', 'restricted'];
+/** Tablas con reglas propias: ser administrador no da acceso por sí solo. */
+const REGLAS_PROPIAS = new Set(['teacher_records', 'cases', 'workshops']);
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -127,6 +135,7 @@ function redact(r: HeadlessRecord): HeadlessRecord {
 }
 
 function canReadTable(u: SessionClaims, table: string): boolean {
+  if (REGLAS_PROPIAS.has(table)) return usaLibro(u); // el filtro entrega solo lo de cada uno
   if (isAdmin(u)) return true;
   if (quick(u)) return table === 'student_events' || table === 'attendance' || table === 'evidences';
   switch (table) {
@@ -159,6 +168,9 @@ function canReadAgreement(u: SessionClaims, r: Record<string, unknown>, current?
 
 export function libroRecordFilter(u: SessionClaims, current?: AccessContext['current']): RecordFilter {
   return (table, r) => {
+    if (table === 'teacher_records') return teacherVisible(u, r, isAdmin(u) || inScope(u, courseOf(r)));
+    if (table === 'cases') return caseVisible(u, r);
+    if (table === 'workshops') return workshopVisible(u, r);
     if (table === 'course_sections' && esLectorDeNuevo(u.sub, r)) return r;
     if (!isAdmin(u) && !inScope(u, courseOf(r)) && !porAsignar(u, table, r)) return null;
     if (table === 'course_sections' && esNuevo(r) && !nuevoVisible(u.sub, u.courses.includes('*') || hasPerm(u, 'libro.edit_fichas'), r)) return null;
@@ -225,8 +237,18 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   }
   for (const [table, ids] of idsByTable) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
-    if (!writePerm(u, op.table)) return false;
     const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
+    if (REGLAS_PROPIAS.has(op.table)) {
+      const ok =
+        op.table === 'cases'
+          ? caseAuthorize(u, op, cur)
+          : op.table === 'workshops'
+            ? workshopAuthorize(u, op, cur)
+            : teacherAuthorize(u, op, cur, (course) => isAdmin(u) || inScope(u, course));
+      if (!ok) return false;
+      continue;
+    }
+    if (!writePerm(u, op.table)) return false;
     const reunion = authorizeReunion(u, op, cur, !!cur && inScope(u, courseOf(cur)));
     if (reunion !== undefined) {
       if (!reunion) return false;
@@ -278,6 +300,9 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.op === 'delete' || !op.data) return op;
     const data: Record<string, unknown> = { ...op.data };
     const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
+    if (op.table === 'teacher_records') return { ...op, data: prepareTeacherRecord(u, op, cur, ctx.year, new Date().toISOString()) };
+    if (op.table === 'cases') return { ...op, data: prepareCase(u, op, cur, ctx.year) };
+    if (op.table === 'workshops') return { ...op, data: prepareWorkshop(u, op, cur, ctx.year) };
     const authorField = AUTHOR_FIELD[op.table];
     if (authorField) data[authorField] = cur ? cur[authorField] : u.sub;
     if (op.table === 'student_events') {
