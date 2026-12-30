@@ -79,6 +79,19 @@
           "idPrefix": "lcf_",
           "indexColumns": ["id", "rev", "clave", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "student_health": {
+          "idPrefix": "shl_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "student_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
         }
       }
     },
@@ -202,6 +215,54 @@
         "results": {
           "idPrefix": "res_",
           "indexColumns": ["id", "rev", "course_id", "kind", "asignatura", "periodo", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "teacher_records": {
+          "idPrefix": "trc_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "course_id",
+            "asignatura",
+            "kind",
+            "periodo",
+            "author_id",
+            "visibility",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
+        },
+        "cases": {
+          "idPrefix": "cas_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "status",
+            "date",
+            "author_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
+        },
+        "workshops": {
+          "idPrefix": "wsh_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "taller_id",
+            "status",
+            "author_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
           "payload": true
         }
       }

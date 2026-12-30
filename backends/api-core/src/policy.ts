@@ -10,6 +10,7 @@
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
  * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`.
  * - `libro_config` (plantillas, firmantes, metas y normativas del Libro; sin datos de estudiantes): quien usa el Libro.
+ * - `student_health` (ficha de salud): completa para enfermería; «qué hacer» para quien ve al estudiante (`health_rules.ts`).
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
@@ -24,6 +25,7 @@ import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
+import { canReadHealth, healthAuthorize, healthVisible, prepareHealth } from './health_rules';
 import { preparePlanConfig, preparePlanTask } from './plan_rules';
 import { coversFor, normBirthday, normHours, prepareSuspension, sameBlock, validateSpaceBookingOverlaps } from './gestion_rules';
 
@@ -89,6 +91,7 @@ function canReadStudents(u: SessionClaims): boolean {
 function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
+  if (table === 'student_health') return canReadHealth(u);
   if (table.startsWith('pme_') || table.startsWith('plan_')) return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   if (table.startsWith('staffing_')) return anyPerm(u, ['core.dotacion']);
   if (table === 'libro_config') return anyPerm(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']);
@@ -101,7 +104,7 @@ function omit(r: HeadlessRecord, fields: string[]): HeadlessRecord {
   return out;
 }
 
-export function coreRecordFilter(u: SessionClaims): RecordFilter {
+export function coreRecordFilter(u: SessionClaims, current: AccessContext['current']): RecordFilter {
   const admin = isAdmin(u);
   const gestion = anyPerm(u, ['core.gestion_edit']);
   const userAdmin = anyPerm(u, ['core.users']);
@@ -113,6 +116,8 @@ export function coreRecordFilter(u: SessionClaims): RecordFilter {
       case 'students':
         if (!admin && !inScope(u, r.course_id)) return null;
         return fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS);
+      case 'student_health':
+        return healthVisible(u, r, current);
       case 'leave_requests':
         return gestion || r.user_id === u.sub ? r : null;
       case 'absences':
@@ -165,6 +170,10 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   }
   for (const [table, ids] of needed) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
+    if (op.table === 'student_health') {
+      if (!healthAuthorize(u, op, ctx)) return false;
+      continue;
+    }
     const perms = WRITE_PERM[op.table];
     if (perms && anyPerm(u, perms)) {
       if (op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports')) {
@@ -265,6 +274,7 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'plan_config' && op.op === 'delete') throw validation('El equipo del plan no se elimina: edítelo', { id: op.id });
     if (op.op === 'delete' || !op.data) return op;
     if (op.table === 'plan_config') return { ...op, data: preparePlanConfig(op.id, op.data) };
+    if (op.table === 'student_health') return { ...op, data: prepareHealth(op) };
     if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data) };
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };

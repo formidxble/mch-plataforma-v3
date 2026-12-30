@@ -22,6 +22,7 @@ export interface GasAppConfig {
   getActions?: RouterConfig['getActions'];
   prepareOps?: RouterConfig['prepareOps'];
   lockedCheck?: RouterConfig['lockedCheck'];
+  fullSyncTables?: RouterConfig['fullSyncTables'];
   /** Acciones propias que ejecuta `tareaDiaria()` (03:00, America/Santiago) con el usuario de sistema. */
   dailyActions?: string[];
 }
@@ -49,6 +50,7 @@ export function createGasApp(cfg: GasAppConfig) {
       ...(cfg.getActions ? { getActions: cfg.getActions } : {}),
       ...(cfg.prepareOps ? { prepareOps: cfg.prepareOps } : {}),
       ...(cfg.lockedCheck ? { lockedCheck: cfg.lockedCheck } : {}),
+      ...(cfg.fullSyncTables ? { fullSyncTables: cfg.fullSyncTables } : {}),
     });
   }
 

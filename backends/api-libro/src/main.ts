@@ -1,10 +1,12 @@
 /**
  * API_LIBRO · Cursos y estudiantes (DB_LIBRO_<AAAA>).
  * RBAC por curso y confidencialidad, evidencias en Drive, PIN de asistencia, años cerrados, IA anonimizada, correo y administración.
- * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba(), reabrirAnio() e instalarTriggers().
+ * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba(), reabrirAnio(), instalarTriggers() y medirCarga().
  */
-import { gasDrive, gasHttp, gasMail } from '../../shared/gas_adapters';
+import { gasCache, gasDrive, gasHttp, gasLock, gasMail, gasSheetsApi, systemClock } from '../../shared/gas_adapters';
 import { createGasApp } from '../../shared/gas_app';
+import { loadSchema } from '../../shared/schema';
+import { medirCarga as medir } from './medir';
 import { LIBRO_VERSION, libroService } from './service';
 
 const app = createGasApp({
@@ -21,3 +23,10 @@ export const emitirTokenPrueba = app.emitirTokenPrueba;
 export const reabrirAnio = app.reabrirAnio;
 export const tareaDiaria = app.tareaDiaria;
 export const instalarTriggers = app.instalarTriggers;
+
+/** Mide la carga y el guardado de notas y leccionario en una planilla temporal con datos inventados. */
+export function medirCarga() {
+  const r = medir({ sheets: gasSheetsApi(), cache: gasCache(), lock: gasLock(), clock: systemClock }, loadSchema(), gasDrive());
+  console.log(JSON.stringify(r, null, 2));
+  return r;
+}

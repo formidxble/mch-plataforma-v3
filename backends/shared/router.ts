@@ -90,6 +90,11 @@ export interface RouterConfig {
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
   /** `current`: registros vigentes de otras tablas del mismo libro, por si el acceso a un registro depende de otro. */
   recordFilter?: (user: SessionClaims, current: AccessContext['current']) => RecordFilter | undefined;
+  /**
+   * Tablas cuyo acceso depende de otra (p. ej. la ficha de salud, del curso actual del estudiante). Si algo cambió en el
+   * libro se entregan completas: una actualización parcial no avisaría que alguien ganó o perdió el acceso.
+   */
+  fullSyncTables?: string[];
   minSessionVer?: (sub: string) => number | null;
   /** Acciones propias del servicio, además de `health`, `sync`, `mutate` y `admin.diagnostico`. */
   actions?: Record<string, ActionDef>;
@@ -188,10 +193,14 @@ export function createRouter(cfg: RouterConfig) {
     const { year, fixed } = resolveActiveYear(props, cfg.schema, cfg.servedBooks, now);
     const books: Record<string, boolean> = {};
     const yearly: Record<string, Record<number, YearBookState>> = {};
+    const missingTables: Record<string, string[]> = {};
     for (const key of cfg.servedBooks) {
       const book = cfg.schema.books[key];
       if (!book) continue;
-      books[key] = !!props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
+      const id = props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
+      books[key] = !!id;
+      const missing = id ? tablesWithoutSheet(book, id) : [];
+      if (missing.length > 0) missingTables[key] = missing;
       if (book.sharding === 'yearly') yearly[key] = Object.fromEntries([year - 1, year, year + 1].map((y) => [y, yearBookState(book, y)]));
     }
     const auditBook = cfg.schema.books.DB_AUDIT;
@@ -206,6 +215,8 @@ export function createRouter(cfg: RouterConfig) {
         activeYearSet: fixed,
         calendarYear,
         books,
+        /** Pestañas del esquema que faltan crear en el año activo: hay que ejecutar `bootstrapSpreadsheets()`. */
+        missingTables,
         yearly,
         audit: audits[calendarYear] === true,
         audits,
@@ -216,6 +227,16 @@ export function createRouter(cfg: RouterConfig) {
         sessionCheck: !!props.get('DB_CORE_ID'),
       },
     };
+  }
+
+  function tablesWithoutSheet(book: BookDef, id: string): string[] {
+    try {
+      const titles = new Set(cfg.deps.sheets.getSheets(id).map((s) => s.title));
+      return Object.keys(book.tables).filter((t) => !titles.has(t));
+    } catch (err) {
+      logger.error(`[${cfg.service}] No se pudo abrir ${book.key}`, err);
+      return [];
+    }
   }
 
   function yearBookState(book: BookDef, year: number): YearBookState {
@@ -245,7 +266,9 @@ export function createRouter(cfg: RouterConfig) {
     const reader = currentReader(hb);
     guard(user, { action: 'sync', book, tables: tables as string[], current: reader.current, currentByIds: reader.currentByIds });
     const filter = cfg.recordFilter?.(user, reader.current);
-    const res = hb.sync({ sinceRev: (payload.sinceRev as number | undefined) ?? 0, tables: tables as string[], ...(filter ? { filter } : {}) });
+    let sinceRev = (payload.sinceRev as number | undefined) ?? 0;
+    if (sinceRev > 0 && (tables as string[]).some((t) => cfg.fullSyncTables?.includes(t)) && hb.getMeta().globalRev !== sinceRev) sinceRev = 0;
+    const res = hb.sync({ sinceRev, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
   }
 

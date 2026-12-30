@@ -25,6 +25,8 @@ const footer = [
   'function tareaDiaria() { return MCH.tareaDiaria(); }',
   'function instalarTriggers() { return MCH.instalarTriggers(); }',
 ].join('\n');
+/** Entradas que solo tiene un servicio. */
+const extra = { 'api-libro': ['medirCarga'] };
 
 for (const name of backends) {
   const dir = join(root, 'backends', name);
@@ -40,13 +42,13 @@ for (const name of backends) {
     target: 'es2019',
     charset: 'utf8',
     legalComments: 'none',
-    footer: { js: footer },
+    footer: { js: [footer, ...(extra[name] ?? []).map((fn) => `function ${fn}() { return MCH.${fn}(); }`)].join('\n') },
     logLevel: 'warning',
   });
   copyFileSync(join(dir, 'appsscript.json'), join(outdir, 'appsscript.json'));
 
   const code = readFileSync(join(outdir, 'Code.js'), 'utf8');
-  for (const fn of entrypoints) {
+  for (const fn of [...entrypoints, ...(extra[name] ?? [])]) {
     if (!code.includes(`function ${fn}(`)) throw new Error(`${name}: falta la entrada ${fn}`);
   }
   if (/\bSpreadsheetApp\s*\./.test(code)) throw new Error(`${name}: el bundle usa SpreadsheetApp`);

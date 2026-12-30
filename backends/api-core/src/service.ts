@@ -7,7 +7,7 @@ import { coreGestionActions, coreGetActions } from './gestion';
 import { saveCoursesOfYear } from './promotion';
 import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, coreLockedCheck, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.14.0';
+export const CORE_VERSION = '0.15.0';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
@@ -17,6 +17,7 @@ export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () =>
     recordFilter: coreRecordFilter,
     prepareOps: corePrepareOps,
     lockedCheck: coreLockedCheck,
+    fullSyncTables: ['student_health'],
     actions: {
       ...coreAuthActions(io.tokenInfo),
       ...coreGestionActions(io.drive),
