@@ -87,6 +87,7 @@ const APP_OF: Record<string, string> = {
   'Alertas y agenda': 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
   'Mi planificación': 'Clases y Material',
+  'Cronograma anual': 'Clases y Material',
   'Calendario Evaluaciones': 'Clases y Material',
   'Enviar material a copiar': 'Clases y Material',
   'Todos los ciclos': 'Clases y Material',

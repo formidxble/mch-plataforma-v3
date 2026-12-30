@@ -16,8 +16,10 @@ export const EVALUATION_TYPES = [
 export const typeLabel = (v: unknown) => EVALUATION_TYPES.find((t) => t.value === v)?.label ?? 'Evaluación';
 export const typeTone = (v: unknown) => EVALUATION_TYPES.find((t) => t.value === v)?.tone ?? 'eva-otra';
 
-/** Sobre este número de evaluaciones sumativas (no formativas) por curso y día se advierte. */
+/** Máximo de evaluaciones sumativas (no formativas) por curso y día, mientras UTP no fije otro (`reglasEvaluaciones.ts`). */
 export const MAX_SUMMATIVE_PER_DAY = 2;
+/** Largo máximo del título que acepta el servidor (`evaluation_rules.ts`). */
+export const MAX_TITULO = 120;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -76,10 +78,10 @@ export function summativeCount(evals: Rec[], courseId: string, date: string, exc
 }
 
 /** Días del mes en que algún curso supera el máximo de evaluaciones sumativas. */
-export function overloadedDays(evals: Rec[]): Set<string> {
+export function overloadedDays(evals: Rec[], max = MAX_SUMMATIVE_PER_DAY): Set<string> {
   const count = new Map<string, number>();
   for (const e of evals) if (e.tipo !== 'formativa') count.set(`${str(e.course_id)}|${str(e.date)}`, (count.get(`${str(e.course_id)}|${str(e.date)}`) ?? 0) + 1);
-  return new Set([...count].filter(([, n]) => n > MAX_SUMMATIVE_PER_DAY).map(([k]) => k.split('|')[1]!));
+  return new Set([...count].filter(([, n]) => n > max).map(([k]) => k.split('|')[1]!));
 }
 
 /** Asignaturas del catálogo para un curso del colegio (todas si el nivel no se reconoce). */

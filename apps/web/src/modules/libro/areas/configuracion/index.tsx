@@ -9,6 +9,7 @@ import { useApp } from '../../../../ui/context';
 import { Empty, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { Pestanas, useBase, type Base } from '../cartas/comun';
+import { Evaluaciones } from './Evaluaciones';
 import { Firmantes } from './Firmantes';
 import { Normativas } from './Normativas';
 import { PlantillasCartas } from './PlantillasCartas';
@@ -21,6 +22,7 @@ const PESTANAS: { id: string; label: string; Component: ComponentType<{ base: Ba
   { id: 'traspaso', label: 'Ficha de traspaso', Component: lazy(() => import('../traspaso/ConfigTraspaso')) },
   { id: 'firmantes', label: 'Firmantes', Component: Firmantes, clave: 'firmantes' },
   { id: 'normativas', label: 'Normativas', Component: Normativas },
+  { id: 'evaluaciones', label: 'Reglas de evaluaciones', Component: Evaluaciones, clave: 'evaluaciones' },
   { id: 'variables', label: 'Variables del Libro', Component: Variables, clave: 'variables' },
 ];
 
