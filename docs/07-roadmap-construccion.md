@@ -60,7 +60,7 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 4. Primer ingreso del administrador inicial; crear funcionarios (o importarlos) y validar `ROLE_PERMS` con el colegio.
 5. Migración con `scripts/migracion/importar.ts` y verificación de conteos por curso.
 6. Marcha blanca con un grupo piloto de cada perfil.
-7. Dominio `plataforma.colegiomarinadechile.cl` (CNAME a GitHub Pages) y aviso a la comunidad.
+7. Dominio `p3.colegiomarinadechile.cl` (CNAME a GitHub Pages) y aviso a la comunidad.
 8. Cerrar el acceso humano a las planillas antiguas y dejarlas como respaldo de solo lectura.
 
 **Decisiones pendientes con el colegio**
@@ -68,4 +68,4 @@ Plan incremental para construir la plataforma desde cero en un entorno limpio, e
 - **¿Cada docente ve su propia revisión de material?** Por ahora la revisión por docente (`material_reviews`) la ven solo UTP y admin, que la usan como pauta para conversar con cada docente. Si el colegio decide mostrársela al propio docente, basta con permitir en `materialRecordFilter` las revisiones donde `teacher_ids` incluya al usuario.
 - Ejecutar scripts de migración idempotente con los datos reales del colegio (en entorno local seguro, fuera de Git).
 - Pruebas E2E con Playwright (escritorio + móvil 390 px) cubriendo todos los perfiles (`admin`, `directivo_utp`, `convivencia`, `pie`, `docente`, `asistente_enfermeria`).
-- Despliegue en GitHub Pages (`plataforma.colegiomarinadechile.cl`) + publicación de las 3 Web Apps con `clasp` + marcha blanca + cierre de accesos humanos a las planillas antiguas.
+- Despliegue en GitHub Pages (`p3.colegiomarinadechile.cl`) + publicación de las 3 Web Apps con `clasp` + marcha blanca + cierre de accesos humanos a las planillas antiguas.
