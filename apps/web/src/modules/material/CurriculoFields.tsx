@@ -1,5 +1,7 @@
 /** Selectores curriculares compartidos (planificador y aporte de material): catálogo oficial de OA. */
 import { useState } from 'react';
+import { VINCULO_LABEL } from '../../lib/catalog';
+import { estandaresDeOas } from '../../lib/estandaresPlan';
 import { unidadLabel } from '../../lib/historialPlan';
 import { fmtPct, logroTono, periodoDia, UMBRAL_CRITICO } from '../../lib/informesMaterial';
 import { basePorReforzar, oasReutilizables } from '../../lib/oaPlanificacion';
@@ -43,18 +45,32 @@ interface OaPickerProps {
 export function OaPicker({ index, curso, asignatura, unidad, value, onChange, disabled, contexto }: OaPickerProps) {
   const [all, setAll] = useState(false);
   const [bajo, setBajo] = useState(false);
+  const [std, setStd] = useState('');
   if (!index) return <p className="muted">Cargando catálogo curricular…</p>;
   if (!curso || !asignatura) return <Empty>Elija curso y asignatura para ver sus Objetivos de Aprendizaje.</Empty>;
   const suyo = (o: { curso: string; asignatura: string }) => o.curso === curso && o.asignatura === asignatura;
-  const base = index.cat.oas.filter((o) => (suyo(o) ? all || !unidad || o.unidades.includes(unidad) || value.includes(o.id) : Boolean(contexto) && value.includes(o.id)));
+  const estandares = contexto ? estandaresDeOas(index.cat.oas.filter(suyo), index.std).sort((a, b) => a.std.codigo.localeCompare(b.std.codigo, 'es')) : [];
+  // Al elegir un estándar se ven todos los OA de la asignatura que tributan a él, sean o no de la unidad.
+  const filtro = estandares.find((e) => e.std.id === std);
+  const deEstandar = new Set(filtro?.oas.map((o) => o.oa.id));
+  const base = index.cat.oas.filter((o) => (filtro ? deEstandar.has(o.id) || value.includes(o.id) : suyo(o) ? all || !unidad || o.unidades.includes(unidad) || value.includes(o.id) : Boolean(contexto) && value.includes(o.id)));
   const hayLogro = Boolean(contexto) && base.some((o) => contexto!.logro.has(o.id));
   const list = bajo && hayLogro ? base.filter((o) => value.includes(o.id) || (contexto!.logro.get(o.id)?.logro ?? 100) < UMBRAL_CRITICO) : base;
   const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
   return (
     <>
       {contexto && !disabled ? <Reutilizar index={index} curso={curso} asignatura={asignatura} unidad={unidad} value={value} onChange={onChange} contexto={contexto} /> : null}
+      {estandares.length ? (
+        <Select
+          label="Buscar OA por estándar SIMCE"
+          value={filtro ? std : ''}
+          placeholder="Todos los estándares"
+          onChange={setStd}
+          options={estandares.map((e) => ({ value: e.std.id, label: `${e.std.codigo} · ${e.std.tema} (${index.cursoName(e.std.curso)}, ${e.oas.length} OA)` }))}
+        />
+      ) : null}
       <div className="row wrap">
-        {unidad ? <Check label="Mostrar todos los OA de la asignatura" checked={all} onChange={setAll} /> : null}
+        {unidad && !filtro ? <Check label="Mostrar todos los OA de la asignatura" checked={all} onChange={setAll} /> : null}
         {hayLogro ? <Check label={`Solo los de menor logro en el DIA (bajo ${UMBRAL_CRITICO} %)`} checked={bajo} onChange={setBajo} /> : null}
       </div>
       <div className="oa-pick" role="group" aria-label="Objetivos de Aprendizaje">
@@ -65,7 +81,7 @@ export function OaPicker({ index, curso, asignatura, unidad, value, onChange, di
             <span>
               {suyo(o) ? null : <strong>{`${index.cursoName(o.curso)} · ${index.asigName(o.asignatura)}: `}</strong>}
               {o.descripcion}
-              {o.estandares_simce.length ? <span className="muted small"> · SIMCE {o.estandares_simce.map((e) => index.std.get(e.id)?.codigo ?? e.id).join(', ')}</span> : null}
+              {contexto ? <OaEstandares index={index} oa={o} sugerencia={value.includes(o.id) ? contexto.sugerencias[o.id] : undefined} /> : o.estandares_simce.length ? <span className="muted small"> · SIMCE {o.estandares_simce.map((e) => index.std.get(e.id)?.codigo ?? e.id).join(', ')}</span> : null}
               {contexto ? <OaDatos id={o.id} contexto={contexto} /> : null}
             </span>
           </label>
@@ -73,6 +89,24 @@ export function OaPicker({ index, curso, asignatura, unidad, value, onChange, di
         {list.length === 0 ? <p className="muted">Sin OA para esta selección.</p> : null}
       </div>
     </>
+  );
+}
+
+/** A qué estándares tributa el OA y, si está elegido, su sugerencia para guías. */
+function OaEstandares({ index, oa, sugerencia }: { index: CatalogIndex; oa: CatalogIndex['cat']['oas'][number]; sugerencia?: string }) {
+  const es = estandaresDeOas([oa], index.std);
+  if (!es.length) return null;
+  const pruebas = [...new Set(es.map((e) => `${e.std.asignatura} ${index.cursoName(e.std.curso)}`))].join(', ');
+  return (
+    <span className="oa-tributa">
+      Tributa a SIMCE {pruebas}: {es.slice(0, 2).map((e) => `${e.std.codigo} ${e.std.tema} (${VINCULO_LABEL[e.oas[0]!.vinculo].toLowerCase()})`).join('; ')}
+      {es.length > 2 ? ` y ${es.length - 2} más` : ''}
+      {sugerencia ? (
+        <span>
+          <strong>Sugerencia para guías:</strong> {sugerencia}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

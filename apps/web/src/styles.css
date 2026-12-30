@@ -1101,6 +1101,47 @@ legend {
   background: var(--danger-bg);
   color: var(--danger);
 }
+.oa-tributa,
+.oa-tributa > span {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.oa-tributa > span {
+  color: var(--ink);
+}
+.oa-estandares {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.oa-estandares details {
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+}
+.oa-estandares summary {
+  cursor: pointer;
+}
+.oa-estandares p {
+  margin: 0.5rem 0 0;
+}
+.oa-estandares dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.6rem;
+  margin: 0.6rem 0 0;
+}
+.oa-estandares dt {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.oa-estandares dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+}
 .oa-reusar {
   display: grid;
   gap: 0.5rem;

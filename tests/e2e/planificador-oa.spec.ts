@@ -51,6 +51,34 @@ test.describe('planificar con los OA del catálogo, el historial y el DIA', () =
     await expect(page.getByRole('heading', { name: 'Objetivos de Aprendizaje (1)' })).toBeVisible();
   });
 
+  test('integra los estándares SIMCE: buscar OA, niveles, evaluación y sugerencia para guías', async ({ page, login, backend }) => {
+    await login('docente');
+    await page.goto('#/planificador');
+    await page.getByRole('button', { name: 'Nueva unidad' }).click();
+    await page.getByLabel('Título de la unidad').fill('Números hasta 100');
+    await page.getByLabel('Curso', { exact: true }).selectOption('1b');
+    await page.getByLabel('Asignatura', { exact: true }).selectOption('matematica');
+    await page.getByLabel('Buscar OA por estándar SIMCE').selectOption('sim_m4-num-01');
+    const oas = page.getByRole('group', { name: 'Objetivos de Aprendizaje' });
+    await expect(oas.getByRole('checkbox')).toHaveCount(6);
+    await oas.getByRole('checkbox', { name: /^OA 1:/ }).check();
+    await expect(oas.getByText('Sugerencia para guías:')).toHaveCount(1);
+    const est = page.getByRole('group', { name: 'Estándares SIMCE de la unidad' });
+    await est.getByText('M4-NUM-01').click();
+    await expect(est.getByText('Adecuado', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '+ Clase' }).click();
+    await page.getByLabel('Tomar la evaluación de un estándar SIMCE').selectOption('sim_m4-num-01|adecuado');
+    await page.getByLabel('Tomar una sugerencia para guías').selectOption('oa_1b_matematica_1');
+    await page.getByRole('button', { name: 'Guardar planificación' }).click();
+    await expect(page.getByText('Planificación guardada.')).toBeVisible();
+    const saved = backend.rows('DB_MATERIAL', 'unit_plannings').find((r) => r.title === 'Números hasta 100')!;
+    expect(saved.standards_simce).toEqual(['sim_m4-num-01']);
+    const clase = (saved.lessons as { evaluacion: string; actividades: string }[])[0]!;
+    expect(clase.evaluacion).toMatch(/^M4-NUM-01, nivel Adecuado: /);
+    expect(clase.actividades).toContain('Conteo hasta 100');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+
   test('desde Cobertura se abre una unidad con su curso y sus OA', async ({ page, login }) => {
     await login('docente');
     await page.goto('#/cobertura');

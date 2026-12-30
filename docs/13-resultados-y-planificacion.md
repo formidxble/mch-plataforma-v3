@@ -35,6 +35,9 @@ La lectura está en `apps/web/src/lib/informesMaterial.ts`.
 - **Trayectorias SIMCE → Camino al estándar:** resultado, eje más bajo, habilidades y OA con y sin material.
 - **Planificador:** cada OA muestra su logro DIA, el material disponible, sus estándares y en qué unidad se planificó
   antes. Los OA de una unidad se pueden tomar del programa o del historial, y un OA puede ser el objetivo de una clase.
+- **Planificador, estándares SIMCE:** los OA se pueden buscar por estándar; la unidad muestra a qué estándares tributa,
+  el tipo de vínculo, la habilidad, desde qué nivel se exige y qué pide cada nivel. En cada clase se puede tomar la
+  evaluación de un estándar y la sugerencia para guías de un OA. Lógica en `apps/web/src/lib/estandaresPlan.ts`.
 - **Cronograma anual:** los meses y clases previstas se pueden traer del año anterior.
 
 ## 4. Traer los datos
@@ -47,3 +50,12 @@ node scripts/migracion/importar.ts --tabla material_reports --archivo datos/conv
 
 El primer comando solo agrega materiales que no estaban en `datos/convertido/materials.json`: no toca los que ya se
 cargaron ni las reubicaciones hechas en la plataforma. Los identificadores son estables, así que repetir no duplica.
+
+## 5. OA por estándar
+
+Los 871 vínculos OA–estándar (421 OA, 155 estándares) están en `oa-catalog.json` y coinciden uno a uno, con su tipo de
+vínculo, con el Excel «OA por estándar» del sitio anterior. Las 421 sugerencias para guías de ese Excel están en
+`apps/web/public/catalogo/oa-sugerencias.json` (identificador del OA → texto).
+
+**Validación pendiente:** los vínculos vienen de la aplicación anterior y no se han cotejado con los PDF oficiales de los
+Estándares de Aprendizaje.

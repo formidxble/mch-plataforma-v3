@@ -1,4 +1,7 @@
 /** Módulo Clases y Material (carga diferida): mi planificación, banco por ciclo, buscador, currículo y SIMCE, cobertura, revisión UTP y reubicaciones. */
+import { estandaresDeOas, evaluacionDesdeEstandar, nivelesDe } from '../../lib/estandaresPlan';
+import type { Nivel } from '../../lib/trayectorias';
+import { EstandaresUnidad } from './EstandaresUnidad';
 import { useMemo, useState } from 'react';
 import { anonymize } from '../../lib/anonymize';
 import { displayName, lessonOptions } from '../../lib/banco';
@@ -136,6 +139,9 @@ function PlanEditor({ id }: { id: string }) {
   /** Estándares SIMCE de los OA elegidos (se recalculan al guardar). */
   const standards = index ? [...new Set(form.oas.flatMap((id) => index.oa.get(id)?.estandares_simce.map((e) => e.id) ?? []))].sort() : ((record?.standards_simce as string[] | undefined) ?? []);
 
+  const elegidos = index ? form.oas.flatMap((oid) => index.oa.get(oid) ?? []) : [];
+  const estandares = index ? estandaresDeOas(elegidos, index.std) : [];
+
   const previstas = sesionesDe(record ?? null);
   const mesesPrevistos = mesesDe(record ?? null);
   const meses = MESES_CLASES.filter((m) => mesesPrevistos.includes(m.n));
@@ -148,7 +154,7 @@ function PlanEditor({ id }: { id: string }) {
 
   const suggest = async () => {
     const prompt = anonymize(
-      `Propón una secuencia de ${Math.max(form.lessons.length, 4)} clases para la unidad "${form.title}" de ${asigLabel} en ${cursoLabel}, alineada a los OA ${form.oas.map((id) => { const o = index?.oa.get(id); return o ? `${o.codigo} (${o.descripcion})` : id; }).join('; ') || '(sin indicar)'}. Para cada clase: objetivo, actividades (inicio, desarrollo, cierre) y evaluación formativa. Formato breve en viñetas.`,
+      `Propón una secuencia de ${Math.max(form.lessons.length, 4)} clases para la unidad "${form.title}" de ${asigLabel} en ${cursoLabel}, alineada a los OA ${form.oas.map((id) => { const o = index?.oa.get(id); return o ? `${o.codigo} (${o.descripcion})` : id; }).join('; ') || '(sin indicar)'}${estandares.length ? `. Estándares SIMCE a los que apunta: ${estandares.slice(0, 8).map((e) => evaluacionDesdeEstandar(e.std, nivelesDe(e.std)[0]?.nivel ?? 'adecuado') || e.std.tema).join('; ')}` : ''}. Para cada clase: objetivo, actividades (inicio, desarrollo, cierre) y evaluación formativa. Formato breve en viñetas.`,
       [],
     );
     const res = await run(() => call<{ text: string }>('API_MATERIAL', 'ai.complete', { prompt, anonymized: true, purpose: 'planificacion' }));
@@ -174,16 +180,7 @@ function PlanEditor({ id }: { id: string }) {
       <Card title={`Objetivos de Aprendizaje (${form.oas.length})`}>
         <OaPicker index={index} curso={form.curso} asignatura={form.asignatura} unidad={form.unidad} value={form.oas} onChange={(oas) => set({ oas })} disabled={!editable} contexto={contexto} />
         {form.oas.length ? <p className="small muted">Seleccionados: {oaLabels.join(', ')}</p> : null}
-        {standards.length ? (
-          <div className="oa-tags">
-            <span className="small muted">Estándares SIMCE vinculados:</span>
-            {standards.map((sid) => (
-              <span key={sid} className="simce-chip static" title={index?.std.get(sid)?.tema}>
-                {index?.std.get(sid)?.codigo ?? sid}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        {index ? <EstandaresUnidad index={index} estandares={estandares} /> : null}
       </Card>
       <Card title={`Clases (${form.lessons.length}${previstas ? ` de ${previstas} previstas` : ''})`} actions={editable ? <button className="ghost" onClick={() => set({ lessons: [...form.lessons, { numero: form.lessons.length + 1, fecha_estimada: '', objetivo: '', actividades: '', evaluacion: '', material_ids: [] }] })}>+ Clase</button> : null}>
         {meses.length ? (
@@ -221,7 +218,29 @@ function PlanEditor({ id }: { id: string }) {
                 />
               ) : null}
             </div>
+            {editable && elegidos.some((o) => contexto.sugerencias[o.id]) ? (
+              <Select
+                label="Tomar una sugerencia para guías"
+                value=""
+                placeholder="Elegir OA…"
+                onChange={(v) => contexto.sugerencias[v] && setLesson(i, { actividades: [l.actividades.trim(), contexto.sugerencias[v]].filter(Boolean).join('\n') })}
+                options={elegidos.flatMap((o) => (contexto.sugerencias[o.id] ? [{ value: o.id, label: `${o.codigo} · ${contexto.sugerencias[o.id]}`.slice(0, 110) }] : []))}
+              />
+            ) : null}
             <TextArea label="Actividades" value={l.actividades} onChange={(v) => setLesson(i, { actividades: v })} rows={3} />
+            {editable && estandares.length ? (
+              <Select
+                label="Tomar la evaluación de un estándar SIMCE"
+                value=""
+                placeholder="Elegir estándar y nivel…"
+                onChange={(v) => {
+                  const [sid, nivel] = v.split('|');
+                  const e = estandares.find((x) => x.std.id === sid);
+                  if (e) setLesson(i, { evaluacion: [l.evaluacion.trim(), evaluacionDesdeEstandar(e.std, nivel as Nivel)].filter(Boolean).join(' / ') });
+                }}
+                options={estandares.flatMap(({ std }) => nivelesDe(std).map((n) => ({ value: `${std.id}|${n.nivel}`, label: `${std.codigo} · ${n.label}: ${n.texto}`.slice(0, 110) })))}
+              />
+            ) : null}
             <TextInput label="Evaluación" value={l.evaluacion} onChange={(v) => setLesson(i, { evaluacion: v })} />
             <Select
               label="Material del banco (opcional)"
