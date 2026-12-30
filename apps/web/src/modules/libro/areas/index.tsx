@@ -4,13 +4,15 @@
  * - Pestañas que un área agrega a la ficha del curso o del estudiante: una línea por pestaña.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
-import { can } from '../../../lib/nav';
+import { can, veApuntes } from '../../../lib/nav';
 import type { SessionUser } from '../../../lib/session';
 import type { Rec } from '../../../lib/sync';
 
 type Area = LazyExoticComponent<ComponentType<{ path: string }>>;
 
 const AREAS: Record<string, Area> = {
+  'notas': lazy(() => import('./notas')),
+  'leccionario': lazy(() => import('./leccionario')),
   'entrevistas': lazy(() => import('./entrevistas')),
   'asistencia': lazy(() => import('./asistencia')),
   'enfermeria': lazy(() => import('./enfermeria')),
@@ -33,11 +35,12 @@ export const areaDe = (path: string): Area | undefined => (path.startsWith('/lib
 export interface Pestana<P> {
   id: string;
   label: string;
-  visible: (u: SessionUser) => boolean;
+  visible: (u: SessionUser, year: number) => boolean;
   Component: LazyExoticComponent<ComponentType<P>>;
 }
 
 export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
+  { id: 'notas', label: 'Mis notas', visible: veApuntes, Component: lazy(() => import('./notas/PestanaCurso')) },
   { id: 'entrevistas', label: 'Entrevistas', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./entrevistas/Jefes')) },
   { id: 'planes', label: 'Planes', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./pie/PlanesCurso')) },
   { id: 'traspaso', label: 'Traspaso', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./traspaso/PestanaTraspaso')) },

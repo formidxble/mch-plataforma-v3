@@ -4,14 +4,15 @@
  * Datos 100 % ficticios sembrados en cada prueba.
  */
 import type { Page } from '@playwright/test';
-import { expect, test, todayParts } from './fixtures';
+import { abrirMas, expect, test, todayParts } from './fixtures';
 import { seedOrganizacion } from './organizacion-datos';
 
 /** Abre el menú en móvil (si corresponde) y elige una entrada del menú lateral. */
 async function menu(page: Page, label: string) {
   const toggle = page.getByRole('button', { name: 'Menú' });
   if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: label, exact: true }).click();
+  const nombre = await abrirMas(page, label);
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: nombre, exact: true }).click();
 }
 
 async function verComoDocente(page: Page) {
@@ -189,7 +190,10 @@ test.describe('perfil docente', () => {
       const toggle = page.getByRole('button', { name: 'Menú' });
       if (await toggle.isVisible()) await toggle.click();
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-      for (const label of ['Inicio y pendientes', 'Mi día', 'Mi semana', 'Pedir espacio', 'Permisos administrativos']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+      // Menú corto: seis entradas y «Más», que guarda el resto.
+      await expect(nav.locator('.nav-group').getByRole('link')).toHaveText(['Mi día', 'Mis cursos', 'Registrar', 'Planificación', 'Material', 'Permisos y espacios']);
+      await nav.getByRole('button', { name: 'Más', exact: true }).click();
+      for (const label of ['Mi semana', 'Pedir espacio', 'Estudiantes', 'Entrevistas', 'Calendario Evaluaciones']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Horarios', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Espacios', exact: true })).toHaveCount(0);
       await nav.getByRole('link', { name: 'Mi semana', exact: true }).click();

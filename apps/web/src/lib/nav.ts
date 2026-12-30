@@ -49,10 +49,16 @@ export interface NavItem {
   profile?: 'utp' | 'docente';
   /** Conteo o aviso junto al ítem del menú (lo calcula la aplicación; ver `modules/material/navBadges.ts`). */
   badge?: string;
+  /** Año activo desde el que existe para los docentes. UTP y administración la ven antes, para probarla. */
+  desde?: number;
   visible: (u: SessionUser) => boolean;
 }
 
 const all = () => true;
+
+/** Notas de apoyo y leccionario parten con el libro de 2027: antes, lo de marzo quedaría en el libro 2026. */
+export const APUNTES_DESDE = 2027;
+export const veApuntes = (u: Pick<SessionUser, 'role' | 'perms'>, year: number) => can(u, 'libro.course_events') && (year >= APUNTES_DESDE || can(u, 'libro.edit_fichas'));
 
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', profile: 'utp', visible: all },
@@ -82,6 +88,9 @@ export const NAV: NavItem[] = [
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
   { path: '/libro/panel', label: 'Alertas y agenda', app: 'libro', section: 'Más herramientas', icon: 'alertas', keywords: 'panel alertas indicadores agenda entrevistas acuerdos vencidos inasistencias reiteradas', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Más herramientas', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
+  // Apuntes opcionales del docente; el documento oficial es el libro de papel.
+  { path: '/libro/notas', label: 'Mis notas', app: 'libro', section: 'Mis apuntes', icon: 'notas', keywords: 'notas calificaciones planilla promedio apoyo', desde: APUNTES_DESDE, visible: (u) => can(u, 'libro.course_events') },
+  { path: '/libro/leccionario', label: 'Leccionario', app: 'libro', section: 'Mis apuntes', icon: 'leccionario', keywords: 'leccionario clases objetivo contenido qué se hizo', desde: APUNTES_DESDE, visible: (u) => can(u, 'libro.course_events') },
   // Funciones de la Trayectoria anterior (v1): cada área vive en `modules/libro/areas/<area>`.
   { path: '/libro/entrevistas', label: 'Entrevistas', app: 'libro', section: 'Seguimiento', icon: 'entrevistas', keywords: 'entrevistas agenda calendario apoderado citación firmadas profesores jefes metas informe', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/asistencia', label: 'Asistencia', app: 'libro', section: 'Seguimiento', icon: 'asistencia', keywords: 'asistencia mensual planilla justificada certificado médico control inasistencias atrasos', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.attendance_edit']) },
@@ -133,8 +142,33 @@ export const NAV: NavItem[] = [
   { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Plataforma', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
 ];
 
-export function navFor(u: SessionUser): NavItem[] {
-  return NAV.filter((i) => i.visible(u));
+export function navFor(u: SessionUser, year = Infinity): NavItem[] {
+  return NAV.filter((i) => i.visible(u) && (!i.desde || year >= i.desde || can(u, 'libro.edit_fichas')));
+}
+
+/** Menú corto del docente: lo de todos los días, igual en las tres aplicaciones. Lo demás queda en «Más». */
+const CORTO: { path: string; label: string; icon: string; tambien?: string[] }[] = [
+  { path: '/hoy', label: 'Mi día', icon: 'hoy' },
+  { path: '/cursos', label: 'Mis cursos', icon: 'cursos' },
+  { path: '/registro', label: 'Registrar', icon: 'registrar' },
+  { path: '/mi-planificacion', label: 'Planificación', icon: 'miplan' },
+  { path: '/banco', label: 'Material', icon: 'ciclos' },
+  { path: '/permisos', label: 'Permisos y espacios', icon: 'permisos-docente', tambien: ['/pedir-espacio'] },
+];
+
+export interface MenuCorto {
+  principal: { path: string; label: string; icon: string; tambien?: string[] }[];
+  mas: [string, NavItem[]][];
+}
+
+/** Solo para el perfil docente (`role`): Convivencia y PIE también usan la vista docente y necesitan su menú completo. */
+export function menuCorto(u: Pick<SessionUser, 'role'>, items: NavItem[]): MenuCorto | null {
+  if (u.role !== 'docente') return null;
+  const visibles = items.filter((i) => !i.hidden && i.app !== 'admin');
+  const principal = CORTO.filter((c) => visibles.some((i) => i.path === c.path));
+  // Actividades y el Libro tienen cada uno su «Inicio y pendientes»: aquí se ven juntos.
+  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path)).map((i) => (i.path === '/libro' ? { ...i, label: 'Inicio del Libro' } : i));
+  return { principal, mas: APPS.map((a): [string, NavItem[]] => [a.label, resto.filter((i) => i.app === a.id)]).filter(([, l]) => l.length > 0) };
 }
 
 /** Perfil de vista con que se arma el menú de Actividades: quien no gestiona el día siempre ve el perfil docente. */

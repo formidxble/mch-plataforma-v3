@@ -1,6 +1,6 @@
-import { ArrowLeft, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
@@ -97,7 +97,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
 export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const { user, info, logout, api, session, toast } = useApp();
   const path = useRoute();
-  const items = useMemo(() => navFor(user), [user]);
+  const items = useMemo(() => navFor(user, info.activeYear), [user, info.activeYear]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('mch.menu') === 'contraido');
   useEffect(() => sessionStorage.setItem('mch.menu', collapsed ? 'contraido' : 'abierto'), [collapsed]);
@@ -170,6 +170,14 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const activePath = items.reduce<string>((best, i) => ((path === i.path || (i.path !== '/hoy' && path.startsWith(`${i.path}/`))) && i.path.length > best.length ? i.path : best), '');
   const active = (p: string) => p === activePath;
 
+  const corto = useMemo(() => menuCorto(user, menuItems), [user, menuItems]);
+  const enCorto = (c: { path: string; tambien?: string[] }) => active(c.path) || !!c.tambien?.some(active);
+  const [mas, setMas] = useState(() => sessionStorage.getItem('mch.mas') === '1');
+  useEffect(() => sessionStorage.setItem('mch.mas', mas ? '1' : ''), [mas]);
+  // Si la página abierta está en «Más», el menú la muestra marcada.
+  const enMas = !!corto && !corto.principal.some(enCorto) && corto.mas.some(([, l]) => l.some((i) => active(i.path)));
+  const masAbierto = mas || enMas;
+
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   // En el pie del Libro de Clases la dirección y UTP aparecen como «Gestión», igual que en la plataforma anterior.
   const libroRole = user.role === 'admin' || user.role === 'directivo_utp' ? 'Gestión' : roleLabel;
@@ -224,7 +232,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             )}
           </div>
           <div className="side-body">
-            {apps.length > 1 ? (
+            {apps.length > 1 && !corto ? (
               <div className="side-apps" role="group" aria-label="Aplicación">
                 {apps.map((a) => (
                   <button key={a.id} className={a.id === shownApp ? 'active' : ''} aria-pressed={a.id === shownApp} onClick={() => setDrawerApp(a.id)}>
@@ -248,7 +256,22 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 <span>{appDef.primaryAction.label}</span>
               </button>
             ) : null}
-            {sections.map(([section, list]) => (
+            {corto ? (
+              <div className="nav-group">
+                {corto.principal.map((c) => (
+                  <a key={c.path} href={`#${c.path}`} onClick={() => setMenuOpen(false)} className={enCorto(c) ? 'active' : ''} aria-current={enCorto(c) ? 'page' : undefined} title={c.label}>
+                    <NavIcon name={c.icon} />
+                    <span>{c.label}</span>
+                  </a>
+                ))}
+                <button type="button" className="nav-mas" aria-expanded={masAbierto} onClick={() => setMas(!masAbierto)} title="Más">
+                  <NavIcon name="mas" />
+                  <span>Más</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+            {(corto ? (masAbierto ? corto.mas : []) : sections).map(([section, list]) => (
               <div key={section || 'menu'} className="nav-group">
                 {section ? <h3>{section}</h3> : null}
                 {list.map((i) => (

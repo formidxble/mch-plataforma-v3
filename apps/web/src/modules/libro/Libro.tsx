@@ -137,7 +137,7 @@ function useCardCtx(agreements: Rec[], evidences: Rec[] = []): CardCtx {
 }
 
 function Curso({ id }: { id: string }) {
-  const { user, sync, run } = useApp();
+  const { user, info, sync, run } = useApp();
   const tables = visibleTables(user);
   const core = useTables(['courses', 'users']);
   const libro = useTables(tables);
@@ -172,9 +172,9 @@ function Curso({ id }: { id: string }) {
     ...(tables.includes('course_events') ? [{ id: 'paneo', label: 'Paneo y reuniones' }] : []),
     ...(tables.includes('agreements') ? [{ id: 'acuerdos', label: 'Acuerdos' }] : []),
     ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos y DIA' }] : []),
-    ...PESTANAS_CURSO.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
+    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear)).map(({ id: t, label }) => ({ id: t, label })),
   ];
-  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user))?.Component;
+  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user, info.activeYear))?.Component;
 
   const empezar = (m: 'A' | 'T') => {
     setTab('resumen');
@@ -416,9 +416,9 @@ function Estudiante({ id }: { id: string }) {
         ]
       : []),
     ...(!quick && (info.archivedYears ?? []).length ? [{ id: 'historial', label: 'Años anteriores' }] : []),
-    ...PESTANAS_ESTUDIANTE.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
+    ...PESTANAS_ESTUDIANTE.filter((p) => p.visible(user, info.activeYear)).map(({ id: t, label }) => ({ id: t, label })),
   ];
-  const Extra = PESTANAS_ESTUDIANTE.find((p) => p.id === tab && p.visible(user))?.Component;
+  const Extra = PESTANAS_ESTUDIANTE.find((p) => p.id === tab && p.visible(user, info.activeYear))?.Component;
 
   if (!s && !studentsT.loading) return <Page title="Estudiante">{<Empty>No se encontró el estudiante o no está en sus cursos.</Empty>}</Page>;
   const flags = obj(s?.flags);

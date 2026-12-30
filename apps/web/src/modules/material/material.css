@@ -2543,6 +2543,13 @@ i.gapdot {
 .mt-map-detail .mt-timeline {
   width: 100%;
 }
+/* Un nombre de escalera largo se parte en líneas: si no, en el teléfono ensancha toda la página. */
+.mt-page .mt-map-detail > .mt-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+}
 .mt-map-detail .mt-std-card-head {
   width: 100%;
 }
