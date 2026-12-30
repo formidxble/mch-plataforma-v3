@@ -4,6 +4,8 @@ import { cursosDeNivel, nivelDeCurso } from '../../lib/catalog';
 import { bloquesDe, fechasDeClase } from '../../lib/clasesHorario';
 import { clasesPlan, copiaDePlan, correrClases, porCorrer, type ClasePlan } from '../../lib/copiarPlan';
 import { formatDate, todayIso } from '../../lib/dates';
+import { anioEscolar } from '../../lib/libroAsistencia';
+import { configDe } from '../../lib/libroConfig';
 import { catalogCourseFor, subjectsForCourse } from '../../lib/evaluaciones';
 import { newId, type Rec } from '../../lib/sync';
 import { str, useApp, useOnce, useTables } from '../../ui/context';
@@ -15,12 +17,14 @@ const SIN: Rec[] = [];
 
 /** Horario y calendario del año activo. */
 function useHorario() {
-  const core = useTables(['courses']);
+  const { info } = useApp();
+  const core = useTables(['courses', 'variables', 'libro_config']);
   const g = useTables(['schedule_blocks', 'school_weeks', 'class_suspensions']);
   const { index, error } = useCatalog();
   const courses = useMemo(() => (core.data.courses ?? SIN).filter((c) => c.status !== 'inactivo').sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name), 'es')), [core.data.courses]);
+  const sinClases = useMemo(() => anioEscolar(core.data.variables ?? SIN, info.activeYear, configDe(core.data.libro_config, 'calendario')).sinClases, [core.data.variables, core.data.libro_config, info.activeYear]);
   const bloques = (userId: string, curso: Rec | undefined, asignatura: string) => (curso && index ? bloquesDe(g.data.schedule_blocks ?? SIN, { userId, courseId: curso.id, asignatura, catalogo: subjectsForCourse(index.cat, curso) }) : []);
-  const fechas = (userId: string, curso: Rec | undefined, asignatura: string, desde: string, cuantas: number) => fechasDeClase(bloques(userId, curso, asignatura), { weeks: g.data.school_weeks ?? SIN, suspensions: g.data.class_suspensions ?? SIN }, desde, cuantas);
+  const fechas = (userId: string, curso: Rec | undefined, asignatura: string, desde: string, cuantas: number) => fechasDeClase(bloques(userId, curso, asignatura), { weeks: g.data.school_weeks ?? SIN, suspensions: g.data.class_suspensions ?? SIN, sinClases }, desde, cuantas);
   return { index, courses, bloques, fechas, listo: !!index && !core.loading && !g.loading, error: core.error ?? g.error ?? error };
 }
 

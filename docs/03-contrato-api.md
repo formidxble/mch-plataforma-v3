@@ -11,7 +11,7 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
   - `GET ?action=health` → `{ ok: true, service, version, time }`
   - `GET ?action=public.webFeed` *(solo `API_CORE`)* → feed público cacheado para `colegiomarinadechile.cl` (sin PII).
   - `GET ?action=public.cursos` *(`API_CORE` 0.17.0)* → `{ cursos: [{ id, nombre }] }`, en caché.
-  - `GET ?action=public.evaluaciones&curso=crs_…` *(`API_LIBRO` 0.10.0)* → `{ year, curso, evaluaciones: [{ fecha, asignatura, tipo }] }`, en caché 20 minutos. **Nunca** título, notas ni autor. La página es `#/evaluaciones-curso/<curso>`, sin sesión.
+  - `GET ?action=public.evaluaciones&curso=crs_…` *(`API_LIBRO` 0.10.0)* → `{ year, curso, evaluaciones: [{ fecha, asignatura, tipo }] }`, en caché 20 minutos. **Nunca** título, notas ni autor. Solo las usa `npm run build:familias` para armar las páginas estáticas `evaluaciones/<curso>.html`; las familias no consultan a Google.
 
 ### Solicitud estándar (`POST`)
 ```json

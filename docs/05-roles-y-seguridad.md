@@ -76,7 +76,7 @@ Para el resto no hay rastro de apuntes ni de casos: `sync` no entrega un redacta
 - **Panel directivo:** no agrega permisos. Los casos se muestran como número y solo con `libro.protocolos`.
 - **Noticias** (`lcf_noticia_…`): las ve todo funcionario; no se escriben datos de estudiantes.
 - **Avisos a las familias:** la plataforma no envía correos a apoderados. Abre un borrador en el Gmail de la persona, con copia oculta.
-- **Vista pública de evaluaciones:** cualquiera con la dirección ve curso, fecha, asignatura y tipo. Nada más sale sin sesión.
+- **Evaluaciones para las familias:** páginas estáticas en `evaluaciones/`, con curso, fecha, asignatura y tipo. Se arman al publicar la web y dos veces al día, solo si el repositorio tiene la variable `EVALUACIONES_FAMILIAS` con el valor `si`. Para quitarlas, se borra la variable y se vuelve a ejecutar «Publicar frontend».
 
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:

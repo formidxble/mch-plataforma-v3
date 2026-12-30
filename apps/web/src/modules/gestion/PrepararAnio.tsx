@@ -7,6 +7,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { DIAS, MATRIX_CATS, dayNum } from '../../lib/horarios';
 import { aplicarLotes } from '../../lib/lotes';
+import { fechasOficiales, OFICIALES } from '../../lib/calendarioOficial';
 import { can } from '../../lib/nav';
 import { copiarPermanente, erroresFechas, esFinDeSemana, fechasDe, planSemanas, pmePendiente, vigenteAlCierre, type FechasAnio, type Receso } from '../../lib/prepararAnio';
 import { dayMonth } from '../../lib/semanas';
@@ -111,6 +112,7 @@ function useEnvio(g: Books) {
 
 function Semanas({ g, origen }: { g: Books; origen: number }) {
   const year = g.active;
+  const oficial = OFICIALES[year];
   const actuales = g.book('school_weeks', year);
   const [f, setF] = useState<FechasAnio>(() => fechasDe(actuales));
   const [quitar, setQuitar] = useState(false);
@@ -134,6 +136,17 @@ function Semanas({ g, origen }: { g: Books; origen: number }) {
         Escribe las fechas del calendario escolar oficial de {year}. Después cada semana se puede corregir en la pestaña «Semanas lectivas».
         {before?.inicio ? ` Como referencia, ${origen} fue del ${dayMonth(before.inicio)} al ${dayMonth(before.termino)}.` : ''}
       </p>
+      {oficial ? (
+        <p className="sm">
+          Calendario oficial del Biobío (<a href={oficial.url} target="_blank" rel="noopener noreferrer">resolución</a>):{' '}
+          <button type="button" className="btn sm" onClick={() => setF(fechasOficiales(oficial, true))}>
+            Con jornada completa
+          </button>{' '}
+          <button type="button" className="btn sm" onClick={() => setF(fechasOficiales(oficial, false))}>
+            Sin jornada completa
+          </button>
+        </p>
+      ) : null}
       <div className="prep-row">
         <Fld label="Primer día de clases">{(id) => <input id={id} type="date" value={f.inicio} onChange={(e) => set('inicio')(e.target.value)} />}</Fld>
         <Fld label="Inicio del segundo semestre">{(id) => <input id={id} type="date" value={f.semestre2} onChange={(e) => set('semestre2')(e.target.value)} />}</Fld>

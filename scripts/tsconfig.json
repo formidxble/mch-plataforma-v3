@@ -3,7 +3,7 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "types": ["node"],
-    "lib": ["ES2022"]
+    "lib": ["ES2022", "DOM"]
   },
-  "include": ["migracion/**/*.ts", "catalogo/**/*.ts"]
+  "include": ["migracion/**/*.ts", "catalogo/**/*.ts", "familias/**/*.ts"]
 }

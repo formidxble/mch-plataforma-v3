@@ -99,9 +99,11 @@ export function Evaluaciones() {
             <button className="mt-btn sm" onClick={() => copy(calendarText(inCalMonth, { month: calMonth, courseName, subjectName, ...(course ? { course } : {}) }), 'Calendario copiado.')}>
               <Copy size={14} aria-hidden="true" /> Copiar texto
             </button>
-            <button className="mt-btn sm" title="Muestra solo fecha, asignatura y tipo de evaluación" onClick={() => copy(enlacePublico(window.location.href, course), course ? `Enlace de ${courseName(course)} copiado.` : 'Enlace copiado: la familia elige el curso.')}>
-              <Link2 size={14} aria-hidden="true" /> Enlace para familias
-            </button>
+            {import.meta.env.VITE_EVALUACIONES_FAMILIAS === 'si' ? (
+              <button className="mt-btn sm" title="Muestra solo fecha, asignatura y tipo de evaluación" onClick={() => copy(enlacePublico(window.location.href, course), course ? `Enlace de ${courseName(course)} copiado.` : 'Enlace copiado: la familia elige el curso.')}>
+                <Link2 size={14} aria-hidden="true" /> Enlace para familias
+              </button>
+            ) : null}
             <button className="mt-btn sm" onClick={() => window.print()}>
               <Printer size={14} aria-hidden="true" /> Imprimir
             </button>

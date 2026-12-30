@@ -1,5 +1,6 @@
 /** Control de asistencia: días sin tomar por curso, calendario de clases del año y cargas desde Excel. */
 import { useMemo, useState } from 'react';
+import { configOficial, OFICIALES } from '../../../../lib/calendarioOficial';
 import { formatDate } from '../../../../lib/dates';
 import { chunks } from '../../../../lib/csv';
 import { controlCurso, fechasTexto, nombreMes, opsTodosPresentes, type ControlCurso } from '../../../../lib/libroAsistencia';
@@ -130,6 +131,11 @@ function Calendario({ d }: { d: Datos }) {
     setBusy(false);
     return r;
   };
+  const oficial = OFICIALES[d.anio.year];
+  const usarOficial = (jec: boolean) => {
+    const { dias, ...fechas } = configOficial(oficial!, jec, d.anio.sinClases);
+    return guardar({ ...fechas, dias_sin_clases: lista(dias) }, 'Calendario oficial guardado.');
+  };
   const conFeriados = (m: Map<string, string>) => guardar({ dias_sin_clases: lista(m) }, 'Días sin clases actualizados.');
   const total = Number(f.total);
   return (
@@ -165,6 +171,19 @@ function Calendario({ d }: { d: Datos }) {
           <strong>{d.anio.total}</strong> días de clases{d.anio.definido ? '' : ' (valor por defecto: dirección debe confirmarlo)'}, del {formatDate(d.anio.inicio)} al {formatDate(d.anio.termino)}.
         </p>
       )}
+      {admin && oficial && !edita ? (
+        <div className="lib-filtros">
+          <span className="small">
+            Calendario oficial del Biobío (<a href={oficial.url} target="_blank" rel="noopener noreferrer">resolución</a>):
+          </span>
+          <button type="button" className="lib-btn sm" disabled={busy} onClick={() => void usarOficial(true)}>
+            Usar con jornada completa (hasta el {formatDate(oficial.termino.jec)})
+          </button>
+          <button type="button" className="lib-btn sm" disabled={busy} onClick={() => void usarOficial(false)}>
+            Usar sin jornada completa (hasta el {formatDate(oficial.termino.sinJec)})
+          </button>
+        </div>
+      ) : null}
       <h3 className="lib-h2">Feriados y días sin clases de todo el colegio</h3>
       <Table
         empty="Sin feriados cargados: esos días aparecerán como «sin tomar»."

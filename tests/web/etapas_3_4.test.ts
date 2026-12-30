@@ -20,7 +20,10 @@ import { nombreLegal, nombreLista } from '../../apps/web/src/lib/libroRegistro';
 import { faltaNoticia, noticiasEn, opNoticia } from '../../apps/web/src/lib/noticias';
 import { evaluaciones, operacion, salidas, seguimiento } from '../../apps/web/src/lib/panelDirectivo';
 import { completarPlano, enPuesto, leerPlano, limpiar, redimensionar, sentar, sinPuesto } from '../../apps/web/src/lib/planoSala';
-import { enlacePublico, esPublica, evaluacionesPorDia, leerPublico } from '../../apps/web/src/lib/publico';
+import { configOficial, fechasOficiales, OFICIALES, sinClasesOficial } from '../../apps/web/src/lib/calendarioOficial';
+import { feriadosDe } from '../../apps/web/src/lib/diasHabiles';
+import { semanasDe } from '../../apps/web/src/lib/prepararAnio';
+import { enlacePublico, evaluacionesPorDia, paginaCurso, paginaIndice } from '../../apps/web/src/lib/publico';
 import { adultosDe, faltaSalida, jornadaDe, leerSalida, opSalida, ponerAutorizacion, salidaVacia, vuelveARevision } from '../../apps/web/src/lib/salidasPedagogicas';
 import { MemoryStore } from '../../apps/web/src/lib/store';
 import { SyncClient, type Rec } from '../../apps/web/src/lib/sync';
@@ -275,17 +278,43 @@ describe('panel directivo', () => {
   });
 });
 
-describe('vista de las familias', () => {
-  it('dirección, orden y consulta sin credenciales', async () => {
-    expect([esPublica('#/evaluaciones-curso'), esPublica('#/evaluaciones-curso/crs_1a'), esPublica('#/evaluaciones')]).toEqual([true, true, false]);
-    expect(enlacePublico('https://x.example/#/evaluaciones', 'crs_1a')).toBe('https://x.example/#/evaluaciones-curso/crs_1a');
+describe('páginas de evaluaciones para las familias', () => {
+  it('dirección por curso y orden por día', () => {
+    expect(enlacePublico('https://x.example/#/evaluaciones', 'crs_1a')).toBe('https://x.example/evaluaciones/1a.html');
+    expect(enlacePublico('https://x.example/sub/#/evaluaciones')).toBe('https://x.example/sub/evaluaciones/');
     expect(evaluacionesPorDia([{ fecha: '2027-05-06', asignatura: 'a', tipo: 'p' }, { fecha: HOY, asignatura: 'b', tipo: 'p' }]).map((x) => x.fecha)).toEqual([HOY, '2027-05-06']);
-    let pedido: [string, RequestInit | undefined] | undefined;
-    const fetcher = (async (u: string, o?: RequestInit) => ((pedido = [u, o]), new Response(JSON.stringify({ ok: true, data: { cursos: [] } })))) as unknown as typeof fetch;
-    expect(await leerPublico('https://x.example/exec', { action: 'public.cursos' }, fetcher)).toEqual({ cursos: [] });
-    expect(pedido![0]).toBe('https://x.example/exec?action=public.cursos');
-    expect(pedido![1]?.credentials).toBe('omit');
-    await expect(leerPublico('https://x.example/exec', {}, (async () => new Response('{"ok":false}')) as unknown as typeof fetch)).rejects.toThrow();
+  });
+  it('sin scripts, con el texto escapado y lo pasado aparte', () => {
+    const html = paginaCurso({ id: 'crs_1a', nombre: '1° <b>A' }, [{ fecha: '2027-04-10', asignatura: 'ingles', tipo: 'control' }, { fecha: '2027-05-10', asignatura: 'matematica', tipo: 'prueba' }], HOY);
+    expect(html).toContain('1° &#60;b&#62;A');
+    expect(html).not.toMatch(/<script|<b>/);
+    const [antes, despues] = html.split('<details>');
+    expect(antes).toContain('<strong>Matemática</strong><span>Prueba escrita</span>');
+    expect(antes).not.toContain('Inglés');
+    expect(despues).toContain('Inglés');
+    expect(paginaIndice([{ id: 'crs_1a', nombre: '1° A' }], HOY)).toContain('<a href="1a.html">1° A</a>');
+  });
+});
+
+describe('calendario oficial del Biobío 2027', () => {
+  const c = OFICIALES[2027]!;
+  it('cumple las 38 y 40 semanas mínimas de la resolución', () => {
+    const lectivas = (jec: boolean) => semanasDe(fechasOficiales(c, jec)).filter((w) => w.tipo === 'lectiva').length;
+    expect([lectivas(true), lectivas(false)]).toEqual([38, 40]);
+  });
+  it('conserva los días del colegio y cuenta los días de clases', () => {
+    const r = configOficial(c, true, new Map([['2027-08-20', 'Aniversario']]));
+    expect(r.dias.get('2027-08-20')).toBe('Aniversario');
+    expect(r).toMatchObject({ inicio_clases: '2027-03-03', termino_clases: '2027-12-03' });
+    expect(configOficial(c, true, new Map()).dias_totales_clases - r.dias_totales_clases).toBe(1);
+  });
+  it('el receso no es feriado, salvo el feriado que cae dentro', () => {
+    const f = feriadosDe(sinClasesOficial(c));
+    expect([f.has('2027-07-05'), f.has('2027-07-19'), f.has('2027-07-16'), f.has('2027-09-17')]).toEqual([false, false, true, true]);
+  });
+  it('repartir clases salta los feriados', () => {
+    const lunes: Rec = { id: 'b', rev: 1, user_id: 'u', course_id: 'crs_1a', type: 'clase', day: 1, start: '08:00', end: '09:30' };
+    expect(fechasDeClase([lunes], { weeks: [], suspensions: [], sinClases: sinClasesOficial(c) }, '2027-06-14', 3)).toEqual(['2027-06-14', '2027-07-26', '2027-08-02']);
   });
 });
 

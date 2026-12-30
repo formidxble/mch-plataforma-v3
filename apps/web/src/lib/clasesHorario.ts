@@ -12,6 +12,8 @@ export interface FuenteHorario {
   blocks: Rec[];
   weeks: Rec[];
   suspensions: Rec[];
+  /** Feriados y días sin clases de todo el colegio (`anioEscolar`). */
+  sinClases?: ReadonlyMap<string, string>;
 }
 
 /** Bloques de clase de esa persona en ese curso y asignatura (el horario guarda la asignatura como texto libre). */
@@ -24,6 +26,7 @@ export function fechasDeClase(bloques: Rec[], f: Omit<FuenteHorario, 'blocks'>, 
   if (!bloques.length || !desde) return out;
   const fin = addDays(desde, 366);
   for (let d = desde; out.length < cuantas && d < fin; d = addDays(d, 1)) {
+    if (f.sinClases?.has(d)) continue;
     const semana = schoolWeek(f.weeks, d);
     // Sin calendario cargado no se descarta nada; con calendario, el receso no tiene clases.
     if (f.weeks.length && !semana?.lectiva) continue;

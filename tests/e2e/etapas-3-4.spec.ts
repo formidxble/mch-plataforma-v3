@@ -271,24 +271,20 @@ test.describe('etapas 3 y 4', () => {
   });
 });
 
-test.describe('evaluaciones para las familias', () => {
+test.describe('calendario oficial', () => {
   test.use({ momento: { today: HOY, activeYear: 2027 } });
-  test('sin cuenta: elige el curso y ve solo fecha, asignatura y tipo', async ({ page, backend }) => {
-    backend.seed('DB_LIBRO', 'evaluations', [
-      { id: 'evl_1', date: '2027-05-10', course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', titulo: 'Título interno', notas: 'Nota interna', oas: [], author_id: 'usr_docente' },
-      { id: 'evl_2', date: '2027-04-10', course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', titulo: 'Pasada', notas: '', oas: [], author_id: 'usr_docente' },
-    ]);
-    const pedidos: string[] = [];
-    page.on('request', (r) => pedidos.push(r.url()));
-    const respuestas: string[] = [];
-    page.on('response', async (r) => r.url().includes('e2e.invalid') && respuestas.push(await r.text()));
-    await page.goto('/#/evaluaciones-curso');
-    await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
-    await expect(page.getByRole('main')).toContainText('Matemática');
-    await expect(page.getByRole('listitem').filter({ hasText: 'Prueba' }).first()).toBeVisible();
-    await foto(page, 'familias');
-    await page.getByRole('button', { name: 'Ver las anteriores' }).click();
-    expect(respuestas.join()).not.toMatch(/interno|interna|usr_docente/);
-    expect(pedidos.some((u) => /accounts\.google|Shell/.test(u))).toBe(false);
+  test('UTP lo carga con un clic en Asistencia → Control y en Preparar año', async ({ page, login, backend }) => {
+    await login('utp');
+    await page.goto('./#/libro/asistencia/control');
+    await page.getByRole('button', { name: /Usar con jornada completa/ }).click();
+    await expect(page.getByText('Calendario oficial guardado.')).toBeVisible();
+    const cal = backend.rows('DB_CORE', 'libro_config').find((x) => x.id === 'lcf_calendario')!;
+    expect(cal).toMatchObject({ inicio_clases: '2027-03-03', termino_clases: '2027-12-03' });
+    await foto(page, 'calendario');
+    await page.goto('./#/preparar-anio');
+    await page.getByRole('button', { name: 'Con jornada completa' }).click();
+    await expect(page.getByLabel('Inicio del segundo semestre')).toHaveValue('2027-07-21');
+    await expect(page.getByText('38 semanas de clases')).toBeVisible();
+    await foto(page, 'preparar');
   });
 });
