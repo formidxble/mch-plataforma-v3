@@ -23,6 +23,10 @@ export const IMPORTS: { table: string; label: string; service: Service; prefix: 
   { table: 'attendance', label: 'Asistencia', service: 'API_LIBRO', prefix: 'att_', year: true },
   { table: 'materials', label: 'Banco de material', service: 'API_MATERIAL', prefix: 'mat_' },
   { table: 'unit_plannings', label: 'Planificaciones', service: 'API_MATERIAL', prefix: 'upl_' },
+  { table: 'plan_history', label: 'Historial de planificaciones', service: 'API_MATERIAL', prefix: 'plh_' },
+  { table: 'plan_history_detail', label: 'Detalle de planificaciones', service: 'API_MATERIAL', prefix: 'phd_' },
+  { table: 'plan_expectations', label: 'Expectativas de planificación', service: 'API_MATERIAL', prefix: 'pxp_' },
+  { table: 'material_reports', label: 'Resultados SIMCE y DIA (agregados)', service: 'API_MATERIAL', prefix: 'rpt_' },
 ];
 
 /** Tablas de la DOTACIÓN en el orden en que se cargan (los docentes antes que sus asignaciones). */

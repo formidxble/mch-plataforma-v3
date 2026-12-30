@@ -9,14 +9,14 @@
  * - CSV (coma, punto y coma o tabulador) o JSON con los campos del esquema (`docs/02`).
  * - `--ids rut|email`: asigna `id` estables sin exponer el RUT ni el correo en el identificador; el mapa
  *   queda en `datos/mapa-ids.json` (local) para que reimportar no duplique.
- * - Lotes de 500 vía `admin.importBatch` (idempotente: lo que no cambió no se reescribe).
+ * - Lotes de hasta 500 registros y 3 MB vía `admin.importBatch` (se omite lo que no cambió).
  * - `--conteo`: solo cuenta registros por curso en el servidor (verificación cruzada previa al corte).
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
-import { chunks, toRecords } from '../../apps/web/src/lib/csv.ts';
+import { toRecords } from '../../apps/web/src/lib/csv.ts';
 import schema from '../../schemas/headless-tables.json' with { type: 'json' };
 
 type Service = 'API_CORE' | 'API_LIBRO' | 'API_MATERIAL';
@@ -86,6 +86,28 @@ function assignIds(records: Record<string, unknown>[], prefix: string, by: 'rut'
   return created;
 }
 
+/** Incluye el token, el resto del mensaje y las comas entre registros. El límite se mide en bytes UTF-8. */
+function importBatches(records: Record<string, unknown>[], table: string, year?: number) {
+  const empty = { action: 'admin.importBatch', token: process.env.MCH_TOKEN, payload: { table, records: [], year } };
+  const available = 3_000_000 - Buffer.byteLength(JSON.stringify(empty));
+  const batches: Record<string, unknown>[][] = [];
+  let batch: Record<string, unknown>[] = [];
+  let bytes = 0;
+  for (const [i, record] of records.entries()) {
+    const size = Buffer.byteLength(JSON.stringify(record));
+    if (size > available) fail(`Registro ${i + 1} demasiado grande para una petición de 3 MB`);
+    if (batch.length === 500 || bytes + 1 + size > available) {
+      if (batch.length) batches.push(batch);
+      batch = [];
+      bytes = 0;
+    }
+    bytes += size + (batch.length ? 1 : 0);
+    batch.push(record);
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 async function main() {
   const table = args.tabla ?? fail('Indique --tabla');
   const { service, prefix, yearly } = locate(table);
@@ -93,10 +115,14 @@ async function main() {
   if (yearly && !year) fail(`La tabla ${table} es anual: indique --anio`);
 
   if (args.conteo) {
+    if (table === 'plan_history_detail') fail('El detalle no admite conteo por sync. Verifique los totales de la importación.');
     const data = await call(service, 'sync', { tables: [table], sinceRev: 0, ...(year ? { year } : {}) });
     const rows = ((data.changes as Record<string, { upserts: Record<string, unknown>[] }>)[table]?.upserts ?? []);
     const byCourse = new Map<string, number>();
-    for (const r of rows) byCourse.set(String(r.course_id ?? r.scope_id ?? '—'), (byCourse.get(String(r.course_id ?? r.scope_id ?? '—')) ?? 0) + 1);
+    for (const r of rows) {
+      const course = String(r.course_id ?? r.curso ?? r.scope_id ?? '—');
+      byCourse.set(course, (byCourse.get(course) ?? 0) + 1);
+    }
     console.log(`${table}: ${rows.length} registros`);
     for (const [k, n] of [...byCourse].sort()) console.log(`  ${k}\t${n}`);
     return;
@@ -117,15 +143,16 @@ async function main() {
     records = parsed.records;
   }
   console.log(`${records.length} registros para ${service}.${table}${year ? ` (${year})` : ''}`);
+  const batches = importBatches(records, table, year);
   if (args.simular) {
     // Solo nombres de campo: nunca valores (pueden ser nombres, RUN o textos libres reales).
-    console.log(`Simulación: no se envió nada. Campos: ${Object.keys(records[0] ?? {}).sort().join(', ')}`);
+    console.log(`Simulación: ${batches.length} lotes, no se envió nada. Campos: ${Object.keys(records[0] ?? {}).sort().join(', ')}`);
     return;
   }
   let applied = 0;
   let unchanged = 0;
-  for (const [i, batch] of chunks(records, 500).entries()) {
-    const res = await call(service, 'admin.importBatch', { table, records: batch, ...(year ? { year } : {}) });
+  for (const [i, batch] of batches.entries()) {
+    const res = await call(service, 'admin.importBatch', { table, records: batch, year });
     applied += Number(res.applied ?? 0);
     unchanged += Number(res.unchanged ?? 0);
     console.log(`  lote ${i + 1}: aplicados ${String(res.applied)}, sin cambios ${String(res.unchanged)}`);

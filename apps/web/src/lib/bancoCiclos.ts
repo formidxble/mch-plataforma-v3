@@ -2,7 +2,7 @@
  * Banco docente por ciclo (sin interfaz, para poder probarlo): ciclos del menú, cursos, asignaturas y
  * unidades con sus conteos, versiones agrupadas de un mismo material y enlaces de Drive por tipo de archivo.
  */
-import { coverage, fileKind, normText, searchText, type FileKind } from './banco';
+import { coverage, displayName, fileKind, normText, searchText, type FileKind } from './banco';
 import type { Catalog, CatOa } from './catalog';
 import type { Rec } from './sync';
 
@@ -324,6 +324,25 @@ export function groupForDisplay(filtered: Rec[], versions: VersionIndex, byId: M
     out.push({ primary: all.find((x) => matching.has(x.id)) ?? m, versions: all.length > 1 ? all : [m] });
   }
   return out;
+}
+
+export type OrdenMaterial = 'recientes' | 'nombre';
+export const ORDENES: { value: OrdenMaterial; label: string }[] = [
+  { value: 'recientes', label: 'Más recientes' },
+  { value: 'nombre', label: 'Nombre (A–Z)' },
+];
+
+/** Fecha AAAAMMDD del nombre del archivo; sin ella, el inicio de su año. */
+function fechaDe(m: Rec): number {
+  const f = /^\s*(20[12]\d)-(\d{2})-(\d{2})[_ -]/.exec(s(m.name));
+  return f ? Number(`${f[1]}${f[2]}${f[3]}`) : (Number(m.anio) || 0) * 10000;
+}
+
+export function ordenarGrupos(groups: CardGroup[], orden: OrdenMaterial): CardGroup[] {
+  return groups
+    .map((g) => ({ g, nombre: displayName(g.primary), fecha: fechaDe(g.primary) }))
+    .sort((a, b) => (orden === 'recientes' ? b.fecha - a.fecha : 0) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' }))
+    .map((x) => x.g);
 }
 
 /* ---------- Archivo en Drive ---------- */

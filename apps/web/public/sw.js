@@ -10,7 +10,7 @@ const STATIC_EXT = /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
 /** Lista cerrada de lo que se puede guardar, relativa a la raíz de la plataforma. Todo lo demás va directo a la red. */
 const PAGES = new Set(['', 'index.html']);
 const IMAGES = new Set(['icon-192.png', 'favicon-32.png', 'escudo.png', 'apple-touch-icon.png']);
-const DOCS = new Set(['manifest.webmanifest', 'catalogo/oa-catalog.json']);
+const DOCS = new Set(['manifest.webmanifest', 'catalogo/oa-catalog.json', 'catalogo/oa-sugerencias.json']);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

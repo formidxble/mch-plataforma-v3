@@ -10,6 +10,7 @@ test.describe('clases y material: paridad', () => {
     expect(labels).toEqual([
       'Mi planificación',
       'Cronograma anual',
+      'Historial de planificaciones',
       'Calendario Evaluaciones',
       'Enviar material a copiar',
       'Todos los ciclos',
@@ -20,7 +21,7 @@ test.describe('clases y material: paridad', () => {
       'Buscador global',
       'Estándares SIMCE',
       'Trayectorias SIMCE',
-      'Resultados DIA',
+      'Resultados DIA y SIMCE',
       'Cobertura OA y privacidad',
       'Revisión docente',
       'Reubicaciones',
@@ -29,7 +30,7 @@ test.describe('clases y material: paridad', () => {
     await expect(badge('Todos los ciclos')).toHaveText('2');
     await expect(badge('1° Ciclo')).toHaveText('2');
     await expect(badge('Buscador global')).toHaveText('2');
-    await expect(badge('Resultados DIA')).toHaveCount(0);
+    await expect(badge('Resultados DIA y SIMCE')).toHaveCount(0);
     await expect(badge('Enseñanza Media')).toHaveCount(0);
     await expect(nav.getByText('2 recursos · 0 PII')).toBeAttached();
   });
@@ -134,9 +135,9 @@ test.describe('clases y material: paridad', () => {
     await goTo(page, 'Profesores');
     // Sin material de formación docente en los datos de prueba: estado vacío del tablero.
     await expect(page.getByRole('heading', { name: 'Banco docente', level: 1 })).toBeVisible();
-    await goTo(page, 'Resultados DIA');
+    await goTo(page, 'Resultados DIA y SIMCE');
     await expect(page.getByRole('heading', { name: /Resultados DIA/ })).toBeVisible();
-    await expect(page.getByText(/Aún no hay resultados cargados en/)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Panorama' })).toHaveAttribute('aria-selected', 'true');
     await goTo(page, 'Buscador global');
     await expect(page.getByRole('heading', { name: 'Buscador Rápido (2 recursos)' })).toBeVisible();
     await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' }).click();
