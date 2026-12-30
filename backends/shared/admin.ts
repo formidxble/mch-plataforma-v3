@@ -31,6 +31,8 @@ const SYSTEM = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', '
 export interface AdminOptions {
   /** Tabla → permisos que habilitan importarla (además de admin). */
   importTables: Record<string, string[]>;
+  /** Lista más acotada si hay tablas que solo se cargan por reemplazo completo. */
+  completeTables?: Record<string, string[]>;
   /** Tablas en que `revive: true` puede recuperar registros eliminados. */
   reviveTables?: string[];
   /** Tabla → campos que escribe el servidor: una importación que no los trae (o los trae vacíos) no los borra. */
@@ -110,7 +112,7 @@ export function runBackup(ctx: Pick<ActionContext, 'deps' | 'schema' | 'service'
 
 export function adminActions(served: string[], opts: AdminOptions): Record<string, ActionDef> {
   return {
-    ...completeActions(served, opts.importTables),
+    ...completeActions(served, opts.completeTables ?? opts.importTables),
     'admin.importBatch': {
       handler(ctx) {
         const table = ctx.payload.table;

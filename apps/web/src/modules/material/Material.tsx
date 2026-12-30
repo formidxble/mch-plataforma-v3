@@ -20,10 +20,14 @@ import { Cronograma } from './Cronograma';
 import { Curriculo } from './Curriculo';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import { Evaluaciones } from './Evaluaciones';
+import { HistorialPlanificacion } from './HistorialPlanificacion';
 import { Trayectorias } from './Trayectorias';
 import { Copias } from './Copias';
 import { RevisionDocente } from './RevisionDocente';
 import { mesesDe, MESES_CLASES, sesionesDe } from '../../lib/cronograma';
+import { objetivoDesdeOa } from '../../lib/oaPlanificacion';
+import { planTargetFor } from './planTarget';
+import { useOaContexto } from './useOaContexto';
 import { useBasket } from './useBasket';
 import { useCatalog } from './useCatalog';
 
@@ -39,6 +43,7 @@ export default function Material({ path }: { path: string }) {
   if (path === '/cronograma') return <Cronograma />;
   if (path === '/evaluaciones') return <Evaluaciones />;
   if (path === '/mi-planificacion') return <MiPlanificacion />;
+  if (path === '/historial-planificacion') return <HistorialPlanificacion />;
   if (path === '/buscador') return <Buscador />;
   if (path === '/resultados-dia') return <ResultadosDia />;
   if (path === '/reubicaciones') return <Reubicaciones />;
@@ -102,24 +107,28 @@ function PlanEditor({ id }: { id: string }) {
   const basket = useBasket();
   const materials = t.data.materials ?? [];
   const matById = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
-  const form = useMemo(
-    () =>
+  const form = useMemo(() => {
+    // Unidad nueva pedida desde resultados, estándares o cobertura: llega con su curso y sus OA.
+    const pedido = record ? null : planTargetFor(id);
+    return (
       f ?? {
-        title: str(record?.title),
-        curso: str(record?.curso),
-        asignatura: str(record?.asignatura),
-        unidad: str(record?.unidad),
+        title: str(record?.title) || (pedido?.title ?? ''),
+        curso: str(record?.curso) || (pedido?.curso ?? ''),
+        asignatura: str(record?.asignatura) || (pedido?.asignatura ?? ''),
+        unidad: str(record?.unidad) || (pedido?.unidad ?? ''),
         anio: Number(record?.anio) || new Date().getFullYear(),
-        oas: Array.isArray(record?.oas) ? (record!.oas as string[]) : [],
+        oas: Array.isArray(record?.oas) ? (record!.oas as string[]) : (pedido?.oas ?? []),
         observations: str(record?.observations),
         status: str(record?.status) || 'borrador',
         lessons: Array.isArray(record?.lessons) ? (record!.lessons as Lesson[]) : [],
-      },
-    [f, record],
-  );
+      }
+    );
+  }, [f, record, id]);
+  const contexto = useOaContexto(form.curso, form.asignatura);
   const set = (patch: Partial<typeof form>) => setF({ ...form, ...patch });
   /** Material sugerido: el de la cesta y el de la misma unidad (o asignatura) del banco. */
-  const matOptions = useMemo(() => lessonOptions(materials, { curso: form.curso, asignatura: form.asignatura, unidad: form.unidad }, basket.ids), [materials, form.curso, form.asignatura, form.unidad, basket.ids]);
+  const matOptions = useMemo(() => lessonOptions(materials, { curso: form.curso, asignatura: form.asignatura, unidad: form.unidad, oas: form.oas }, basket.ids), [materials, form.curso, form.asignatura, form.unidad, form.oas, basket.ids]);
+  const conOaElegido = (m: Rec) => Array.isArray(m.oas) && m.oas.some((o) => typeof o === 'string' && form.oas.includes(o));
   const setLesson = (i: number, patch: Partial<Lesson>) => set({ lessons: form.lessons.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const cursoLabel = index ? index.cursoName(form.curso) : form.curso;
   const asigLabel = index ? index.asigName(form.asignatura) : form.asignatura;
@@ -163,7 +172,7 @@ function PlanEditor({ id }: { id: string }) {
         </div>
       </Card>
       <Card title={`Objetivos de Aprendizaje (${form.oas.length})`}>
-        <OaPicker index={index} curso={form.curso} asignatura={form.asignatura} unidad={form.unidad} value={form.oas} onChange={(oas) => set({ oas })} disabled={!editable} />
+        <OaPicker index={index} curso={form.curso} asignatura={form.asignatura} unidad={form.unidad} value={form.oas} onChange={(oas) => set({ oas })} disabled={!editable} contexto={contexto} />
         {form.oas.length ? <p className="small muted">Seleccionados: {oaLabels.join(', ')}</p> : null}
         {standards.length ? (
           <div className="oa-tags">
@@ -196,6 +205,21 @@ function PlanEditor({ id }: { id: string }) {
             <div className="row wrap">
               <TextInput label="Fecha estimada" type="date" value={l.fecha_estimada} onChange={(v) => setLesson(i, { fecha_estimada: v })} />
               <TextInput label="Objetivo" value={l.objetivo} onChange={(v) => setLesson(i, { objetivo: v })} />
+              {editable && index && form.oas.length ? (
+                <Select
+                  label="Tomar el objetivo de un OA"
+                  value=""
+                  placeholder="Elegir OA…"
+                  onChange={(v) => {
+                    const o = index.oa.get(v);
+                    if (o) setLesson(i, { objetivo: [l.objetivo.trim(), objetivoDesdeOa(o)].filter(Boolean).join(' / ') });
+                  }}
+                  options={form.oas.flatMap((oid) => {
+                    const o = index.oa.get(oid);
+                    return o ? [{ value: oid, label: objetivoDesdeOa(o).slice(0, 110) }] : [];
+                  })}
+                />
+              ) : null}
             </div>
             <TextArea label="Actividades" value={l.actividades} onChange={(v) => setLesson(i, { actividades: v })} rows={3} />
             <TextInput label="Evaluación" value={l.evaluacion} onChange={(v) => setLesson(i, { evaluacion: v })} />
@@ -204,7 +228,7 @@ function PlanEditor({ id }: { id: string }) {
               value=""
               onChange={(v) => v && setLesson(i, { material_ids: [...new Set([...(l.material_ids ?? []), v])] })}
               placeholder={basket.ids.length ? `Agregar material (cesta: ${basket.ids.length})…` : 'Agregar material…'}
-              options={matOptions.filter((m) => !(l.material_ids ?? []).includes(m.id)).map((m) => ({ value: m.id, label: `${basket.has(m.id) ? 'Cesta · ' : ''}${displayName(m)}` }))}
+              options={matOptions.filter((m) => !(l.material_ids ?? []).includes(m.id)).map((m) => ({ value: m.id, label: `${basket.has(m.id) ? 'Cesta · ' : conOaElegido(m) ? 'Con sus OA · ' : ''}${displayName(m)}` }))}
             />
             {(l.material_ids ?? []).length ? (
               <ul className="lesson-materials">
