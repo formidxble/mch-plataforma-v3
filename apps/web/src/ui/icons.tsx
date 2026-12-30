@@ -134,6 +134,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   // Clases y Material (mismos íconos que la plataforma publicada)
   miplan: ClipboardList,
   cronograma: ChartGantt,
+  historialplan: History,
   mevaluaciones: CalendarDays,
   ciclos: Layers,
   ciclo: BookOpen,

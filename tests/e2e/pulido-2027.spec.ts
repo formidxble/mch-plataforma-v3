@@ -219,6 +219,7 @@ test.describe('pulido 2027', () => {
   test('Trayectorias SIMCE muestra flechas Bézier, ficha de 3 columnas, inspector dual y deep-link Banco → Currículo', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
+    await page.getByRole('tab', { name: 'Malla Interactiva' }).click();
     await expect(page.getByLabel('Flechas Bézier de progresión')).toBeChecked();
     await page.locator('.mt-malla-oa').first().click();
     await expect(page.locator('.mt-malla-detail')).toBeVisible();

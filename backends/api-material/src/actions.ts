@@ -98,6 +98,34 @@ export function materialActions(drive: () => DriveApi): Record<string, ActionDef
   return {
     ...files,
 
+    'planHistory.detail': {
+      handler(ctx) {
+        const u = ctx.user as SessionClaims;
+        if (!hasPerm(u, 'material.view')) forbidden();
+        const { id } = ctx.payload;
+        if (typeof id !== 'string' || !/^plh_[A-Za-z0-9_-]{1,128}$/.test(id)) throw validation('id inválido (plh_…)', { field: 'id' });
+        const book = ctx.openBook('DB_MATERIAL');
+        const record = book.readByIds('plan_history', [id]).get(id);
+        const plan = record && materialRecordFilter(u)('plan_history', record);
+        if (!plan) forbidden();
+
+        // Solo el índice visible determina las partes, nunca los ids enviados por el cliente.
+        const ids: string[] = Array.isArray(plan.detalle_ids) ? plan.detalle_ids : [];
+        const details = book.readByIds('plan_history_detail', ids);
+        const parts = ids.map((key) => details.get(key)).filter((r): r is HeadlessRecord => !!r);
+        const field = (key: string) => parts.find((r) => typeof r[key] === 'string' && r[key])?.[key] ?? '';
+        return {
+          ok: true,
+          data: {
+            id, transversal: field('transversal'), medio_ambiente: field('medio_ambiente'), notas: field('notas'),
+            filas: parts.flatMap((r) => Array.isArray(r.filas) ? r.filas : []),
+            clases: parts.flatMap((r) => Array.isArray(r.clases) ? r.clases : []),
+            ...(parts.length < ids.length ? { incompleto: true } : {}),
+          },
+        };
+      },
+    },
+
     'files.relocate': {
       handler(ctx) {
         const u = ctx.user as SessionClaims;

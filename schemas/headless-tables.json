@@ -286,6 +286,26 @@
           "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "author_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
         },
+        "plan_history": {
+          "idPrefix": "plh_",
+          "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "tipo", "origen", "estado", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_history_detail": {
+          "idPrefix": "phd_",
+          "indexColumns": ["id", "rev", "anio", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_expectations": {
+          "idPrefix": "pxp_",
+          "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "material_reports": {
+          "idPrefix": "rpt_",
+          "indexColumns": ["id", "rev", "kind", "anio", "periodo", "curso", "asignatura", "letra", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
         "material_reviews": {
           "idPrefix": "mrv_",
           "indexColumns": ["id", "rev", "material_id", "severity", "anio", "follow_up", "updated_at", "updated_by", "deleted_at", "schema_v"],
