@@ -7,7 +7,7 @@ import type { MutateOp, Rec } from './sync';
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
-export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables' | 'calendario';
+export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables' | 'calendario' | 'evaluaciones';
 
 export const configDe = (list: Rec[] | undefined, clave: ClaveConfig): Rec | undefined => (list ?? []).find((r) => r.id === `lcf_${clave}`);
 

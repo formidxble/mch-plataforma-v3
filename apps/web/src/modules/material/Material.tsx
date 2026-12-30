@@ -16,12 +16,14 @@ import { ResultadosDia } from './ResultadosDia';
 import { Reubicaciones } from './Reubicaciones';
 import { VistaPrevia } from './VistaPrevia';
 import { Cobertura } from './Cobertura';
+import { Cronograma } from './Cronograma';
 import { Curriculo } from './Curriculo';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import { Evaluaciones } from './Evaluaciones';
 import { Trayectorias } from './Trayectorias';
 import { Copias } from './Copias';
 import { RevisionDocente } from './RevisionDocente';
+import { mesesDe, MESES_CLASES, sesionesDe } from '../../lib/cronograma';
 import { useBasket } from './useBasket';
 import { useCatalog } from './useCatalog';
 
@@ -34,6 +36,7 @@ export default function Material({ path }: { path: string }) {
   if (path === '/trayectorias') return <Trayectorias />;
   if (path === '/copias') return <Copias />;
   if (path === '/revision-material') return <RevisionDocente />;
+  if (path === '/cronograma') return <Cronograma />;
   if (path === '/evaluaciones') return <Evaluaciones />;
   if (path === '/mi-planificacion') return <MiPlanificacion />;
   if (path === '/buscador') return <Buscador />;
@@ -49,7 +52,17 @@ function Planificador() {
   const [mine, setMine] = useState(true);
   const list = (t.data.unit_plannings ?? []).filter((p) => !mine || p.author_id === user.id).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
   return (
-    <Page title="Planificador de unidades" actions={can(user, 'material.plan_edit') ? <button onClick={() => navigate(`/planificador/${newId('upl_')}`)}>Nueva unidad</button> : null}>
+    <Page
+      title="Planificador de unidades"
+      actions={
+        <>
+          <a className="button-like ghost" href="#/cronograma">
+            Cronograma anual
+          </a>
+          {can(user, 'material.plan_edit') ? <button onClick={() => navigate(`/planificador/${newId('upl_')}`)}>Nueva unidad</button> : null}
+        </>
+      }
+    >
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
       <Check label="Solo mis planificaciones" checked={mine} onChange={setMine} />
       <Table
@@ -114,6 +127,10 @@ function PlanEditor({ id }: { id: string }) {
   /** Estándares SIMCE de los OA elegidos (se recalculan al guardar). */
   const standards = index ? [...new Set(form.oas.flatMap((id) => index.oa.get(id)?.estandares_simce.map((e) => e.id) ?? []))].sort() : ((record?.standards_simce as string[] | undefined) ?? []);
 
+  const previstas = sesionesDe(record ?? null);
+  const mesesPrevistos = mesesDe(record ?? null);
+  const meses = MESES_CLASES.filter((m) => mesesPrevistos.includes(m.n));
+
   const save = async () => {
     const data = { ...(record ?? {}), title: form.title.trim(), curso: form.curso.trim(), asignatura: form.asignatura.trim(), unidad: form.unidad.trim(), anio: form.anio, oas: form.oas, observations: form.observations, status: form.status, lessons: form.lessons.map((l, i) => ({ ...l, numero: i + 1 })), school_week_ids: record?.school_week_ids ?? [], standards_simce: standards };
     const ok = await run(() => sync.mutate([{ table: 'unit_plannings', op: 'upsert', id, expectedRev: record?.rev ?? 0, data }]), 'Planificación guardada.');
@@ -159,7 +176,12 @@ function PlanEditor({ id }: { id: string }) {
           </div>
         ) : null}
       </Card>
-      <Card title={`Clases (${form.lessons.length})`} actions={editable ? <button className="ghost" onClick={() => set({ lessons: [...form.lessons, { numero: form.lessons.length + 1, fecha_estimada: '', objetivo: '', actividades: '', evaluacion: '', material_ids: [] }] })}>+ Clase</button> : null}>
+      <Card title={`Clases (${form.lessons.length}${previstas ? ` de ${previstas} previstas` : ''})`} actions={editable ? <button className="ghost" onClick={() => set({ lessons: [...form.lessons, { numero: form.lessons.length + 1, fecha_estimada: '', objetivo: '', actividades: '', evaluacion: '', material_ids: [] }] })}>+ Clase</button> : null}>
+        {meses.length ? (
+          <p className="small muted">
+            En el <a href="#/cronograma">cronograma anual</a>: {meses.map((m) => m.largo).join(', ')}.
+          </p>
+        ) : null}
         {form.lessons.length === 0 ? <Empty>Agregue las clases de la unidad.</Empty> : null}
         {form.lessons.map((l, i) => (
           <div key={i} className="lesson">

@@ -2,13 +2,14 @@ import { expect, goTo, test } from './fixtures';
 
 /** Clases y Material con la misma estructura de la plataforma anterior (menú, banco por ciclo, tarjeta y reubicaciones). */
 test.describe('clases y material: paridad', () => {
-  test('el menú tiene las 15 secciones de la plataforma anterior, con sus conteos', async ({ page, login }) => {
+  test('el menú tiene las secciones de la plataforma anterior y el cronograma, con sus conteos', async ({ page, login }) => {
     await login('utp');
     await goTo(page, 'Todos los ciclos');
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a > span:not(.nav-badge)').allTextContents();
     expect(labels).toEqual([
       'Mi planificación',
+      'Cronograma anual',
       'Calendario Evaluaciones',
       'Enviar material a copiar',
       'Todos los ciclos',

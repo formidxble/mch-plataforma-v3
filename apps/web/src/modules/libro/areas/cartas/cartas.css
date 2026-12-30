@@ -458,3 +458,42 @@ section + section > .lib-h2 {
     break-after: auto;
   }
 }
+
+/* Configuración → Reglas de evaluaciones: un bloqueo por recuadro. */
+.ca-bloqueo {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+.ca-bloqueo-datos {
+  display: grid;
+  grid-template-columns: 150px 150px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.ca-bloqueo-datos .field {
+  margin: 0;
+  min-width: 0;
+}
+.ca-bloqueo summary {
+  cursor: pointer;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.ca-bloqueo-cursos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-top: 6px;
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .ca-bloqueo-datos {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .ca-bloqueo-datos > :nth-child(3) {
+    grid-column: 1 / 3;
+  }
+}
