@@ -41,8 +41,10 @@ test.describe('ingreso y sesión', () => {
       const mobile = await toggle.isVisible();
       if (mobile) await toggle.click();
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-      const apps = mobile ? nav.getByRole('button') : page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-      await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
+      // En el teléfono, el menú corto reúne las tres aplicaciones y no hace falta elegir una.
+      if (!mobile) await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      await expect(nav.getByRole('link', { name: 'Mis cursos', exact: true })).toBeVisible();
       await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
@@ -633,6 +635,7 @@ test.describe('trayectorias SIMCE', () => {
   test('malla interactiva, mapa de trayectorias con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
+    await page.getByRole('tab', { name: 'Malla Interactiva' }).click();
     await expect(page.getByRole('heading', { name: 'Malla Interactiva de Progresión Curricular' })).toBeVisible();
     const malla = page.getByRole('list', { name: 'Malla curricular' });
     await expect(malla.getByRole('listitem', { name: '4° Básico' }).getByText('SIMCE 4° Básico')).toBeVisible();

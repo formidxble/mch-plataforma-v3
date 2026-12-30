@@ -11,7 +11,7 @@ import { avanceMeta, conteosPapel, entrevistadorDe, esCita, ESTADO_ACUERDO, esta
 import { firmantesDe, FUNCIONES_FIRMA } from './libroFirmantes';
 import { avance, ESTADOS_PLAN, filasPie, leerPlan, nombrePlan } from './libroPlanes';
 import { anulado, etiquetaEvento, filasEvento, nombreLista, tipoDeEvento } from './libroRegistro';
-import { nivelReserva, origenDe, separar, TEMA_LABEL, temaDe, type Origen, type Tabla, type Tema } from './libroReserva';
+import { esDeCaso, nivelReserva, origenDe, separar, TEMA_LABEL, temaDe, type Origen, type Tabla, type Tema } from './libroReserva';
 import { apoyoDia, filasDe, lecturaDe, periodoLabel, porPeriodo, TIPOS as TIPOS_RESULTADO } from './libroResultados';
 import { COLUMNAS, resumenCursos } from './libroSinReportes';
 import { estudiantesDe } from './libroTraspaso';
@@ -723,7 +723,7 @@ export function registrosDe(userId: string, f: Pick<Fuentes, 'events' | 'courseE
     events: f.events.filter((e) => e.restricted !== true && !anulado(e) && (e.author_id === userId || (tipoDeEvento(e) === 'entrevista' && entrevistadorDe(e) === userId))),
     courseEvents: f.courseEvents.filter((e) => e.author_id === userId && !anulado(e)),
     plans: f.plans.filter((p) => p.restricted !== true && !anulado(p) && (p.responsible_id === userId || p.author_id === userId || p.created_by === userId)),
-    evidences: vigentes(f.evidences).filter((e) => e.restricted !== true && !anulado(e) && e.uploaded_by === userId),
+    evidences: vigentes(f.evidences).filter((e) => e.restricted !== true && !anulado(e) && !esDeCaso(e) && e.uploaded_by === userId),
   };
 }
 

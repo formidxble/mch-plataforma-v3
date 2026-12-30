@@ -520,6 +520,12 @@ function Servicios() {
                   {Object.entries((d.books as Record<string, boolean>) ?? {}).map(([k, v]) => (
                     <li key={k}>
                       {k}: <Badge tone={v ? 'ok' : 'danger'}>{v ? 'configurado' : 'falta'}</Badge>
+                      {d.missingTables?.[k]?.length ? (
+                        <>
+                          {' '}
+                          <Badge tone="danger">Faltan pestañas: ejecute bootstrapSpreadsheets</Badge>
+                        </>
+                      ) : null}
                     </li>
                   ))}
                   <li>

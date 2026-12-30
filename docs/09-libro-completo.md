@@ -21,12 +21,62 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Cursos sin reportes | `/libro/sin-reportes` | estudiantes sin registros y resumen de cursos |
 | Informes | `/libro/informes` | imprimir y reportes, presentaciones, historial de funcionario |
 | Mis acciones | `/libro/mis-acciones` | lo registrado por cada persona |
+| Retiros | `/libro/retiros` | — salidas durante la jornada, autorizados y restricción |
+| Avisos a familias | `/libro/avisos` | — correo al curso en copia oculta, desde el Gmail de la persona |
+| Salidas pedagógicas | `/libro/salidas` | — solicitud, autorizaciones, acompañantes y aprobación |
+| Talleres | `/libro/talleres` | — inscripción con cupos y asistencia por sesión |
+| Informe al hogar | `/libro/informe-hogar` | — hoja semestral por estudiante |
 | Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
 | Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
 
+## Apuntes del docente (`notas` y `leccionario`)
+
+Opcionales y personales: el documento oficial es el libro de papel. Se guardan en `teacher_records`, nunca en `grades`.
+
+- **Quién los ve:** solo su autor. «Compartir con UTP» vale para todo el curso y asignatura, también en los períodos siguientes; UTP lee, no edita.
+- **Desde cuándo:** docentes, con 2027 como año activo (`APUNTES_DESDE` en `lib/nav.ts`). UTP y administración los ven antes, para probarlos.
+- **Notas:** acepta 45, 4,5 o 5; `NA` y vacío no entran al promedio. Las columnas se crean a mano o se traen del calendario de evaluaciones
+  (sin formativas). Se puede pegar una columna desde una planilla de cálculo.
+- **Leccionario:** una anotación por clase, desde «Mi día» o desde el área. «Traer de mi planificación» llena solo los campos vacíos. Una clase sin
+  anotar no genera avisos.
+- **Asignatura:** el horario la guarda como texto libre; `asignaturaDeTexto` la busca en el catálogo del curso y, si no calza, usa el mismo texto.
+- **Guardado:** `guardarApunte` envía cambios pequeños. Si otro dispositivo guardó antes, trae esa versión y vuelve a aplicar solo lo nuevo.
+
+El docente (`role: 'docente'`) tiene un menú corto igual en las tres aplicaciones; el resto está en «Más» (`menuCorto` en `lib/nav.ts`).
+
+## Casos de convivencia (`casos`)
+
+Se guardan en `cases`, un registro por caso. La plataforma no es un canal de denuncias: el caso lo abre Convivencia y anota cómo y cuándo llegó.
+
+- **Quién los ve:** quien tiene `libro.protocolos`, el responsable y las personas agregadas al caso. Los dos últimos leen, no editan. Para el resto no
+  hay rastro en listas, búsqueda, informes ni descargas. Ser administrador no basta.
+- **Número:** va en el id (`cas_2027_0014` se muestra `2027-0014`). Si está tomado, se prueba con el siguiente. Un caso no se elimina: se anula.
+- **Contenido:** `materia`, `relato`, `falta`, `recibido_el`, `recibido_por`, `informa`, `otros`, `participantes[]` (`student_id`, `course_id`, `rol`),
+  `etapas[]`, `medidas[]`, `gestiones[]`, `plazos[]`, `vinculos[]`, `resolucion` y `viene_de`. Tope: 40.000 caracteres (`MAX_CASO`).
+- **Vínculos:** son ids de `student_events`. El registro enlazado conserva sus propias reglas de acceso y no se copia.
+- **Plazos:** la investigación, en meses, y la suspensión de resguardo, en días hábiles, salen de `lcf_faltas.plazos` (2 y 15 si no se cambian). Los
+  días hábiles descuentan sábados, domingos y feriados de `lcf_calendario`, no las vacaciones ni los interferiados.
+- **Archivos:** `evidences` con `scope_type: 'case'`. Al cambiar quién ve un caso, el servidor reenvía sus archivos para que `sync` los entregue o quite.
+- **Faltas:** `lcf_faltas.faltas[]` (`id`, `nombre`, `gravedad`, `medidas[]`). Las edita `libro.edit_fichas`. Cada registro guarda el texto de la falta,
+  no su id, para que cambiar el listado no altere lo ya registrado.
+- **IA:** nada de un caso se envía a IA.
+
+El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
+
+## Funciones agregadas en las etapas 3 y 4
+
+- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Cartas y actas), plano de sala (curso), trámites (estudiante).
+- **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
+- **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
+- **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.
+- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Asistencia → Control (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
+- **Nombres:** en pantalla `nombreLista`; en un documento oficial `nombreLegal`.
+- **Una pantalla no mezcla libros** en un mismo `useTables`: falla completa. Lo revisa `tests/web/etapas_3_4.test.ts`.
+
 ## Formatos compartidos
 
-Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
+Todo registro nuevo usa las tablas existentes; no se crean tablas por función. Excepción: `teacher_records`, `cases`, `workshops` y
+`student_health`, cuyas reglas de acceso no caben en las demás (`docs/05 §3`).
 
 - **Entrevista agendada:** `agreements` con `kind: 'entrevista'`, `due_date`, `time`, `motivo`, `with`, `participantes[]` (funcionarios), `status` y, si no se realizó, `outcome: { asistio: false, motivo, reagendada_a }`. La cita nueva lleva `reagenda_de`. Cancelada: `no_cumplido` con `outcome: { cancelada: true, motivo }`. Al registrar la entrevista queda `cumplido` con `event_id`. Un `no_cumplido` sin `outcome` (datos anteriores) cuenta como no asistió.
 - **Entrevista registrada:** `student_events` `entrevista` con `details` (`participantes`, `motivo`, `hora`, `lugar`, `presentes`, `acompanan`) y `entrevista: { apoyo[], cita_id, realizada_por }` (`realizada_por` si la cargó otra persona). El entrevistador es `realizada_por` o, si no hay, `author_id`. Los acuerdos del apoderado o del estudiante llevan `responsible_id: ''` y `external_party: 'apoderado' | 'estudiante'`.
@@ -62,7 +112,7 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función.
   - `details.casos: [{ student_id, texto, medidas_texto, … }]`. En el consejo, además: `motivos[]`, `promedio`, `asistencia` (foto de los datos), `progreso`, `brecha`, `socioemocional`, `vision_estudiante`, `vision_apoderado`, `fuentes`, `resolucion` (`promueve`, `repite` o vacío), `texto` (fundamento) y `medidas[]`.
   - Consejo: `anio` (año escolar analizado; puede registrarse con el libro siguiente ya abierto) y `details.base: { dias, forzado }` (días de clases del año; `forzado` si mandan sobre la planilla de `grades.asistencia`). El acta firmada es una evidencia `kind: 'acta_firmada'` con `event_id`; su plan, `plans` `dec67` con `details.event_id`.
   - `closed_at`, `closed_by` y `reopened[]` los escribe solo el servidor (`course.close`, `course.reopen`). PIN con `course.setPin` / `course.checkInPin`. Reglas en `backends/api-libro/src/reuniones_rules.ts`.
-- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos` y `calendario`.
+- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos`, `calendario` y `faltas`.
   - `metas_entrevistas`: `por_semestre` (meta general) y `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
   - `plantillas_correos`: `plantillas: { citacion | no_asistencia | reagendamiento | acuerdos: { asunto, texto } }` con marcadores `{ESTUDIANTE}`, `{FECHA}`… Los correos a apoderados son borradores que envía la persona desde su cuenta.
   - `plantillas_cartas`: `plantillas: [{ id, nombre, descripcion, titulo, cuerpo, firmas[], criterio }]`. El cuerpo admite `{{campo}}`, `{{normativa:Título}}`, `## ` para subtítulos y `- ` para listas. Sin registro se usan las tres de base.

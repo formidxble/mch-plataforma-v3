@@ -10,6 +10,8 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 - **Excepción `GET`:**
   - `GET ?action=health` → `{ ok: true, service, version, time }`
   - `GET ?action=public.webFeed` *(solo `API_CORE`)* → feed público cacheado para `colegiomarinadechile.cl` (sin PII).
+  - `GET ?action=public.cursos` *(`API_CORE` 0.17.0)* → `{ cursos: [{ id, nombre }] }`, en caché.
+  - `GET ?action=public.evaluaciones&curso=crs_…` *(`API_LIBRO` 0.10.0)* → `{ year, curso, evaluaciones: [{ fecha, asignatura, tipo }] }`, en caché 20 minutos. **Nunca** título, notas ni autor. Solo las usa `npm run build:familias` para armar las páginas estáticas `evaluaciones/<curso>.html`; las familias no consultan a Google.
 
 ### Solicitud estándar (`POST`)
 ```json
@@ -69,6 +71,7 @@ Los tres Web Apps de Google Apps Script hablan el **mismo protocolo HTTP/JSON**,
 - **Primer administrador:** si `DB_CORE.users` no tiene ningún admin activo, la cuenta de la propiedad `BOOTSTRAP_ADMIN_EMAIL` se crea como admin (`usr_admin_inicial`) en su primer ingreso. Con un admin activo, la propiedad deja de tener efecto.
 - Los permisos del JWT son los del perfil + `users.perms[]` − `users.revoked_perms[]` (`backends/shared/rbac.ts`). Los cursos son `assigned_courses` (más los del titular si `replaces_user_id`); vacío equivale a todo el colegio solo para `admin`, `directivo_utp` y `convivencia`.
 - `auth.refresh` relee el usuario: si está inactivo, cambió de correo o su `session_ver` es mayor que la del token, responde `AUTH_INVALID`.
+- **Precarga (API_CORE 0.17.0):** `auth.loginGoogle` admite `precarga: [{ tables[] }]` (máximo 2 grupos, cada uno de un mismo libro) y agrega a la respuesta `precarga: [{ tables, year?, data }]`, donde `data` es lo que daría un `sync` completo de ese usuario, con los mismos permisos. Ahorra un viaje a Google. Lo que no se pueda leer se omite sin impedir el ingreso; una API anterior ignora el campo y el navegador sincroniza como siempre.
 - Bitácora: `auth.login`, `auth.login_denied` (con motivo), `auth.first_admin` y `auth.logout`.
 
 ### 2.2 Sincronización incremental (`sync` — en los 3 backends)
@@ -100,6 +103,9 @@ Reemplaza al antiguo `getAll` monolítico.
      }
      ```
   4. Si `sinceRev === 0` (primera carga o caché invalidada por compactación), devuelve `full: true` con todos los registros activos filtrados por permisos del usuario.
+  5. `deletes` incluye lo eliminado y lo que la persona dejó de ver. Un registro que nunca pudo ver (apuntes privados, casos) no se informa.
+  6. Las tablas de `fullSyncTables` (hoy `student_health`), cuyo acceso depende de otra tabla, llegan completas (`full: true`) si algo cambió en el libro. Conviene pedirlas solas.
+  7. Una tabla nueva sin `bootstrap` responde `INTERNAL_ERROR` con `details.missingTables`; las demás del libro siguen funcionando.
 
 ### 2.3 Mutación atómica por lote (`mutate` — en los 3 backends)
 Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
@@ -156,6 +162,7 @@ Reemplaza `save`, `batch`, `remove` y decenas de endpoints ad-hoc.
 
 ### 2.6 Acciones de dominio especializadas (mínimas y acotadas)
 Solo para flujos que requieren lógica atómica de servidor más allá de `mutate`:
+- `planHistory.detail { id: "plh_…" }` (API_MATERIAL 0.7.0) devuelve `{ id, transversal, medio_ambiente, notas, filas, clases }` en orden de `detalle_ids`, con `incompleto: true` si falta alguna parte. Exige `material.view` y responde `FORBIDDEN` tanto para planes ausentes como para ocultos. En [el historial](./12-historial-planificacion.md), `sync` entrega `plan_history` con ese mismo permiso. Solo UTP/admin (`material.relocate`) reciben los registros `vacia`, los campos `faltas` y `aprobacion` y la tabla `plan_expectations`. Nadie sincroniza `plan_history_detail`. Las tres tablas solo se cargan con `admin.importBatch` y `material.relocate`.
 - `course.checkInPin` (`API_LIBRO`): valida PIN temporal de una reunión de curso abierta y marca asistencia del usuario autenticado sin exponer la edición completa de la reunión.
 - `course.close { eventId, expectedRev }` y `course.reopen { eventId, expectedRev, reason }` (`API_LIBRO`): cierre (quien dirige; un consejo exige la resolución de cada estudiante) y reapertura (`libro.edit_fichas`) de una reunión de curso. Cerrada, no admite cambios, PIN ni asistencia, y sus acuerdos solo cambian de cumplimiento. En una reunión abierta, los participantes escriben solo `summary` y `details`, y una versión atrasada responde `CONFLICT`.
 - `leave.resolve` (`API_CORE`): aprueba/rechaza una solicitud docente y crea atómicamente la ausencia + notas de material en los bloques afectados.
@@ -169,7 +176,7 @@ Solo para flujos que requieren lógica atómica de servidor más allá de `mutat
 - `admin.closeYear`: respaldo completo + creación de los libros del año siguiente + congelación de `DB_GESTION_<AAAA>` y `DB_LIBRO_<AAAA>` + cambio de `ACTIVE_YEAR`. El paso de curso es aparte (`admin.promoteStudents`), porque las decisiones de repitencia pueden llegar después.
 - `admin.backup` / `admin.restore`: snapshot completo y restauración segura (no toca años cerrados).
 - `admin.audit` / `admin.accessSummary`: lectura paginada de `DB_AUDIT_<AAAA>` y tabla O(1) `user_access_summary`.
-- `admin.diagnostico` *(los 3 backends, desde Fase 0)*: solo administradores. Informa `service`, `version`, `activeYear`, qué libros atendidos tienen su ID configurado (`books`), si la bitácora del año está configurada (`audit`) y `jwt: true` (el token se verificó con el `JWT_SECRET` de ese backend). Nunca devuelve IDs ni secretos.
+- `admin.diagnostico` *(los 3 backends, desde Fase 0)*: solo administradores. Informa `service`, `version`, `activeYear`, qué libros atendidos tienen su ID configurado (`books`), qué pestañas faltan crear en el año activo (`missingTables`), si la bitácora del año está configurada (`audit`) y `jwt: true` (el token se verificó con el `JWT_SECRET` de ese backend). Nunca devuelve IDs ni secretos.
 - **Implementado:** `admin.importBatch` (≤ 500 registros, idempotente: omite los que no cambian y usa el `rev` vigente; un registro eliminado no se recupera y el lote responde 409, salvo con `revive: true`, que solo admiten las tablas `staffing_*` de API_CORE desde 0.9.0 para restaurar un respaldo de la dotación y que usa el `rev` vigente de la fila eliminada; API_CORE: maestros, gestión, licencias, permisos, reservas, cursos sin clases y PME; API_LIBRO: registros de estudiantes y de curso, acuerdos, asistencia, notas, planes y evidencias), `admin.copyLegacyFiles` (API_LIBRO, solo admin, ≤ 25 ids: copia a `LIBRO_EVIDENCIAS_FOLDER_ID` documentos de otras cuentas para la migración; idempotente si ya están en la carpeta), `admin.backup` (JSON de todas las filas en `BACKUP_FOLDER_ID`, retención `BACKUP_RETENTION_DAYS`, por defecto 30, sin borrar respaldos `_cierre`), `admin.closeYear` (ver abajo), `admin.promoteStudents` y `admin.correctPromotion` (ver abajo) y `admin.audit` (`{ year?, offset?, limit? ≤ 500 }`, más reciente primero).
 - **`admin.completeBatch { table, year?, items: [{ id, rev, add?, replace? }] }`** *(API_CORE desde 0.10.0, API_LIBRO desde 0.7.0; mismas tablas y permisos que `admin.importBatch`)*: completa hasta 500 registros existentes sin reemplazarlos. `add` solo entra donde no hay valor (los objetos, campo a campo); `replace: [{ path[], from, to }]` cambia un campo solo si conserva `from`. Si `rev` ya no es el vigente, el registro se omite. Responde `{ applied, unchanged, skipped: { id: "no_existe" | "modificado" | "distinto" }, rev }`, nunca contenido, por lo que sirve para registros reservados que quien migra no puede leer. No rebaja la confidencialidad y audita solo conteos.
 - **`admin.closeYear { year, confirm: "CERRAR <AAAA>" }`** *(los 3 backends)*: rechaza un año que no sea el activo o que todavía no comienza en Chile. Antes de cambiar nada comprueba `BACKUP_FOLDER_ID`, los libros del año y sus propiedades. Luego, en orden: respaldo `_cierre` (no lo borra la retención) → libros del año siguiente → `readonly` → `ACTIVE_YEAR` al final. Se puede repetir tras cualquier corte: retoma lo que falta y, si ya terminó, responde `alreadyClosed: true`. Mientras corre queda la marca `CIERRE_EN_CURSO` (vence a los 7 minutos) y otro intento responde `RATE_LIMIT`.

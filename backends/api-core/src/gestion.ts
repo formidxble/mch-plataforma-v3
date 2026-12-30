@@ -4,6 +4,7 @@
  * - `leave.resolve`: aprueba o rechaza una solicitud y, si se aprueba, crea la ausencia con el material
  *   de cada bloque en el mismo lote atómico (`core.gestion_edit`).
  * - `public.webFeed` (GET público): eventos `web` del calendario, solo campos públicos, en caché 20 min.
+ * - `public.cursos` (GET público): id y nombre de los cursos activos, para elegir el curso en la vista de las familias.
  */
 import { assertDriveId, readFile, uploadFile } from '../../shared/drive_v3';
 import { ApiError, validation } from '../../shared/errors';
@@ -245,6 +246,18 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
 
 export function coreGetActions(): Record<string, (ctx: ActionContext) => ApiSuccess> {
   return {
+    'public.cursos': (ctx) => {
+      const key = 'mch:cursospub';
+      const cached = ctx.deps.cache.get(key);
+      if (cached) return { ok: true, data: JSON.parse(cached) as unknown };
+      const cursos = (ctx.openBook('DB_CORE').sync({ sinceRev: 0, tables: ['courses'] }).changes.courses?.upserts ?? [])
+        .filter((c) => c.status !== 'inactivo')
+        .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name)))
+        .map((c) => ({ id: c.id, nombre: str(c.name) }));
+      const data = { cursos };
+      ctx.deps.cache.put(key, JSON.stringify(data), WEBFEED_TTL_SECONDS);
+      return { ok: true, data };
+    },
     'public.webFeed': (ctx) => {
       const year = ctx.activeYear();
       const key = `mch:webfeed:${year}`;

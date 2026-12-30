@@ -69,7 +69,13 @@ export interface MutateResult {
   results: MutateResultItem[];
 }
 
-export type RecordFilter = (table: string, record: HeadlessRecord) => HeadlessRecord | null;
+/**
+ * Lo que recibe el usuario de cada registro:
+ * - el registro (completo o redactado);
+ * - `null`: no lo ve. En una actualización parcial se informa su id como eliminado, para que su copia local lo retire;
+ * - `undefined`: nunca lo pudo ver. No se informa nada, ni siquiera que existe.
+ */
+export type RecordFilter = (table: string, record: HeadlessRecord) => HeadlessRecord | null | undefined;
 export type PreFilter = (table: string, getCol: (col: string) => CellValue) => boolean;
 
 export interface SyncRequest {
@@ -209,7 +215,7 @@ export class HeadlessBook {
     const tables = [...new Set(req.tables)].map((t) => this.dataTable(t));
 
     // `global_rev` se obtiene ANTES de leer datos: lo leído contiene al menos todo lo confirmado hasta ese rev.
-    const meta = this.getMeta();
+    const meta = this.metaFor(tables);
     const rev = meta.globalRev;
     if (sinceRev > 0 && sinceRev === rev) return { unchanged: true, full: false, rev, changes: {} };
 
@@ -252,7 +258,7 @@ export class HeadlessBook {
         const visible = filter ? filter(table.name, record) : record;
         if (visible) out.upserts.push(visible);
         // Un registro que dejó de ser visible para este usuario se informa como eliminado en el delta.
-        else if (!full) out.deletes.push(record.id);
+        else if (!full && visible === null) out.deletes.push(record.id);
       }
       changes[table.name] = out;
     }
@@ -348,6 +354,7 @@ export class HeadlessBook {
     const out = new Map<string, HeadlessRecord>();
     if (unique.length === 0) return out;
     const table = this.dataTable(tableName);
+    const meta = this.metaFor([table]);
     const fullFallback = () => {
       const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(table.name)]);
       const rows = this.parseTable(table, res[0]?.values);
@@ -359,7 +366,7 @@ export class HeadlessBook {
     };
     const headerRange = rowRange(table.name, 1, 0, table.columns.length - 1);
     const validHeader = (part?: ValueRange) => table.columns.every((c, i) => part?.values?.[0]?.[i] === c);
-    const trev = this.getMeta().tableRevs[table.name] ?? -1;
+    const trev = meta.tableRevs[table.name] ?? -1;
     const cached = this.loadIndex(table.name);
     const cacheHit = cached !== null && cached.trev === trev;
     let idx: IndexEntry;
@@ -430,9 +437,23 @@ export class HeadlessBook {
     return out;
   }
 
-  /** Estado de `_meta` desde `CacheService` o, si no está, desde la hoja. */
-  getMeta(): MetaState {
-    const cached = this.deps.cache.get(this.metaCacheKey());
+  /** `_meta` con las tablas pedidas. La copia en caché puede ser anterior a `bootstrap`: si falta alguna, se relee la hoja. */
+  private metaFor(tables: TableDef[]): MetaState {
+    let meta = this.getMeta();
+    if (tables.some((t) => meta.tableRevs[t.name] === undefined)) meta = this.getMeta(true);
+    this.requireTables(tables, meta);
+    return meta;
+  }
+
+  private requireTables(tables: TableDef[], meta: MetaState): void {
+    const missing = [...new Set(tables.filter((t) => meta.tableRevs[t.name] === undefined).map((t) => t.name))];
+    if (missing.length > 0) throw new ApiError('INTERNAL_ERROR', `Falta crear ${missing.join(', ')} en ${this.book.key}. Ejecute bootstrapSpreadsheets().`, { missingTables: missing });
+  }
+
+  /** Estado de `_meta` desde `CacheService` o, si no está (o con `fresh`), desde la hoja. */
+  getMeta(fresh = false): MetaState {
+    const before = this.deps.cache.get(this.metaCacheKey());
+    const cached = fresh ? null : before;
     if (cached && cached !== META_WRITING) {
       try {
         return JSON.parse(cached) as MetaState;
@@ -443,7 +464,7 @@ export class HeadlessBook {
     const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(META)]);
     const meta = this.parseMeta(res[0]?.values);
     // Sin lock: si durante la lectura empezó o terminó una escritura, lo leído puede ser anterior a ella.
-    if (this.deps.cache.get(this.metaCacheKey()) === cached && cached !== META_WRITING) {
+    if (this.deps.cache.get(this.metaCacheKey()) === before && before !== META_WRITING) {
       this.deps.cache.put(this.metaCacheKey(), JSON.stringify(meta), CACHE_TTL_SECONDS);
     }
     return meta;
@@ -596,6 +617,7 @@ export class HeadlessBook {
       res = sheets.batchGet(this.spreadsheetId, [quoteSheet(META)]);
     }
     const meta = this.parseMeta(res[0]?.values);
+    this.requireTables(prepared.map((p) => p.table), meta);
     if (meta.readonly) throw new ApiError('READONLY_ARCHIVE', 'El año escolar está cerrado: el libro es de solo lectura.');
 
     // 2) Validar índices: deben corresponder al table_rev vigente y apuntar a la fila correcta.
@@ -877,12 +899,13 @@ export class HeadlessBook {
       const key = cell(rows[i] ?? [], m.col.key as number);
       if (typeof key === 'string' && key !== '') entries[key] = { row: i + 1, value: cell(rows[i] ?? [], m.col.value as number) };
     }
-    const missing = ['global_rev', ...dataTables(this.book).map((t) => `table_rev:${t.name}`)].filter((k) => !entries[k]);
-    if (missing.length > 0) {
-      throw new ApiError('INTERNAL_ERROR', `El libro ${this.book.key} no está aprovisionado (faltan ${missing.join(', ')}). Ejecute bootstrapSpreadsheets().`);
-    }
+    if (!entries.global_rev) throw new ApiError('INTERNAL_ERROR', `El libro ${this.book.key} no está aprovisionado (falta global_rev). Ejecute bootstrapSpreadsheets().`);
+    // Una tabla nueva sin `bootstrap` no detiene a las demás: solo falla lo que la use (`requireTables`).
     const tableRevs: Record<string, number> = {};
-    for (const t of dataTables(this.book)) tableRevs[t.name] = toInt(entries[`table_rev:${t.name}`]?.value);
+    for (const t of dataTables(this.book)) {
+      const entry = entries[`table_rev:${t.name}`];
+      if (entry) tableRevs[t.name] = toInt(entry.value);
+    }
     const ro = entries.readonly?.value;
     return { entries, globalRev: toInt(entries.global_rev?.value), tableRevs, readonly: ro === true || ro === 'true' || ro === 'TRUE' };
   }

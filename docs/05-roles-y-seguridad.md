@@ -19,11 +19,11 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 | --- | --- | --- | --- |
 | **`admin`** | Total (incluye lazy-load de Administración, cargas masivas, cierre de año, RBAC, auditoría, respaldos) | Total (incluye confidenciales si tiene permiso `libro.protocolos`) | Total (incluye reubicación Drive y cuarentena PII) |
 | **`directivo_utp`** | Lectura y edición de calendario, coberturas, horarios, espacios, PME | Fichas, eventos de estudiante/curso, notas, planes, reportes | Total + auditoría de cobertura y reubicaciones |
-| **`convivencia`** | Vista docente + lectura calendario/horarios | Total convivencia, entrevistas, acuerdos, planes, **asistencia** y **`libro.protocolos`** (confidenciales) | Solo lectura |
+| **`convivencia`** | Vista docente + lectura calendario/horarios + Plan de Gestión (tareas del plan UTP con códigos 36 y 50) | Total convivencia, entrevistas, acuerdos, planes, **asistencia** y **`libro.protocolos`** (confidenciales) | Solo lectura |
 | **`pie`** | Vista docente + lectura calendario/horarios | Fichas de sus cursos/estudiantes PIE, eventos área PIE, planes PIE, respaldos | Lectura + planificación |
 | **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
 | **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
-| **`paradocente`** | Vista docente | Solo **toma y corrección de asistencia** (`libro.attendance_edit`) de todo el colegio, o de sus cursos si tiene `assigned_courses`. Ve la lista de estudiantes sin RUN ni dirección; **no ve fichas, registros, acuerdos ni planes** | Sin acceso |
+| **`paradocente`** | Vista docente | Solo **toma y corrección de asistencia** (`libro.attendance_edit`) de todo el colegio, o de sus cursos si tiene `assigned_courses`. Ve la lista de estudiantes sin RUN ni dirección; **no ve fichas, acuerdos ni planes**; de los registros, solo los **retiros durante la jornada**, que también anota | Sin acceso |
 
 > **Asistencia (decisión del colegio, diciembre de 2026):** la marcan y corrigen el equipo directivo (`admin`, `directivo_utp`, `convivencia`) y los paradocentes (`paradocente`). Los docentes solo la consultan.
 
@@ -54,6 +54,29 @@ Los planes PIE y de convivencia son siempre, al menos, `area`. Un PAI o PACI de 
 **Implementación (`backends/api-libro/src/policy.ts`):** el redactado entrega solo `{ id, rev, date, area, kind, student_id, course_id, status, restricted: true }`. Las áreas de cada perfil están en `ROLE_AREAS` (`backends/shared/rbac.ts`). Los perfiles `libro.quick_only` solo ven registros `normal` de su área y los propios, y solo registran `atencion` del área `enfermeria`. Acuerdos, planes y evidencias de un estudiante deben llevar `course_id` para aplicar el alcance.
 
 **Pedir acceso (`backends/api-libro/src/entrevistas_rules.ts`):** quien ve un registro redactado puede pedirlo con un motivo (`event.requestAccess`). Solo su autor o quien tiene `libro.protocolos` lo comparte o deja de compartirlo (`event.setAccess`); ni `admin` ni `libro.edit_fichas` bastan, tampoco por `mutate`. Ambas acciones quedan en la bitácora sin el motivo.
+
+### Apuntes del docente, casos, talleres y ficha de salud
+
+Sus reglas se aplican antes que cualquier excepción de administración: ser `admin` no da acceso por sí solo.
+
+| Tabla | Quién la lee | Quién la escribe |
+| --- | --- | --- |
+| `teacher_records` | Su autor. Si la comparte, también `libro.edit_fichas` (UTP y administración). Las adhesivas, nadie más. | Solo su autor; quien lo reemplaza no la hereda. |
+| `cases` | `libro.protocolos` explícito (con cursos asignados, solo si todos los del caso son suyos), el responsable y `shared_with[]`. | `libro.protocolos`. |
+| `evidences` de un caso | Quien lee el caso. | Quien edita el caso. No se eliminan: se retiran. |
+| `workshops` | `libro.edit_fichas` y los responsables del taller. | `libro.edit_fichas`; el responsable, solo las sesiones. |
+| `student_health` | Enfermería, completa. `libro.view_fichas` en sus cursos (también UTP y administración), solo «qué hacer». | Enfermería. |
+
+Para el resto no hay rastro de apuntes ni de casos: `sync` no entrega un redactado ni informa el id. La bitácora sí anota tabla, id y autor, sin contenido, y los respaldos diarios incluyen todas las tablas: la carpeta de respaldos debe seguir restringida.
+
+### Retiros, nombre social y vista pública
+
+- **Restricción de retiro** (`students.retiro.restriccion`): su texto lo leen `libro.attendance_edit`, `libro.edit_fichas`, `core.imports` y administración. El resto solo recibe `hay_restriccion: true`.
+- **Nombre social:** pantallas y listas muestran `nombre_social`; certificados y actas usan `nombreLegal`. La anonimización para IA borra ambos.
+- **Panel directivo:** no agrega permisos. Los casos se muestran como número y solo con `libro.protocolos`.
+- **Noticias** (`lcf_noticia_…`): las ve todo funcionario; no se escriben datos de estudiantes.
+- **Avisos a las familias:** la plataforma no envía correos a apoderados. Abre un borrador en el Gmail de la persona, con copia oculta.
+- **Evaluaciones para las familias:** páginas estáticas en `evaluaciones/`, con curso, fecha, asignatura y tipo. Se arman al publicar la web y dos veces al día, solo si el repositorio tiene la variable `EVALUACIONES_FAMILIAS` con el valor `si`. Para quitarlas, se borra la variable y se vuelve a ejecutar «Publicar frontend».
 
 ### Reemplazos docentes (`replaces_user_id`)
 - Cuando un funcionario reemplaza a un titular con licencia médica:

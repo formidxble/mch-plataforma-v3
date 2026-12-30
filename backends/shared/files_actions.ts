@@ -24,7 +24,7 @@ export interface FileActionsOptions {
   /** Arma el registro de metadatos (con `author_id` sellado) para el archivo ya subido. */
   buildRecord: (user: SessionClaims, payload: Record<string, unknown>, file: DriveFileMeta, ctx: ActionContext) => { id: string; data: Record<string, unknown> };
   /** Filtro de lectura del servicio (alcance y confidencialidad). */
-  readFilter: (user: SessionClaims) => RecordFilter;
+  readFilter: (user: SessionClaims, record: HeadlessRecord, read: (table: string, ids: string[]) => Map<string, HeadlessRecord>) => RecordFilter;
   thresholds?: StorageThresholds;
 }
 
@@ -69,8 +69,9 @@ export function fileActions(opts: FileActionsOptions): Record<string, ActionDef>
         // `year` (libros anuales): documento de un año cerrado, con el alcance de cursos que tenía ese año.
         const year = ctx.schema.books[opts.bookKey]?.sharding === 'yearly' ? ctx.payload.year : undefined;
         const scope = Number.isInteger(year) ? claimsForYear(u, year as number, ctx.activeYear()) : u;
-        const rec = ctx.openBook(opts.bookKey, year).readByIds(opts.table, [id]).get(id);
-        const visible: HeadlessRecord | null = rec ? opts.readFilter(scope)(opts.table, rec) : null;
+        const book = ctx.openBook(opts.bookKey, year);
+        const rec = book.readByIds(opts.table, [id]).get(id);
+        const visible = rec ? opts.readFilter(scope, rec, (t, ids) => book.readByIds(t, ids))(opts.table, rec) : null;
         if (!visible || visible.restricted === true || typeof visible.drive_id !== 'string' || visible.drive_id === '') {
           throw new ApiError('FORBIDDEN', 'Archivo no encontrado o sin acceso');
         }

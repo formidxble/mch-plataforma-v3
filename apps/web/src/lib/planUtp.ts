@@ -67,6 +67,11 @@ export const EQUIPO_PARTES = [
   ['groups', 'Grupos'],
 ] as const;
 
+export interface Evidencia {
+  titulo: string;
+  url: string;
+}
+
 export interface PlanTask {
   id: string;
   rev: number;
@@ -101,6 +106,8 @@ export interface PlanTask {
   /** Entregas esperadas y recibidas de un grupo. */
   total: number | '';
   count: number | '';
+  /** Enlaces que respaldan la tarea. */
+  evidencias: Evidencia[];
 }
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -135,6 +142,7 @@ export function toTask(r: Rec): PlanTask {
     expected: s(r.expected),
     total: n(r.total),
     count: n(r.count),
+    evidencias: Array.isArray(r.evidencias) ? (r.evidencias as Evidencia[]).map((e) => ({ titulo: s(e?.titulo), url: s(e?.url) })) : [],
   };
 }
 
@@ -324,6 +332,7 @@ export function errorDeFicha(t: PlanTask, antes: PlanTask | null): string {
   if (t.date_start > t.date_end) return 'La fecha final debe ser igual o posterior al inicio.';
   if (!t.owner.trim()) return 'Indica quién responde.';
   if (!t.product.trim()) return 'Describe el producto o respaldo.';
+  if (t.evidencias.some((e) => !e.titulo.trim() || !/^https:\/\/[^\s"'<>]+$/.test(e.url.trim()))) return 'Cada evidencia necesita un nombre y un enlace que empiece con https://';
   if (t.check === 'normativo' && antes && (t.date_end !== antes.date_end || t.source !== antes.source)) return 'El fin normativo no se mueve: para cambiar el vencimiento o la fuente, cambia antes la validación de fecha.';
   if (t.check === 'validada' && !t.note.trim()) return 'Indica en Observaciones el acuerdo u oficio que respalda la fecha.';
   return '';

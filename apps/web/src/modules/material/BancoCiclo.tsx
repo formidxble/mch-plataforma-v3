@@ -5,7 +5,7 @@
  */
 import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type Selection } from '../../lib/bancoCiclos';
+import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, ORDENES, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type OrdenMaterial, type Selection } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
 import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
@@ -82,7 +82,8 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   }, [subjectMats]);
   const inUnit = useMemo(() => (sel.unidad ? subjectMats.filter((m) => unitKey(m) === sel.unidad) : subjectMats), [subjectMats, sel.unidad]);
   const visible = useMemo(() => filterBoard(inUnit, { ...f, q }, data.versions, data.text), [inUnit, f, q, data]);
-  const groups = useMemo(() => groupForDisplay(visible, data.versions, data.byId, f.agrupar), [visible, data, f.agrupar]);
+  const [orden, setOrden] = useState<OrdenMaterial>('recientes');
+  const groups = useMemo(() => ordenarGrupos(groupForDisplay(visible, data.versions, data.byId, f.agrupar), orden), [visible, data, f.agrupar, orden]);
   const tipos = useMemo(() => [...new Set(inUnit.map(tipoOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
   const origenes = useMemo(() => [...new Set(inUnit.map(origenOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
   const subject = subjects.find((x) => x.key === sel.asig);
@@ -527,7 +528,16 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           </button>
         </div>
       ) : (
+        <>
+        <div className="mt-summary tabular mt-orden-fila">
+          <span>
+            <strong>{fmt(groups.length)}</strong> {groups.length === 1 ? 'material' : 'materiales'}
+            {visible.length > groups.length ? ` (${fmt(visible.length)} archivos contando versiones)` : ''}
+          </span>
+          <Ordenar valor={orden} onChange={setOrden} />
+        </div>
         <CardGrid groups={groups.slice(0, shown)} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} onClickOa={(id) => setFilter({ oa: f.oa === id ? '' : id })} />
+        </>
       )}
       {groups.length > shown ? (
         <div className="mt-more">
@@ -540,6 +550,22 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
       {preview ? <VistaPrevia material={preview.m} versions={preview.versions} data={data} onClose={() => setPreview(null)} onRelocate={curator ? setRelocating : undefined} /> : null}
       {relocating ? <ReubicarModal material={relocating} data={data} onClose={() => setRelocating(null)} /> : null}
     </section>
+  );
+}
+
+/** Orden de las tarjetas, compartido con el buscador. */
+export function Ordenar({ valor, onChange }: { valor: OrdenMaterial; onChange: (v: OrdenMaterial) => void }) {
+  return (
+    <label className="mt-orden">
+      Ordenar
+      <select value={valor} onChange={(e) => onChange(e.target.value as OrdenMaterial)}>
+        {ORDENES.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

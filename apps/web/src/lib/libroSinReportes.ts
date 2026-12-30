@@ -1,6 +1,6 @@
 /** Estudiantes sin registros o sin entrevistas en un período, y resumen comparado de los cursos. Lógica pura. */
 import { storedTotals } from '../../../../backends/shared/attendance';
-import { anulado, tipoDeEvento } from './libroRegistro';
+import { anulado, esTramite, tipoDeEvento } from './libroRegistro';
 import type { Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -29,7 +29,7 @@ export function sinReportes(courses: Rec[], students: Rec[], events: Rec[], p: P
   const entrevistados = new Set<string>();
   const ultimo = new Map<string, string>();
   for (const e of events) {
-    if (anulado(e)) continue;
+    if (anulado(e) || esTramite(e)) continue;
     const id = s(e.student_id);
     if (s(e.date) > (ultimo.get(id) ?? '')) ultimo.set(id, s(e.date));
     if (!enPeriodo(e, p)) continue;
@@ -68,7 +68,7 @@ export function resumenCursos(courses: Rec[], src: { students: Rec[]; events: Re
   const activos = (x: Rec) => !['cerrado', 'finalizado', 'anulado', 'inactivo'].includes(s(x.status));
   return courses.map((course) => {
     const ids = new Set(src.students.filter((x) => x.course_id === course.id).map((x) => x.id));
-    const ev = src.events.filter((e) => ids.has(s(e.student_id)) && !anulado(e) && enPeriodo(e, p));
+    const ev = src.events.filter((e) => ids.has(s(e.student_id)) && !anulado(e) && !esTramite(e) && enPeriodo(e, p));
     const n = (f: (e: Rec) => boolean) => ev.filter(f).length;
     const tipo = (t: string) => n((e) => e.restricted !== true && tipoDeEvento(e) === t);
     const att = src.attendance.filter((a) => ids.has(s(a.student_id)) && s(a.month) >= p.desde.slice(0, 7) && s(a.month) <= p.hasta.slice(0, 7)).map(storedTotals);

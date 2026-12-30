@@ -15,6 +15,7 @@ import Documentos from './Documentos';
 import { datosTitular, EditorPlan, type TitularPlan } from './EditorPlan';
 import { HojaPlan } from './HojaPlan';
 import { FilaPlan } from './Planes';
+import { RegistroOficial } from './RegistroOficial';
 
 const SIN: Rec[] = [];
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -27,20 +28,24 @@ export default function Pie({ path }: { path: string }) {
   const libro = useTables(['plans', 'evidences', 'student_events'], { enabled: can(user, 'libro.view_fichas') });
   const { plans = SIN, evidences = SIN, student_events: events = SIN } = libro.data;
   const [abierto, setAbierto] = useState<Abierto | null>(null);
-  const tab = path.split('/')[3] === 'planes' ? 'planes' : 'curso';
+  const pedida = path.split('/')[3] ?? '';
+  const tab = pedida === 'planes' || pedida === 'registro' ? pedida : 'curso';
   return (
     <Page title="PIE y planes" subtitle="Apoyos, documentos y atenciones por curso">
       <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => (void libro.refresh(), base.refresh())} />
       <Pestanas
         label="Secciones de PIE y planes"
         value={tab}
-        onChange={(t) => navigate(t === 'planes' ? '/libro/pie/planes' : '/libro/pie')}
+        onChange={(t) => navigate(t === 'curso' ? '/libro/pie' : `/libro/pie/${t}`)}
         tabs={[
           { id: 'curso', label: 'PIE por curso' },
           { id: 'planes', label: 'Todos los planes' },
+          { id: 'registro', label: 'Registro PIE' },
         ]}
       />
-      {tab === 'curso' ? <PorCurso base={base} plans={plans} evidences={evidences} events={events} abrir={setAbierto} /> : <TodosLosPlanes base={base} plans={plans} abrir={setAbierto} />}
+      {tab === 'curso' ? <PorCurso base={base} plans={plans} evidences={evidences} events={events} abrir={setAbierto} /> : null}
+      {tab === 'registro' ? <RegistroOficial base={base} plans={plans} events={events} /> : null}
+      {tab === 'planes' ? <TodosLosPlanes base={base} plans={plans} abrir={setAbierto} /> : null}
       {abierto ? <EditorPlan base={base} plan={abierto.plan} titular={abierto.titular} onClose={() => setAbierto(null)} /> : null}
     </Page>
   );

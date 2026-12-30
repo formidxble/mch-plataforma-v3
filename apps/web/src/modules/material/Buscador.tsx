@@ -5,13 +5,13 @@
 import { ArrowRightLeft, BookmarkCheck, BookmarkPlus, ExternalLink, Eye, LayoutGrid, Layers, List, Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { fileKind } from '../../lib/banco';
-import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, origenOf, tipoOf, unitKey, type BoardFilters } from '../../lib/bancoCiclos';
+import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { MtHead, useBanco } from './bancoComun';
-import { CardGrid } from './BancoCiclo';
+import { CardGrid, Ordenar } from './BancoCiclo';
 import { FileBadge, oaChips, SourceBadge, usePlanToggle } from './MaterialCard';
 import { ReubicarModal } from './ReubicarModal';
 import { AportarMaterial } from './AportarMaterial';
@@ -58,7 +58,8 @@ export function Buscador() {
 
   const scoped = useMemo(() => base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || boardAsigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, ciclo, curso, asig, unidad, data]);
   const filtered = useMemo(() => filterBoard(scoped, { ...f, q }, data.versions, data.text), [scoped, f, q, data]);
-  const grouped = useMemo(() => groupForDisplay(filtered, data.versions, data.byId, f.agrupar), [filtered, data, f.agrupar]);
+  const [orden, setOrden] = useState<OrdenMaterial>('recientes');
+  const grouped = useMemo(() => ordenarGrupos(groupForDisplay(filtered, data.versions, data.byId, f.agrupar), orden), [filtered, data, f.agrupar, orden]);
   const multi = grouped.filter((g) => g.versions.length > 1).length;
   const pages = Math.max(1, Math.ceil(grouped.length / pageSize));
   const cur = Math.min(page, pages);
@@ -188,6 +189,7 @@ export function Buscador() {
             </>
           ) : null}{' '}
           · Página {cur} de {pages}
+          <Ordenar valor={orden} onChange={(v) => reset(() => setOrden(v))} />
         </div>
       </div>
 

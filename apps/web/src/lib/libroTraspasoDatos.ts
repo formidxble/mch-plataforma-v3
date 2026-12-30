@@ -3,7 +3,7 @@
  * (matrícula, asistencia, notas, registros, planes y resultados). Los registros reservados se cuentan, nunca se leen.
  */
 import { normMonth, storedTotals } from '../../../../backends/shared/attendance';
-import { anulado, tipoDeEvento } from './libroRegistro';
+import { anulado, esTramite, tipoDeEvento } from './libroRegistro';
 import { estaActivo } from './pasoCurso';
 import type { Rec } from './sync';
 
@@ -148,7 +148,7 @@ export function datosDelCurso(courseId: string, src: Fuentes, year: number, hoy:
   const r = { positivas: 0, negativas: 0, entrevistas: 0, medidas: 0, reservados: 0, enfermeria: 0, accidentes: 0, total: 0 };
   const regMes = new Map<string, number>();
   for (const e of src.events) {
-    if (anulado(e) || !ids.has(s(e.student_id))) continue;
+    if (anulado(e) || esTramite(e) || !ids.has(s(e.student_id))) continue;
     r.total++;
     if (e.restricted === true) {
       r.reservados++;

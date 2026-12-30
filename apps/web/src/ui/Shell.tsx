@@ -1,6 +1,6 @@
-import { ArrowLeft, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
@@ -32,9 +32,12 @@ const RevisionDatos = lazy(() => import('../modules/gestion/RevisionDatos').then
 const Licencias = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.Licencias })));
 const PermisosAdm = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.PermisosAdm })));
 const Plan = lazy(() => import('../modules/gestion/plan/Plan').then((m) => ({ default: m.Plan })));
+const PlanGestion = lazy(() => import('../modules/gestion/plan/PlanGestion').then((m) => ({ default: m.PlanGestion })));
 const Pme = lazy(() => import('../modules/gestion/Pme').then((m) => ({ default: m.Pme })));
 const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ default: m.Semana })));
 const SinClases = lazy(() => import('../modules/gestion/SinClases').then((m) => ({ default: m.SinClases })));
+const PanelDirectivo = lazy(() => import('../modules/gestion/PanelDirectivo').then((m) => ({ default: m.PanelDirectivo })));
+const Noticias = lazy(() => import('../modules/gestion/Noticias').then((m) => ({ default: m.Noticias })));
 const Libro = lazy(() => import('../modules/libro/Libro'));
 const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
@@ -73,11 +76,16 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/mi-semana') return <MiSemana />;
   if (path === '/pedir-espacio') return <PedirEspacio />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
+  if (path === '/panel-directivo' && allowed('/panel-directivo')) return <PanelDirectivo />;
+  if (path === '/noticias' && allowed('/noticias')) return <Noticias />;
   if (path === '/plan-utp' && allowed('/plan-utp')) return <Plan />;
+  if (path === '/plan-gestion' && allowed('/plan-gestion')) return <PlanGestion />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
   if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
   if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
+  // Casos: también entra quien recibió acceso a uno; la página muestra solo lo que el servidor le entrega.
+  if ((path === '/libro/casos' || match('/libro/casos/:id', path)) && allowed('/libro')) return <Libro path={path} />;
   // Áreas del Libro: «/libro/<área>» y sus subrutas; el permiso es el del ítem del menú.
   if (path.startsWith('/libro/') && items.some((i) => i.app === 'libro' && (path === i.path || path.startsWith(`${i.path}/`)) && i.path !== '/libro')) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
@@ -100,7 +108,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
 export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const { user, info, logout, api, session, toast } = useApp();
   const path = useRoute();
-  const items = useMemo(() => navFor(user), [user]);
+  const items = useMemo(() => navFor(user, info.activeYear), [user, info.activeYear]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('mch.menu') === 'contraido');
   useEffect(() => sessionStorage.setItem('mch.menu', collapsed ? 'contraido' : 'abierto'), [collapsed]);
@@ -155,6 +163,14 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   // Sección activa: la ruta del menú más larga que contiene la actual (así «/libro/panel» no marca también «/libro»).
   const activePath = items.reduce<string>((best, i) => ((path === i.path || (i.path !== '/hoy' && path.startsWith(`${i.path}/`))) && i.path.length > best.length ? i.path : best), '');
   const active = (p: string) => p === activePath;
+
+  const corto = useMemo(() => menuCorto(user, menuItems), [user, menuItems]);
+  const enCorto = (c: { path: string; tambien?: string[] }) => active(c.path) || !!c.tambien?.some(active);
+  const [mas, setMas] = useState(() => sessionStorage.getItem('mch.mas') === '1');
+  useEffect(() => sessionStorage.setItem('mch.mas', mas ? '1' : ''), [mas]);
+  // Si la página abierta está en «Más», el menú la muestra marcada.
+  const enMas = !!corto && !corto.principal.some(enCorto) && corto.mas.some(([, l]) => l.some((i) => active(i.path)));
+  const masAbierto = mas || enMas;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
   // En el pie del Libro de Clases la dirección y UTP aparecen como «Gestión», igual que en la plataforma anterior.
@@ -211,7 +227,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             )}
           </div>
           <div className="side-body">
-            {apps.length > 1 ? (
+            {apps.length > 1 && !corto ? (
               <div className="side-apps" role="group" aria-label="Aplicación">
                 {apps.map((a) => (
                   <button key={a.id} className={a.id === shownApp ? 'active' : ''} aria-pressed={a.id === shownApp} onClick={() => setDrawerApp(a.id)}>
@@ -235,7 +251,22 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 <span>{appDef.primaryAction.label}</span>
               </button>
             ) : null}
-            {sections.map(([section, list]) => (
+            {corto ? (
+              <div className="nav-group">
+                {corto.principal.map((c) => (
+                  <a key={c.path} href={`#${c.path}`} onClick={() => setMenuOpen(false)} className={enCorto(c) ? 'active' : ''} aria-current={enCorto(c) ? 'page' : undefined} title={c.label}>
+                    <NavIcon name={c.icon} />
+                    <span>{c.label}</span>
+                  </a>
+                ))}
+                <button type="button" className="nav-mas" aria-expanded={masAbierto} onClick={() => setMas(!masAbierto)} title="Más">
+                  <NavIcon name="mas" />
+                  <span>Más</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+            {(corto ? (masAbierto ? corto.mas : []) : sections).map(([section, list]) => (
               <div key={section || 'menu'} className="nav-group">
                 {section ? <h3>{section}</h3> : null}
                 {list.map((i) => (

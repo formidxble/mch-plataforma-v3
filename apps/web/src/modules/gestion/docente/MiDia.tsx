@@ -2,30 +2,46 @@
  * Vista «Mi día» del portal docente: horario del día, coberturas asignadas con material/adjuntos descargables,
  * actividades del día, cumpleaños y accesos rápidos a permisos y espacios.
  */
-import { useMemo, useState } from 'react';
-import { MapPin, User } from 'lucide-react';
+import { MapPin, NotebookPen, User } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { apoyosDe } from '../../../lib/apoyosClase';
+import { TABLA } from '../../../lib/apuntes';
 import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
 import { birthdaysBetween } from '../../../lib/gestionDiaria';
 import { blockKind, DIAS, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
+import { clasesDe } from '../../../lib/leccionario';
+import { can, veApuntes } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
 import type { Rec } from '../../../lib/sync';
+import { Adhesivas } from '../../../ui/Adhesivas';
 import { YearNotice } from '../../../ui/books';
-import { byId, str, useApp } from '../../../ui/context';
+import { byId, str, studentName, useApp, useTables } from '../../../ui/context';
 import { ExternalLink, Status } from '../../../ui/kit';
 import { DayBar, nextWorkday, stepWorkday } from '../DayBar';
 import { AttachmentChips, attachmentsOf } from '../leaveAttachments';
+import { MuroNoticias } from '../Noticias';
 import { DateNav, PHead } from '../PHead';
 import { byEventOrder, DocEvent, idsFor, KIND_LABEL, periodText, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import './docente.css';
 
+const FormClase = lazy(() => import('../../libro/areas/leccionario/FormClase').then((m) => ({ default: m.FormClase })));
+
 export function MiDia({ date, setDate }: { date: string; setDate: (d: string) => void }) {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const { me } = useMe();
   const d = useDocenteData([date], false);
   const users = useMemo(() => byId(d.users), [d.users]);
   const courses = useMemo(() => byId(d.courses), [d.courses]);
   const spaces = useMemo(() => byId(d.spaces), [d.spaces]);
+  const conLeccionario = me === user.id && date.startsWith(String(info.activeYear)) && veApuntes(user, info.activeYear);
+  const apuntes = useTables([TABLA], { enabled: conLeccionario });
+  // Los planes de apoyo son personales: solo en la vista propia, no en «Ver como».
+  const conApoyos = me === user.id && date.startsWith(String(info.activeYear)) && can(user, 'libro.view_fichas');
+  const planes = useTables(['plans'], { enabled: conApoyos });
+  const alumnos = useTables(['students'], { enabled: conApoyos });
+  const [anotar, setAnotar] = useState<Rec | null>(null);
+  const anotada = (b: Rec) => (apuntes.data[TABLA] ?? []).some((r) => r.kind === 'clases' && r.author_id === me && r.course_id === b.course_id && clasesDe(r).some((c) => c.fecha === date && c.bloque === b.start));
   const person = users.get(me);
   const wd = isoWeekday(date);
   const mine = useMemo(() => myCourses(d.blocks, d.courses, me), [d.blocks, d.courses, me]);
@@ -144,6 +160,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                   const k = blockKind(b.type);
                   const sin = b.type === 'clase' && !!suspensionFor(d, b.course_id, date, b.start, b.end);
                   const course = courses.get(str(b.course_id));
+                  const apoyos = conApoyos && course && blockKind(b.type).label !== 'Colación' ? apoyosDe(planes.data.plans ?? [], alumnos.data.students ?? [], course.id, str(b.subject)) : [];
                   const title = b.type === 'clase' ? `${course ? `${str(course.name)} · ` : ''}${str(b.subject)}` : `${k.label}${course ? ` · ${str(course.name)}` : ''}`;
                   return (
                     <div key={b.id} className={`md-it ${k.cls} ${sin ? 'sin' : ''}`}>
@@ -157,7 +174,31 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                           {str(spaces.get(spaceOfBlock(b, courses))?.name)}
                           {b.user_id !== me ? ' · horario del titular' : ''}
                         </small>
+                        {apoyos.length && !sin ? (
+                          <details className="dc-apoyos">
+                            <summary>
+                              {apoyos.length === 1 ? '1 estudiante con apoyos' : `${apoyos.length} estudiantes con apoyos`}
+                            </summary>
+                            <ul>
+                              {apoyos.map((x) => (
+                                <li key={x.student.id}>
+                                  <a href={`#/estudiantes/${encodeURIComponent(x.student.id)}`}>{studentName(x.student)}</a>
+                                  <ul>
+                                    {x.estrategias.map((e) => (
+                                      <li key={e}>{e}</li>
+                                    ))}
+                                  </ul>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        ) : null}
                       </div>
+                      {conLeccionario && b.type === 'clase' && course && user.courses.some((c) => c === '*' || c === course.id) ? (
+                        <button type="button" className="btn ghost sm" aria-label={`${anotada(b) ? 'Ver lo anotado' : 'Anotar clase'}: ${title}, ${str(b.start)}`} onClick={() => setAnotar(b)}>
+                          <NotebookPen size={14} aria-hidden="true" /> {anotada(b) ? 'Anotada' : 'Anotar'}
+                        </button>
+                      ) : null}
                     </div>
                   );
                 })
@@ -182,6 +223,8 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
               ) : null}
             </div>
             <div className="col">
+              <MuroNoticias />
+              {me === user.id ? <Adhesivas /> : null}
               <div className="card g-card">
                 <h3>Actividades del día</h3>
                 {list.length ? (
@@ -237,6 +280,11 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
           </div>
         </>
       )}
+      {anotar ? (
+        <Suspense fallback={null}>
+          <FormClase curso={courses.get(str(anotar.course_id))!} fecha={date} bloque={str(anotar.start)} materia={str(anotar.subject)} onClose={() => setAnotar(null)} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

@@ -6,9 +6,10 @@ import { libroActions } from './actions';
 import { accesoActions } from './entrevistas_rules';
 import { libroFileActions } from './files';
 import { legacyCopyActions } from './legacy';
+import { libroGetActions } from './publico';
 import { confidentialAccess, libroAuthorize, libroPreFilter, libroPrepareOps, libroRecordFilter, libroSyncFilter } from './policy';
 
-export const LIBRO_VERSION = '0.7.2';
+export const LIBRO_VERSION = '0.10.1';
 
 /** Tablas que admite `admin.importBatch` en API_LIBRO (migración y cargas masivas), además de admin. */
 export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {
@@ -42,5 +43,6 @@ export function libroService(io: { drive: () => DriveApi; http: () => HttpClient
       ...legacyCopyActions(io.drive),
       ...adminActions(servedBooks, { importTables: LIBRO_IMPORT_TABLES, drive: io.drive }),
     },
+    getActions: libroGetActions(),
   };
 }

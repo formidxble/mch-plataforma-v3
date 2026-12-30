@@ -17,11 +17,14 @@ export interface GasAppConfig {
   version: string;
   servedBooks: string[];
   authorize?: RouterConfig['authorize'];
+  preFilter?: RouterConfig['preFilter'];
+  syncFilter?: RouterConfig['syncFilter'];
   recordFilter?: RouterConfig['recordFilter'];
   actions?: RouterConfig['actions'];
   getActions?: RouterConfig['getActions'];
   prepareOps?: RouterConfig['prepareOps'];
   lockedCheck?: RouterConfig['lockedCheck'];
+  fullSyncTables?: RouterConfig['fullSyncTables'];
   /** Acciones propias que ejecuta `tareaDiaria()` (03:00, America/Santiago) con el usuario de sistema. */
   dailyActions?: string[];
 }
@@ -44,11 +47,14 @@ export function createGasApp(cfg: GasAppConfig) {
       deps,
       minSessionVer: makeMinSessionVer(deps, schema),
       ...(cfg.authorize ? { authorize: cfg.authorize } : {}),
+      ...(cfg.preFilter ? { preFilter: cfg.preFilter } : {}),
+      ...(cfg.syncFilter ? { syncFilter: cfg.syncFilter } : {}),
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
       ...(cfg.actions ? { actions: cfg.actions } : {}),
       ...(cfg.getActions ? { getActions: cfg.getActions } : {}),
       ...(cfg.prepareOps ? { prepareOps: cfg.prepareOps } : {}),
       ...(cfg.lockedCheck ? { lockedCheck: cfg.lockedCheck } : {}),
+      ...(cfg.fullSyncTables ? { fullSyncTables: cfg.fullSyncTables } : {}),
     });
   }
 

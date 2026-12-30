@@ -16,6 +16,7 @@ Tres proyectos `clasp` independientes (`api-core`, `api-libro`, `api-material`) 
 | `bootstrap.ts` | `bootstrapSpreadsheets()`: crea o repara los libros del servicio desde `schemas/headless-tables.json`. |
 | `audit.ts` | Bitácora append-only en `DB_AUDIT_<AAAA>.audit_log` (sin contenido de registros). |
 | `router.ts` | Contrato HTTP/JSON (`health`, `sync`, `mutate`, `admin.diagnostico`) con errores tipados. |
+| `validar.ts` | Validaciones cortas para armar un registro campo por campo. |
 | `schema.ts`, `a1.ts`, `cache.ts`, `base64url.ts`, `errors.ts`, `types.ts` | Utilidades e interfaces. |
 | `gas_adapters.ts`, `gas_app.ts` | **Únicos** archivos que tocan globales de Apps Script. |
 
@@ -63,6 +64,10 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 6. Publicar como aplicación web **desde la cuenta institucional** (Implementar → Nueva implementación → Aplicación web; ejecutar como «Yo», acceso «Cualquier usuario»): la autorización la hace el JWT.
 
 **Después de cada `push`:** las aplicaciones web publicadas siguen sirviendo la versión anterior hasta que, desde la cuenta institucional, se actualice cada implementación (Implementar → Gestionar implementaciones → lápiz → Versión: «Nueva versión» → Implementar). La URL `/exec` no cambia. No actualizar implementaciones con `clasp` desde la cuenta de desarrollo: la aplicación pasaría a ejecutarse con esa cuenta.
+
+**Si la versión trae tablas nuevas:** después del `push` y antes de publicar, ejecutar `bootstrapSpreadsheets` en ese proyecto con la cuenta institucional. El informe debe mostrar las pestañas en `addedSheets` y `drift: []`. Si se olvida, falla solo lo nuevo (desde API_CORE 0.15.0 y API_LIBRO 0.8.0) y **Mantenimiento → Año, respaldo y plataforma** avisa qué libro tiene pestañas pendientes.
+
+**Medir notas y leccionario:** `medirCarga`, en el editor de `api-libro`, llena una planilla temporal con datos inventados, mide y la envía a la papelera. No usa los libros del colegio, pero sí la cuota por minuto de Sheets: conviene ejecutarla fuera de horario.
 
 **Verificar el despliegue:** en el editor de `api-core`, ejecutar `emitirTokenPrueba` (token de administrador que vence en 10 minutos, visible solo en el registro de ejecución) y llamar a cada backend con `{"action":"admin.diagnostico","token":"..."}`. Si los 3 responden `ok`, comparten el mismo `JWT_SECRET`; `audit: true` confirma que la bitácora está configurada.
 

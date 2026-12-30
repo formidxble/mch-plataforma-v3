@@ -35,7 +35,7 @@ import {
   type Resolucion,
   type Situacion,
 } from '../../../../lib/libroConsejo';
-import { coincideEstudiante, documentoData, nombreLista, tipoDeEvento } from '../../../../lib/libroRegistro';
+import { coincideEstudiante, documentoData, nombreLegal, nombreLista, tipoDeEvento } from '../../../../lib/libroRegistro';
 import { agregarTexto, areaParaCrear, asistentes, BLOQUES, cerrada, permisosDe, quitarCaso, rutaReunion, serieDe, sugeridos, type Participante } from '../../../../lib/libroReuniones';
 import { can } from '../../../../lib/nav';
 import { newId, type Rec } from '../../../../lib/sync';
@@ -304,7 +304,8 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
   const c = useContenido(e, permisos.escribe && !r.archivada);
   const agreements = r.libro.agreements ?? [];
   const plans = [...(r.activo.plans ?? []), ...(r.archivada ? (r.libro.plans ?? []) : [])];
-  const nombre = (id: string) => nombreLista(base.estudiantes.get(id));
+  // El acta lleva el nombre de la matrícula; en pantalla, el social si lo hay.
+  const nombre = (id: string) => (vista === 'acta' ? nombreLegal : nombreLista)(base.estudiantes.get(id));
   const ids = idsDe(c).sort((a, b) => nombre(a).localeCompare(nombre(b)));
   const casos = ids.map((id) => casoDe(c, id));
   const bloques = BLOQUES.consejo_evaluacion;

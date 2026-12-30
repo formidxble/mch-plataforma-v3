@@ -2,11 +2,13 @@
  * Cronograma anual: las unidades de un curso y asignatura en los meses del año, con las clases previstas. Escribe en el
  * mismo registro del planificador, así la unidad se completa ahí. UTP consulta e imprime el de cualquier docente.
  */
-import { ChartGantt, Info, Plus, Printer } from 'lucide-react';
+import { ChartGantt, History, Info, Plus, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cursosDeNivel, nivelDeCurso } from '../../lib/catalog';
 import { anioPorDefecto, cambiadas, conCambio, filas, MAX_SESIONES, MESES_CLASES, opsCronograma, resumenes, totales, type Alcance, type Cambio, type Fila } from '../../lib/cronograma';
 import { todayIso } from '../../lib/dates';
+import { normalizePlanHistory } from '../../lib/historialPlan';
+import { propuestaCronograma } from '../../lib/oaPlanificacion';
 import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../ui/context';
@@ -152,8 +154,10 @@ function todas(fs: Fila[], cambios: Record<string, Cambio>): Fila[] {
 }
 
 function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable, cargando }: { index: CatalogIndex; planes: Rec[]; alcance: Alcance; docente: string; cambios: Record<string, Cambio>; setCambios: (c: Record<string, Cambio>) => void; editable: boolean; cargando: boolean }) {
-  const { sync, run } = useApp();
+  const { sync, run, toast } = useApp();
   const [busy, once] = useOnce();
+  const his = useTables(['plan_history'], { enabled: editable });
+  const history = useMemo(() => (his.data.plan_history ?? SIN).map(normalizePlanHistory), [his.data.plan_history]);
   const base = todas(filas(index.cat, planes, alcance), cambios);
   const list = base.map((f) => conCambio(f, cambios[f.key]));
   const sucias = cambiadas(base, cambios);
@@ -161,6 +165,15 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
   const sinTitulo = sucias.some((f) => !f.titulo.trim());
   const set = (key: string, c: Cambio) => setCambios({ ...cambios, [key]: { ...cambios[key], ...c } });
   const mes = (f: Fila, n: number) => set(f.key, { meses: f.meses.includes(n) ? f.meses.filter((x) => x !== n) : [...f.meses, n].sort((a, b) => a - b) });
+  const propuesta = editable ? propuestaCronograma(index.cat, history, list, alcance) : null;
+  const traer = () => {
+    if (!propuesta) return;
+    const next = { ...cambios };
+    for (const [key, c] of Object.entries(propuesta.cambios)) next[key] = { ...next[key], ...c };
+    setCambios(next);
+    const n = Object.keys(propuesta.cambios).length;
+    toast(`Se propusieron meses para ${n} ${n === 1 ? 'unidad' : 'unidades'} según ${propuesta.anio}. Revíselos antes de guardar.`, 'ok');
+  };
   const guardar = () =>
     once(async () => {
       const ok = await run(() => sync.mutate(opsCronograma(sucias, alcance)), 'Cronograma guardado.');
@@ -268,6 +281,11 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
           <button className="mt-btn sm" onClick={() => set(`nueva:propia_${newId('')}`, { titulo: '' })}>
             <Plus size={14} aria-hidden="true" /> Agregar unidad propia
           </button>
+          {propuesta ? (
+            <button className="mt-btn sm" disabled={busy} onClick={traer} title="Completa solo las unidades sin meses marcados">
+              <History size={14} aria-hidden="true" /> Traer meses de {propuesta.anio}
+            </button>
+          ) : null}
           <span className="mt-muted small push">{sinTitulo ? 'Escriba el nombre de la unidad que agregó.' : sucias.length ? `${sucias.length} ${sucias.length === 1 ? 'unidad sin guardar' : 'unidades sin guardar'}` : ''}</span>
           <button className="mt-btn primary" disabled={!sucias.length || sinTitulo || busy || cargando} onClick={() => void guardar()}>
             Guardar cronograma

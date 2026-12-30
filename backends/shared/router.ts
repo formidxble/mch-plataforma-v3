@@ -65,6 +65,11 @@ export interface ActionContext {
 export interface ActionDef {
   /** Acción sin JWT (p. ej. `auth.bootstrap`, `auth.loginGoogle`). Por defecto exige sesión. */
   public?: boolean;
+  /**
+   * Su respuesta trae un `token` nuevo y admite `payload.precarga`: las primeras lecturas viajan con el ingreso, con los
+   * mismos permisos que un `sync` de ese usuario (docs/03 §2.1). Ahorra una ida y vuelta completa a Google.
+   */
+  precarga?: boolean;
   handler(ctx: ActionContext): ApiSuccess;
 }
 
@@ -97,6 +102,11 @@ export interface RouterConfig {
     user: SessionClaims,
     ctx: { full: boolean; rawByTable: Map<string, Map<string, HeadlessRecord>>; current: AccessContext['current']; currentByIds: AccessContext['currentByIds'] },
   ) => RecordFilter | undefined;
+  /**
+   * Tablas cuyo acceso depende de otra (p. ej. la ficha de salud, del curso actual del estudiante). Si algo cambió en el
+   * libro se entregan completas: una actualización parcial no avisaría que alguien ganó o perdió el acceso.
+   */
+  fullSyncTables?: string[];
   minSessionVer?: (sub: string) => number | null;
   /** Acciones propias del servicio, además de `health`, `sync`, `mutate` y `admin.diagnostico`. */
   actions?: Record<string, ActionDef>;
@@ -156,7 +166,10 @@ export function createRouter(cfg: RouterConfig) {
       if (req.action === 'health') return health();
       const custom = typeof req.action === 'string' && Object.prototype.hasOwnProperty.call(actions, req.action) ? actions[req.action] : undefined;
       const payload = (req.payload && typeof req.payload === 'object' && !Array.isArray(req.payload) ? req.payload : {}) as Record<string, unknown>;
-      if (custom?.public) return custom.handler(context(payload, null));
+      if (custom?.public) {
+        const res = custom.handler(context(payload, null));
+        return custom.precarga && Array.isArray(payload.precarga) ? conPrecarga(res, payload.precarga) : res;
+      }
 
       const user = verifyJwt(req.token, {
         secret: cfg.deps.props.get('JWT_SECRET') ?? '',
@@ -195,10 +208,14 @@ export function createRouter(cfg: RouterConfig) {
     const { year, fixed } = resolveActiveYear(props, cfg.schema, cfg.servedBooks, now);
     const books: Record<string, boolean> = {};
     const yearly: Record<string, Record<number, YearBookState>> = {};
+    const missingTables: Record<string, string[]> = {};
     for (const key of cfg.servedBooks) {
       const book = cfg.schema.books[key];
       if (!book) continue;
-      books[key] = !!props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
+      const id = props.get(bookPropertyKey(book, book.sharding === 'yearly' ? year : undefined));
+      books[key] = !!id;
+      const missing = id ? tablesWithoutSheet(book, id) : [];
+      if (missing.length > 0) missingTables[key] = missing;
       if (book.sharding === 'yearly') yearly[key] = Object.fromEntries([year - 1, year, year + 1].map((y) => [y, yearBookState(book, y)]));
     }
     const auditBook = cfg.schema.books.DB_AUDIT;
@@ -213,6 +230,8 @@ export function createRouter(cfg: RouterConfig) {
         activeYearSet: fixed,
         calendarYear,
         books,
+        /** Pestañas del esquema que faltan crear en el año activo: hay que ejecutar `bootstrapSpreadsheets()`. */
+        missingTables,
         yearly,
         audit: audits[calendarYear] === true,
         audits,
@@ -223,6 +242,16 @@ export function createRouter(cfg: RouterConfig) {
         sessionCheck: !!props.get('DB_CORE_ID'),
       },
     };
+  }
+
+  function tablesWithoutSheet(book: BookDef, id: string): string[] {
+    try {
+      const titles = new Set(cfg.deps.sheets.getSheets(id).map((s) => s.title));
+      return Object.keys(book.tables).filter((t) => !titles.has(t));
+    } catch (err) {
+      logger.error(`[${cfg.service}] No se pudo abrir ${book.key}`, err);
+      return [];
+    }
   }
 
   function yearBookState(book: BookDef, year: number): YearBookState {
@@ -251,9 +280,11 @@ export function createRouter(cfg: RouterConfig) {
     const user = scopedUser(session, book, payload.year);
     const reader = currentReader(hb);
     guard(user, { action: 'sync', book, tables: tables as string[], current: reader.current, currentByIds: reader.currentByIds });
+    let sinceRev = (payload.sinceRev as number | undefined) ?? 0;
+    if (sinceRev > 0 && (tables as string[]).some((t) => cfg.fullSyncTables?.includes(t)) && hb.getMeta().globalRev !== sinceRev) sinceRev = 0;
     const preFilter = cfg.preFilter?.(user);
     const res = hb.sync({
-      sinceRev: (payload.sinceRev as number | undefined) ?? 0,
+      sinceRev,
       tables: tables as string[],
       ...(preFilter ? { preFilter } : {}),
       ...(cfg.syncFilter
@@ -264,6 +295,30 @@ export function createRouter(cfg: RouterConfig) {
           })()),
     });
     return { ok: true, rev: res.rev, data: res };
+  }
+
+  /** Nunca impide el ingreso: lo que no se pueda leer se omite y el navegador lo pide después como siempre. */
+  function conPrecarga(res: ApiSuccess, pedidos: unknown[]): ApiSuccess {
+    const data = res.data as { token?: unknown };
+    const precarga: { tables: string[]; year?: number; data: unknown }[] = [];
+    try {
+      const user = verifyJwt(data.token, { secret: cfg.deps.props.get('JWT_SECRET') ?? '', hmac: cfg.deps.hmac, nowMs: cfg.deps.clock.now() });
+      for (const p of pedidos.slice(0, 2)) {
+        try {
+          const pedidas = (p as { tables?: unknown }).tables;
+          if (!Array.isArray(pedidas)) continue;
+          const book = resolveBook(pedidas as string[]);
+          const reader = currentReader(openBook(book, undefined));
+          const tables = (pedidas as string[]).filter((t) => (!book.tables[t]?.adminOnly || isAdmin(user)) && authorize(user, { action: 'sync', book, tables: [t], current: reader.current, currentByIds: reader.currentByIds }));
+          if (tables.length) precarga.push({ tables, ...(book.sharding === 'yearly' ? { year: resolveYear(undefined) } : {}), data: doSync(user, { tables }).data });
+        } catch (err) {
+          logger.warn(`[${cfg.service}] Precarga omitida`, err);
+        }
+      }
+    } catch (err) {
+      logger.warn(`[${cfg.service}] Precarga omitida`, err);
+    }
+    return { ...res, data: { ...(res.data as object), precarga } };
   }
 
   function doMutate(session: SessionClaims, payload: Record<string, unknown>): ApiSuccess {

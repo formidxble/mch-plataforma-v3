@@ -5,10 +5,13 @@
 import { ArrowRight, ChevronDown, Copy, FolderOpen, ShieldCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cicloSummary, coverageRows, privacyCheck } from '../../lib/coberturaOa';
-import { useTables } from '../../ui/context';
+import { can, veApuntes } from '../../lib/nav';
+import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { MtHead, useCopy } from './bancoComun';
+import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
+import { Ensenado } from './Ensenado';
+import { openPlanificadorWith } from './planTarget';
 import { useCatalog } from '../../lib/useCatalog';
 import './trayectorias.css';
 
@@ -20,6 +23,9 @@ const fmtPct = (n: number) => `${Math.round(n * 10) / 10}%`;
 const PAGE = 120;
 
 export function Cobertura() {
+  const { user, info } = useApp();
+  const [vista, setVista] = useState<'material' | 'ensenado'>('material');
+  const planifica = can(user, 'material.plan_edit');
   const t = useTables(['materials']);
   const { index, error } = useCatalog();
   const copy = useCopy();
@@ -43,16 +49,22 @@ export function Cobertura() {
   const [ciclo, setCiclo] = useState('');
   const [curso, setCurso] = useState('');
   const [onlyGaps, setOnlyGaps] = useState(true);
+  const [porBrecha, setPorBrecha] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const cursos = cat ? cat.cursos.filter((c) => rows.some((r) => r.curso === c.id && (!ciclo || r.ciclo === ciclo))) : [];
-  const shown = rows.filter((r) => (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso) && (!onlyGaps || r.covered < r.oas.length));
+  const filtradas = rows.filter((r) => (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso) && (!onlyGaps || r.covered < r.oas.length));
+  const shown = porBrecha ? [...filtradas].sort((a, b) => b.oas.length - b.covered - (a.oas.length - a.covered)) : filtradas;
+  const sinMaterial = new Set(shown.flatMap((r) => r.oas.filter((o) => !o.count).map((o) => o.id))).size;
 
   return (
     <section className="mt-page" aria-label="Cobertura OA y privacidad">
       <MtHead title="Cobertura Curricular OA y Preparación de Material" subtitle="Identifica rápidamente qué Objetivos de Aprendizaje aún no tienen guías o pruebas, y verifica tu archivo nuevo con la barrera de privacidad antes de subirlo a Drive." />
+      {veApuntes(user, info.activeYear) ? <MtTabs label="Vista de cobertura" value={vista} onChange={setVista} tabs={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {!index ? (
         !error ? <p className="mt-muted">Cargando catálogo curricular…</p> : null
+      ) : vista === 'ensenado' ? (
+        <Ensenado index={index} />
       ) : (
         <>
           <div className="mt-cov-cards">
@@ -97,9 +109,12 @@ export function Cobertura() {
                 <label className="mt-check">
                   <input type="checkbox" checked={onlyGaps} onChange={(e) => (setOnlyGaps(e.target.checked), setLimit(PAGE))} /> Solo unidades con OA faltantes
                 </label>
+                <label className="mt-check">
+                  <input type="checkbox" checked={porBrecha} onChange={(e) => (setPorBrecha(e.target.checked), setLimit(PAGE))} /> Mayor brecha primero
+                </label>
               </div>
               <span className="mt-summary" role="status">
-                Mostrando {fmtN(shown.length)} unidades
+                Mostrando {fmtN(shown.length)} unidades · {fmtN(sinMaterial)} OA sin material
               </span>
             </div>
             {shown.length === 0 ? (
@@ -155,6 +170,11 @@ export function Cobertura() {
                               <button className="mt-btn sm" onClick={() => openBancoWith({ curso: r.curso, asignatura: r.asignatura, unidad: r.unidad })} aria-label={`Explorar ${label} ${r.etiqueta}`}>
                                 Explorar <ArrowRight size={12} aria-hidden="true" />
                               </button>
+                              {planifica ? (
+                                <button className="mt-btn sm" onClick={() => openPlanificadorWith({ curso: r.curso, asignatura: r.asignatura, unidad: r.unidad, title: `${index.asigName(r.asignatura)} · ${r.etiqueta}`, oas: r.oas.map((o) => o.id) })} aria-label={`Planificar ${label} ${r.etiqueta}`}>
+                                  Planificar
+                                </button>
+                              ) : null}
                               {folders.get(r.key) ? (
                                 <a className="mt-btn sm icon" href={`https://drive.google.com/drive/folders/${folders.get(r.key)}`} target="_blank" rel="noopener noreferrer" title="Abrir carpeta en Drive" aria-label={`Abrir carpeta de ${label} ${r.etiqueta} en Drive`}>
                                   <FolderOpen size={13} aria-hidden="true" />

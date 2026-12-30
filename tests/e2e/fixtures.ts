@@ -42,9 +42,10 @@ export const test = base.extend<{ momento: Momento | null; simulador: { now?: nu
     else if (simulador.now) await page.clock.install({ time: simulador.now });
     seedSchool(backend, today, weekday);
     await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
-    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)$/, async (route) => {
-      const service = SERVICE_BY_PATH[new URL(route.request().url()).pathname.slice(1)]!;
-      const res = backend.handle(service, route.request().postData() ?? undefined);
+    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)(\?.*)?$/, async (route) => {
+      const url = new URL(route.request().url());
+      const service = SERVICE_BY_PATH[url.pathname.slice(1)]!;
+      const res = route.request().method() === 'GET' ? backend.handleGet(service, Object.fromEntries(url.searchParams)) : backend.handle(service, route.request().postData() ?? undefined);
       await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
     });
     await use(backend);
@@ -86,8 +87,20 @@ const APP_OF: Record<string, string> = {
   Registrar: 'Libro de Clases',
   'Alertas y agenda': 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
+  'Casos de convivencia': 'Libro de Clases',
+  'Plan de Gestión': 'Libro de Clases',
+  'Mis notas': 'Libro de Clases',
+  Retiros: 'Libro de Clases',
+  'Avisos a familias': 'Libro de Clases',
+  'Salidas pedagógicas': 'Libro de Clases',
+  Talleres: 'Libro de Clases',
+  'Informe al hogar': 'Libro de Clases',
+  'Panel directivo': 'Actividades',
+  Noticias: 'Actividades',
+  Leccionario: 'Libro de Clases',
   'Mi planificación': 'Clases y Material',
   'Cronograma anual': 'Clases y Material',
+  'Historial de planificaciones': 'Clases y Material',
   'Calendario Evaluaciones': 'Clases y Material',
   'Enviar material a copiar': 'Clases y Material',
   'Todos los ciclos': 'Clases y Material',
@@ -98,7 +111,7 @@ const APP_OF: Record<string, string> = {
   'Buscador global': 'Clases y Material',
   'Estándares SIMCE': 'Clases y Material',
   'Trayectorias SIMCE': 'Clases y Material',
-  'Resultados DIA': 'Clases y Material',
+  'Resultados DIA y SIMCE': 'Clases y Material',
   'Cobertura OA y privacidad': 'Clases y Material',
   'Revisión docente': 'Clases y Material',
   Reubicaciones: 'Clases y Material',
@@ -123,7 +136,8 @@ const APP_OF: Record<string, string> = {
  * lateral; en móvil despliega el menú, elige la aplicación y luego la sección. Mantenimiento no está en la barra:
  * se entra por el enlace al pie del menú de Actividades.
  */
-export async function goTo(page: Page, label: string) {
+export async function goTo(page: Page, seccion: string) {
+  let label = seccion;
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
   const toggle = page.getByRole('button', { name: 'Menú' });
@@ -149,5 +163,19 @@ export async function goTo(page: Page, label: string) {
   } else {
     await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
   }
+  label = await abrirMas(page, label);
   await nav.getByRole('link', { name: label, exact: true }).click();
+}
+
+/** Nombres del menú corto del docente para secciones que en el menú completo se llaman de otra forma. */
+const CORTO: Record<string, string> = { 'Inicio y pendientes': 'Inicio del Libro', Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Todos los ciclos': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
+
+/** El menú corto del docente guarda el resto de las secciones en «Más». Devuelve el nombre con que aparece la sección. */
+export async function abrirMas(page: Page, label: string): Promise<string> {
+  const nav = page.getByRole('navigation', { name: 'Navegación principal' });
+  const mas = nav.getByRole('button', { name: 'Más', exact: true });
+  if (!(await mas.count())) return label;
+  const corto = CORTO[label] ?? label;
+  if ((await mas.getAttribute('aria-expanded')) === 'false' && !(await nav.getByRole('link', { name: corto, exact: true }).count())) await mas.click();
+  return corto;
 }

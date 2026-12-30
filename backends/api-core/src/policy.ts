@@ -8,8 +8,10 @@
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
- * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`.
+ * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`. Además, el perfil Convivencia ve y edita las tareas
+ *   de los códigos 36 (Convivencia escolar) y 50 (Consejo Escolar), con las que se arma el Plan de Gestión.
  * - `libro_config` (plantillas, firmantes, metas y normativas del Libro; sin datos de estudiantes): quien usa el Libro.
+ * - `student_health` (ficha de salud): completa para enfermería; «qué hacer» para quien ve al estudiante (`health_rules.ts`).
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
@@ -23,7 +25,9 @@ import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
+import { filtrarRetiro, prepareNoticia, prepareStudent } from './student_rules';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
+import { canReadHealth, healthAuthorize, healthVisible, prepareHealth } from './health_rules';
 import { preparePlanConfig, preparePlanTask } from './plan_rules';
 import { coversFor, normBirthday, normHours, prepareSuspension, sameBlock, validateSpaceBookingOverlaps } from './gestion_rules';
 
@@ -67,6 +71,10 @@ const WRITE_PERM: Record<string, string[]> = {
   space_bookings: ['core.gestion_edit'],
 };
 
+/** Códigos del plan de trabajo que forman el Plan de Gestión de la Convivencia. */
+export const CODIGOS_CONVIVENCIA: ReadonlySet<string> = new Set(['36', '50']);
+const esPlanGestion = (r: Record<string, unknown> | undefined) => CODIGOS_CONVIVENCIA.has(String(r?.codigo ?? ''));
+
 /** Tablas donde, sin el permiso de escritura, cada funcionario opera solo sobre sus filas (`user_id`). */
 const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
 
@@ -89,6 +97,8 @@ function canReadStudents(u: SessionClaims): boolean {
 function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
+  if (table === 'student_health') return canReadHealth(u);
+  if (table.startsWith('plan_') && u.role === 'convivencia') return true;
   if (table.startsWith('pme_') || table.startsWith('plan_')) return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   if (table.startsWith('staffing_')) return anyPerm(u, ['core.dotacion']);
   if (table === 'libro_config') return anyPerm(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']);
@@ -113,10 +123,11 @@ export function corePreFilter(u: SessionClaims): PreFilter | undefined {
   };
 }
 
-export function coreRecordFilter(u: SessionClaims): RecordFilter {
+export function coreRecordFilter(u: SessionClaims, current: AccessContext['current']): RecordFilter {
   const admin = isAdmin(u);
   const gestion = anyPerm(u, ['core.gestion_edit']);
   const userAdmin = anyPerm(u, ['core.users']);
+  const planCompleto = anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   const fullStudents = anyPerm(u, ['libro.edit_fichas', 'core.imports']);
   return (table, r) => {
     switch (table) {
@@ -124,7 +135,11 @@ export function coreRecordFilter(u: SessionClaims): RecordFilter {
         return userAdmin || r.id === u.sub ? r : omit(r, USER_INTERNAL_FIELDS);
       case 'students':
         if (!admin && !inScope(u, r.course_id)) return null;
-        return fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS);
+        return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
+      case 'plan_tasks':
+        return planCompleto || esPlanGestion(r) ? r : null;
+      case 'student_health':
+        return healthVisible(u, r, current);
       case 'leave_requests':
         return gestion || r.user_id === u.sub ? r : null;
       case 'absences':
@@ -177,6 +192,10 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   }
   for (const [table, ids] of needed) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
+    if (op.table === 'student_health') {
+      if (!healthAuthorize(u, op, ctx)) return false;
+      continue;
+    }
     const perms = WRITE_PERM[op.table];
     if (perms && anyPerm(u, perms)) {
       if (op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports')) {
@@ -185,6 +204,11 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
         if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
       }
       continue;
+    }
+    if (op.table === 'plan_tasks' && u.role === 'convivencia' && op.op === 'upsert' && esPlanGestion(op.data)) {
+      // No puede tomar una tarea de otra área cambiándole el código.
+      const cur = ctx.currentByIds('plan_tasks', [op.id]).get(op.id);
+      if (!cur || esPlanGestion(cur)) continue;
     }
     if (OWN_ROWS.has(op.table) && ownRowOpAllowed(u, op.table, op, ctx.currentByIds(op.table, [op.id]))) continue;
     return false;
@@ -217,7 +241,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
 
 /** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */
 export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
-  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula'],
+  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula', 'nombre_social', 'retiro'],
   users: ['cursos_por_anio'],
 };
 
@@ -280,7 +304,10 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'plan_config' && op.op === 'delete') throw validation('El equipo del plan no se elimina: edítelo', { id: op.id });
     if (op.op === 'delete' || !op.data) return op;
     if (op.table === 'plan_config') return { ...op, data: preparePlanConfig(op.id, op.data) };
-    if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data) };
+    if (op.table === 'student_health') return { ...op, data: prepareHealth(op) };
+    if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data, () => ctx.currentByIds('plan_tasks', [op.id]).get(op.id)) };
+    if (op.table === 'students') return { ...op, data: prepareStudent(op.data) };
+    if (op.table === 'libro_config' && op.id.startsWith('lcf_noticia_')) return { ...op, data: prepareNoticia(op.id, op.data, new Date().toISOString(), _u.sub) };
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
     if (op.table === 'staffing_teachers') return { ...op, data: prepareStaffingTeacher(op.data) };

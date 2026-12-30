@@ -79,6 +79,19 @@
           "idPrefix": "lcf_",
           "indexColumns": ["id", "rev", "clave", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "student_health": {
+          "idPrefix": "shl_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "student_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
         }
       }
     },
@@ -203,6 +216,54 @@
           "idPrefix": "res_",
           "indexColumns": ["id", "rev", "course_id", "kind", "asignatura", "periodo", "author_id", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
+        },
+        "teacher_records": {
+          "idPrefix": "trc_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "course_id",
+            "asignatura",
+            "kind",
+            "periodo",
+            "author_id",
+            "visibility",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
+        },
+        "cases": {
+          "idPrefix": "cas_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "status",
+            "date",
+            "author_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
+        },
+        "workshops": {
+          "idPrefix": "wsh_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "taller_id",
+            "status",
+            "author_id",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
         }
       }
     },
@@ -223,6 +284,26 @@
         "unit_plannings": {
           "idPrefix": "upl_",
           "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "author_id", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_history": {
+          "idPrefix": "plh_",
+          "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "unidad", "tipo", "origen", "estado", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_history_detail": {
+          "idPrefix": "phd_",
+          "indexColumns": ["id", "rev", "anio", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "plan_expectations": {
+          "idPrefix": "pxp_",
+          "indexColumns": ["id", "rev", "anio", "curso", "asignatura", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "material_reports": {
+          "idPrefix": "rpt_",
+          "indexColumns": ["id", "rev", "kind", "anio", "periodo", "curso", "asignatura", "letra", "updated_at", "updated_by", "deleted_at", "schema_v"],
           "payload": true
         },
         "material_reviews": {

@@ -7,8 +7,9 @@
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
 import { lazy, Suspense, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
-import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
+import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, esTramite, nombreLegal, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
+import { ownFields } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
@@ -22,7 +23,7 @@ import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
-import { Card, Empty, Page, Status } from './ui';
+import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
 import './libro.css';
 
 const AvisoLibro = lazy(() => import('./areas/entrevistas/Aviso').then((m) => ({ default: m.AvisoLibro })));
@@ -31,6 +32,7 @@ const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudi
 const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
 const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
 const Documentos = lazy(() => import('./areas/pie/Documentos'));
+const AvisoSalud = lazy(() => import('./areas/enfermeria/FichaSalud'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
 const BASE_LIBRO_SET = new Set(['student_events', 'agreements', 'attendance', 'evidences']);
@@ -141,7 +143,7 @@ function useCardCtx(agreements: Rec[], evidences: Rec[] = []): CardCtx {
 }
 
 function Curso({ id }: { id: string }) {
-  const { user, sync, run } = useApp();
+  const { user, info, sync, run } = useApp();
   const tables = visibleTables(user);
   const fichas = tables.includes('student_events');
   const [tab, setTab] = useState(fichas ? 'resumen' : 'paneo');
@@ -172,7 +174,7 @@ function Curso({ id }: { id: string }) {
   const recientes = useMemo(
     () =>
       events
-        .filter((e) => !anulado(e))
+        .filter((e) => !anulado(e) && !esTramite(e))
         .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
         .slice(0, 30),
     [events],
@@ -187,9 +189,9 @@ function Curso({ id }: { id: string }) {
     ...(tables.includes('course_events') ? [{ id: 'paneo', label: 'Paneo y reuniones' }] : []),
     ...(tables.includes('agreements') ? [{ id: 'acuerdos', label: 'Acuerdos' }] : []),
     ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos y DIA' }] : []),
-    ...PESTANAS_CURSO.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
+    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear)).map(({ id: t, label }) => ({ id: t, label })),
   ];
-  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user))?.Component;
+  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user, info.activeYear))?.Component;
 
   const empezar = (m: 'A' | 'T') => {
     setTab('resumen');
@@ -416,7 +418,7 @@ function Estudiante({ id }: { id: string }) {
   const eventos = useMemo(
     () =>
       (libro.data.student_events ?? [])
-        .filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id))
+        .filter((r) => (r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)) && !esTramite(r))
         .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev),
     [libro.data.student_events, id],
   );
@@ -454,9 +456,9 @@ function Estudiante({ id }: { id: string }) {
         ]
       : []),
     ...(!quick && (info.archivedYears ?? []).length ? [{ id: 'historial', label: 'Años anteriores' }] : []),
-    ...PESTANAS_ESTUDIANTE.filter((p) => p.visible(user)).map(({ id: t, label }) => ({ id: t, label })),
+    ...PESTANAS_ESTUDIANTE.filter((p) => p.visible(user, info.activeYear)).map(({ id: t, label }) => ({ id: t, label })),
   ];
-  const Extra = PESTANAS_ESTUDIANTE.find((p) => p.id === tab && p.visible(user))?.Component;
+  const Extra = PESTANAS_ESTUDIANTE.find((p) => p.id === tab && p.visible(user, info.activeYear))?.Component;
 
   if (!s && !studentsT.loading) return <Page title="Estudiante">{<Empty>No se encontró el estudiante o no está en sus cursos.</Empty>}</Page>;
   const flags = obj(s?.flags);
@@ -493,6 +495,11 @@ function Estudiante({ id }: { id: string }) {
       {agendar ? (
         <Suspense fallback={null}>
           <AgendarEntrevista studentId={id} onClose={() => setAgendar(false)} />
+        </Suspense>
+      ) : null}
+      {can(user, 'libro.view_fichas') ? (
+        <Suspense fallback={null}>
+          <AvisoSalud studentId={id} />
         </Suspense>
       ) : null}
       <Seg label="Secciones de la ficha" tabs={tabs} value={tab} onChange={setTab} />
@@ -656,7 +663,33 @@ function Estudiante({ id }: { id: string }) {
   );
 }
 
+/** Lo registra UTP a pedido de la familia o del estudiante. Los documentos oficiales siguen con el nombre legal. */
+function NombreSocial({ s, onClose }: { s: Rec; onClose: () => void }) {
+  const { commit } = useApp();
+  const [v, setV] = useState(str(s.nombre_social));
+  return (
+    <Modal title="Nombre social" onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          commit([{ table: 'students', op: 'upsert', id: s.id, expectedRev: s.rev, data: { ...ownFields(s), nombre_social: v.trim() } }], 'Nombre social guardado.');
+          onClose();
+        }}
+      >
+        <TextInput label="Nombre con que se le llama (sin apellidos)" value={v} onChange={(x) => setV(x.slice(0, 80))} />
+        <p className="muted small">Se verá en las listas, el libro y los registros. Certificados, actas y nóminas oficiales siguen con el nombre legal. Déjelo vacío para volver al nombre legal.</p>
+        <div className="row end">
+          <button type="submit">Guardar</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
+  const { user } = useApp();
+  const [social, setSocial] = useState(false);
   const titular = obj(obj(s.contacto).titular);
   const row = (label: string, value: ReactNode) => (
     <div>
@@ -666,7 +699,21 @@ function FichaMatricula({ s, courses }: { s: Rec; courses: Map<string, Rec> }) {
   );
   return (
     <dl className="details card">
-      {row('Nombre', studentName(s))}
+      {row('Nombre', nombreLegal(s))}
+      {str(s.nombre_social).trim() || can(user, 'libro.edit_fichas')
+        ? row(
+            'Nombre social',
+            <>
+              {str(s.nombre_social).trim() || '—'}{' '}
+              {can(user, 'libro.edit_fichas') ? (
+                <button type="button" className="link" onClick={() => setSocial(true)}>
+                  {str(s.nombre_social).trim() ? 'Cambiar' : 'Registrar'}
+                </button>
+              ) : null}
+              {social ? <NombreSocial s={s} onClose={() => setSocial(false)} /> : null}
+            </>,
+          )
+        : null}
       {row('Fecha de nacimiento', formatDate(s.fecha_nacimiento))}
       {s.rut ? row('RUN', str(s.rut)) : null}
       {row('Apoderado(a)', str(titular.nombre))}

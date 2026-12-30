@@ -3,20 +3,24 @@
  * hacia cada estándar, escalera longitudinal 2° básico → 2° medio y ruta para subir de nivel. Todo sale del catálogo
  * oficial; los conteos de material, del banco publicado.
  */
-import { ArrowLeft, ArrowRight, Bookmark, Compass, Copy, GitBranch, Layers, LayoutGrid, Pin, Rocket, Search, Sparkles, TrendingUp, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Compass, Copy, Download, GitBranch, Layers, LayoutGrid, Pin, Rocket, Route, Search, Sparkles, TrendingUp, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { oaPorEstandarSheets } from '../../lib/caminoEstandar';
 import type { CatEstandar, CatOa, Vinculo } from '../../lib/catalog';
+import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { insuficienteText, NIVEL_BADGE, nivelMinimo, norm, type NivelMinimo } from '../../lib/estandares';
 import { mallaColumns, oaSemanticLine, oaSemanticLines, oaStandards, relations, scopeColumns } from '../../lib/malla';
 import { descriptor, levelJump, longitudinalLadder, materialsPerOa, NIVEL_LABEL, pruebas, route, SALTOS, semanticLineInfo, semanticLineOf, trajectoryText, type Alcance, type Nivel, type Prueba, type Salto } from '../../lib/trayectorias';
+import { buildXlsx } from '../../lib/xlsx';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
+import { CaminoEstandar } from './CaminoEstandar';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import './trayectorias.css';
 
-type Tab = 'malla' | 'mapa' | 'escalera' | 'nivel';
+type Tab = 'camino' | 'malla' | 'mapa' | 'escalera' | 'nivel';
 const SUBJECT_LABEL = (a: string) => (a.startsWith('Historia') ? 'Historia, Geografía y Cs. Sociales' : a);
 const VINCULO_CORTO: Record<Vinculo, string> = { directo: 'Directo', progresion: 'Progresión a Directo', indirecto: 'Indirecto' };
 const testName = (p: Prueba, index: CatalogIndex) => `SIMCE ${index.cursoName(p.curso)}`;
@@ -37,29 +41,39 @@ export function Trayectorias() {
   const perOa = useMemo(() => materialsPerOa(t.data.materials ?? []), [t.data.materials]);
   const all = useMemo(() => (index ? pruebas(index.cat) : []), [index]);
   const subjects = useMemo(() => [...new Set(all.map((p) => p.asignatura))], [all]);
-  const [tab, setTab] = useState<Tab>('malla');
+  const [tab, setTab] = useState<Tab>('camino');
   const [subjectSel, setSubject] = useState('Matemática');
   const subject = subjects.includes(subjectSel) ? subjectSel : (subjects[0] ?? '');
   const [goal, setGoal] = useState<{ prueba: string; std: string }>({ prueba: '', std: '' });
   const [line, setLine] = useState('');
   const toMapa = (p: Prueba, s?: CatEstandar) => (setSubject(p.asignatura), setGoal({ prueba: p.id, std: s?.id ?? '' }), setTab('mapa'));
   const toEscalera = (s: CatEstandar) => (setSubject(s.asignatura), setLine(semanticLineOf(s)), setTab('escalera'));
+  const downloadExcel = () => {
+    if (!index || !all.length) return;
+    downloadBytes('OA_por_estandar.xlsx', buildXlsx(oaPorEstandarSheets(index, all, perOa)), XLSX_MIME);
+  };
 
   return (
     <section className="mt-page mt-tray-page" aria-label="Trayectorias SIMCE">
-      <div className="mt-tray-bar" role="tablist" aria-label="Vistas de Trayectorias SIMCE">
-        {(
-          [
-            ['malla', 'Malla Interactiva', <LayoutGrid key="i" size={15} aria-hidden="true" />],
-            ['mapa', 'Mapa de Trayectorias', <Compass key="i" size={15} aria-hidden="true" />],
-            ['escalera', 'Escalera 2°B → 2°M', <TrendingUp key="i" size={15} aria-hidden="true" />],
-            ['nivel', 'Subir de Nivel', <Rocket key="i" size={15} aria-hidden="true" />],
-          ] as [Tab, string, ReactNode][]
-        ).map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-            {icon} {label}
-          </button>
-        ))}
+      <div className="mt-ce-tray-top no-print">
+        <div className="mt-tray-bar" role="tablist" aria-label="Vistas de Trayectorias SIMCE">
+          {(
+            [
+              ['camino', 'Camino al estándar', <Route key="i" size={15} aria-hidden="true" />],
+              ['malla', 'Malla Interactiva', <LayoutGrid key="i" size={15} aria-hidden="true" />],
+              ['mapa', 'Mapa de Trayectorias', <Compass key="i" size={15} aria-hidden="true" />],
+              ['escalera', 'Escalera 2°B → 2°M', <TrendingUp key="i" size={15} aria-hidden="true" />],
+              ['nivel', 'Subir de Nivel', <Rocket key="i" size={15} aria-hidden="true" />],
+            ] as [Tab, string, ReactNode][]
+          ).map(([id, label, icon]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
+              {icon} {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="mt-btn sm mt-ce-excel-btn" disabled={!index || !all.length} onClick={downloadExcel}>
+          <Download size={14} aria-hidden="true" /> Descargar OA por estándar (Excel)
+        </button>
       </div>
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {!index || !all.length ? (
@@ -67,6 +81,7 @@ export function Trayectorias() {
       ) : (
         (() => {
           const shared: Shared = { index, all, perOa, subject, setSubject, subjects };
+          if (tab === 'camino') return <CaminoEstandar {...shared} />;
           if (tab === 'malla') return <Malla {...shared} onMapa={toMapa} onEscalera={toEscalera} />;
           if (tab === 'mapa') return <Mapa {...shared} goal={goal} setGoal={setGoal} onEscalera={toEscalera} />;
           if (tab === 'escalera') return <Escalera {...shared} line={line} setLine={setLine} onMapa={toMapa} />;

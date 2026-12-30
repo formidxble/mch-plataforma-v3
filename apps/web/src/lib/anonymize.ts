@@ -22,7 +22,7 @@ export function anonymize(text: string, names: { value: string; tag: string }[])
 export function studentNameParts(students: Record<string, unknown>[]): { value: string; tag: string }[] {
   const out: { value: string; tag: string }[] = [];
   for (const s of students) {
-    const parts = [s.nombres, s.apellido_paterno, s.apellido_materno].filter((p): p is string => typeof p === 'string' && p.trim() !== '');
+    const parts = [s.nombres, s.apellido_paterno, s.apellido_materno, s.nombre_social].filter((p): p is string => typeof p === 'string' && p.trim() !== '');
     if (parts.length) out.push({ value: parts.join(' '), tag: '[ESTUDIANTE]' });
     for (const p of parts) for (const w of p.split(/\s+/)) out.push({ value: w, tag: '[ESTUDIANTE]' });
   }

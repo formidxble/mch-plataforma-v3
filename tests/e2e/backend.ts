@@ -90,7 +90,10 @@ export function createBackend({ now = Date.now(), activeYear, separate = false }
   function handle(service: ServiceName, body: string | undefined): ApiResponse {
     return routers[service].handlePost(body);
   }
-  return { env, envs, year, mail, seed, edit, rows, addYear, handle };
+  function handleGet(service: ServiceName, params: Record<string, string>): ApiResponse {
+    return routers[service].handleGet(params);
+  }
+  return { env, envs, year, mail, seed, edit, rows, addYear, handle, handleGet };
 }
 
 export type Backend = ReturnType<typeof createBackend>;
@@ -140,4 +143,94 @@ export function seedSchool(b: Backend, today: string, weekday: number) {
     { id: 'mat_legado', name: '2023-05-02_Lectura_comprensiva.pdf', curso: '2b', asignatura: 'lenguaje-y-comunicacion', unidad: '1', kind: 'lectura', status: 'activo', drive_id: 'archivo_legado_0001', folder_id: 'carpeta_anterior_01', oas: [], oas_legacy: ['OA 4'], anio: 2023, file_kind: 'pdf', source: 'banco_anterior', origen: 'Banco anterior' },
   ]);
   b.seed('DB_MATERIAL', 'unit_plannings', [{ id: 'upl_fracciones', title: 'Fracciones', curso: '1b', asignatura: 'matematica', unidad: '2', anio: 2026, oas: ['oa_1b_matematica_5'], status: 'borrador', author_id: 'usr_docente', lessons: [{ numero: 1, fecha_estimada: '', objetivo: 'Repartir en partes iguales', actividades: '', evaluacion: '', material_ids: [] }], observations: '' }]);
+  seedPlanHistory(b);
+}
+
+function seedPlanHistory(b: Backend) {
+  const mat = { anio: 2026, curso: '1b', asignatura: 'matematica', asignatura_nombre: 'Matemática', letras: ['A'], docentes: ['Docente Ficticia Ábaco'] };
+  const len = { anio: 2025, curso: '1b', asignatura: 'lenguaje-y-comunicacion', asignatura_nombre: 'Lenguaje y Comunicación', letras: ['A'], docentes: ['Docente Ficticio Cuento'] };
+  const oa = (asignatura: string, n: number) => `oa_1b_${asignatura}_${n}`;
+  const detail = (id: string, anio: number, n: number, codigo: string, objetivo: string, contenido: string, actividad: string, recursos: string, instrumento = 'Lista de cotejo') => {
+    const habilidad = 'Comunicar', indicador = `Explica con sus palabras la actividad de ${contenido}`;
+    return {
+      id, anio, transversal: 'Respetar los turnos de participación', medio_ambiente: 'Reutilizar los materiales del aula', notas: '',
+      filas: [{ objetivo, habilidad, contenidos: contenido, indicadores: indicador, tiempo: '1 sesión', recursos, evaluacion: instrumento, actividades: actividad, sesiones_reales: '', nivel_logro: '' }],
+      clases: [{ n, objetivo, contenido, actividad, indicador, habilidad, recursos, instrumento, oa: codigo, evaluacion: !!instrumento, realizada: false }],
+    };
+  };
+  // Resultados agregados ficticios (docs/13): dos años de SIMCE, DIA de dos secciones y avance de importación.
+  const simce = (id: string, curso: string, asignatura: string, puntaje: number, adecuado: number | null, ejes: [string, number][]) => ({
+    id, kind: 'simce', anio: 2025, periodo: '', curso, asignatura, letra: '', puntaje, nacional: 250, gse: 245, dependencia: 240,
+    niveles: adecuado === null ? null : { insuficiente: 60 - adecuado / 2, elemental: 40 - adecuado / 2, adecuado },
+    historia: [
+      { anio: 2023, puntaje: puntaje - 8, nacional: 248, insuficiente: 50, elemental: 30, adecuado: adecuado === null ? null : 20, no_representativo: false },
+      { anio: 2025, puntaje, nacional: 250, insuficiente: 45, elemental: 25, adecuado, no_representativo: false },
+    ],
+    ejes: ejes.map(([eje, valor]) => ({ eje, valor, historia: [{ anio: 2023, valor: valor - 1 }] })),
+    vs_nacional: 'más alto', vs_gse: 'similar', vs_anterior: 'similar', nota: adecuado === null ? 'El informe no entrega niveles.' : '', fuente: 'Datos de prueba',
+  });
+  const dia = (id: string, letra: string, estudiantes: number, logros: [string, string, number, number][]) => ({
+    id, kind: 'dia', anio: 2026, periodo: 'cierre', curso: '4b', asignatura: 'matematica', letra, estudiantes, niveles: { I: 40, II: 35, III: 25 }, avanza: 12.5, logro_promedio: 51,
+    ejes: [{ eje: 'Números y operaciones', logro: 48 }, { eje: 'Geometría', logro: 62 }],
+    oas: logros.map(([oa, codigo, logro, preguntas]) => ({ oa, codigo, eje: 'Números y operaciones', logro, preguntas })),
+    preguntas: logros.map(([oa, codigo, logro], i) => ({ n: String(i + 1), oa, codigo, eje: 'Números y operaciones', indicador: `Indicador de prueba ${i + 1}.`, logro, parcial: null })),
+  });
+  b.seed('DB_MATERIAL', 'material_reports', [
+    simce('rpt_s1', '4b', 'Matemática', 262, 34.5, [['Números y operaciones', 4], ['Patrones y álgebra', 6], ['Geometría', 7], ['Medición', 6], ['Datos y probabilidades', 7]]),
+    simce('rpt_s2', '4b', 'Lectura', 271, 41, [['Localizar', 7], ['Interpretar y relacionar', 5], ['Reflexionar', 6]]),
+    simce('rpt_s3', '8b', 'Historia, Geografía y Ciencias Sociales', 255, null, [['Historia', 5], ['Geografía', 6], ['Formación Ciudadana', 6]]),
+    dia('rpt_d1', 'A', 20, [['oa_4b_matematica_1', 'OA 1', 30, 4], ['oa_4b_matematica_2', 'OA 2', 70, 3], ['oa_4b_matematica_3', 'OA 3', 45, 1]]),
+    dia('rpt_d2', 'B', 10, [['oa_4b_matematica_1', 'OA 1', 45, 4], ['oa_4b_matematica_2', 'OA 2', 76, 3]]),
+    {
+      id: 'rpt_i1', kind: 'importacion', anio: 2026, periodo: '', curso: '', asignatura: '', letra: '', generado: '2026-12-26T10:00:00-03:00',
+      pasos: [{ id: 'registrado', nombre: 'Recibido', quien: 'computador', archivos: 4 }, { id: 'persona', nombre: 'Aprobación docente', quien: 'persona', archivos: 2 }, { id: 'listo', nombre: 'En el banco', quien: 'computador', archivos: 14 }],
+      detenidos: [{ motivo: 'falta un dato', archivos: 3 }], por_aprobar: 12, grupos: [{ curso: '4° Básico', asignatura: 'Matemática', archivos: 9, listos: 7, actividades: 80, por_aprobar: 12 }],
+    },
+  ]);
+  b.seed('DB_MATERIAL', 'plan_history_detail', [
+    detail('phd_demo_mat_u1_a', 2026, 1, 'OA 1', 'Contar de dos en dos', 'conteo', 'Formar parejas de fichas', 'Fichas de colores'),
+    detail('phd_demo_mat_u1_b', 2026, 2, 'OA 2', 'Ordenar una fila de objetos', 'números ordinales', 'Identificar el tercer vagón', 'Tren de cartón'),
+    detail('phd_demo_mat_u2', 2026, 1, 'OA 5', 'Estimar cantidades hasta veinte', 'estimación', 'Estimar cuántas semillas hay en el frasco', 'Semillas', ''),
+    detail('phd_demo_len_u1', 2025, 1, 'OA 1', 'Reconocer el propósito de un mensaje', 'lectura de avisos', 'Encontrar el destinatario de un cartel', 'Carteles'),
+  ]);
+  const plan = {
+    tipo: 'unidad', origen: 'plataforma', estado: 'completa', inicio: '', termino: '', resumen: '', archivos: [], cronograma: [],
+    sesiones_previstas: 1, sesiones_escritas: 1, evaluaciones: 1, faltas: [], aprobacion: 'Aprobada por UTP de prueba',
+  };
+  b.seed('DB_MATERIAL', 'plan_history', [
+    {
+      ...plan, ...mat, id: 'plh_demo_mat_cronograma', tipo: 'cronograma', origen: 'drive', unidad: '', titulo: 'Cronograma anual de Matemática',
+      sesiones_previstas: null, sesiones_escritas: 0, evaluaciones: 0, detalle_ids: [], oas: [oa(mat.asignatura, 1), oa(mat.asignatura, 5), oa(mat.asignatura, 9)], oa_codigos: ['OA 1', 'OA 5', 'OA 9'],
+      cronograma: [
+        { oa: 'OA 1', texto: 'Conteo', meses: [3, 4], sesiones: 2 },
+        { oa: 'OA 5', texto: 'Estimación', meses: [5, 6], sesiones: 2 },
+        { oa: 'OA 9', texto: 'Adición y sustracción', meses: [8, 9, 10, 11, 12], sesiones: 6 },
+      ],
+    },
+    {
+      ...plan, ...mat, id: 'plh_demo_mat_u1', unidad: '1', titulo: 'Contamos y ordenamos', resumen: 'Conteo y posiciones con material concreto.',
+      inicio: '2026-03-09', termino: '2026-03-13', sesiones_previstas: 2, sesiones_escritas: 2, evaluaciones: 2,
+      oas: [oa(mat.asignatura, 1), oa(mat.asignatura, 2)], oa_codigos: ['OA 1', 'OA 2'], detalle_ids: ['phd_demo_mat_u1_a', 'phd_demo_mat_u1_b'],
+    },
+    {
+      ...plan, ...mat, id: 'plh_demo_mat_u2', unidad: '2', titulo: 'Estimamos cantidades', estado: 'parcial', sesiones_previstas: 2, evaluaciones: 0,
+      oas: [oa(mat.asignatura, 5)], oa_codigos: ['OA 5'], detalle_ids: ['phd_demo_mat_u2'], faltas: ['Falta instrumento de evaluación'], aprobacion: 'Pendiente de revisión',
+    },
+    {
+      ...plan, ...mat, id: 'plh_demo_mat_u3', unidad: '3', titulo: 'Plantilla de sumas', estado: 'vacia', sesiones_previstas: null, sesiones_escritas: 0,
+      evaluaciones: 0, oas: [], oa_codigos: [], detalle_ids: [], faltas: ['Sin planificación'], aprobacion: '',
+    },
+    {
+      ...plan, ...len, id: 'plh_demo_len_u1', unidad: '1', titulo: 'Leemos mensajes', origen: 'drive',
+      oas: [oa(len.asignatura, 1)], oa_codigos: ['OA 1'], detalle_ids: ['phd_demo_len_u1'],
+    },
+  ]);
+  const units = (asignatura: string, codes: number[][]) => codes.map((numbers, i) => ({
+    unidad: String(i + 1), nombre: `Unidad ${i + 1}`, oas: numbers.map((n) => oa(asignatura, n)),
+  }));
+  const expectation = { cronograma: true, es_electivo: false, fuente: 'Programa de prueba' };
+  b.seed('DB_MATERIAL', 'plan_expectations', [
+    { ...expectation, ...mat, id: 'pxp_demo_mat', unidades: units(mat.asignatura, [[1, 2], [5], [9], [20]]) },
+    { ...expectation, ...len, id: 'pxp_demo_len', unidades: units(len.asignatura, [[1], [4], [6], [20]]) },
+  ]);
 }

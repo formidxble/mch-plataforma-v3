@@ -131,7 +131,7 @@ export function libroActions(): Record<string, ActionDef> {
           data[t] = (res.changes[t]?.upserts ?? [])
             .filter((r) => (studentId ? r.student_id === studentId || (r.scope_type === 'student' && r.scope_id === studentId) : courseOf(r) === courseId))
             .map((r) => filter(t, r))
-            .filter((r): r is HeadlessRecord => r !== null);
+            .filter((r): r is HeadlessRecord => !!r);
         }
         ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'archive.read', table: (tables as string[]).join(','), record_id: studentId || courseId, summary: `año=${String(year)}` }]);
         return { ok: true, data: { year, tables: data } };

@@ -12,7 +12,7 @@ Se revisó la plataforma completa con tres objetivos: **(a)** simplificar tablas
 
 **Qué se hizo hoy (100% compatible con las planillas 2026 en producción):**
 - No se modificó ninguna cabecera física ni se eliminó ninguna funcionalidad de `docs/08` o `docs/09`, por lo que las planillas `DB_CORE`, `DB_GESTION_2026`, `DB_LIBRO_2026` y `DB_MATERIAL` ya migradas siguen funcionando sin cambios.
-- Se optimizaron el motor headless (`sheets_engine.ts`), los tres backends (`api-core` `v0.14.1`, `api-libro` `v0.7.2`, `api-material` `v0.6.2`), la persistencia local en `IndexedDB` (ahora **por tabla**), el Service Worker (`mch-static-v3`), la separación de código y CSS en el frontend y los renders más costosos de React.
+- Se optimizaron el motor headless (`sheets_engine.ts`), los tres backends (`api-core`, `api-libro`, `api-material`), la persistencia local en `IndexedDB` (ahora **por tabla**), el Service Worker (`mch-static-v3`), la separación de código y CSS en el frontend y los renders más costosos de React.
 - **Mejoras medidas destacadas:**
   - `Shell.js`: **253.104 → 57.777 B (-77,2 %)**.
   - `Shell.css`: **65.186 → 9.948 B (-84,7 %)**.
@@ -157,7 +157,7 @@ Al auditar los imports cruzados entre módulos del frontend se encontraron **sol
    - `sheets_engine.ts`: omisión de `JSON.parse` en tombstones (`rowToTombstone()`); soporte `preFilter` y `prepareFilter` para filtrar por columnas índice antes de parsear JSON; caché cruda `mch:tbl:` (tope `MAX_TABLE_CACHE_CHARS = 400_000`) para tablas catálogo y libros `readonly`; marca «escribiendo» en la caché de `_meta` **antes** de `sheets.batchUpdate` (un corte no deja una revisión antigua, y una lectura simultánea tampoco la repone); `readByIds()` sin índice lee solo la columna `id` y lo deja guardado (misma versión que `main`); separación `mch:idxrev:` (`<base>:<vigente>`) vs `mch:idx:` para que mutaciones *in-place* no reescriban índices fragmentados dentro del lock; soft-delete agrupado en 2 rangos contiguos; `RECENT_MAX_BATCHES = 48` / `RECENT_MAX_ROWS = 384` con tope de `40.000` caracteres.
    - `gas_adapters.ts` + `gas_globals.d.ts`: `gasProps()` lee `getProperties()` una sola vez por invocación y cachea en memoria.
    - `session_revocation.ts`: evita `JSON.parse` si el string no contiene `'session_ver'`.
-   - `router.ts` + políticas: hooks `preFilter` y `syncFilter` activos en `api-core` (`v0.14.1`), `api-libro` (`v0.7.2`) y `api-material` (`v0.6.2`). Destacan la reutilización de `student_events` ya leído en sync conjunto con `agreements` (y lectura puntual en delta), `readByIds` en `event.requestAccess`, `leave.resolve`, `admin.correctPromotion` y `files.relocate`, y caché `WeakMap` en `api-libro/src/files.ts`.
+   - `router.ts` + políticas: hooks `preFilter` y `syncFilter` activos en `api-core`, `api-libro` y `api-material`. Destacan la reutilización de `student_events` ya leído en sync conjunto con `agreements` (y lectura puntual en delta), `readByIds` en `event.requestAccess`, `leave.resolve`, `admin.correctPromotion` y `files.relocate`, y caché `WeakMap` en `api-libro/src/files.ts`.
 2. **Sincronización, `IndexedDB` y Service Worker (`apps/web/src/lib/`, `public/`):**
    - `store.ts` y `sync.ts`: `getMany`/`setMany` en una sola transacción; almacenamiento separado por tabla (`${key}:t:${table}` = `{ rev, rows }`, más `${key}:r:${table}` = `{ base, rev }` si solo avanzó la revisión; con lectura compatible del formato previo); carga diferida por tabla; persistencia mínima (0 escrituras si nada cambió); referencias estables cacheadas en `selectCache`/`selectAllCache`; cooldown de 15 s en `visibilitychange` (tanto en `BookWatcher` como en `books.tsx`, donde además se quitó la doble suscripción al año activo).
    - `sw.js`: versión `mch-static-v3`; `catalogo/oa-catalog.json?v=...` pasa a estrategia *cache-first* limpiando versiones anteriores.
@@ -236,12 +236,19 @@ La revisión encontró y corrigió, cada uno con su prueba, estos defectos de la
 | `preFilter` ocultaba el registro de origen de un acuerdo si era de otro curso | El acuerdo aparecía o no según cómo se pidiera. |
 | Propiedades en memoria consultadas dentro del lock del cierre de año | No se veía un cierre iniciado por otra ejecución. |
 
-### 5.6 Antes de publicar
+### 5.6 Integración con `main` (30-12-2026)
 
-Esta rama parte de antes de los PR #61, #62, #63, #65, #67 y #68, ya en `main` (`API_CORE` 0.17.0, `API_LIBRO` 0.10.0, `API_MATERIAL` 0.7.0). Hay que integrar `main`, resolver 19 archivos en conflicto y subir las versiones. **Publicar desde aquí sin integrar retiraría esas funciones.** Las tablas nuevas (`cases`, `student_health`, `teacher_records`, `workshops`, `plan_history*`, `plan_expectations`, `material_reports`) deben conservar las reglas de acceso de `main`, y conviene repetir allí las pruebas de `preFilter` y `syncFilter`.
+Se integraron los PR #61, #62, #63, #65, #67 y #68. Versiones resultantes: `API_CORE` 0.17.1, `API_LIBRO` 0.10.1 y `API_MATERIAL` 0.7.1. Los tamaños de §5.2 y §5.3 son anteriores a esta integración.
 
-### 5.7 Verificación automatizada
+- **Permisos:** las tablas nuevas (`cases`, `student_health`, `teacher_records`, `workshops`, `plan_history*`, `plan_expectations`, `material_reports`) conservan las reglas de `main`. `tests/unit/filtros_sync.test.ts` comprueba, por perfil y por tabla, que cada persona recibe lo mismo con y sin los filtros previos.
+- **Filtros sin conectar:** `gas_app.ts` no pasaba `preFilter` ni `syncFilter` al router. En producción esa mejora no habría tenido efecto; ahora una prueba revisa que llegue toda la configuración de cada servicio.
+- **`_meta` tras crear tablas nuevas:** al releerlo se vuelve a guardar en caché; si no, cada solicitud lo habría pedido de nuevo.
+- **Precarga del ingreso:** convive con el margen de 30 s y queda guardada por tabla en el equipo.
 
-- `npm run check`: **79 archivos, 1.022 pruebas aprobadas**.
-- Playwright E2E completo: **374 aprobadas, 4 omitidas, 0 fallidas**.
-- E2E repetido con las listas de `select()` congeladas: ninguna pantalla modifica los datos compartidos.
+**Para publicar:** primero las tres API y después la web. Esta rama no agrega tablas ni columnas; las que trae `main` sí requieren `bootstrapSpreadsheets()`, si aún no se ejecutó.
+
+### 5.7 Verificación automatizada (después de integrar)
+
+- `npm run check`: **97 archivos, 1.201 pruebas aprobadas**.
+- Playwright E2E completo: **444 aprobadas, 4 omitidas, 0 fallidas**.
+- Todo contra el simulador; falta medir en Apps Script con las planillas reales.

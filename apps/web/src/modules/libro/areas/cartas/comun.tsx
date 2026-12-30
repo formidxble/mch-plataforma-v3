@@ -57,7 +57,7 @@ export function SelectCurso({ courses, value, onChange, todos = 'Todos los curso
 }
 
 /** Buscador con fichas: agrega estudiantes de a uno hasta `max`. */
-export function ElegirEstudiantes({ base, ids, onChange, max = 45, soloCurso, label = 'Buscar estudiante' }: { base: Base; ids: string[]; onChange: (ids: string[]) => void; max?: number; soloCurso?: string; label?: string }) {
+export function ElegirEstudiantes({ base, ids, onChange, max = 45, soloCurso, label = 'Buscar estudiante' }: { base: Pick<Base, 'students' | 'studentById' | 'courseById'>; ids: string[]; onChange: (ids: string[]) => void; max?: number; soloCurso?: string; label?: string }) {
   const [q, setQ] = useState('');
   const resultados = q.trim().length < 2 ? [] : base.students.filter((s) => !ids.includes(s.id) && (!soloCurso || s.course_id === soloCurso) && coincideEstudiante(s, q)).slice(0, 8);
   return (

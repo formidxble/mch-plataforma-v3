@@ -17,6 +17,20 @@ describe('schemas/headless-tables.json', () => {
     }
   });
 
+  it('mantiene los prefijos y el orden físico del historial en DB_MATERIAL', () => {
+    const tables = schema.books.DB_MATERIAL!.tables;
+    for (const [name, prefix, fields] of [
+      ['plan_history', 'plh_', ['anio', 'curso', 'asignatura', 'unidad', 'tipo', 'origen', 'estado']],
+      ['plan_history_detail', 'phd_', ['anio']],
+      ['plan_expectations', 'pxp_', ['anio', 'curso', 'asignatura']],
+      ['material_reports', 'rpt_', ['kind', 'anio', 'periodo', 'curso', 'asignatura', 'letra']],
+    ] as const) {
+      expect(tables[name]).toMatchObject({
+        idPrefix: prefix, indexColumns: ['id', 'rev', ...fields, 'updated_at', 'updated_by', 'deleted_at', 'schema_v'],
+      });
+    }
+  });
+
   it('los nombres de tabla son únicos entre libros', () => {
     expect(findTableBook(schema, 'student_events')?.key).toBe('DB_LIBRO');
     expect(findTableBook(schema, 'users')?.key).toBe('DB_CORE');

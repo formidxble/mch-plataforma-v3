@@ -5,6 +5,7 @@ import { anioEscolar } from '../../../../lib/libroAsistencia';
 import { diasDeClases, estudiantesDelCurso } from '../../../../lib/libroConsejo';
 import type { FuentesPresentacion } from '../../../../lib/libroPresentaciones';
 import { catalogosDe, normalizar } from '../../../../lib/libroResultados';
+import { esTramite } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
 import { byId, useApp, useTables } from '../../../../ui/context';
 import { enAlcance, ordenCurso } from '../reuniones/datos';
@@ -36,7 +37,7 @@ export function useFuentes(year: number) {
       todos: byId(todos),
       courses,
       users: byId(c('users')),
-      events: t('student_events'),
+      events: t('student_events').filter((e) => !esTramite(e)),
       courseEvents: t('course_events'),
       agreements: t('agreements'),
       attendance: t('attendance'),

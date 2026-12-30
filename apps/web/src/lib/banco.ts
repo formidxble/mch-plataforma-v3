@@ -207,11 +207,13 @@ export function saveBasket(store: Pick<Storage, 'setItem' | 'removeItem'> | null
   else store.setItem(BASKET_KEY, JSON.stringify([...new Set(ids)].slice(0, 50)));
 }
 
-/** Material sugerido para una clase: el de la unidad (o asignatura) planificada y lo que esté en la cesta. */
-export function lessonOptions(materials: Rec[], plan: { curso: string; asignatura: string; unidad: string }, basket: string[]): Rec[] {
+/** Material sugerido para una clase: la cesta, lo que lleva los OA elegidos y lo de la unidad (o asignatura) planificada. */
+export function lessonOptions(materials: Rec[], plan: { curso: string; asignatura: string; unidad: string; oas?: string[] }, basket: string[]): Rec[] {
   const active = materials.filter((m) => m.status === 'activo');
   const inBasket = active.filter((m) => basket.includes(m.id));
   const same = plan.curso && plan.asignatura ? active.filter((m) => m.curso === plan.curso && m.asignatura === plan.asignatura && (!plan.unidad || !m.unidad || m.unidad === plan.unidad)) : [];
+  const elegidos = new Set(plan.oas ?? []);
+  const conOa = elegidos.size ? active.filter((m) => arr(m.oas).some((id) => elegidos.has(id))) : [];
   const seen = new Set<string>();
-  return [...inBasket, ...sortMaterials(same)].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))).slice(0, 200);
+  return [...inBasket, ...sortMaterials(conOa), ...sortMaterials(same)].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))).slice(0, 200);
 }

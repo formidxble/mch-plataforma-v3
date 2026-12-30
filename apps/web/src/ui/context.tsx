@@ -168,5 +168,6 @@ export function personName(u: Rec | undefined): string {
 
 export function studentName(s: Rec | undefined): string {
   if (!s) return '';
-  return `${str(s.nombres)} ${str(s.apellido_paterno)} ${str(s.apellido_materno)}`.replace(/\s+/g, ' ').trim() || s.id;
+  // Nombre social si está registrado; los documentos oficiales usan `nombreLegal` (docs/05).
+  return `${str(s.nombre_social).trim() || str(s.nombres)} ${str(s.apellido_paterno)} ${str(s.apellido_materno)}`.replace(/\s+/g, ' ').trim() || s.id;
 }

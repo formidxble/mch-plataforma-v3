@@ -315,6 +315,12 @@ function sameValue(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameValue(x[k], y[k]));
 }
 
+export interface Precarga {
+  tables: string[];
+  year?: number;
+  data: SyncResponse;
+}
+
 export class SyncClient {
   private readonly states = new Map<string, BookState>();
   /** Tablas (`<libro>|<tabla>`) leídas de IndexedDB, o leyéndose. */
@@ -331,6 +337,8 @@ export class SyncClient {
   private microtaskScheduled = false;
   /** Tablas (`<libro>|<tabla>`) que ya respondieron en esta sesión. */
   private readonly fetched = new Set<string>();
+  /** Hasta cuándo se da por al día cada tabla que llegó junto con el ingreso. */
+  private readonly sembradas = new Map<string, number>();
   /** Cuándo se pidió la última respuesta recibida de cada tabla (`<libro>|<tabla>`). */
   private readonly askedAt = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
@@ -929,8 +937,13 @@ export class SyncClient {
   async sync(tables: string[], opts: { year?: number; full?: boolean; maxAgeMs?: number } = {}): Promise<void> {
     if (tables.length === 0) return;
     const { loc, key, year } = this.resolve(tables, opts.year);
-    const since = Date.now() - (opts.maxAgeMs ?? 0);
-    const uniqueTables = [...new Set(tables)].filter((t) => !opts.maxAgeMs || (this.askedAt.get(this.tKey(key, t)) ?? -Infinity) <= since);
+    const now = Date.now();
+    const uniqueTables = [...new Set(tables)].filter((t) => {
+      if (opts.full) return true;
+      const tk = this.tKey(key, t);
+      if ((this.sembradas.get(tk) ?? 0) >= now) return false;
+      return !opts.maxAgeMs || (this.askedAt.get(tk) ?? -Infinity) <= now - opts.maxAgeMs;
+    });
     if (uniqueTables.length === 0) return;
     await this.ensureTablesLoaded(key, uniqueTables);
 
@@ -950,6 +963,26 @@ export class SyncClient {
     if (freshTables.length > 0) waiters.push(this.enqueueSyncGroup(loc, key, year, freshTables, 0));
     if (deltaTables.length > 0) waiters.push(this.enqueueSyncGroup(loc, key, year, deltaTables, sinceRevFor(state, deltaTables)));
     await Promise.all(waiters);
+  }
+
+  /** Datos que el servidor mandó junto con el ingreso: se pintan de inmediato y no se vuelven a pedir por unos segundos. */
+  sembrar(precarga: Precarga[], vigencia = 20_000): void {
+    for (const p of precarga) {
+      const { key } = this.resolve(p.tables, p.year);
+      const next = applySync(this.states.get(key) ?? emptyState(), p.tables, p.data);
+      this.states.set(key, next);
+      this.version++;
+      for (const t of p.tables) {
+        const tk = this.tKey(key, t);
+        // Llegó completa del servidor: la copia guardada en el equipo es anterior y no hace falta leerla.
+        this.loadedTables.set(tk, Promise.resolve());
+        this.readyTables.add(tk);
+        this.fetched.add(tk);
+        this.sembradas.set(tk, Date.now() + vigencia);
+      }
+      this.persist(key, next, p.tables, new Set(p.tables));
+      this.notifyTables(key, p.tables);
+    }
   }
 
   private enqueueSyncGroup(loc: TableLocation, key: string, year: number | null, tables: string[], sinceRev: number): Promise<void> {

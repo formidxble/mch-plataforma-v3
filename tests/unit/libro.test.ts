@@ -389,8 +389,9 @@ describe('API_LIBRO · asistencia diaria', () => {
     expect(code(post(PARA, 'mutate', { ops: [att('att_stu_3_202603', { course_id: 'crs_2a', student_id: 'stu_3', days: { '03': { st: 'T' } } })] }))).toBe('OK');
     expect(code(post(PARA, 'sync', { sinceRev: 0, tables: ['attendance'] }))).toBe('OK');
     expect(rows(DOC, 'attendance').map((r) => r.student_id)).toEqual(['stu_1']);
-    // El paradocente no ve fichas, registros, acuerdos ni planes, ni puede registrar eventos.
-    for (const t of ['student_events', 'agreements', 'plans', 'grades', 'evidences']) expect(code(post(PARA, 'sync', { sinceRev: 0, tables: [t] }))).toBe('FORBIDDEN');
+    // El paradocente no ve fichas, acuerdos ni planes, ni registra eventos; de los registros solo recibe los retiros.
+    expect(rows(PARA, 'student_events')).toEqual([]);
+    for (const t of ['agreements', 'plans', 'grades', 'evidences']) expect(code(post(PARA, 'sync', { sinceRev: 0, tables: [t] }))).toBe('FORBIDDEN');
     const ev = { table: 'student_events', op: 'upsert', id: 'sev_para', expectedRev: 0, data: { student_id: 'stu_1', course_id: 'crs_1a', date: '2026-03-03', area: 'inspectoria', kind: 'anotacion', summary: 'x', details: { polaridad: 'negativa' } } };
     expect(code(post(PARA, 'mutate', { ops: [ev] }))).toBe('FORBIDDEN');
   });

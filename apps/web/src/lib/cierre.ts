@@ -19,6 +19,8 @@ export interface Diag {
   activeYearSet: boolean;
   calendarYear: number;
   books: Record<string, boolean>;
+  /** Pestañas del esquema sin crear (API_CORE 0.15.0 y API_LIBRO 0.8.0 en adelante). */
+  missingTables?: Record<string, string[]>;
   yearly: Record<string, Record<string, BookState>>;
   audit: boolean;
   audits: Record<string, boolean>;

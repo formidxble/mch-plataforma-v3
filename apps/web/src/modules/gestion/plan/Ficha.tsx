@@ -1,11 +1,12 @@
-/** Ficha de una tarea del plan. */
+/** Ficha de una tarea del plan. `codigos` limita los que se pueden elegir (Plan de Gestión de la Convivencia). */
+import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { CHECKS, CODIGOS, codigoLabel, conDimension, DIMENSIONES, dimensionDe, errorDeFicha, FUENTES, KINDS, type Kind, ordenar, type PlanTask, PROYECTOS, STATUSES } from '../../../lib/planUtp';
 import { useApp } from '../../../ui/context';
 import { Modal } from '../../../ui/kit';
 import { Fld, ModalFoot, Seg } from '../ActForm';
 
-export function Ficha({ task, personas, editable, onGuardar, onQuitar, onClose }: { task: PlanTask; personas: string[]; editable: boolean; onGuardar: (t: PlanTask) => void; onQuitar: (t: PlanTask) => void; onClose: () => void }) {
+export function Ficha({ task, personas, editable, codigos, onGuardar, onQuitar, onClose }: { task: PlanTask; personas: string[]; editable: boolean; codigos?: string[]; onGuardar: (t: PlanTask) => void; onQuitar: (t: PlanTask) => void; onClose: () => void }) {
   const { toast } = useApp();
   const [t, setT] = useState(task);
   const nueva = !task.id;
@@ -13,7 +14,7 @@ export function Ficha({ task, personas, editable, onGuardar, onQuitar, onClose }
   const guardar = () => {
     const error = errorDeFicha(t, nueva ? null : task);
     if (error) return toast(error, 'error');
-    onGuardar(ordenar(t));
+    onGuardar(ordenar({ ...t, evidencias: t.evidencias.map((e) => ({ titulo: e.titulo.trim(), url: e.url.trim() })) }));
   };
   const opciones = (list: { value: string; label: string }[]) =>
     list.map((o) => (
@@ -28,7 +29,7 @@ export function Ficha({ task, personas, editable, onGuardar, onQuitar, onClose }
         <Fld label="Código de trabajo" w="half" {...(t.drive_ref ? { hint: `Referencia Drive: ${t.drive_ref}` } : {})}>
           {(id) => (
             <select id={id} value={t.codigo} onChange={set('codigo')}>
-              {opciones(CODIGOS.map((c) => ({ value: c.id, label: codigoLabel(c.id) })))}
+              {opciones(CODIGOS.filter((c) => !codigos || codigos.includes(c.id)).map((c) => ({ value: c.id, label: codigoLabel(c.id) })))}
             </select>
           )}
         </Fld>
@@ -97,6 +98,27 @@ export function Ficha({ task, personas, editable, onGuardar, onQuitar, onClose }
           )}
         </Fld>
         <Fld label="Producto, respaldo y destinatario">{(id) => <textarea id={id} rows={3} maxLength={4000} value={t.product} onChange={set('product')} />}</Fld>
+        <div className="tf-fld">
+          <span className="tf-l">Evidencias</span>
+          {t.evidencias.map((e, i) => {
+            const cambia = (p: Partial<typeof e>) => setT((x) => ({ ...x, evidencias: x.evidencias.map((y, j) => (j === i ? { ...y, ...p } : y)) }));
+            return (
+              <div key={i} className="plan-evid-fila">
+                <input aria-label={`Nombre de la evidencia ${i + 1}`} placeholder="Ej.: Acta de la sesión" maxLength={200} value={e.titulo} onChange={(x) => cambia({ titulo: x.target.value })} />
+                <input aria-label={`Enlace de la evidencia ${i + 1}`} placeholder="https://…" maxLength={1000} value={e.url} onChange={(x) => cambia({ url: x.target.value })} />
+                <button type="button" className="btn sm" aria-label={`Quitar evidencia ${i + 1}`} onClick={() => setT((x) => ({ ...x, evidencias: x.evidencias.filter((_, j) => j !== i) }))}>
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+          {t.evidencias.length < 20 ? (
+            <button type="button" className="btn sm" onClick={() => setT((x) => ({ ...x, evidencias: [...x.evidencias, { titulo: '', url: '' }] }))}>
+              <Plus size={14} aria-hidden="true" /> Agregar enlace
+            </button>
+          ) : null}
+          <small className="tf-hint">Acta, lista o fotos guardadas en Drive.</small>
+        </div>
         <Fld label="Observaciones u oficio de respaldo">{(id) => <textarea id={id} rows={2} maxLength={4000} value={t.note} placeholder="Evita incluir datos personales." onChange={set('note')} />}</Fld>
       </fieldset>
       <ModalFoot

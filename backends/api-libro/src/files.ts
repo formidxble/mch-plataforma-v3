@@ -40,29 +40,26 @@ function access(ctx: ActionContext, op: MutateOp): AccessContext {
   const prev = cachedAccess.get(ctx);
   if (prev && prev.ops?.[0]?.id === op.id) return prev;
   const hb = ctx.openBook('DB_LIBRO');
-  let cache: Map<string, HeadlessRecord> | null = null;
-  const idCache = new Map<string, HeadlessRecord | null>();
-  const full = () => (cache ??= new Map((hb.sync({ sinceRev: 0, tables: ['evidences'] }).changes.evidences?.upserts ?? []).map((r) => [r.id, r])));
+  // Las comprobaciones y el registro final leen lo mismo: una sola lectura por tabla o registro.
+  const full = new Map<string, Map<string, HeadlessRecord>>();
+  const byId = new Map<string, HeadlessRecord | null>();
   const acc: AccessContext = {
     action: 'mutate',
     book: ctx.schema.books.DB_LIBRO!,
     tables: ['evidences'],
     ops: [op],
-    current: () => full(),
+    current: (table) => {
+      let m = full.get(table);
+      if (!m) full.set(table, (m = new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]))));
+      return m;
+    },
     currentByIds: (table, ids) => {
-      if (table !== 'evidences') return new Map();
-      if (cache) return new Map(ids.flatMap((id) => (cache!.has(id) ? [[id, cache!.get(id)!] as const] : [])));
-      const missing = [...new Set(ids)].filter((id) => !idCache.has(id));
+      const missing = [...new Set(ids)].filter((id) => !byId.has(`${table}|${id}`));
       if (missing.length > 0) {
         const fetched = hb.readByIds(table, missing);
-        for (const id of missing) idCache.set(id, fetched.get(id) ?? null);
+        for (const id of missing) byId.set(`${table}|${id}`, fetched.get(id) ?? null);
       }
-      const out = new Map<string, HeadlessRecord>();
-      for (const id of ids) {
-        const rec = idCache.get(id);
-        if (rec) out.set(id, rec);
-      }
-      return out;
+      return new Map(ids.flatMap((id) => { const r = byId.get(`${table}|${id}`); return r ? [[id, r] as const] : []; }));
     },
   };
   cachedAccess.set(ctx, acc);
@@ -88,10 +85,11 @@ export function libroFileActions(drive: () => DriveApi): Record<string, ActionDe
       const prepared = libroPrepareOps(u, access(ctx, op))[0]!;
       return { id: op.id, data: { ...prepared.data, drive_id: file.id, file_name: file.name, mime_type: file.mimeType, size: file.size } };
     },
-    readFilter(u) {
+    readFilter(u, rec, read) {
       // Mismo control de tabla que `sync` (p. ej. sin `libro.view_fichas` no hay evidencias).
       const syncCtx = { action: 'sync', book: {} as AccessContext['book'], tables: ['evidences'], current: () => new Map(), currentByIds: () => new Map() } satisfies AccessContext;
-      const filter = libroRecordFilter(u);
+      // El archivo de un caso se entrega según el caso, que se lee en el mismo libro.
+      const filter = libroRecordFilter(u, (table) => (table === 'cases' && typeof rec.scope_id === 'string' ? read(table, [rec.scope_id]) : new Map()));
       return libroAuthorize(u, syncCtx) ? filter : () => null;
     },
   });

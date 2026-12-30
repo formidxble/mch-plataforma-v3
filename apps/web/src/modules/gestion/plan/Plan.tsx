@@ -187,8 +187,8 @@ export function Plan() {
     for (const t of leido.tareas) {
       const cur = actuales.get(t.id);
       if (cur && !reemplazar) continue;
-      // La planilla trae solo la clave de la carpeta: se conserva la referencia que ya estaba.
-      const next = { ...t, rev: cur?.rev ?? 0, drive_ref: t.drive_ref || cur?.drive_ref || '' };
+      // La planilla trae solo la clave de la carpeta y no trae evidencias: se conserva lo que ya estaba.
+      const next = { ...t, rev: cur?.rev ?? 0, drive_ref: t.drive_ref || cur?.drive_ref || '', evidencias: cur?.evidencias ?? [] };
       if (!cur || !sameTask(cur, next)) ops.push(op(next));
     }
     const anio = leido.tareas[0]!.anio;

@@ -49,10 +49,16 @@ export interface NavItem {
   profile?: 'utp' | 'docente';
   /** Conteo o aviso junto al ítem del menú (lo calcula la aplicación; ver `modules/material/navBadges.ts`). */
   badge?: string;
+  /** Año activo desde el que existe para los docentes. UTP y administración la ven antes, para probarla. */
+  desde?: number;
   visible: (u: SessionUser) => boolean;
 }
 
 const all = () => true;
+
+/** Notas de apoyo y leccionario parten con el libro de 2027: antes, lo de marzo quedaría en el libro 2026. */
+export const APUNTES_DESDE = 2027;
+export const veApuntes = (u: Pick<SessionUser, 'role' | 'perms'>, year: number) => can(u, 'libro.course_events') && (year >= APUNTES_DESDE || can(u, 'libro.edit_fichas'));
 
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', profile: 'utp', visible: all },
@@ -60,6 +66,8 @@ export const NAV: NavItem[] = [
   { path: '/calendario', label: 'Calendario', app: 'actividades', section: 'Operación diaria', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', profile: 'utp', visible: all },
   { path: '/parte-diario', label: 'Parte diario', app: 'actividades', section: 'Operación diaria', icon: 'parte', keywords: 'ausencias coberturas resumen del día imprimir pdf correo', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/coberturas', label: 'Coberturas', app: 'actividades', section: 'Operación diaria', icon: 'coberturas', keywords: 'reemplazos ausencias', hidden: true, visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/panel-directivo', label: 'Panel directivo', app: 'actividades', section: 'Operación diaria', icon: 'panel', keywords: 'indicadores resumen dirección cifras rendimiento convivencia alertas', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
+  { path: '/noticias', label: 'Noticias', app: 'actividades', section: 'Operación diaria', icon: 'noticias', keywords: 'muro avisos internos comunicados personal', profile: 'utp', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']) },
   { path: '/horarios', label: 'Horarios', app: 'actividades', section: 'Organización académica', icon: 'horarios', keywords: 'horario bloques curso docente pie sábana grilla', profile: 'utp', visible: all },
   { path: '/permanentes', label: 'Actividades permanentes', app: 'actividades', section: 'Organización académica', icon: 'permanentes', keywords: 'matriz semanal talleres acle reforzamientos reuniones fijas', profile: 'utp', visible: all },
   { path: '/plan-utp', label: 'Carta Gantt (plan UTP)', app: 'actividades', section: 'Organización académica', icon: 'plan-utp', keywords: 'plan de trabajo gantt kanban tablero semana tareas delegar equipo utp pme dimensión proyectos planeación', profile: 'utp', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
@@ -74,6 +82,7 @@ export const NAV: NavItem[] = [
   { path: '/inicio-docente', label: 'Inicio y pendientes', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'pendientes acuerdos libro de clases', profile: 'docente', visible: all },
   { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Mi trabajo', icon: 'hoy', keywords: 'mi horario hoy', profile: 'docente', visible: all },
   { path: '/mi-semana', label: 'Mi semana', app: 'actividades', section: 'Mi trabajo', icon: 'semana', keywords: 'mi horario semanal actividades', profile: 'docente', visible: all },
+  { path: '/noticias', label: 'Noticias', app: 'actividades', section: 'Mi trabajo', icon: 'noticias', keywords: 'muro avisos internos comunicados personal', profile: 'docente', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']) },
   { path: '/pedir-espacio', label: 'Pedir espacio', app: 'actividades', section: 'Trámites', icon: 'pedir', keywords: 'reservar sala laboratorio gimnasio biblioteca', profile: 'docente', visible: all },
   { path: '/permisos', label: 'Permisos administrativos', app: 'actividades', section: 'Trámites', icon: 'permisos-docente', keywords: 'día administrativo solicitar permiso material reemplazo', profile: 'docente', visible: all },
   { path: '/libro', label: 'Inicio y pendientes', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
@@ -82,25 +91,37 @@ export const NAV: NavItem[] = [
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
   { path: '/libro/panel', label: 'Alertas y agenda', app: 'libro', section: 'Más herramientas', icon: 'alertas', keywords: 'panel alertas indicadores agenda entrevistas acuerdos vencidos inasistencias reiteradas', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/acuerdos', label: 'Acuerdos', app: 'libro', section: 'Más herramientas', icon: 'acuerdos', keywords: 'compromisos seguimiento fechas', visible: (u) => can(u, 'libro.view_fichas') },
+  // Apuntes opcionales del docente; el documento oficial es el libro de papel.
+  { path: '/libro/notas', label: 'Mis notas', app: 'libro', section: 'Mis apuntes', icon: 'notas', keywords: 'notas calificaciones planilla promedio apoyo', desde: APUNTES_DESDE, visible: (u) => can(u, 'libro.course_events') },
+  { path: '/libro/leccionario', label: 'Leccionario', app: 'libro', section: 'Mis apuntes', icon: 'leccionario', keywords: 'leccionario clases objetivo contenido qué se hizo', desde: APUNTES_DESDE, visible: (u) => can(u, 'libro.course_events') },
   // Funciones de la Trayectoria anterior (v1): cada área vive en `modules/libro/areas/<area>`.
   { path: '/libro/entrevistas', label: 'Entrevistas', app: 'libro', section: 'Seguimiento', icon: 'entrevistas', keywords: 'entrevistas agenda calendario apoderado citación firmadas profesores jefes metas informe', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/asistencia', label: 'Asistencia', app: 'libro', section: 'Seguimiento', icon: 'asistencia', keywords: 'asistencia mensual planilla justificada certificado médico control inasistencias atrasos', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.attendance_edit']) },
+  { path: '/libro/retiros', label: 'Retiros', app: 'libro', section: 'Seguimiento', icon: 'retiros', keywords: 'retiro salida del colegio autorizados quién retira regreso inspectoría portería', visible: (u) => canAny(u, ['libro.attendance_edit', 'libro.edit_fichas']) },
   { path: '/libro/enfermeria', label: 'Enfermería', app: 'libro', section: 'Seguimiento', icon: 'enfermeria', keywords: 'enfermería atenciones accidente escolar seguro isl estadísticas declaración', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/libro/cartas', label: 'Cartas y actas', app: 'libro', section: 'Seguimiento', icon: 'cartas', keywords: 'cartas compromiso actas firmadas formatos plantillas citación', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro/avisos', label: 'Avisos a familias', app: 'libro', section: 'Seguimiento', icon: 'avisos', keywords: 'avisar familias apoderados mensaje correo whatsapp comunicación', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/pie', label: 'PIE y planes', app: 'libro', section: 'Seguimiento', icon: 'pie', keywords: 'pie paci pai plan individual apoyo decreto 67 repitencia', visible: (u) => can(u, 'libro.view_fichas') },
+  // Un caso compartido se abre desde el inicio del Libro: aquí solo lo ve quien los gestiona (ser administrador no basta).
+  { path: '/libro/casos', label: 'Casos de convivencia', app: 'libro', section: 'Convivencia', icon: 'casos', keywords: 'caso denuncia investigación expediente plazos medidas resguardo', visible: (u) => u.perms.includes('libro.protocolos') },
+  { path: '/plan-gestion', label: 'Plan de Gestión', app: 'libro', section: 'Convivencia', icon: 'plan-gestion', keywords: 'plan de gestión convivencia consejo escolar acciones evidencias', visible: (u) => u.role === 'convivencia' || canAny(u, ['core.pme_view', 'core.pme_edit']) },
   { path: '/libro/traspaso', label: 'Ficha de traspaso', app: 'libro', section: 'Cursos', icon: 'traspaso', keywords: 'ficha traspaso curso nuevo cierre de ciclo cuarto medio observaciones secciones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/riesgos', label: 'Riesgos del curso', app: 'libro', section: 'Cursos', icon: 'riesgos', keywords: 'riesgos prevención académicos convivencia curso', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/resultados', label: 'Resultados DIA y otros', app: 'libro', section: 'Cursos', icon: 'resultados', keywords: 'dia diagnóstico integral condiciones dominio lector prebásica niveles de logro simce', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/reuniones', label: 'Reuniones', app: 'libro', section: 'Cursos', icon: 'reuniones', keywords: 'reunión de nivel lineal pin asistencia acta casos derivaciones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/consejo', label: 'Consejo de promoción', app: 'libro', section: 'Cursos', icon: 'consejo', keywords: 'consejo promoción repitencia decreto 67 acta riesgo de repetir', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro/salidas', label: 'Salidas pedagógicas', app: 'libro', section: 'Cursos', icon: 'salidas', keywords: 'salida pedagógica terreno visita autorización nómina transporte', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
+  { path: '/libro/talleres', label: 'Talleres', app: 'libro', section: 'Cursos', icon: 'talleres', keywords: 'talleres acle extraescolar inscripción lista de espera reglas', visible: (u) => canAny(u, ['libro.course_events', 'libro.edit_fichas']) },
   { path: '/libro/sin-reportes', label: 'Cursos sin reportes', app: 'libro', section: 'Cursos', icon: 'sinreportes', keywords: 'estudiantes sin registros entrevistas reportes resumen de curso', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/informes', label: 'Imprimir y reportes', app: 'libro', section: 'Informes', icon: 'informes', keywords: 'informes reportes imprimir pdf excel presentación estadísticas', visible: (u) => can(u, 'libro.reports') },
+  { path: '/libro/informe-hogar', label: 'Informe al hogar', app: 'libro', section: 'Informes', icon: 'informehogar', keywords: 'informe personalidad desarrollo hogar semestre observaciones apoderado', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/mis-acciones', label: 'Mis acciones', app: 'libro', section: 'Informes', icon: 'misacciones', keywords: 'mis registros historial funcionario lo que he realizado', visible: (u) => canAny(u, ['libro.create_events', 'libro.course_events']) },
   { path: '/libro/cargas', label: 'Cargas masivas', app: 'libro', section: 'Administración del Libro', icon: 'importar', keywords: 'sige nómina notas inasistencias excel csv importar carga masiva', visible: (u) => canAny(u, ['core.imports', 'libro.edit_fichas']) },
   { path: '/libro/configuracion', label: 'Plantillas y configuración', app: 'libro', section: 'Administración del Libro', icon: 'sistema', keywords: 'plantillas correos firmantes metas normativas configuración libro', visible: (u) => can(u, 'libro.edit_fichas') },
   // Clases y Material: mismas secciones, orden y nombres que la plataforma publicada.
   { path: '/mi-planificacion', label: 'Mi planificación', app: 'material', section: 'Planificación de clases', icon: 'miplan', badge: 'plan', keywords: 'clase secuencia momentos inicio desarrollo cierre classroom imprimir cesta', visible: (u) => canAny(u, ['material.view', 'material.plan_edit']) },
   { path: '/cronograma', label: 'Cronograma anual', app: 'material', section: 'Planificación de clases', icon: 'cronograma', keywords: 'plan anual unidades por mes sesiones clases previstas carta gantt docente', visible: (u) => canAny(u, ['material.plan_edit', 'material.relocate']) },
+  { path: '/historial-planificacion', label: 'Historial de planificaciones', app: 'material', section: 'Planificación de clases', icon: 'historialplan', keywords: 'historial planificaciones 2025 2026 cronograma anual qué faltó brechas unidades drive plataforma', visible: (u) => can(u, 'material.view') },
   { path: '/evaluaciones', label: 'Calendario Evaluaciones', app: 'material', section: 'Planificación de clases', icon: 'mevaluaciones', keywords: 'pruebas evaluaciones calendario fechas controles trabajos', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
   { path: '/copias', label: 'Enviar material a copiar', app: 'material', section: 'Planificación de clases', icon: 'copias', keywords: 'fotocopias copias imprimir impresión multicopiado solicitud', visible: (u) => canAny(u, ['material.plan_edit', 'material.copies']) },
   { path: '/banco', label: 'Todos los ciclos', app: 'material', section: 'Banco docente', icon: 'ciclos', badge: 'ciclo:', keywords: 'banco material guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
@@ -111,7 +132,7 @@ export const NAV: NavItem[] = [
   { path: '/buscador', label: 'Buscador global', app: 'material', section: 'Banco docente', icon: 'buscador', badge: 'ciclo:', keywords: 'buscar material oa rúbrica guía prueba aportar', visible: (u) => can(u, 'material.view') },
   { path: '/curriculo', label: 'Estándares SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'estandares', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes currículo', visible: (u) => can(u, 'material.view') },
   { path: '/trayectorias', label: 'Trayectorias SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'mtrayectorias', keywords: 'simce estándares trayectoria ruta escalera niveles subir de nivel progresión oa', visible: (u) => can(u, 'material.view') },
-  { path: '/resultados-dia', label: 'Resultados DIA', app: 'material', section: 'Currículo y SIMCE', icon: 'dia', keywords: 'dia diagnóstico integral aprendizajes resultados agencia', visible: (u) => can(u, 'material.view') },
+  { path: '/resultados-dia', label: 'Resultados DIA y SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'dia', keywords: 'dia diagnóstico integral aprendizajes resultados agencia', visible: (u) => can(u, 'material.view') },
   { path: '/cobertura', label: 'Cobertura OA y privacidad', app: 'material', section: 'Currículo y SIMCE', icon: 'privacidad', keywords: 'cobertura oa objetivos material unidades preparación privacidad pii', visible: (u) => can(u, 'material.view') },
   { path: '/revision-material', label: 'Revisión docente', app: 'material', section: 'Gestión UTP', icon: 'privacidad', badge: 'revision', keywords: 'auditoría revisión calidad material docentes errores hallazgos retroalimentación', visible: (u) => can(u, 'material.relocate') },
   { path: '/reubicaciones', label: 'Reubicaciones', app: 'material', section: 'Gestión UTP', icon: 'reubicar', badge: 'reubicaciones', keywords: 'reubicar mover corregir curso asignatura unidad no corresponde cuarentena archivo por revisar aportes', visible: (u) => can(u, 'material.relocate') },
@@ -134,8 +155,33 @@ export const NAV: NavItem[] = [
   { path: '/admin/bitacora', label: 'Bitácora', app: 'admin', section: 'Plataforma', icon: 'bitacora', keywords: 'auditoría accesos', visible: (u) => can(u, 'core.audit') },
 ];
 
-export function navFor(u: SessionUser): NavItem[] {
-  return NAV.filter((i) => i.visible(u));
+export function navFor(u: SessionUser, year = Infinity): NavItem[] {
+  return NAV.filter((i) => i.visible(u) && (!i.desde || year >= i.desde || can(u, 'libro.edit_fichas')));
+}
+
+/** Menú corto del docente: lo de todos los días, igual en las tres aplicaciones. Lo demás queda en «Más». */
+const CORTO: { path: string; label: string; icon: string; tambien?: string[] }[] = [
+  { path: '/hoy', label: 'Mi día', icon: 'hoy' },
+  { path: '/cursos', label: 'Mis cursos', icon: 'cursos' },
+  { path: '/registro', label: 'Registrar', icon: 'registrar' },
+  { path: '/mi-planificacion', label: 'Planificación', icon: 'miplan' },
+  { path: '/banco', label: 'Material', icon: 'ciclos' },
+  { path: '/permisos', label: 'Permisos y espacios', icon: 'permisos-docente', tambien: ['/pedir-espacio'] },
+];
+
+export interface MenuCorto {
+  principal: { path: string; label: string; icon: string; tambien?: string[] }[];
+  mas: [string, NavItem[]][];
+}
+
+/** Solo para el perfil docente (`role`): Convivencia y PIE también usan la vista docente y necesitan su menú completo. */
+export function menuCorto(u: Pick<SessionUser, 'role'>, items: NavItem[]): MenuCorto | null {
+  if (u.role !== 'docente') return null;
+  const visibles = items.filter((i) => !i.hidden && i.app !== 'admin');
+  const principal = CORTO.filter((c) => visibles.some((i) => i.path === c.path));
+  // Actividades y el Libro tienen cada uno su «Inicio y pendientes»: aquí se ven juntos.
+  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path)).map((i) => (i.path === '/libro' ? { ...i, label: 'Inicio del Libro' } : i));
+  return { principal, mas: APPS.map((a): [string, NavItem[]] => [a.label, resto.filter((i) => i.app === a.id)]).filter(([, l]) => l.length > 0) };
 }
 
 /** Perfil de vista con que se arma el menú de Actividades: quien no gestiona el día siempre ve el perfil docente. */

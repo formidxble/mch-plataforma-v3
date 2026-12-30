@@ -46,6 +46,7 @@ import { Modal, Status } from '../../ui/kit';
 import { DayBar } from './DayBar';
 import { EventBubble } from './EventBubble';
 import './hoy.css';
+import { MuroNoticias } from './Noticias';
 
 const ActividadForm = lazy(() => import('./ActividadForm').then((m) => ({ default: m.ActividadForm })));
 const AbsenceEditor = lazy(() => import('./Ausencia').then((m) => ({ default: m.AbsenceEditor })));
@@ -94,6 +95,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       <YearNotice g={g}>
         Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/licencias">Licencias médicas</a> o <a href="#/permisos-adm">Permisos administrativos</a>: queda guardada en {g.active}.
       </YearNotice>
+      <MuroNoticias />
       {pendingRequests.length ? (
         <div className="card g-card sol-card">
           <div className="g-ch">
