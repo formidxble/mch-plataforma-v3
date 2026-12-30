@@ -133,6 +133,15 @@
   gap: 14px;
   align-items: start;
 }
+.ca-dos > .lib-card > .lib-h2:first-child {
+  margin-top: 0;
+}
+.ca-dos + .lib-card {
+  margin-top: 14px;
+}
+.ca-form + .lib-filtros {
+  margin-top: 12px;
+}
 .ca-dos > * {
   min-width: 0;
 }

@@ -65,6 +65,11 @@ export interface ActionContext {
 export interface ActionDef {
   /** Acción sin JWT (p. ej. `auth.bootstrap`, `auth.loginGoogle`). Por defecto exige sesión. */
   public?: boolean;
+  /**
+   * Su respuesta trae un `token` nuevo y admite `payload.precarga`: las primeras lecturas viajan con el ingreso, con los
+   * mismos permisos que un `sync` de ese usuario (docs/03 §2.1). Ahorra una ida y vuelta completa a Google.
+   */
+  precarga?: boolean;
   handler(ctx: ActionContext): ApiSuccess;
 }
 
@@ -154,7 +159,10 @@ export function createRouter(cfg: RouterConfig) {
       if (req.action === 'health') return health();
       const custom = typeof req.action === 'string' && Object.prototype.hasOwnProperty.call(actions, req.action) ? actions[req.action] : undefined;
       const payload = (req.payload && typeof req.payload === 'object' && !Array.isArray(req.payload) ? req.payload : {}) as Record<string, unknown>;
-      if (custom?.public) return custom.handler(context(payload, null));
+      if (custom?.public) {
+        const res = custom.handler(context(payload, null));
+        return custom.precarga && Array.isArray(payload.precarga) ? conPrecarga(res, payload.precarga) : res;
+      }
 
       const user = verifyJwt(req.token, {
         secret: cfg.deps.props.get('JWT_SECRET') ?? '',
@@ -270,6 +278,30 @@ export function createRouter(cfg: RouterConfig) {
     if (sinceRev > 0 && (tables as string[]).some((t) => cfg.fullSyncTables?.includes(t)) && hb.getMeta().globalRev !== sinceRev) sinceRev = 0;
     const res = hb.sync({ sinceRev, tables: tables as string[], ...(filter ? { filter } : {}) });
     return { ok: true, rev: res.rev, data: res };
+  }
+
+  /** Nunca impide el ingreso: lo que no se pueda leer se omite y el navegador lo pide después como siempre. */
+  function conPrecarga(res: ApiSuccess, pedidos: unknown[]): ApiSuccess {
+    const data = res.data as { token?: unknown };
+    const precarga: { tables: string[]; year?: number; data: unknown }[] = [];
+    try {
+      const user = verifyJwt(data.token, { secret: cfg.deps.props.get('JWT_SECRET') ?? '', hmac: cfg.deps.hmac, nowMs: cfg.deps.clock.now() });
+      for (const p of pedidos.slice(0, 2)) {
+        try {
+          const pedidas = (p as { tables?: unknown }).tables;
+          if (!Array.isArray(pedidas)) continue;
+          const book = resolveBook(pedidas as string[]);
+          const reader = currentReader(openBook(book, undefined));
+          const tables = (pedidas as string[]).filter((t) => (!book.tables[t]?.adminOnly || isAdmin(user)) && authorize(user, { action: 'sync', book, tables: [t], current: reader.current, currentByIds: reader.currentByIds }));
+          if (tables.length) precarga.push({ tables, ...(book.sharding === 'yearly' ? { year: resolveYear(undefined) } : {}), data: doSync(user, { tables }).data });
+        } catch (err) {
+          logger.warn(`[${cfg.service}] Precarga omitida`, err);
+        }
+      }
+    } catch (err) {
+      logger.warn(`[${cfg.service}] Precarga omitida`, err);
+    }
+    return { ...res, data: { ...(res.data as object), precarga } };
   }
 
   function doMutate(session: SessionClaims, payload: Record<string, unknown>): ApiSuccess {

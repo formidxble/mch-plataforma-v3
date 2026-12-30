@@ -30,6 +30,7 @@ import { RevisionDocente } from './RevisionDocente';
 import { mesesDe, MESES_CLASES, sesionesDe } from '../../lib/cronograma';
 import { objetivoDesdeOa } from '../../lib/oaPlanificacion';
 import { planTargetFor } from './planTarget';
+import { CopiarPlan, CorrerClases } from './FechasPlan';
 import { useOaContexto } from './useOaContexto';
 import { useBasket } from './useBasket';
 import { useCatalog } from './useCatalog';
@@ -58,6 +59,8 @@ function Planificador() {
   const t = useTables(['unit_plannings']);
   const { index } = useCatalog();
   const [mine, setMine] = useState(true);
+  const [copiar, setCopiar] = useState<Rec | null>(null);
+  const copia = can(user, 'material.plan_edit');
   const list = (t.data.unit_plannings ?? []).filter((p) => !mine || p.author_id === user.id).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
   return (
     <Page
@@ -74,16 +77,25 @@ function Planificador() {
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
       <Check label="Solo mis planificaciones" checked={mine} onChange={setMine} />
       <Table
-        head={['Unidad', 'Curso', 'Asignatura', 'Clases', 'Estado']}
+        head={['Unidad', 'Curso', 'Asignatura', 'Año', 'Clases', 'Estado', ...(copia ? [''] : [])]}
         empty="Aún no hay planificaciones."
         rows={list.map((p) => [
           <a href={`#/planificador/${encodeURIComponent(p.id)}`}>{str(p.title) || 'Sin título'}</a>,
           index ? index.cursoName(str(p.curso)) : str(p.curso),
           index ? index.asigName(str(p.asignatura)) : str(p.asignatura),
+          str(p.anio),
           String(Array.isArray(p.lessons) ? p.lessons.length : 0),
           <Badge tone={p.status === 'revisada' ? 'ok' : 'neutral'}>{str(p.status) || 'borrador'}</Badge>,
+          ...(copia
+            ? [
+                <button className="ghost small" onClick={() => setCopiar(p)} aria-label={`Copiar ${str(p.title) || 'planificación sin título'}`}>
+                  Copiar
+                </button>,
+              ]
+            : []),
         ])}
       />
+      {copiar ? <CopiarPlan plan={copiar} onClose={() => setCopiar(null)} /> : null}
     </Page>
   );
 }
@@ -106,6 +118,8 @@ function PlanEditor({ id }: { id: string }) {
   const banco = useBanco();
   const [f, setF] = useState<{ title: string; curso: string; asignatura: string; unidad: string; anio: number; oas: string[]; observations: string; status: string; lessons: Lesson[] } | null>(null);
   const [aiConsent, setAiConsent] = useState(false);
+  const [correr, setCorrer] = useState<number | null>(null);
+  const [copiar, setCopiar] = useState(false);
   const [preview, setPreview] = useState<Rec | null>(null);
   const basket = useBasket();
   const materials = t.data.materials ?? [];
@@ -163,7 +177,19 @@ function PlanEditor({ id }: { id: string }) {
 
   if (!record && t.loading) return <p className="muted">Cargando…</p>;
   return (
-    <Page title={record ? 'Editar unidad' : 'Nueva unidad'} actions={<a className="button-like ghost" href="#/planificador">Volver</a>}>
+    <Page title={record ? 'Editar unidad' : 'Nueva unidad'} actions={
+        <>
+          {record && can(user, 'material.plan_edit') ? (
+            <button className="ghost" disabled={!!f} title={f ? 'Guarde los cambios antes de copiar' : undefined} onClick={() => setCopiar(true)}>
+              Copiar a otro curso o año
+            </button>
+          ) : null}
+          <a className="button-like ghost" href="#/planificador">
+            Volver
+          </a>
+        </>
+      }
+    >
       <Status loading={t.loading} error={t.error} />
       <Card>
         <div className="form">
@@ -194,9 +220,16 @@ function PlanEditor({ id }: { id: string }) {
             <div className="row between">
               <strong>Clase {i + 1}</strong>
               {editable ? (
-                <button className="ghost danger small" onClick={() => set({ lessons: form.lessons.filter((_, j) => j !== i) })}>
-                  Quitar
-                </button>
+                <span className="row">
+                  {l.fecha_estimada && form.asignatura ? (
+                    <button className="ghost small" onClick={() => setCorrer(i)} aria-label={`Correr clases desde la ${i + 1}`}>
+                      Correr desde aquí
+                    </button>
+                  ) : null}
+                  <button className="ghost danger small" onClick={() => set({ lessons: form.lessons.filter((_, j) => j !== i) })}>
+                    Quitar
+                  </button>
+                </span>
               ) : null}
             </div>
             <div className="row wrap">
@@ -284,6 +317,8 @@ function PlanEditor({ id }: { id: string }) {
           </button>
         </div>
       </Card>
+      {copiar && record ? <CopiarPlan plan={record} onClose={() => setCopiar(false)} /> : null}
+      {correr !== null ? <CorrerClases lessons={form.lessons} desde={correr} curso={form.curso} asignatura={form.asignatura} autor={str(record?.author_id) || user.id} onClose={() => setCorrer(null)} onAplicar={(lessons) => set({ lessons })} /> : null}
       {preview ? <VistaPrevia material={preview} data={banco} onClose={() => setPreview(null)} /> : null}
       {editable ? (
         <div className="row end sticky-actions">

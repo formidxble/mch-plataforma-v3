@@ -6,6 +6,7 @@ import { Page, Status, Tabs } from '../../ui';
 import { Accidentes } from './Accidentes';
 import { Atenciones } from './Atenciones';
 import { useDatosEnf } from './comun';
+import { FichaSalud } from './FichaSalud';
 import { Estadisticas } from './Estadisticas';
 import { Seguro } from './Seguro';
 
@@ -23,6 +24,7 @@ export default function Area({ path }: { path: string }) {
         ]
       : []),
     { id: 'estadisticas', label: 'Estadísticas' },
+    { id: 'salud', label: 'Fichas de salud' },
   ];
   const [, , , seg, id] = path.split('/');
   const seguro = detalle && seg === 'seguro' && id ? decodeURIComponent(id) : '';
@@ -38,6 +40,7 @@ export default function Area({ path }: { path: string }) {
       {seguro ? <Seguro key={seguro} d={d} id={seguro} /> : null}
       {!seguro && tab === 'atenciones' ? <Atenciones d={d} /> : null}
       {!seguro && tab === 'accidentes' ? <Accidentes d={d} /> : null}
+      {!seguro && tab === 'salud' ? <FichaSalud d={d} /> : null}
       {!seguro && tab === 'estadisticas' ? <Estadisticas d={d} /> : null}
     </Page>
   );

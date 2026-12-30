@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { dayName, formatDate } from '../../../../lib/dates';
 import { can } from '../../../../lib/nav';
 import { edadEn, esAccidente, intervencionDe, seguroDe } from '../../../../lib/libroEnfermeria';
-import { nombreLista } from '../../../../lib/libroRegistro';
+import { nombreLegal } from '../../../../lib/libroRegistro';
 import type { Rec } from '../../../../lib/sync';
 import { personName, str, useApp } from '../../../../ui/context';
 import { Card, Empty, TextInput } from '../../ui';
@@ -88,7 +88,7 @@ export function Seguro({ d, id }: { d: DatosEnf; id: string }) {
           <Dato k="Teléfono" v="" />
         </Seccion>
         <Seccion titulo="2. Estudiante">
-          <Dato k="Nombre completo" v={nombreLista(x)} w={3} />
+          <Dato k="Nombre completo" v={nombreLegal(x)} w={3} />
           <Dato k="RUN" v={run} />
           <Dato k="Fecha de nacimiento" v={formatDate(x?.fecha_nacimiento)} />
           <Dato k="Edad" v={x && e ? edadEn(str(x.fecha_nacimiento), str(e.date)) : ''} />

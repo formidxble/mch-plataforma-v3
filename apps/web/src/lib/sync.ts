@@ -295,6 +295,12 @@ function sameValue(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameValue(x[k], y[k]));
 }
 
+export interface Precarga {
+  tables: string[];
+  year?: number;
+  data: SyncResponse;
+}
+
 export class SyncClient {
   private readonly states = new Map<string, BookState>();
   private readonly loaded = new Map<string, Promise<void>>();
@@ -303,6 +309,8 @@ export class SyncClient {
   private microtaskScheduled = false;
   /** Tablas (`<libro>|<tabla>`) que ya respondieron en esta sesión. */
   private readonly fetched = new Set<string>();
+  /** Tablas que llegaron junto con el ingreso y hasta cuándo no hace falta volver a pedirlas. */
+  private readonly sembradas = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
   private readonly tableListeners = new Map<string, Set<Listener>>();
   private readonly tableVersions = new Map<string, number>();
@@ -780,9 +788,13 @@ export class SyncClient {
    * En modo delta, agrupa en microtask las solicitudes simultáneas sobre el mismo `(libro, año)`.
    */
   async sync(tables: string[], opts: { year?: number; full?: boolean } = {}): Promise<void> {
-    const uniqueTables = [...new Set(tables)];
+    let uniqueTables = [...new Set(tables)];
     if (uniqueTables.length === 0) return;
     const { loc, key, year } = this.resolve(uniqueTables, opts.year);
+    if (!opts.full && this.sembradas.size) {
+      uniqueTables = uniqueTables.filter((t) => (this.sembradas.get(`${key}|${t}`) ?? 0) < Date.now());
+      if (uniqueTables.length === 0) return;
+    }
     await this.ensureLoaded(key);
 
     if (opts.full) {
@@ -801,6 +813,18 @@ export class SyncClient {
     if (freshTables.length > 0) waiters.push(this.enqueueSyncGroup(loc, key, year, freshTables, 0));
     if (deltaTables.length > 0) waiters.push(this.enqueueSyncGroup(loc, key, year, deltaTables, sinceRevFor(state, deltaTables)));
     await Promise.all(waiters);
+  }
+
+  /** Datos que el servidor mandó junto con el ingreso: se pintan de inmediato y no se vuelven a pedir por unos segundos. */
+  sembrar(precarga: Precarga[], vigencia = 20_000): void {
+    for (const p of precarga) {
+      const { key } = this.resolve(p.tables, p.year);
+      this.commit(key, applySync(this.states.get(key) ?? emptyState(), p.tables, p.data), p.tables);
+      for (const t of p.tables) {
+        this.fetched.add(`${key}|${t}`);
+        this.sembradas.set(`${key}|${t}`, Date.now() + vigencia);
+      }
+    }
   }
 
   private enqueueSyncGroup(loc: TableLocation, key: string, year: number | null, tables: string[], sinceRev: number): Promise<void> {

@@ -17,7 +17,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a').allInnerTexts();
-    const expected = ['Hoy', 'Semana', 'Calendario', 'Horarios', 'Actividades permanentes', 'Carta Gantt (plan UTP)', 'Permisos administrativos', 'Licencias médicas', 'Espacios', 'Datos y nóminas', 'Revisión de datos'];
+    const expected = ['Hoy', 'Semana', 'Calendario', 'Panel directivo', 'Noticias', 'Horarios', 'Actividades permanentes', 'Carta Gantt (plan UTP)', 'Permisos administrativos', 'Licencias médicas', 'Espacios', 'Datos y nóminas', 'Revisión de datos'];
     expect(labels.map((l) => l.trim())).toEqual(expected);
     expect(labels).not.toContain('Cursos sin clases');
     expect(labels).not.toContain('Personal');

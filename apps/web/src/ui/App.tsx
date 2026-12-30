@@ -2,13 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { ApiClient, friendlyError, type Transport } from '../lib/api';
 import { loadSession, saveSession, type Session } from '../lib/session';
 import type { KvStore } from '../lib/store';
-import { SyncClient, type MutateOp } from '../lib/sync';
+import { SyncClient, type MutateOp, type Precarga } from '../lib/sync';
 import { resetVista } from '../lib/vista';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppProvider, makeRun, useToasts, type AppCtx, type BootstrapInfo } from './context';
 import { Login } from './Login';
 
-const Shell = lazy(() => import('./Shell').then(({ Shell }) => ({ default: Shell })));
+const cargarShell = () => import('./Shell');
+const Shell = lazy(() => cargarShell().then(({ Shell }) => ({ default: Shell })));
+
+/** Lo que toda persona necesita en la primera pantalla: viaja en la misma respuesta del ingreso (docs/03 §2.1). */
+const PRECARGA = [
+  { tables: ['users', 'courses', 'spaces', 'libro_config', 'plan_tasks'] },
+  { tables: ['schedule_blocks', 'weekly_matrix', 'absences', 'calendar_events', 'school_weeks', 'class_suspensions', 'leave_requests', 'space_bookings'] },
+];
+const PRECARGA_VIGENTE_MS = 20_000;
 
 export interface AppProps {
   transport: Transport;
@@ -70,6 +78,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const syncRef = useRef<SyncClient | null>(null);
+  const precarga = useRef<{ userId: string; at: number; datos: Precarga[] } | null>(null);
   const bootstrapError = useRef<string | null>(null);
   /** Año activo confirmado: sin él no se muestra la plataforma. */
   const [year, setYear] = useState<number | null>(() => rememberedYear(storage));
@@ -86,6 +95,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
       setRejected([]);
       const token = sessionRef.current?.token;
       sessionRef.current = null;
+      precarga.current = null;
       syncRef.current?.cancelPending();
       setSession(null);
       storage.clear();
@@ -183,8 +193,12 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
       setBusy(true);
       setLoginError(null);
       try {
-        const { data } = await api.call<Session>('API_CORE', 'auth.loginGoogle', { idToken });
+        // La interfaz se descarga mientras el servidor verifica la cuenta. Antes de esto no se baja nada de ella.
+        void cargarShell().catch(() => {});
+        const { data: res } = await api.call<Session & { precarga?: Precarga[] }>('API_CORE', 'auth.loginGoogle', { idToken, precarga: PRECARGA });
+        const { precarga: datos, ...data } = res;
         await store.clear();
+        precarga.current = datos?.length ? { userId: data.user.id, at: Date.now(), datos } : null;
         saveSession(storage, data);
         setSession(data);
       } catch (err) {
@@ -207,7 +221,12 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   const activeYear = year ?? fallbackYear();
   const userId = session?.user.id;
   // Un cliente de sincronización por usuario: al cambiar de cuenta no se mezcla la caché.
-  const sync = useMemo(() => new SyncClient(api, store, () => activeYear, userId), [api, store, activeYear, userId]);
+  const sync = useMemo(() => {
+    const client = new SyncClient(api, store, () => activeYear, userId);
+    const p = precarga.current;
+    if (p && p.userId === userId && Date.now() - p.at < PRECARGA_VIGENTE_MS) client.sembrar(p.datos);
+    return client;
+  }, [api, store, activeYear, userId]);
   syncRef.current = sync;
 
   const ready = !!session && year !== null;

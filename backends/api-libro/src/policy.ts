@@ -38,6 +38,9 @@
  *   o el flag `confidencial`. Un reemplazo no hereda acceso a lo reservado del titular.
  * - Pedir y dar acceso a lo reservado: `entrevistas_rules.ts`.
  *
+ * Retiros, certificados, informes al hogar y salidas pedagógicas: `tramites_rules.ts`. Inspectoría (`libro.attendance_edit`
+ * sin `libro.view_fichas`) recibe de `student_events` solo los retiros.
+ *
  * `teacher_records`, `cases` y `workshops` tienen reglas propias, que se aplican antes que cualquier excepción de
  * administración: `teacher_rules.ts`, `case_rules.ts` y `workshop_rules.ts`.
  */
@@ -51,6 +54,7 @@ import { planAuthorize, preparePlan } from './plan_rules';
 import { esLectorDeNuevo, esNuevo, nuevoVisible, prepareSeccion, seccionPermitida } from './traspaso_rules';
 import { prepareResult, soloNotasDeResultado } from './results_rules';
 import { prepareTeacherRecord, teacherAuthorize, teacherVisible, usaLibro } from './teacher_rules';
+import { prepareTramite, soloRetiros, tramiteAuthorize } from './tramites_rules';
 import { prepareWorkshop, workshopAuthorize, workshopVisible } from './workshop_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
@@ -142,6 +146,7 @@ function canReadTable(u: SessionClaims, table: string): boolean {
     case 'attendance':
       return hasPerm(u, 'libro.view_fichas') || hasPerm(u, 'libro.attendance_edit');
     case 'student_events':
+      return hasPerm(u, 'libro.view_fichas') || soloRetiros(u);
     case 'grades':
     case 'plans':
     case 'agreements':
@@ -181,6 +186,7 @@ export function libroRecordFilter(u: SessionClaims, current?: AccessContext['cur
     }
     if (table === 'plans' && quick(u)) return null;
     if (table === 'agreements') return canReadAgreement(u, r, current) ? r : null;
+    if (table === 'student_events' && r.kind !== 'salida' && soloRetiros(u) && !isAdmin(u)) return null;
     if (!CONFIDENTIAL_TABLES.has(table)) return r;
     const rec = table === 'plans' ? { ...r, confidentiality: planLevel(r) } : r;
     const access = table === 'plans' ? planAccess(u, r) : confidentialAccess(u, r);
@@ -253,7 +259,8 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
       if (!adjuntoAuthorize(u, op, cur, (id) => ctx.currentByIds('cases', [id]).get(id))) return false;
       continue;
     }
-    if (!writePerm(u, op.table)) return false;
+    const tramite = tramiteAuthorize(u, op, cur);
+    if (tramite === false || (tramite === undefined && !writePerm(u, op.table))) return false;
     const reunion = authorizeReunion(u, op, cur, !!cur && inScope(u, courseOf(cur)));
     if (reunion !== undefined) {
       if (!reunion) return false;
@@ -265,7 +272,7 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (op.expectedRev > 0 && !cur) return false;
     if (cur && !isAdmin(u) && !inScope(u, courseOf(cur)) && !porAsignar(u, op.table, cur)) return false;
     const authorField = AUTHOR_FIELD[op.table];
-    if (cur && authorField && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !(op.table === 'results' && op.op !== 'delete' && soloNotasDeResultado(cur, op.data ?? {}))) return false;
+    if (cur && authorField && tramite === undefined && cur[authorField] !== u.sub && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !(op.table === 'results' && op.op !== 'delete' && soloNotasDeResultado(cur, op.data ?? {}))) return false;
     if (op.table === 'course_sections' && !isAdmin(u) && !hasPerm(u, 'libro.edit_fichas') && !seccionPermitida(u.sub, op, cur)) return false;
     if (cur && CONFIDENTIAL_TABLES.has(op.table) && (op.table === 'plans' ? planAccess(u, cur) : confidentialAccess(u, cur)) !== 'full') return false;
     if (op.table === 'plans' && !planAuthorize(u, cur && { ...cur, confidentiality: planLevel(cur) }, op.op, op.data ?? {})) return false;
@@ -317,6 +324,8 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       if (!['normal', 'area', 'restricted'].includes(level)) throw validation('confidentiality inválida');
       if (def?.lockConfidentiality || str(data.kind) === 'protocolo' || flags.confidencial === true) level = 'restricted';
       data.confidentiality = level;
+      const tramite = prepareTramite(u, op, data, cur, ctx.year, new Date().toISOString());
+      if (tramite) return { ...op, data: tramite };
       sellarCompartir(u, data, cur);
     }
     if (op.table === 'plans') {
@@ -347,7 +356,8 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
         if (cur && cur[f] !== undefined) data[f] = cur[f];
         else delete data[f];
       }
-      return { ...op, data: prepareReunion(u, data, cur) };
+      const salida = prepareTramite(u, op, data, cur, ctx.year, new Date().toISOString());
+      return { ...op, data: salida ?? prepareReunion(u, data, cur) };
     }
     return { ...op, data };
   });

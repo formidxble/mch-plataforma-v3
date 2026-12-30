@@ -3,6 +3,8 @@
  * Registro rápido, la bandeja de acuerdos pendientes y los últimos registros propios.
  * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
  */
+import { Adhesivas } from '../../ui/Adhesivas';
+import { MuroNoticias } from '../gestion/Noticias';
 import { CalendarClock, CircleCheck, Circle, ClipboardPlus } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
@@ -12,7 +14,7 @@ import { estaActivo } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
-import { adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
+import { esTramite, adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
 import { CitaModal } from './areas/entrevistas/Cita';
 import { agruparAcuerdos, RegistroCard } from './RegistroCard';
@@ -51,7 +53,7 @@ function Hola() {
   const disponibles = tiposDisponibles(user).map((t) => t.id);
   const rapidos = RAPIDOS.filter((id) => disponibles.includes(id));
   const mios = events
-    .filter((e) => e.author_id === user.id && e.status !== 'anulado')
+    .filter((e) => e.author_id === user.id && e.status !== 'anulado' && !esTramite(e))
     .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
     .slice(0, 6);
   const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
@@ -75,6 +77,7 @@ function Hola() {
         <AvisoTraspaso />
         <CasosEnMano />
       </Suspense>
+      <MuroNoticias />
       <div className="lib-kpis">
         <div className="lib-card lib-kpi">
           <span>Pendientes</span>
@@ -145,6 +148,7 @@ function Hola() {
             </div>
           )}
         </section>
+        <Adhesivas />
       </div>
     </Page>
   );

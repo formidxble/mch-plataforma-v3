@@ -3235,6 +3235,32 @@ i.gapdot {
   box-shadow: none;
   cursor: pointer;
 }
+.mt-page .mt-cov-oa.sin {
+  border-color: var(--line-strong);
+  background: #f8fafc;
+  color: #475569;
+}
+@media (max-width: 700px) {
+  .mt-ens thead {
+    display: none;
+  }
+  .mt-ens tr,
+  .mt-ens td {
+    display: block;
+  }
+  .mt-ens tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .mt-ens td {
+    padding: 3px 12px;
+    border: 0;
+  }
+  .mt-ens td[data-t]::before {
+    content: attr(data-t) ': ';
+    color: #475569;
+  }
+}
 .mt-page .mt-cov-oa.gap {
   border-color: #fde68a;
   background: #fffbeb;
@@ -4085,3 +4111,4 @@ i.gapdot {
     padding: 0;
   }
 }
+.fp-cambios { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; }

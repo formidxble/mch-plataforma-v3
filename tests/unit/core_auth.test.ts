@@ -181,6 +181,18 @@ describe('auth.loginGoogle', () => {
     expect(auditActions()).toEqual(['auth.login_denied']);
   });
 
+  it('precarga: las primeras lecturas viajan con el ingreso, con los permisos de esa persona', () => {
+    seedUser('usr_doc', { email: 'doc@example.cl', role: 'docente', assigned_courses: ['crs_1a'] });
+    const pedir = (precarga: unknown) => (post('auth.loginGoogle', { idToken: google.add('doc', 'doc@example.cl'), precarga }) as ApiSuccess).data as { token: string; precarga?: { tables: string[]; year?: number; data: { changes: Record<string, unknown> } }[] };
+    const r = pedir([{ tables: ['users', 'plan_tasks'] }, { tables: ['absences'] }]);
+    expect(r.precarga!.map((p) => [p.tables, p.year])).toEqual([[['users'], undefined], [['absences'], TEST_YEAR]]);
+    const sync = post('sync', { tables: ['users'] }, r.token) as ApiSuccess;
+    expect(r.precarga![0]!.data).toEqual(sync.data);
+    // Un pedido mal hecho no impide ingresar.
+    expect(pedir([null, { tables: ['no_existe'] }]).precarga).toEqual([]);
+    expect(pedir(undefined).precarga).toBeUndefined();
+  });
+
   it('rechaza cuentas no registradas, inactivas o con perfil inválido', () => {
     seedUser('usr_baja', { email: 'baja@example.cl', role: 'docente', status: 'inactive' });
     seedUser('usr_raro', { email: 'raro@example.cl', role: 'superusuario' });
