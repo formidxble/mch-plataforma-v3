@@ -315,3 +315,20 @@ describe('API_CORE · borrar un año de dotación y restaurar su respaldo', () =
     expect(rows(UTP, 'staffing_teachers')).toEqual([]);
   });
 });
+
+describe('API_CORE · asistentes de la educación y profesionales PIE (0.14.0)', () => {
+  it('guarda función, marca de asistente y horas cronológicas por curso', () => {
+    expect(code(post(UTP, 'mutate', { ops: [teacher('stt_f', { cargo: ' Fonoaudiólogo/a ', pie_prof: true, pie_cursos: { '1MA': '1,25', '1MB': 0 } }), teacher('stt_i', { cargo: 'Inspector', asistente: true, pie_cursos: { '1MA': 3 } }), teacher('stt_d')] }))).toBe('OK');
+    const by = new Map(rows(UTP, 'staffing_teachers').map((r) => [r.id, r]));
+    expect(by.get('stt_f')).toMatchObject({ cargo: 'Fonoaudiólogo/a', asistente: null, pie_prof: true, pie_cursos: { '1MA': 1.25 } });
+    // Sin `pie_prof` no hay horas por curso.
+    expect(by.get('stt_i')).toMatchObject({ asistente: true, pie_prof: false, pie_cursos: {} });
+    expect(by.get('stt_d')).toMatchObject({ cargo: '', asistente: null, pie_prof: false });
+  });
+
+  it('rechaza horas o cursos inválidos de un profesional PIE', () => {
+    for (const pie_cursos of [{ '1MA': 45 }, { '1MA': 'x' }, { 'curso malo': 1 }, [1]]) {
+      expect(code(post(UTP, 'mutate', { ops: [teacher('stt_f', { pie_prof: true, pie_cursos })] }))).toBe('VALIDATION_ERROR');
+    }
+  });
+});

@@ -16,6 +16,8 @@ export class CompletarError extends Error {}
 
 const SYSTEM = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
 const LOTE = 500;
+/** Únicas tablas en que `quitar` elimina: la planificación de dotación, que se copia entera desde el sistema anterior. */
+const PERMITE_QUITAR = new Set(['staffing_teachers', 'staffing_assignments']);
 /** Tablas cuyos registros reservados no se entregan ni redactados: que falten no significa que se eliminaran. */
 const OCULTA_RESERVADOS = new Set(['agreements']);
 
@@ -51,6 +53,8 @@ export interface Conteos {
   correcciones: number;
   omitidos: Record<string, string[]>;
   sin_objetivo: number;
+  /** De los anteriores, los que se eliminan en la plataforma (solo con `quitar`). */
+  por_quitar: number;
   aplicados: number;
   sin_cambios: number;
 }
@@ -68,6 +72,8 @@ export interface Entrada {
   corregir?: boolean;
   /** Completar los campos vacíos de registros editados después (nunca corrige valores en ellos). */
   incluirEditados?: boolean;
+  /** Eliminar lo que se cargó y ya no está en el archivo, si nadie lo editó después (solo dotación). */
+  quitar?: boolean;
   enviar?: boolean;
   log?: (linea: string) => void;
 }
@@ -84,6 +90,7 @@ interface Item {
 export interface Plan {
   nuevos: Rec[];
   items: Item[];
+  quitar: { id: string; rev: number }[];
   conteos: Conteos;
 }
 
@@ -151,9 +158,22 @@ export function planificar(e: Entrada, vigente: Plain[]): Plan {
     items.push({ id, rev: Number(cur.rev), ...(Object.keys(cambio.add).length ? { add: cambio.add } : {}), ...(replace.length ? { replace } : {}) });
   }
   const ids = new Set(e.objetivo.map((r) => r.id));
+  const sobran = e.base.filter((r) => !ids.has(r.id));
+  const quitar: Plan['quitar'] = [];
+  if (e.quitar) {
+    if (!PERMITE_QUITAR.has(e.tabla)) throw new CompletarError(`En ${e.tabla} no se elimina nada: --quitar solo sirve para la dotación.`);
+    if (!e.objetivo.length) throw new CompletarError('El archivo no tiene registros: no se elimina nada.');
+    for (const { id } of sobran) {
+      const cur = actual.get(id);
+      if (!cur) continue;
+      if (cur.updated_by === e.cargador) quitar.push({ id, rev: Number(cur.rev) });
+      else omitir('por_quitar_editado_despues', id);
+    }
+  }
   return {
     nuevos,
     items,
+    quitar,
     conteos: {
       objetivo: e.objetivo.length,
       vigentes: vigente.length,
@@ -163,7 +183,8 @@ export function planificar(e: Entrada, vigente: Plain[]): Plan {
       al_dia: alDia,
       correcciones,
       omitidos,
-      sin_objetivo: e.base.filter((r) => !ids.has(r.id)).length,
+      sin_objetivo: sobran.length,
+      por_quitar: quitar.length,
       aplicados: 0,
       sin_cambios: 0,
     },
@@ -222,6 +243,11 @@ export async function completar(e: Entrada, call: Call): Promise<Conteos> {
     c.aplicados += Number(d.applied);
     c.sin_cambios += Number(d.unchanged);
     log(`  nuevos, lote ${i + 1}: ${String(d.applied)} aplicados`);
+  }
+  for (const [i, lote] of trozos(plan.quitar).entries()) {
+    await pedir('mutate', { ops: lote.map((x) => ({ table: e.tabla, op: 'delete', id: x.id, expectedRev: x.rev })), ...anio });
+    c.aplicados += lote.length;
+    log(`  quitar, lote ${i + 1}: ${lote.length} eliminados`);
   }
   return c;
 }
