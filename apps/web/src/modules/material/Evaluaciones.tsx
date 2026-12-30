@@ -1,12 +1,15 @@
 /**
  * Calendario Evaluaciones: se agenda en el formulario superior y se revisa en «Evaluaciones agendadas» como lista
  * o calendario del mes. A diferencia de la plataforma anterior (que lo guardaba en cada navegador), queda en el
- * servidor y lo ven UTP y los docentes del curso.
+ * servidor y lo ven UTP y los docentes del curso. El máximo diario, la anticipación y los días bloqueados los define UTP
+ * (`lib/reglasEvaluaciones.ts`): un docente no puede agendar fuera de las reglas; UTP sí, como excepción.
  */
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, Info, Plus, Printer } from 'lucide-react';
+import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, MAX_SUMMATIVE_PER_DAY, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, summativeCount, typeLabel, typeTone } from '../../lib/evaluaciones';
+import { todayIso as today } from '../../lib/dates';
+import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, MAX_TITULO, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
+import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type ContextoReglas } from '../../lib/reglasEvaluaciones';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextArea, TextInput } from '../../ui/kit';
@@ -15,12 +18,33 @@ import { MtField, MtHead, MtTabs, useCopy } from './bancoComun';
 import { OaPicker } from './CurriculoFields';
 import { useCatalog, type CatalogIndex } from './useCatalog';
 
-const today = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const ddmm = (d: unknown) => `${str(d).slice(8, 10)}/${str(d).slice(5, 7)}`;
+const SIN: Rec[] = [];
+
+/** Reglas vigentes y lo necesario para revisar una fecha. `listas`: ya se sabe qué días están bloqueados. */
+function useReglas(evaluaciones: Rec[], evaluacionesListas: boolean): { ctx: ContextoReglas; listas: boolean } {
+  const core = useTables(['libro_config', 'variables']);
+  const ges = useTables(['class_suspensions']);
+  const config = core.data.libro_config ?? SIN;
+  const variables = core.data.variables ?? SIN;
+  const suspensiones = ges.data.class_suspensions ?? SIN;
+  const hoy = today();
+  const ctx = useMemo(() => ({ reglas: reglasDe(config), config, variables, suspensiones, evaluaciones, hoy }), [config, variables, suspensiones, evaluaciones, hoy]);
+  return { ctx, listas: evaluacionesListas && (!core.loading || config.length > 0) && (!ges.loading || suspensiones.length > 0) };
+}
+
+/** Reglas que no cumple la fecha elegida: a un docente le impiden guardar; a UTP solo le avisan. */
+function Faltas({ faltas, autoriza }: { faltas: string[]; autoriza: boolean }) {
+  if (!faltas.length) return null;
+  return (
+    <div className="mt-warnbox" role="status">
+      <span>
+        {faltas.join(' ')} {autoriza ? 'Puede guardarla igual, como excepción de UTP.' : 'Elija otra fecha o pida a UTP que la agende como excepción.'}
+      </span>
+    </div>
+  );
+}
 
 export function Evaluaciones() {
   const { user } = useApp();
@@ -41,16 +65,23 @@ export function Evaluaciones() {
   const [course, setCourse] = useState('');
   const [editing, setEditing] = useState<Rec | null>(null);
 
-  const all = t.data.evaluations ?? [];
+  const all = t.data.evaluations ?? SIN;
+  const autoriza = can(user, 'libro.edit_fichas');
+  const { ctx, listas } = useReglas(all, !t.loading || all.length > 0);
+  const { max_diario: maximo, anticipacion } = ctx.reglas;
   const byCourse = all.filter((e) => !course || e.course_id === course);
   const months = [...new Set([today().slice(0, 7), ...all.map((e) => str(e.date).slice(0, 7)).filter(Boolean)])].sort();
   const shown = byCourse.filter((e) => !month || str(e.date).startsWith(month));
   const calMonth = month || today().slice(0, 7);
   const inCalMonth = byCourse.filter((e) => str(e.date).startsWith(calMonth));
-  const overloaded = overloadedDays(view === 'lista' ? shown : inCalMonth);
+  const overloaded = overloadedDays(view === 'lista' ? shown : inCalMonth, maximo);
   const days = byDate(inCalMonth);
   const canEdit = (e: Rec) => editor && (e.author_id === user.id || can(user, 'libro.edit_fichas') || user.role === 'admin');
   const list = shown.slice().sort((a, b) => str(a.date).localeCompare(str(b.date)) || courseName(str(a.course_id)).localeCompare(courseName(str(b.course_id)), 'es'));
+
+  /** Agendadas de aquí en adelante en un día que después se bloqueó. */
+  const enBloqueo = useMemo(() => new Map(all.filter((e) => str(e.date) >= ctx.hoy).flatMap((e) => ((m) => (m ? [[e.id, m] as const] : []))(motivoBloqueo(ctx, str(e.course_id), str(e.date))))), [all, ctx]);
+  const porRevisar = (view === 'lista' ? shown : inCalMonth).filter((e) => enBloqueo.has(e.id)).length;
 
   return (
     <section className="mt-page" aria-label="Calendario Evaluaciones">
@@ -59,6 +90,11 @@ export function Evaluaciones() {
         subtitle="Agenda fechas de pruebas, trabajos y controles por curso y asignatura."
         actions={
           <>
+            {autoriza ? (
+              <a className="mt-btn sm" href="#/libro/configuracion/evaluaciones">
+                <SlidersHorizontal size={14} aria-hidden="true" /> Reglas y días bloqueados
+              </a>
+            ) : null}
             <button className="mt-btn sm" onClick={() => copy(calendarText(inCalMonth, { month: calMonth, courseName, subjectName, ...(course ? { course } : {}) }), 'Calendario copiado.')}>
               <Copy size={14} aria-hidden="true" /> Copiar texto
             </button>
@@ -70,11 +106,11 @@ export function Evaluaciones() {
       />
       <div className="mt-infobox">
         <Info size={16} aria-hidden="true" />
-        <span>Guardado en la plataforma: UTP y los docentes del curso ven las mismas fechas. Se advierte cuando un curso tiene más de {MAX_SUMMATIVE_PER_DAY} evaluaciones sumativas el mismo día.</span>
+        <span>Guardado en la plataforma: UTP y los docentes del curso ven las mismas fechas. Cada curso puede tener hasta {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} por día{anticipacion ? `, agendadas con al menos ${anticipacion} ${anticipacion === 1 ? 'día' : 'días'} de anticipación` : ''}. Las formativas no cuentan.</span>
       </div>
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
 
-      {editor ? <Agendar courses={myCourses} all={all} index={index} /> : null}
+      {editor ? <Agendar courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} /> : null}
 
       <div className="mt-panel mt-eva-list">
         <div className="mt-panel-head">
@@ -109,7 +145,8 @@ export function Evaluaciones() {
             </select>
           </div>
         </div>
-        {overloaded.size ? <div className="mt-warnbox mt-eva-warn">Hay días con más de {MAX_SUMMATIVE_PER_DAY} evaluaciones sumativas en un mismo curso{view === 'calendario' ? ' (marcados en el calendario)' : ''}.</div> : null}
+        {overloaded.size ? <div className="mt-warnbox mt-eva-warn">Hay días con más de {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} en un mismo curso{view === 'calendario' ? ' (marcados en el calendario)' : ''}.</div> : null}
+        {porRevisar ? <div className="mt-warnbox mt-eva-warn">{porRevisar === 1 ? 'Hay 1 evaluación agendada' : `Hay ${porRevisar} evaluaciones agendadas`} en días sin clases o bloqueados: revise si se cambia de fecha.</div> : null}
 
         {view === 'lista' ? (
           list.length === 0 ? (
@@ -140,6 +177,11 @@ export function Evaluaciones() {
                         <button className="mt-link" onClick={() => setEditing(e)}>
                           {str(e.titulo)}
                         </button>
+                        {enBloqueo.has(e.id) ? (
+                          <span className="mt-eva-bloq block">
+                            <CalendarOff size={12} aria-hidden="true" /> {enBloqueo.get(e.id)}
+                          </span>
+                        ) : null}
                         {e.notas ? <span className="mt-muted small block">{str(e.notas)}</span> : null}
                       </td>
                       <td className="small">{personName(users.get(str(e.author_id))) || '—'}</td>
@@ -173,11 +215,13 @@ export function Evaluaciones() {
                   <div key={week[0]!.date} className="eva-row" role="row">
                     {week.map((cell) => {
                       const evs = cell.inMonth ? (days.get(cell.date) ?? []) : [];
+                      const bloqueo = cell.inMonth ? motivoBloqueo(ctx, course, cell.date) : '';
                       return (
-                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${overloaded.has(cell.date) ? 'overloaded' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}`}>
+                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${overloaded.has(cell.date) ? 'overloaded' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
                           <div className="eva-day-head">
                             <span className="eva-num">{cell.day}</span>
                           </div>
+                          {bloqueo ? <span className="eva-bloqueo">{bloqueo}</span> : null}
                           {evs.map((e) => (
                             <button key={e.id} className={`eva-chip ${typeTone(e.tipo)}`} onClick={() => setEditing(e)} title={`${typeLabel(e.tipo)}: ${str(e.titulo)}`}>
                               <strong>{subjectName(str(e.asignatura))}</strong>
@@ -195,36 +239,37 @@ export function Evaluaciones() {
           </div>
         )}
       </div>
-      {editing ? <EvaluationEditor rec={editing} courses={myCourses} all={all} index={index} readOnly={!canEdit(editing)} onClose={() => setEditing(null)} /> : null}
+      {editing ? <EvaluationEditor rec={editing} courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} readOnly={!canEdit(editing)} onClose={() => setEditing(null)} /> : null}
     </section>
   );
 }
 
-const blank = (course: string) => ({ date: today(), course_id: course, asignatura: '', tipo: 'prueba', titulo: '', notas: '', oas: [] as string[] });
+/** `date` vacía: la primera fecha que cumple las reglas. */
+const blank = (course: string) => ({ date: '', course_id: course, asignatura: '', tipo: 'prueba', titulo: '', notas: '', oas: [] as string[] });
 
 /** Formulario superior «Agendar nueva evaluación». */
-function Agendar({ courses, all, index }: { courses: Rec[]; all: Rec[]; index: CatalogIndex | null }) {
+function Agendar({ courses, ctx, listas, autoriza, index }: { courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null }) {
   const { sync, run } = useApp();
   const [f, setF] = useState(() => blank(str(courses[0]?.id)));
   const courseId = f.course_id || str(courses[0]?.id);
   const course = courses.find((c) => c.id === courseId);
   const subjects = index ? subjectsForCourse(index.cat, course) : [];
   const catCourse = index && f.asignatura ? catalogCourseFor(index.cat, course, f.asignatura) : '';
-  const load = summativeCount(all, courseId, f.date, '');
-  const warn = f.tipo !== 'formativa' && load >= MAX_SUMMATIVE_PER_DAY;
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(f.date) && courseId && f.asignatura && f.titulo.trim();
+  const date = f.date || (listas ? primeraFecha(ctx, courseId, f.tipo) : '');
+  const faltas = listas ? faltasDe(ctx, { date, course_id: courseId, tipo: f.tipo }) : [];
+  const valid = listas && /^\d{4}-\d{2}-\d{2}$/.test(date) && courseId && f.asignatura && f.titulo.trim() && (autoriza || !faltas.length);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   const save = async () => {
-    const data = { ...f, course_id: courseId, titulo: f.titulo.trim(), notas: f.notas.trim() };
+    const data = { ...f, date, course_id: courseId, titulo: f.titulo.trim(), notas: f.notas.trim() };
     const ok = await run(() => sync.mutate([{ table: 'evaluations', op: 'upsert', id: newId('evl_'), expectedRev: 0, data }]), 'Evaluación guardada.');
-    if (ok) setF({ ...blank(courseId), date: f.date });
+    if (ok) setF(blank(courseId));
   };
   return (
     <div className="mt-panel mt-form-panel">
       <div className="mt-step">Agendar nueva evaluación</div>
       <div className="mt-form-grid c4">
         <MtField label="Fecha">
-          <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+          <input type="date" value={date} onChange={(e) => set({ date: e.target.value })} />
         </MtField>
         <MtField label="Curso">
           <select value={courseId} onChange={(e) => set({ course_id: e.target.value, asignatura: '', oas: [] })}>
@@ -257,7 +302,7 @@ function Agendar({ courses, all, index }: { courses: Rec[]; all: Rec[]; index: C
       </div>
       <div className="mt-form-grid mt-eva-row2">
         <MtField label="Título / OA evaluado">
-          <input value={f.titulo} onChange={(e) => set({ titulo: e.target.value })} maxLength={160} placeholder="Ej.: Prueba Unidad 1 — Potencias (OA 02)" />
+          <input value={f.titulo} onChange={(e) => set({ titulo: e.target.value })} maxLength={MAX_TITULO} placeholder="Ej.: Prueba Unidad 1 — Potencias (OA 02)" />
         </MtField>
         <MtField label="Observaciones (opcional)">
           <input value={f.notas} onChange={(e) => set({ notas: e.target.value })} maxLength={300} placeholder="Ej.: Traer calculadora / rúbrica impresa" />
@@ -266,11 +311,7 @@ function Agendar({ courses, all, index }: { courses: Rec[]; all: Rec[]; index: C
           <Plus size={15} aria-hidden="true" /> Agendar
         </button>
       </div>
-      {warn ? (
-        <div className="mt-warnbox">
-          Ese día el curso ya tiene {load === 1 ? '1 evaluación sumativa' : `${load} evaluaciones sumativas`}. Considere otra fecha.
-        </div>
-      ) : null}
+      <Faltas faltas={faltas} autoriza={autoriza} />
       {catCourse ? (
         <details className="mt-eva-oas">
           <summary>Vincular Objetivos de Aprendizaje del catálogo (opcional){f.oas.length ? ` · ${f.oas.length} elegidos` : ''}</summary>
@@ -282,7 +323,7 @@ function Agendar({ courses, all, index }: { courses: Rec[]; all: Rec[]; index: C
   );
 }
 
-function EvaluationEditor({ rec, courses, all, index, readOnly, onClose }: { rec: Rec; courses: Rec[]; all: Rec[]; index: CatalogIndex | null; readOnly: boolean; onClose: () => void }) {
+function EvaluationEditor({ rec, courses, ctx, listas, autoriza, index, readOnly, onClose }: { rec: Rec; courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null; readOnly: boolean; onClose: () => void }) {
   const { sync, run } = useApp();
   const [f, setF] = useState({
     date: str(rec.date),
@@ -296,9 +337,9 @@ function EvaluationEditor({ rec, courses, all, index, readOnly, onClose }: { rec
   const course = courses.find((c) => c.id === f.course_id);
   const subjects = index ? subjectsForCourse(index.cat, course) : [];
   const catCourse = index && f.asignatura ? catalogCourseFor(index.cat, course, f.asignatura) : '';
-  const load = summativeCount(all, f.course_id, f.date, rec.id);
-  const warn = f.tipo !== 'formativa' && load >= MAX_SUMMATIVE_PER_DAY;
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(f.date) && f.course_id && f.asignatura && f.titulo.trim();
+  const porRevisar = cambioPorRevisar({ date: str(rec.date), course_id: str(rec.course_id), tipo: str(rec.tipo) }, f);
+  const faltas = porRevisar && listas ? faltasDe(ctx, f, rec.id) : [];
+  const valid = (listas || !porRevisar) && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && f.course_id && f.asignatura && f.titulo.trim() && (autoriza || !faltas.length);
   const save = async () => {
     const data = { ...rec, ...f, titulo: f.titulo.trim(), notas: f.notas.trim() };
     const ok = await run(() => sync.mutate([{ table: 'evaluations', op: 'upsert', id: rec.id, expectedRev: rec.rev ?? 0, data }]), 'Evaluación guardada.');
@@ -336,13 +377,9 @@ function EvaluationEditor({ rec, courses, all, index, readOnly, onClose }: { rec
         </div>
         <div className="row wrap">
           <Select label="Tipo" value={f.tipo} onChange={(v) => setF((x) => ({ ...x, tipo: v }))} options={EVALUATION_TYPES.map((x) => ({ value: x.value, label: x.label }))} />
-          <TextInput label="Título / OA evaluado" value={f.titulo} onChange={(v) => setF((x) => ({ ...x, titulo: v }))} />
+          <TextInput label="Título / OA evaluado" value={f.titulo} onChange={(v) => setF((x) => ({ ...x, titulo: v.slice(0, MAX_TITULO) }))} />
         </div>
-        {warn ? (
-          <div className="alert warn">
-            Ese día el curso ya tiene {load === 1 ? '1 evaluación sumativa' : `${load} evaluaciones sumativas`}. Considere otra fecha.
-          </div>
-        ) : null}
+        <Faltas faltas={faltas} autoriza={autoriza} />
         <TextArea label="Observaciones (sin datos de estudiantes)" value={f.notas} onChange={(v) => setF((x) => ({ ...x, notas: v }))} rows={2} />
         {catCourse ? (
           <div className="field">
