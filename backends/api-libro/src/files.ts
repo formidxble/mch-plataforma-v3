@@ -34,18 +34,39 @@ function opFor(p: Record<string, unknown>, extra: Record<string, unknown> = {}):
   return { table: 'evidences', op: 'upsert', id: p.id, expectedRev: 0, data: { ...data, ...extra } };
 }
 
+const cachedAccess = new WeakMap<ActionContext, AccessContext>();
+
 function access(ctx: ActionContext, op: MutateOp): AccessContext {
+  const prev = cachedAccess.get(ctx);
+  if (prev && prev.ops?.[0]?.id === op.id) return prev;
   const hb = ctx.openBook('DB_LIBRO');
   let cache: Map<string, HeadlessRecord> | null = null;
+  const idCache = new Map<string, HeadlessRecord | null>();
   const full = () => (cache ??= new Map((hb.sync({ sinceRev: 0, tables: ['evidences'] }).changes.evidences?.upserts ?? []).map((r) => [r.id, r])));
-  return {
+  const acc: AccessContext = {
     action: 'mutate',
     book: ctx.schema.books.DB_LIBRO!,
     tables: ['evidences'],
     ops: [op],
     current: () => full(),
-    currentByIds: (table, ids) => (table === 'evidences' ? (cache ? new Map(ids.flatMap((id) => (cache!.has(id) ? [[id, cache!.get(id)!] as const] : []))) : hb.readByIds(table, ids)) : new Map()),
+    currentByIds: (table, ids) => {
+      if (table !== 'evidences') return new Map();
+      if (cache) return new Map(ids.flatMap((id) => (cache!.has(id) ? [[id, cache!.get(id)!] as const] : [])));
+      const missing = [...new Set(ids)].filter((id) => !idCache.has(id));
+      if (missing.length > 0) {
+        const fetched = hb.readByIds(table, missing);
+        for (const id of missing) idCache.set(id, fetched.get(id) ?? null);
+      }
+      const out = new Map<string, HeadlessRecord>();
+      for (const id of ids) {
+        const rec = idCache.get(id);
+        if (rec) out.set(id, rec);
+      }
+      return out;
+    },
   };
+  cachedAccess.set(ctx, acc);
+  return acc;
 }
 
 export function libroFileActions(drive: () => DriveApi): Record<string, ActionDef> {

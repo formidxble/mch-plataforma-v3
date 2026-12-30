@@ -5,15 +5,16 @@ import { coreAdminActions } from './admin_core';
 import { coreAuthActions } from './auth';
 import { coreGestionActions, coreGetActions } from './gestion';
 import { saveCoursesOfYear } from './promotion';
-import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, coreLockedCheck, corePrepareOps, coreRecordFilter } from './policy';
+import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, coreLockedCheck, corePreFilter, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.14.0';
+export const CORE_VERSION = '0.14.1';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
   return {
     servedBooks,
     authorize: coreAuthorize,
+    preFilter: corePreFilter,
     recordFilter: coreRecordFilter,
     prepareOps: corePrepareOps,
     lockedCheck: coreLockedCheck,

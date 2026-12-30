@@ -1,5 +1,6 @@
 /** Ventanas de edición compartidas por las pantallas de Mantenimiento: ficha del docente y asignación. */
 import { useState } from 'react';
+import './dotacion.css';
 import { contractTotal, esAsistente, fmtN, HOUR_TYPES, hoursOf, type HourKey, type HourType } from '../../lib/dotacion';
 import type { Asignatura, Curso, Espacio } from '../../lib/mantenimiento';
 import { DIAS, noDisponible, type NoDisponible } from '../../lib/horarioDocente';

@@ -13,7 +13,8 @@ import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import './trayectorias.css';
 
 type Tab = 'malla' | 'mapa' | 'escalera' | 'nivel';
 const SUBJECT_LABEL = (a: string) => (a.startsWith('Historia') ? 'Historia, Geografía y Cs. Sociales' : a);

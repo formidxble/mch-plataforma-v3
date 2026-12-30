@@ -5,7 +5,7 @@ import { newId, type Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Modal, Select, TextArea, TextInput } from '../../ui/kit';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
 
 export function AportarMaterial({ index, onClose }: { index: CatalogIndex | null; onClose: () => void }) {
   const { call, run, sync } = useApp();

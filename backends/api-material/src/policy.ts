@@ -12,7 +12,7 @@
  */
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext } from '../../shared/router';
-import type { MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import type { MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
 import { prepareCopyRequest } from './copy_rules';
 import { prepareMaterialReview } from './review_rules';
 
@@ -42,12 +42,31 @@ export function materialRecordFilter(u: SessionClaims): RecordFilter {
   };
 }
 
+/** Pre-filtro sobre columnas índice antes de parsear el payload JSON de cada fila. */
+export function materialPreFilter(u: SessionClaims): PreFilter | undefined {
+  const copyProc = isCopyProcessor(u);
+  const cur = isCurator(u);
+  if (copyProc && cur) return undefined;
+  return (table, getCol) => {
+    if (table === 'copy_requests' && !copyProc) return getCol('author_id') === u.sub;
+    if (table === 'materials' && !cur) return getCol('status') !== 'cuarentena';
+    return true;
+  };
+}
+
 export function materialAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') {
     return ctx.tables.every((t) => (t === 'pii_quarantine' ? canQuarantineAdmin(u) : t === 'copy_requests' ? isCopyProcessor(u) || hasPerm(u, 'material.plan_edit') : t === 'material_reviews' ? curator(u) : isAdmin(u) || hasPerm(u, 'material.view')));
   }
+  const idsByTable = new Map<string, string[]>();
   for (const op of ctx.ops ?? []) {
-    const cur = ctx.current(op.table).get(op.id);
+    const list = idsByTable.get(op.table) ?? [];
+    list.push(op.id);
+    idsByTable.set(op.table, list);
+  }
+  for (const [table, ids] of idsByTable) ctx.currentByIds(table, ids);
+  for (const op of ctx.ops ?? []) {
+    const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
     if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false;
     if (op.table === 'pii_quarantine') {
       if (!canQuarantineAdmin(u)) return false;
@@ -90,13 +109,13 @@ const FILE_FIELDS = ['drive_id', 'folder_id', 'mime_type', 'size'] as const;
 export function materialPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[] {
   return (ctx.ops ?? []).map((op) => {
     if (op.table === 'copy_requests' && op.op === 'upsert' && op.data) {
-      return { ...op, data: prepareCopyRequest(op.data, { processor: isCopyProcessor(u), current: ctx.current(op.table).get(op.id), userId: u.sub }) };
+      return { ...op, data: prepareCopyRequest(op.data, { processor: isCopyProcessor(u), current: ctx.currentByIds(op.table, [op.id]).get(op.id), userId: u.sub }) };
     }
     if (op.table === 'material_reviews' && op.op === 'upsert' && op.data) {
-      return { ...op, data: prepareMaterialReview(op.data, { current: ctx.current(op.table).get(op.id), userId: u.sub }) };
+      return { ...op, data: prepareMaterialReview(op.data, { current: ctx.currentByIds(op.table, [op.id]).get(op.id), userId: u.sub }) };
     }
     if (op.op === 'delete' || !op.data || (op.table !== 'materials' && op.table !== 'unit_plannings')) return op;
-    const cur = ctx.current(op.table).get(op.id);
+    const cur = ctx.currentByIds(op.table, [op.id]).get(op.id);
     const data: Record<string, unknown> = { ...op.data, author_id: cur ? cur.author_id : u.sub };
     if (op.table === 'materials') for (const f of FILE_FIELDS) data[f] = cur ? (cur[f] ?? null) : null;
     return { ...op, data };

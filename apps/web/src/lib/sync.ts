@@ -156,6 +156,13 @@ const DEFAULT_QUEUE_DELAY_MS = 250;
 /** Espera entre reintentos de una escritura sin respuesta (la última se repite). */
 const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const REFRESH_MS = 120_000;
+/** Cooldown para evitar ráfagas de `sync` al alternar pestañas rápidamente. */
+const VISIBILITY_COOLDOWN_MS = 15_000;
+/**
+ * Al abrir una pantalla no se vuelve a pedir lo que llegó hace menos de esto. Una pantalla abierta ya espera hasta
+ * `REFRESH_MS` por los cambios ajenos; «Actualizar» y los guardados no usan este margen.
+ */
+export const OPEN_FRESH_MS = 30_000;
 const SYSTEM_COPY_FIELDS = ['updated_at', 'updated_by', 'deleted_at', 'schema_v'] as const;
 
 interface PendingSyncWaiter {
@@ -209,6 +216,18 @@ interface WriteUnit {
   waiters: Set<QueuedWaiter>;
 }
 
+/** Filas de una tabla en la caché local, con la revisión hasta la que están completas. */
+interface StoredTable {
+  rev: number;
+  rows: Record<string, Rec>;
+}
+
+/** Las filas guardadas con `base` siguen vigentes hasta `rev`. */
+interface StoredRev {
+  base: number;
+  rev: number;
+}
+
 /** Cambio pendiente guardado en la caché local para recuperarlo tras recargar la página. */
 interface StoredUnit {
   year: number | null;
@@ -241,6 +260,7 @@ interface BookWatcher {
   entries: Set<WatcherEntry>;
   timer: ReturnType<typeof setInterval>;
   onVisible: () => void;
+  lastFire: number;
 }
 
 const opKey = (table: string, id: string) => `${table}\u0000${id}`;
@@ -297,12 +317,22 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 export class SyncClient {
   private readonly states = new Map<string, BookState>();
-  private readonly loaded = new Map<string, Promise<void>>();
+  /** Tablas (`<libro>|<tabla>`) leídas de IndexedDB, o leyéndose. */
+  private readonly loadedTables = new Map<string, Promise<void>>();
+  /** Las que ya terminaron de leerse. */
+  private readonly readyTables = new Set<string>();
+  /** Revisión con que están guardadas las filas de cada tabla. */
+  private readonly storedRevs = new Map<string, number>();
+  private readonly legacyLoaded = new Map<string, Promise<BookState | undefined>>();
+  private readonly selectCache = new Map<string, Rec[]>();
+  private readonly selectAllCache = new Map<string, Rec[]>();
   private readonly inflightSyncs = new Set<InFlightSync>();
   private readonly pendingSyncs = new Map<string, PendingSyncGroup>();
   private microtaskScheduled = false;
   /** Tablas (`<libro>|<tabla>`) que ya respondieron en esta sesión. */
   private readonly fetched = new Set<string>();
+  /** Cuándo se pidió la última respuesta recibida de cada tabla (`<libro>|<tabla>`). */
+  private readonly askedAt = new Map<string, number>();
   private readonly listeners = new Set<Listener>();
   private readonly tableListeners = new Map<string, Set<Listener>>();
   private readonly tableVersions = new Map<string, number>();
@@ -353,15 +383,117 @@ export class SyncClient {
     return { loc, key: this.key(loc.book, y), year: y };
   }
 
-  private async ensureLoaded(key: string): Promise<void> {
-    let p = this.loaded.get(key);
-    if (!p) {
-      p = this.store.get<BookState>(key).then((s) => {
-        if (s && !this.states.has(key)) this.states.set(key, s);
-      });
-      this.loaded.set(key, p);
+  private revStoreKey(key: string, table: string): string {
+    return `${key}:r:${table}`;
+  }
+
+  private tableStoreKey(key: string, table: string): string {
+    return `${key}:t:${table}`;
+  }
+
+  private async readMany(keys: string[]): Promise<Record<string, unknown>> {
+    if (keys.length === 0) return {};
+    if (this.store.getMany) return this.store.getMany(keys);
+    const out: Record<string, unknown> = {};
+    const vals = await Promise.all(keys.map((k) => this.store.get(k)));
+    keys.forEach((k, i) => {
+      if (vals[i] !== undefined) out[k] = vals[i];
+    });
+    return out;
+  }
+
+  /**
+   * Guarda por tabla las filas junto con su revisión (`{ rev, rows }`): si fueran por separado, otra pestaña podría
+   * dejar filas antiguas con una revisión nueva y el delta siguiente nunca traería las que faltan.
+   * Si solo avanzó la revisión basta la nota `{ base, rev }`, que vale mientras las filas guardadas sean las de `base`.
+   */
+  private persist(key: string, state: BookState, tables: Iterable<string>, changed: ReadonlySet<string>): void {
+    const entries: Record<string, unknown> = {};
+    for (const t of tables) {
+      const rev = state.rev[t];
+      if (rev === undefined) continue; // nunca sincronizada: no hay copia completa que guardar
+      const base = this.storedRevs.get(this.tKey(key, t));
+      if (!changed.has(t) && base === rev) continue;
+      if (!changed.has(t) && base !== undefined) entries[this.revStoreKey(key, t)] = { base, rev } satisfies StoredRev;
+      else {
+        entries[this.tableStoreKey(key, t)] = { rev, rows: state.tables[t] ?? {} } satisfies StoredTable;
+        this.storedRevs.set(this.tKey(key, t), rev);
+      }
     }
-    await p;
+    const keys = Object.keys(entries);
+    if (keys.length === 0) return;
+    if (this.store.setMany) {
+      void this.store.setMany(entries).catch(() => {});
+      return;
+    }
+    for (const k of keys) void this.store.set(k, entries[k]).catch(() => {});
+  }
+
+  private invalidateSelect(key: string, touchedTables?: Iterable<string>): void {
+    if (touchedTables) {
+      for (const t of touchedTables) {
+        const tk = this.tKey(key, t);
+        this.selectCache.delete(tk);
+        this.selectAllCache.delete(tk);
+      }
+      return;
+    }
+    const prefix = `${key}|`;
+    for (const tk of this.selectCache.keys()) if (tk.startsWith(prefix)) this.selectCache.delete(tk);
+    for (const tk of this.selectAllCache.keys()) if (tk.startsWith(prefix)) this.selectAllCache.delete(tk);
+  }
+
+  private loadLegacy(key: string): Promise<BookState | undefined> {
+    let p = this.legacyLoaded.get(key);
+    if (!p) {
+      p = this.store.get<BookState>(key).catch(() => undefined);
+      this.legacyLoaded.set(key, p);
+    }
+    return p;
+  }
+
+  /**
+   * Lee de IndexedDB solo las tablas pedidas (una transacción) y espera las que ya se estén leyendo. Una tabla que no
+   * se pudo leer queda sin revisión, así que se pide completa.
+   */
+  private async ensureTablesLoaded(key: string, tables: string[]): Promise<void> {
+    const unique = [...new Set(tables)];
+    const missing = unique.filter((t) => !this.loadedTables.has(this.tKey(key, t)));
+    if (missing.length > 0) {
+      const load = this.loadTables(key, missing);
+      for (const t of missing) this.loadedTables.set(this.tKey(key, t), load);
+    }
+    await Promise.all(unique.map((t) => this.loadedTables.get(this.tKey(key, t))));
+  }
+
+  private async loadTables(key: string, tables: string[]): Promise<void> {
+    const got = await this.readMany(tables.flatMap((t) => [this.tableStoreKey(key, t), this.revStoreKey(key, t)])).catch(() => ({}) as Record<string, unknown>);
+    // Compatibilidad con la caché anterior, guardada completa bajo una sola clave `sync:<libro>[:<año>]`.
+    const legacy = tables.some((t) => !got[this.tableStoreKey(key, t)]) ? await this.loadLegacy(key) : undefined;
+    // Desde aquí, sin esperas: otra carga o una respuesta del servidor puede haber cambiado el estado entretanto.
+    const current = this.states.get(key) ?? emptyState();
+    const next: BookState = { rev: { ...current.rev }, tables: { ...current.tables } };
+    const hydrated: string[] = [];
+    for (const t of tables) {
+      const tk = this.tKey(key, t);
+      this.readyTables.add(tk);
+      if (t in current.tables || current.rev[t] !== undefined) continue;
+      const stored = got[this.tableStoreKey(key, t)] as StoredTable | undefined;
+      if (stored) {
+        const note = got[this.revStoreKey(key, t)] as StoredRev | undefined;
+        next.tables[t] = stored.rows;
+        next.rev[t] = note?.base === stored.rev ? Math.max(note.rev, stored.rev) : stored.rev;
+        this.storedRevs.set(tk, stored.rev);
+      } else if (legacy?.tables[t] && legacy.rev[t] !== undefined) {
+        next.tables[t] = legacy.tables[t];
+        next.rev[t] = legacy.rev[t];
+      } else continue;
+      hydrated.push(t);
+    }
+    if (hydrated.length === 0) return;
+    this.states.set(key, next);
+    this.version++;
+    this.notifyTables(key, hydrated);
   }
 
   private bumpActivity(): void {
@@ -370,6 +502,7 @@ export class SyncClient {
   }
 
   private notifyTables(key: string, touchedTables?: Iterable<string>): void {
+    this.invalidateSelect(key, touchedTables);
     const toCall = new Set<Listener>();
     if (touchedTables) {
       for (const t of touchedTables) {
@@ -388,13 +521,6 @@ export class SyncClient {
     }
     for (const l of this.listeners) toCall.add(l);
     for (const fn of toCall) fn();
-  }
-
-  private commit(key: string, state: BookState, touchedTables?: Iterable<string>, persist = true): void {
-    this.states.set(key, state);
-    this.version++;
-    if (persist) void this.store.set(key, state);
-    this.notifyTables(key, touchedTables);
   }
 
   subscribe(fn: Listener): () => void {
@@ -457,10 +583,13 @@ export class SyncClient {
     const entry: WatcherEntry = { tables: [...new Set(tables)], ...(opts.onError ? { onError: opts.onError } : {}), ...(opts.onOk ? { onOk: opts.onOk } : {}) };
     let watcher = this.watchers.get(key);
     if (!watcher) {
-      const fire = () => {
+      const fire = (fromVisibility = false) => {
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
         const w = this.watchers.get(key);
         if (!w || w.entries.size === 0) return;
+        const now = Date.now();
+        if (fromVisibility && now - w.lastFire < VISIBILITY_COOLDOWN_MS) return;
+        w.lastFire = now;
         const union = [...new Set([...w.entries].flatMap((x) => x.tables))];
         void this.sync(union, w.year !== null ? { year: w.year } : {}).then(
           () => {
@@ -471,10 +600,10 @@ export class SyncClient {
           },
         );
       };
-      const timer = setInterval(fire, REFRESH_MS);
-      const onVisible = () => fire();
+      const timer = setInterval(() => fire(false), REFRESH_MS);
+      const onVisible = () => fire(true);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
-      watcher = { loc, year, entries: new Set(), timer, onVisible };
+      watcher = { loc, year, entries: new Set(), timer, onVisible, lastFire: Date.now() };
       this.watchers.set(key, watcher);
     }
     watcher.entries.add(entry);
@@ -594,7 +723,8 @@ export class SyncClient {
     if (gen !== this.generation) return 0;
     for (const u of stored ?? []) {
       const year = u.year ?? undefined;
-      await this.ensureLoaded(this.resolve([...new Set(u.ops.map((o) => o.table))], year).key);
+      const opTables = [...new Set(u.ops.map((o) => o.table))];
+      await this.ensureTablesLoaded(this.resolve(opTables, year).key, opTables);
       if (gen !== this.generation) return 0;
       count += u.ops.length;
       this.queueMutate(u.ops, { ...(year !== undefined ? { year } : {}), ...(onError ? { onError } : {}) }).catch(() => {});
@@ -682,34 +812,50 @@ export class SyncClient {
     return false;
   }
 
-  /** Registros vigentes de una tabla desde la memoria local (incluye overlay optimista). */
+  /** Registros vigentes de una tabla desde la memoria local (incluye overlay optimista; referencia estable). */
   select(table: string, year?: number): Rec[] {
-    return this.selectAll(table, year).filter((r) => !isVoided(r));
+    const { key } = this.resolve([table], year);
+    const tk = this.tKey(key, table);
+    const cached = this.selectCache.get(tk);
+    if (cached) return cached;
+    const all = this.selectAll(table, year);
+    const out = all.filter((r) => !isVoided(r));
+    this.selectCache.set(tk, out);
+    return out;
   }
 
   /** Como `select`, con lo anulado después del cierre: lo necesita quien une libros, para ocultar el original. */
   selectAll(table: string, year?: number): Rec[] {
     const { key } = this.resolve([table], year);
+    const tk = this.tKey(key, table);
+    const cached = this.selectAllCache.get(tk);
+    if (cached) return cached;
     const base = this.states.get(key)?.tables[table] ?? {};
-    if (!this.hasOverlayFor(key, table)) return Object.values(base);
-    const merged: Record<string, Rec> = { ...base };
-    const fl = this.writeInFlight.get(key);
-    if (fl) {
-      for (const e of fl.entries.values()) {
-        if (e.op.table !== table) continue;
-        if (e.op.op === 'delete') delete merged[e.op.id];
-        else if (e.record) merged[e.op.id] = e.record;
+    let out: Rec[];
+    if (!this.hasOverlayFor(key, table)) {
+      out = Object.values(base);
+    } else {
+      const merged: Record<string, Rec> = { ...base };
+      const fl = this.writeInFlight.get(key);
+      if (fl) {
+        for (const e of fl.entries.values()) {
+          if (e.op.table !== table) continue;
+          if (e.op.op === 'delete') delete merged[e.op.id];
+          else if (e.record) merged[e.op.id] = e.record;
+        }
       }
-    }
-    const buf = this.writeBuffers.get(key);
-    if (buf) {
-      for (const e of buf.entries.values()) {
-        if (e.op.table !== table) continue;
-        if (e.op.op === 'delete') delete merged[e.op.id];
-        else if (e.record) merged[e.op.id] = e.record;
+      const buf = this.writeBuffers.get(key);
+      if (buf) {
+        for (const e of buf.entries.values()) {
+          if (e.op.table !== table) continue;
+          if (e.op.op === 'delete') delete merged[e.op.id];
+          else if (e.record) merged[e.op.id] = e.record;
+        }
       }
+      out = Object.values(merged);
     }
-    return Object.values(merged);
+    this.selectAllCache.set(tk, out);
+    return out;
   }
 
   /** Pedida al servidor en esta sesión: un libro cerrado ya no cambia, así que no hace falta volver a pedirla. */
@@ -778,12 +924,15 @@ export class SyncClient {
    * Carga la caché local (pinta de inmediato) y luego pide el delta al servidor. Con `full`, pide las tablas
    * completas (sinceRev 0) y reemplaza la copia local: «Recargar todo desde la Hoja».
    * En modo delta, agrupa en microtask las solicitudes simultáneas sobre el mismo `(libro, año)`.
+   * Con `maxAgeMs`, omite las tablas recibidas hace menos de ese tiempo.
    */
-  async sync(tables: string[], opts: { year?: number; full?: boolean } = {}): Promise<void> {
-    const uniqueTables = [...new Set(tables)];
+  async sync(tables: string[], opts: { year?: number; full?: boolean; maxAgeMs?: number } = {}): Promise<void> {
+    if (tables.length === 0) return;
+    const { loc, key, year } = this.resolve(tables, opts.year);
+    const since = Date.now() - (opts.maxAgeMs ?? 0);
+    const uniqueTables = [...new Set(tables)].filter((t) => !opts.maxAgeMs || (this.askedAt.get(this.tKey(key, t)) ?? -Infinity) <= since);
     if (uniqueTables.length === 0) return;
-    const { loc, key, year } = this.resolve(uniqueTables, opts.year);
-    await this.ensureLoaded(key);
+    await this.ensureTablesLoaded(key, uniqueTables);
 
     if (opts.full) {
       return this.executeSync(loc, key, year, uniqueTables, 0, true);
@@ -846,11 +995,15 @@ export class SyncClient {
         this.version++;
       }
       const gen = this.generation;
+      const askedAt = Date.now();
       const req = this.track(this.api.call<SyncResponse>(loc.service, 'sync', { tables, sinceRev, ...(year !== null ? { year } : {}) }));
       this.record({ kind: 'sync', tables }, req);
       const { data } = await req;
       if (gen !== this.generation) return;
-      for (const t of tables) this.fetched.add(`${key}|${t}`);
+      for (const t of tables) {
+        this.fetched.add(`${key}|${t}`);
+        this.askedAt.set(this.tKey(key, t), askedAt);
+      }
 
       const current = this.states.get(key) ?? emptyState();
       const newlySynced = tables.filter((t) => current.rev[t] === undefined);
@@ -860,7 +1013,7 @@ export class SyncClient {
         const next: BookState = { rev: { ...current.rev }, tables: current.tables };
         for (const t of tables) next.rev[t] = data.rev;
         this.states.set(key, next);
-        void this.store.set(key, next);
+        this.persist(key, next, tables, new Set());
         if (newlySynced.length > 0) {
           this.version++;
           this.notifyTables(key, newlySynced);
@@ -869,19 +1022,25 @@ export class SyncClient {
       }
 
       const next = applySync(current, tables, this.withoutOwnDeletes(key, tables, data));
-      const touched = new Set<string>(newlySynced);
+      const revChanged = tables.some((t) => next.rev[t] !== current.rev[t]);
+      const dataChanged = new Set<string>();
       for (const t of tables) {
         if (data.full) {
-          touched.add(t);
+          dataChanged.add(t);
           continue;
         }
         const ch = data.changes[t];
-        if (ch && (ch.upserts.length > 0 || ch.deletes.length > 0)) touched.add(t);
+        if (ch && (ch.upserts.length > 0 || ch.deletes.length > 0)) dataChanged.add(t);
       }
-      if (touched.size > 0) this.commit(key, next, touched, true);
-      else {
+      const touched = new Set<string>([...newlySynced, ...dataChanged]);
+      if (touched.size > 0) {
         this.states.set(key, next);
-        void this.store.set(key, next);
+        this.version++;
+        this.persist(key, next, tables, dataChanged);
+        this.notifyTables(key, touched);
+      } else if (revChanged) {
+        this.states.set(key, next);
+        this.persist(key, next, tables, new Set());
       }
     })().finally(() => this.inflightSyncs.delete(flight));
     flight.promise = p;
@@ -920,9 +1079,11 @@ export class SyncClient {
       else this.ownDeletes.delete(`${key}|${k}`);
     }
     const next = applyMutation(this.states.get(key) ?? emptyState(), results);
+    const dirtyTables = new Set(results.filter((r) => r.status === 'applied').map((r) => r.table));
     this.states.set(key, next);
+    this.invalidateSelect(key, dirtyTables);
     this.version++;
-    void this.store.set(key, next);
+    this.persist(key, next, dirtyTables, dirtyTables);
   }
 
   private advance(key: string, k: string, from: number | undefined, to: number): void {
@@ -964,13 +1125,7 @@ export class SyncClient {
   /** Solo la caché local, sin red (para pintar al instante). */
   async warm(tables: string[], opts: { year?: number } = {}): Promise<void> {
     if (tables.length === 0) return;
-    const { key } = this.resolve(tables, opts.year);
-    const had = this.states.has(key);
-    await this.ensureLoaded(key);
-    if (!had && this.states.has(key)) {
-      this.version++;
-      this.notifyTables(key, tables);
-    }
+    await this.ensureTablesLoaded(this.resolve(tables, opts.year).key, tables);
   }
 
   /**
@@ -1122,7 +1277,8 @@ export class SyncClient {
     const gen = this.generation;
     const lots: WriteUnit[][] = [unitsOf(flight.entries)];
     let attempt = 0;
-    await this.ensureLoaded(key).catch(() => {});
+    const flightTables = [...new Set([...flight.entries.values()].map((e) => e.op.table))];
+    await this.ensureTablesLoaded(key, flightTables).catch(() => {});
     while (lots.length > 0) {
       if (gen !== this.generation) return;
       const lot = lots.shift()!;
@@ -1277,7 +1433,7 @@ export class SyncClient {
     const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
     const gen = this.generation;
-    await this.ensureLoaded(key);
+    await this.ensureTablesLoaded(key, tables);
     // Respetar el orden si hay cambios optimistas pendientes sobre el mismo libro.
     await this.flushKey(key, true);
     if (gen !== this.generation) throw new Error('Sesión cerrada.');
@@ -1305,6 +1461,15 @@ export class SyncClient {
   /** Incorpora registros devueltos por acciones propias (p. ej. `files.upload`, `leave.resolve`). */
   absorb(table: string, records: Rec[], year?: number): void {
     const { key } = this.resolve([table], year);
-    this.commit(key, applyMutation(this.states.get(key) ?? emptyState(), records.map((r) => ({ table, id: r.id, op: 'upsert', status: 'applied', rev: r.rev, record: r }))), [table], true);
+    const apply = () => {
+      const next = applyMutation(this.states.get(key) ?? emptyState(), records.map((r) => ({ table, id: r.id, op: 'upsert', status: 'applied', rev: r.rev, record: r })));
+      this.states.set(key, next);
+      this.version++;
+      this.persist(key, next, [table], new Set([table]));
+      this.notifyTables(key, [table]);
+    };
+    // Con la tabla aún sin leer, incorporar el registro antes la dejaría guardada solo con él.
+    if (this.readyTables.has(this.tKey(key, table))) apply();
+    else void this.ensureTablesLoaded(key, [table]).then(apply);
   }
 }

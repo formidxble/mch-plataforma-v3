@@ -9,7 +9,7 @@ import type { Rec } from '../../../../lib/sync';
 import { displayName } from '../../../../lib/session';
 import { str, useApp } from '../../../../ui/context';
 import { downloadBase64, Empty, Page, Status } from '../../../../ui/kit';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { PedirAcceso } from './Acceso';
 import { CorreoModal } from './Correo';
 import { href, useDatos, type Datos } from './datos';

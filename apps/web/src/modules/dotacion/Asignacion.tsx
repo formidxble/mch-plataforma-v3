@@ -9,7 +9,7 @@ import { asignacionTabs, assignmentText, cicloGrid, distributeElectives, FRANJAS
 import { newId, type MutateOp, type Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
-import { useCatalog } from '../material/useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
 import { AssignmentEditor, type AssignmentPreset } from './editors';
 import { Chip, MantPage, Note, teacherOptions } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';

@@ -2,6 +2,7 @@
  * Vista «Mi día» del portal docente: horario del día, coberturas asignadas con material/adjuntos descargables,
  * actividades del día, cumpleaños y accesos rápidos a permisos y espacios.
  */
+import { useMemo, useState } from 'react';
 import { MapPin, User } from 'lucide-react';
 import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
@@ -21,31 +22,41 @@ import './docente.css';
 export function MiDia({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { user } = useApp();
   const { me } = useMe();
-  const d = useDocenteData([date]);
-  const users = byId(d.users);
-  const courses = byId(d.courses);
-  const spaces = byId(d.spaces);
+  const d = useDocenteData([date], false);
+  const users = useMemo(() => byId(d.users), [d.users]);
+  const courses = useMemo(() => byId(d.courses), [d.courses]);
+  const spaces = useMemo(() => byId(d.spaces), [d.spaces]);
   const person = users.get(me);
   const wd = isoWeekday(date);
-  const mine = myCourses(d.blocks, d.courses, me);
-  const blocks = mergeBlocks(d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && sameWeekday(b.day, date) && b.type !== 'colacion'));
-  const bookings = d.bookings.filter((r) => r.date === date && r.user_id === me).sort((a, b) => toMin(a.start) - toMin(b.start));
-  const covers = d.absences
-    .filter((a) => absenceOn(a, date))
-    .flatMap((a) =>
-      d.blocks
-        .filter((b) => b.user_id === a.user_id && sameWeekday(b.day, date) && b.type === 'clase' && inJornada(a.jornada, b.start, b.end))
-        .map((b) => ({ a, b, c: coverOf(a, date, b) }))
-        .filter((x) => x.c?.user_id === me),
-    )
-    .sort((x, y) => toMin(x.b.start) - toMin(y.b.start));
-  const susp = d.suspensions.filter((x) => absenceOn(x, date) && (Array.isArray(x.courses) ? (x.courses as string[]) : []).some((c) => mine.includes(c)));
-  const events = d.events.filter((e) => e.date === date);
+  const mine = useMemo(() => myCourses(d.blocks, d.courses, me), [d.blocks, d.courses, me]);
+  const blocks = useMemo(() => {
+    const ids = idsFor(me, user);
+    return mergeBlocks(d.blocks.filter((b) => ids.includes(str(b.user_id)) && sameWeekday(b.day, date) && b.type !== 'colacion'));
+  }, [d.blocks, me, user, date]);
+  const bookings = useMemo(() => d.bookings.filter((r) => r.date === date && r.user_id === me).sort((a, b) => toMin(a.start) - toMin(b.start)), [d.bookings, date, me]);
+  const covers = useMemo(
+    () =>
+      d.absences
+        .filter((a) => absenceOn(a, date))
+        .flatMap((a) =>
+          d.blocks
+            .filter((b) => b.user_id === a.user_id && sameWeekday(b.day, date) && b.type === 'clase' && inJornada(a.jornada, b.start, b.end))
+            .map((b) => ({ a, b, c: coverOf(a, date, b) }))
+            .filter((x) => x.c?.user_id === me),
+        )
+        .sort((x, y) => toMin(x.b.start) - toMin(y.b.start)),
+    [d.absences, d.blocks, date, me],
+  );
+  const susp = useMemo(() => d.suspensions.filter((x) => absenceOn(x, date) && (Array.isArray(x.courses) ? (x.courses as string[]) : []).some((c) => mine.includes(c))), [d.suspensions, date, mine]);
   const mineEv = (e: Rec) => Array.isArray(e.courses) && (e.courses as string[]).some((c) => mine.includes(c));
-  const list = [...events].sort((a, b) => Number(mineEv(b)) - Number(mineEv(a)) || byEventOrder(a, b));
-  const bdays = birthdaysBetween(d.users, date, date);
+  const list = useMemo(() => {
+    const events = d.events.filter((e) => e.date === date);
+    const isMine = (e: Rec) => Array.isArray(e.courses) && (e.courses as string[]).some((c) => mine.includes(c));
+    return [...events].sort((a, b) => Number(isMine(b)) - Number(isMine(a)) || byEventOrder(a, b));
+  }, [d.events, date, mine]);
+  const bdays = useMemo(() => birthdaysBetween(d.users, date, date), [d.users, date]);
   const today = todayIso();
-  const recent = d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= addDays(today, -7)));
+  const recent = useMemo(() => d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= addDays(today, -7))), [d.requests, me, today]);
   const year = Number(date.slice(0, 4)) || undefined;
 
   return (

@@ -7,7 +7,7 @@ import { useBooks, YearNotice } from '../../ui/books';
 import { useApp, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { CORE_TABLES } from './common';
-import { PrintDoc } from './PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
 
 const REPORT_TABLES = ['absences', 'class_suspensions', 'calendar_events', 'weekly_matrix', 'school_weeks'];
 

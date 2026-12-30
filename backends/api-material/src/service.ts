@@ -3,15 +3,16 @@ import { adminActions } from '../../shared/admin';
 import { aiActions } from '../../shared/ai_mail';
 import type { DriveApi, HttpClient } from '../../shared/types';
 import { materialActions } from './actions';
-import { materialAuthorize, materialPrepareOps, materialRecordFilter } from './policy';
+import { materialAuthorize, materialPreFilter, materialPrepareOps, materialRecordFilter } from './policy';
 
-export const MATERIAL_VERSION = '0.6.1';
+export const MATERIAL_VERSION = '0.6.2';
 
 export function materialService(io: { drive: () => DriveApi; http: () => HttpClient }) {
   const servedBooks = ['DB_MATERIAL'];
   return {
     servedBooks,
     authorize: materialAuthorize,
+    preFilter: materialPreFilter,
     recordFilter: materialRecordFilter,
     prepareOps: materialPrepareOps,
     actions: {

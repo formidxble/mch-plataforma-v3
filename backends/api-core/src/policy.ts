@@ -22,7 +22,7 @@
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
-import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import type { HeadlessRecord, MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
 import { prepareStaffingAssignment, prepareStaffingSession, prepareStaffingConfig, prepareStaffingTeacher } from './dotacion_rules';
 import { preparePlanConfig, preparePlanTask } from './plan_rules';
 import { coversFor, normBirthday, normHours, prepareSuspension, sameBlock, validateSpaceBookingOverlaps } from './gestion_rules';
@@ -99,6 +99,18 @@ function omit(r: HeadlessRecord, fields: string[]): HeadlessRecord {
   const out = { ...r };
   for (const f of fields) delete out[f];
   return out;
+}
+
+/** Pre-filtro sobre columnas índice antes de parsear el payload JSON de cada fila. */
+export function corePreFilter(u: SessionClaims): PreFilter | undefined {
+  const allCourses = isAdmin(u) || u.courses.includes('*');
+  const gestion = anyPerm(u, ['core.gestion_edit']);
+  if (allCourses && gestion) return undefined;
+  return (table, getCol) => {
+    if (table === 'students' && !allCourses) return inScope(u, getCol('course_id'));
+    if (table === 'leave_requests' && !gestion) return getCol('user_id') === u.sub;
+    return true;
+  };
 }
 
 export function coreRecordFilter(u: SessionClaims): RecordFilter {
@@ -246,11 +258,14 @@ function assertOwnLeaveFiles(u: SessionClaims, ops: MutateOp[], current: Map<str
 export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[] {
   const ops = ctx.ops ?? [];
   if (ops.some((o) => o.table === 'leave_requests' && o.op === 'upsert' && leaveFileIds(o.data).length > 0)) assertOwnLeaveFiles(_u, ops, ctx.current('leave_requests'));
-  // Docentes vigentes más los que se crean o modifican en el mismo lote (para validar `docente_id`).
+  // Docentes vigentes referenciados en `staffing_assignments`, más los que se crean o modifican en el mismo lote.
   let teachers: Map<string, HeadlessRecord> | null = null;
   const teacherMap = () => {
     if (!teachers) {
-      teachers = new Map(ctx.current('staffing_teachers'));
+      const refIds = ops
+        .filter((o) => o.table === 'staffing_assignments' && o.op === 'upsert' && typeof o.data?.docente_id === 'string' && o.data.docente_id !== '')
+        .map((o) => o.data!.docente_id as string);
+      teachers = new Map(ctx.currentByIds('staffing_teachers', refIds));
       for (const o of ops) {
         if (o.table !== 'staffing_teachers') continue;
         if (o.op === 'delete') teachers.delete(o.id);

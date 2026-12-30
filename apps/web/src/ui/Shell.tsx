@@ -1,17 +1,20 @@
 import { ArrowLeft, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
-import { SideStatus } from '../modules/gestion/AccionesPendientes';
-import { Hoy } from '../modules/gestion/Hoy';
-import { useMaterialBadges } from '../modules/material/navBadges';
+import type { NavBadge } from '../modules/material/navBadges';
 import { useApp, useTables } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
 import { APP_VERSION, Brand, Modal, VersionTag } from './kit';
 import { match, navigate, useRoute } from './router';
+import './shell.css';
+
+const Hoy = lazy(() => import('../modules/gestion/Hoy').then((m) => ({ default: m.Hoy })));
+const PendingActionsBtn = lazy(() => import('../modules/gestion/PendingActionsBtn'));
+const MaterialNavBadges = lazy(() => import('../modules/material/MaterialNavBadges'));
 
 const Calendario = lazy(() => import('../modules/gestion/Calendario').then((m) => ({ default: m.Calendario })));
 const Coberturas = lazy(() => import('../modules/gestion/Coberturas').then((m) => ({ default: m.Coberturas })));
@@ -102,24 +105,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('mch.menu') === 'contraido');
   useEffect(() => sessionStorage.setItem('mch.menu', collapsed ? 'contraido' : 'abierto'), [collapsed]);
   const [palette, setPalette] = useState(false);
-  const [warnLeft, setWarnLeft] = useState<number | null>(null);
   const idle = useRef(new IdleTracker(() => Date.now()));
-
-  // Inactividad: cualquier interacción reinicia el contador; aviso 60 s antes del cierre.
-  useEffect(() => {
-    const touch = () => idle.current.touch();
-    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
-    for (const e of events) window.addEventListener(e, touch, { passive: true });
-    const timer = setInterval(() => {
-      const st = idle.current.state();
-      if (st === 'expired') logout('Sesión cerrada por inactividad.');
-      else setWarnLeft(st === 'warning' ? idle.current.secondsLeft() : null);
-    }, 1000);
-    return () => {
-      for (const e of events) window.removeEventListener(e, touch);
-      clearInterval(timer);
-    };
-  }, [logout]);
 
   // Renovación del token antes de que expire (solo con uso activo).
   useEffect(() => {
@@ -176,7 +162,8 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const canUtp = can(user, 'core.gestion_edit');
   // Mantenimiento se abre solo desde el panel UTP de Actividades (o desde Actividades, si la persona no tiene ese panel).
   const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
-  const badges = useMaterialBadges(shownApp === 'material', user);
+  const [badges, setBadges] = useState<Record<string, NavBadge | undefined>>({});
+  const mainView = useMemo(() => routeView(path, items, viewProfile), [path, items, viewProfile]);
 
   return (
     <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed && currentApp !== 'admin' ? 'collapsed' : ''}`}>
@@ -273,7 +260,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 </div>
               ) : null}
               {shownApp === 'actividades' ? (
-                <SideStatus showPending={canUtp} />
+                <SyncIndicator showPending={canUtp} />
               ) : (
                 <>
                   {shownApp === 'admin' ? (
@@ -335,31 +322,77 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         </nav>
         <main className="content" id="contenido">
           <ErrorBoundary resetKey={path}>
-            <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{routeView(path, items, viewProfile)}</Suspense>
+            <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
           </ErrorBoundary>
         </main>
       </div>
+      <Suspense fallback={null}>{shownApp === 'material' ? <MaterialNavBadges user={user} onChange={setBadges} /> : null}</Suspense>
       {palette ? <Palette items={menuItems} onClose={() => setPalette(false)} /> : null}
-      {warnLeft !== null ? (
-        <Modal title="¿Sigue ahí?" onClose={() => idle.current.touch()}>
-          <p>Por seguridad, la sesión se cerrará en {warnLeft} segundos por inactividad.</p>
-          <div className="row end">
-            <button className="ghost" onClick={() => logout()}>
-              Cerrar sesión
-            </button>
-            <button
-              onClick={() => {
-                idle.current.touch();
-                setWarnLeft(null);
-                toast('Sesión extendida.', 'ok');
-              }}
-            >
-              Seguir trabajando
-            </button>
-          </div>
-        </Modal>
+      <IdleGuard idle={idle} logout={logout} toast={toast} />
+    </div>
+  );
+}
+
+/** Indicador liviano de sincronización (0 tablas suscritas); el botón de acciones pendientes se carga aparte. */
+function SyncIndicator({ showPending }: { showPending: boolean }) {
+  const { sync } = useApp();
+  useSyncExternalStore(
+    useCallback((cb: () => void) => sync.subscribeActivity(cb), [sync]),
+    useCallback(() => sync.getActivityVersion(), [sync]),
+  );
+  const state = sync.pendingWrites() > 0 ? 'saving' : sync.pendingRequests() > 0 ? 'syncing' : 'idle';
+  const label = state === 'saving' ? 'Guardando…' : state === 'syncing' ? 'Sincronizando…' : 'Sincronizado';
+  return (
+    <div className="side-status act-status">
+      <span className={`side-sync${state !== 'idle' ? ' busy' : ''}`} title={state !== 'idle' ? 'Guardando o trayendo cambios' : 'Datos al día'} role="status">
+        <span className="dot" aria-hidden="true" />
+        <span className="side-label">{label}</span>
+      </span>
+      {showPending ? (
+        <Suspense fallback={null}>
+          <PendingActionsBtn />
+        </Suspense>
       ) : null}
     </div>
+  );
+}
+
+/** Aísla el temporizador de 1 s para que la cuenta regresiva no re-renderice el Shell ni `<main>`. */
+function IdleGuard({ idle, logout, toast }: { idle: React.MutableRefObject<IdleTracker>; logout: (reason?: string) => void; toast: (msg: string, kind?: 'ok' | 'error' | 'info') => void }) {
+  const [warnLeft, setWarnLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const touch = () => idle.current.touch();
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const e of events) window.addEventListener(e, touch, { passive: true });
+    const timer = setInterval(() => {
+      const st = idle.current.state();
+      if (st === 'expired') logout('Sesión cerrada por inactividad.');
+      else setWarnLeft(st === 'warning' ? idle.current.secondsLeft() : null);
+    }, 1000);
+    return () => {
+      for (const e of events) window.removeEventListener(e, touch);
+      clearInterval(timer);
+    };
+  }, [idle, logout]);
+  if (warnLeft === null) return null;
+  return (
+    <Modal title="¿Sigue ahí?" onClose={() => idle.current.touch()}>
+      <p>Por seguridad, la sesión se cerrará en {warnLeft} segundos por inactividad.</p>
+      <div className="row end">
+        <button className="ghost" onClick={() => logout()}>
+          Cerrar sesión
+        </button>
+        <button
+          onClick={() => {
+            idle.current.touch();
+            setWarnLeft(null);
+            toast('Sesión extendida.', 'ok');
+          }}
+        >
+          Seguir trabajando
+        </button>
+      </div>
+    </Modal>
   );
 }
 

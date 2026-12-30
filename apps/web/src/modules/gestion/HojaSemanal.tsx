@@ -10,7 +10,7 @@ import { byId, str, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { activeOn } from './common';
-import { PrintDoc } from './PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
 import { readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
 import './semana.css';

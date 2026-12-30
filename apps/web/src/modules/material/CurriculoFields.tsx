@@ -1,7 +1,8 @@
 /** Selectores curriculares compartidos (planificador y aporte de material): catálogo oficial de OA. */
 import { useState } from 'react';
 import { Check, Empty, Select, TextInput } from '../../ui/kit';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
+import './curriculo.css';
 
 /** Curso, asignatura y unidad desde el catálogo oficial (conserva valores antiguos que no estén en él). */
 export function CurriculoFields({ index, curso, asignatura, unidad, onChange }: { index: CatalogIndex | null; curso: string; asignatura: string; unidad: string; onChange: (p: { curso?: string; asignatura?: string; unidad?: string }) => void }) {

@@ -1,7 +1,7 @@
 /** Encabezado de página de Organización académica (título azul, bajada y acciones a la derecha) y navegación por fecha. */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import './horarios.css';
+import './phead.css';
 
 export function PHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (

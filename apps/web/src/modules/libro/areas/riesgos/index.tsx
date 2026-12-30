@@ -5,7 +5,7 @@ import { fechaCorta } from '../../../../lib/libroRegistro';
 import { estudiantesDe, filasCurso, filasDe } from '../../../../lib/libroTraspaso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp } from '../../../../ui/context';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { Badge, Empty, Page, Status } from '../../ui';
 import { useDetalle, useFichas } from '../traspaso/datos';
 import { Leer, RiesgosCurso } from './Curso';

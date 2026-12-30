@@ -87,11 +87,12 @@ export function VerComo({ users }: { users: Rec[] }) {
 
 const CORE = ['users', 'courses', 'spaces'];
 const GESTION = ['schedule_blocks', 'calendar_events', 'absences', 'class_suspensions', 'space_bookings', 'leave_requests', 'school_weeks', 'weekly_matrix'];
+const GESTION_NO_MATRIX = ['schedule_blocks', 'calendar_events', 'absences', 'class_suspensions', 'space_bookings', 'leave_requests', 'school_weeks'];
 
 /** Datos de las fechas que se miran: cada día sale del libro de su año (ver `useBooks`). */
-export function useDocenteData(dates: string[]) {
+export function useDocenteData(dates: string[], includeMatrix = true) {
   const core = useTables(CORE);
-  const g = useBooks(GESTION, dates);
+  const g = useBooks(includeMatrix ? GESTION : GESTION_NO_MATRIX, dates);
   return {
     g,
     ready: g.ready,

@@ -12,6 +12,7 @@ import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { MtPills, useBanco, useCopy, type BancoData } from './bancoComun';
 import { VistaPrevia } from './VistaPrevia';
+import './revision.css';
 
 const CICLOS_REV = ['1° Ciclo', '2° Ciclo', 'Enseñanza Media'];
 const TEACHERS_SHOWN = 11;

@@ -3,7 +3,7 @@
  * Nunca intercepta llamadas a APIs externas ni almacena respuestas con datos personales.
  */
 const PREFIX = 'mch-static-';
-const CACHE = `${PREFIX}v2`;
+const CACHE = `${PREFIX}v3`;
 const BASE = self.registration.scope;
 
 const STATIC_EXT = /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?)$/i;
@@ -46,13 +46,20 @@ self.addEventListener('fetch', (event) => {
 
   if (!isNav && !isHashedAsset && !isImage && !isStaticDoc) return;
 
-  if (isHashedAsset || isImage) {
+  const isVersionedCatalog = path === 'catalogo/oa-catalog.json' && url.searchParams.has('v');
+  if (isHashedAsset || isImage || isVersionedCatalog) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
         const hit = await cache.match(req);
         if (hit) return hit;
         const res = await fetch(req);
-        if (res.ok && res.type === 'basic') void cache.put(req, res.clone());
+        if (res.ok && res.type === 'basic') {
+          if (isVersionedCatalog) {
+            const keys = await cache.keys();
+            await Promise.all(keys.filter((k) => new URL(k.url).pathname.endsWith('/catalogo/oa-catalog.json') && k.url !== req.url).map((k) => cache.delete(k)));
+          }
+          void cache.put(req, res.clone());
+        }
         return res;
       }),
     );

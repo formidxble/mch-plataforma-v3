@@ -2,7 +2,7 @@
 import { Fragment } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import type { Informe, Seccion } from '../../../../lib/libroInformes';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { LineasFirma } from '../cartas/comun';
 import './informes.css';
 

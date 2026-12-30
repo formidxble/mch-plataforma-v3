@@ -634,25 +634,21 @@ dialog.modal button.btn.danger {
   }
 }
 dialog.modal:has(.tf-form),
-dialog.modal:has(.pend-list),
 dialog.modal:has(.hitos-list) {
   border-radius: 20px;
 }
 dialog.modal:has(.tf-form) .modal-head,
-dialog.modal:has(.pend-list) .modal-head,
 dialog.modal:has(.hitos-list) .modal-head {
   border-bottom: 0;
   padding: 18px 20px 10px 24px;
 }
 dialog.modal:has(.tf-form) .modal-head h2,
-dialog.modal:has(.pend-list) .modal-head h2,
 dialog.modal:has(.hitos-list) .modal-head h2 {
   font-size: 18px;
   font-weight: 600;
   color: var(--ink);
 }
 dialog.modal:has(.tf-form) .modal-head button.icon,
-dialog.modal:has(.pend-list) .modal-head button.icon,
 dialog.modal:has(.hitos-list) .modal-head button.icon {
   width: 44px;
   height: 44px;
@@ -665,7 +661,6 @@ dialog.modal:has(.hitos-list) .modal-head button.icon {
   padding: 0;
 }
 dialog.modal:has(.tf-form) .modal-body,
-dialog.modal:has(.pend-list) .modal-body,
 dialog.modal:has(.hitos-list) .modal-body {
   padding: 4px 24px 20px;
 }
@@ -1321,113 +1316,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   text-align: center;
 }
 
-/* ---------- Pie del menú: sincronización y acciones pendientes ---------- */
-.side-status.act-status {
-  display: flex;
-  gap: 6px;
-}
-.act-status .side-sync {
-  flex: 1;
-  min-width: 0;
-}
-.side-sync.busy .dot {
-  background: var(--gold);
-  animation: side-pulse 1s ease-in-out infinite;
-}
-@keyframes side-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-button.side-pend,
-button.side-pend:hover:not(:disabled) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 0;
-  padding: 3px 9px;
-  border: 0;
-  border-radius: 8px;
-  box-shadow: none;
-  background: var(--gold);
-  color: #1f2937;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-button.side-pend:hover:not(:disabled) {
-  filter: brightness(1.05);
-}
-.collapsed .act-status {
-  flex-direction: column;
-}
-.pend-list {
-  display: grid;
-  gap: 14px;
-}
-.pend-list section {
-  display: grid;
-  gap: 8px;
-}
-.pend-list h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--navy);
-}
-.pend-list .cnt {
-  padding: 1px 8px;
-  border-radius: 99px;
-  background: #eceef1;
-  color: #3b414c;
-  font-size: 12px;
-  letter-spacing: 0;
-}
-button.pend-i,
-button.pend-i:hover:not(:disabled) {
-  display: grid;
-  justify-content: stretch;
-  justify-items: start;
-  gap: 2px;
-  width: 100%;
-  min-height: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--navy);
-  border-radius: 10px;
-  box-shadow: none;
-  background: #fff;
-  color: var(--ink);
-  font-weight: 400;
-  text-align: left;
-}
-button.pend-i:hover:not(:disabled) {
-  background: var(--soft);
-}
-button.pend-i.k-r {
-  border-left-color: #e11d48;
-}
-button.pend-i.k-m,
-button.pend-i.k-d {
-  border-left-color: #1d4ed8;
-}
-button.pend-i.k-s {
-  border-left-color: var(--gold);
-}
-button.pend-i.k-c {
-  border-left-color: #c2570c;
-}
-.pend-i b {
-  font-size: 14px;
-}
-.pend-i small {
-  color: var(--muted);
-  font-size: 12px;
-}
+/* Las reglas de `.act-status`, `.side-pend` y `.pend-list` viven en `accionesPendientes.css`. */
 
 @media (max-width: 760px) {
   /* Agenda vertical: un día del mes por fila, sin encabezado ni días de los meses vecinos. */

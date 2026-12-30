@@ -26,6 +26,7 @@ import { workdays } from '../common';
 import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, setVerComo, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import { MiDia } from './MiDia';
 import './docente.css';
+import '../horarios.css';
 
 export { MiDia, setVerComo, useMe };
 

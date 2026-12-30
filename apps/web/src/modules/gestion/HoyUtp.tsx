@@ -3,7 +3,7 @@
  * reemplazo de cada tramo, actividades del día y parte diario.
  */
 import { AlertTriangle, Check as CheckIcon, GanttChart, Mail, Pencil, Plus, User, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   absenceKind,
   assignCover,
@@ -41,14 +41,16 @@ import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
-import { byId, str, useApp, useTables } from '../../ui/context';
+import { byId, str, useApp, useTables, type TablesState } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
-import { ActividadForm } from './ActividadForm';
-import { AbsenceEditor } from './Ausencia';
 import { DayBar } from './DayBar';
+import { EventBubble } from './EventBubble';
 import './hoy.css';
-import { ParteDiarioModal } from './ParteDiarioModal';
-import { Resolve } from './Permisos';
+
+const ActividadForm = lazy(() => import('./ActividadForm').then((m) => ({ default: m.ActividadForm })));
+const AbsenceEditor = lazy(() => import('./Ausencia').then((m) => ({ default: m.AbsenceEditor })));
+const ParteDiarioModal = lazy(() => import('./ParteDiarioModal').then((m) => ({ default: m.ParteDiarioModal })));
+const Resolve = lazy(() => import('./Permisos').then((m) => ({ default: m.Resolve })));
 
 export { shortName };
 
@@ -59,10 +61,13 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
   const { user } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
   const g = useBooks(GESTION_TABLES, [date]);
+  // Se pide en paralelo con `users`/`courses`/`spaces` para evitar waterfall al cargar `WeekPlan`.
+  const canPlan = canAny(user, ['core.pme_view', 'core.pme_edit']);
+  const plan = useTables(['plan_tasks'], { enabled: canPlan });
   const closed = isClosedDate(date, g.active);
-  const users = byId(core.data.users ?? []);
-  const courses = byId(core.data.courses ?? []);
-  const spaces = byId(core.data.spaces ?? []);
+  const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
+  const courses = useMemo(() => byId(core.data.courses ?? []), [core.data.courses]);
+  const spaces = useMemo(() => byId(core.data.spaces ?? []), [core.data.spaces]);
   const data: CoverageData = useMemo(
     () => ({
       users: core.data.users ?? [],
@@ -79,8 +84,8 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
   const [parte, setParte] = useState(false);
   const [reopenParte, setReopenParte] = useState(false);
   const [resolveReq, setResolveReq] = useState<Rec | null>(null);
-  const summary = daySummary(data, date);
-  const pendingRequests = (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente' && r.user_id !== user.id);
+  const summary = useMemo(() => daySummary(data, date), [data, date]);
+  const pendingRequests = useMemo(() => (g.data.leave_requests ?? []).filter((r) => r.status === 'pendiente' && r.user_id !== user.id), [g.data.leave_requests, user.id]);
 
   return (
     <section className="page hoy">
@@ -116,7 +121,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       ) : null}
       {g.ready ? (
         <>
-      {canAny(user, ['core.pme_view', 'core.pme_edit']) ? <WeekPlan date={date} readOnly={closed} /> : null}
+      {canPlan ? <WeekPlan date={date} readOnly={closed} plan={plan} /> : null}
       <div className="hoy-grid">
         <div className="card g-card">
           <div className="g-ch">
@@ -176,37 +181,45 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
         </>
       ) : null}
       {parte ? (
-        <ParteDiarioModal
-          date={date}
-          data={{ ...data, events: g.data.calendar_events ?? [] }}
-          weeks={g.data.school_weeks ?? []}
-          onClose={() => setParte(false)}
-          onAbsence={
-            closed
-              ? undefined
-              : () => {
-                  setParte(false);
-                  setReopenParte(true);
-                  setEditAbs('new');
-                }
-          }
-        />
+        <Suspense fallback={null}>
+          <ParteDiarioModal
+            date={date}
+            data={{ ...data, events: g.data.calendar_events ?? [] }}
+            weeks={g.data.school_weeks ?? []}
+            onClose={() => setParte(false)}
+            onAbsence={
+              closed
+                ? undefined
+                : () => {
+                    setParte(false);
+                    setReopenParte(true);
+                    setEditAbs('new');
+                  }
+            }
+          />
+        </Suspense>
       ) : null}
       {editAbs ? (
-        <AbsenceEditor
-          record={editAbs === 'new' ? null : editAbs}
-          users={core.data.users ?? []}
-          defaultDate={date}
-          onClose={() => {
-            setEditAbs(null);
-            if (reopenParte) {
-              setReopenParte(false);
-              setParte(true);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <AbsenceEditor
+            record={editAbs === 'new' ? null : editAbs}
+            users={core.data.users ?? []}
+            defaultDate={date}
+            onClose={() => {
+              setEditAbs(null);
+              if (reopenParte) {
+                setReopenParte(false);
+                setParte(true);
+              }
+            }}
+          />
+        </Suspense>
       ) : null}
-      {resolveReq ? <Resolve request={resolveReq} onClose={() => setResolveReq(null)} /> : null}
+      {resolveReq ? (
+        <Suspense fallback={null}>
+          <Resolve request={resolveReq} onClose={() => setResolveReq(null)} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }
@@ -215,20 +228,21 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
 const PLAN_VISIBLES = 5;
 
 /** Lo que vence, parte o está en manos de alguien esta semana en la Carta Gantt (plan UTP). */
-function WeekPlan({ date, readOnly }: { date: string; readOnly: boolean }) {
+function WeekPlan({ date, readOnly, plan }: { date: string; readOnly: boolean; plan: TablesState }) {
   const { user, sync, queue } = useApp();
-  const plan = useTables(['plan_tasks']);
-  const days = weekDays(date);
+  const days = useMemo(() => weekDays(date), [date]);
   const mon = days[0]!;
   const fri = days[4]!;
   const [who, setWho] = useState('');
   const [undo, setUndo] = useState<PlanTask | null>(null);
   const [todas, setTodas] = useState(false);
   const editable = !readOnly && can(user, 'core.pme_edit');
-  const years = [mon, fri].map((d) => Number(d.slice(0, 4)));
-  const all = (plan.data.plan_tasks ?? []).map(toTask).filter((t) => !t.trashed && years.includes(t.anio));
-  const b = tablero(all, mon, true);
-  const owners = [...new Set(b.activas.flatMap((t) => [t.owner, t.delegate_to]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
+  const b = useMemo(() => {
+    const years = [Number(mon.slice(0, 4)), Number(fri.slice(0, 4))];
+    const all = (plan.data.plan_tasks ?? []).map(toTask).filter((t) => !t.trashed && years.includes(t.anio));
+    return tablero(all, mon, true);
+  }, [plan.data.plan_tasks, mon, fri]);
+  const owners = useMemo(() => [...new Set(b.activas.flatMap((t) => [t.owner, t.delegate_to]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es')), [b.activas]);
   const mine = (t: PlanTask) => !who || t.owner === who || t.delegate_to === who;
   const conPlazo = b.conPlazo.filter(mine);
   const late = b.activas.filter((t) => mine(t) && t.date_end < mon);
@@ -755,7 +769,11 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
           )}
         </div>
       </div>
-      {adding ? <ActividadForm record={null} defaults={{ date, monthly: false }} onClose={() => setAdding(false)} /> : null}
+      {adding ? (
+        <Suspense fallback={null}>
+          <ActividadForm record={null} defaults={{ date, monthly: false }} onClose={() => setAdding(false)} />
+        </Suspense>
+      ) : null}
       {list.length ? list.map((e) => <EventBubble key={e.id} e={e} />) : <p className="muted sm">Sin actividades.</p>}
       {susp.length ? (
         <>
@@ -799,33 +817,6 @@ function DayActivities({ date, events, suspensions, withoutClasses, users, cours
           </div>
         </>
       ) : null}
-    </div>
-  );
-}
-
-/** Burbuja de una actividad: título en mayúscula, hora (o cursos y lugar) y el detalle por hora. */
-export function EventBubble({ e }: { e: Rec }) {
-  const items = parseDetail(e.detail_lines);
-  const time = str(e.time).replace('-', '–');
-  return (
-    <div className={`ev grp ${SECTION_CLASS[str(e.section)] ?? 'k-est'}`}>
-      <b className="gt">{str(e.title)}</b>
-      {time ? (
-        <div className="gl">
-          <b>{time}</b>
-        </div>
-      ) : null}
-      {items.map((i, n) =>
-        'sub' in i ? (
-          <div key={n} className="gsub">
-            {i.sub}
-          </div>
-        ) : (
-          <div key={n} className="gl">
-            {i.hora ? <b>{i.hora}</b> : null} {itemText(i)}
-          </div>
-        ),
-      )}
     </div>
   );
 }

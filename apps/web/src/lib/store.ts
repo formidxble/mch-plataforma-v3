@@ -5,6 +5,8 @@
 export interface KvStore {
   get<T>(key: string): Promise<T | undefined>;
   set(key: string, value: unknown): Promise<void>;
+  getMany?(keys: string[]): Promise<Record<string, unknown>>;
+  setMany?(entries: Record<string, unknown>): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -15,6 +17,16 @@ export class MemoryStore implements KvStore {
   }
   async set(key: string, value: unknown): Promise<void> {
     this.m.set(key, structuredClone(value));
+  }
+  async getMany(keys: string[]): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    for (const k of keys) {
+      if (this.m.has(k)) out[k] = structuredClone(this.m.get(k));
+    }
+    return out;
+  }
+  async setMany(entries: Record<string, unknown>): Promise<void> {
+    for (const [k, v] of Object.entries(entries)) await this.set(k, v);
   }
   async clear(): Promise<void> {
     this.m.clear();
@@ -54,6 +66,37 @@ export class IdbStore implements KvStore {
   }
   async set(key: string, value: unknown): Promise<void> {
     await this.tx('readwrite', (s) => s.put(value, key));
+  }
+  async getMany(keys: string[]): Promise<Record<string, unknown>> {
+    if (keys.length === 0) return {};
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const s = tx.objectStore(STORE);
+      const out: Record<string, unknown> = {};
+      for (const k of keys) {
+        const req = s.get(k);
+        req.onsuccess = () => {
+          if (req.result !== undefined) out[k] = req.result;
+        };
+      }
+      tx.oncomplete = () => resolve(out);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'));
+    });
+  }
+  async setMany(entries: Record<string, unknown>): Promise<void> {
+    const list = Object.entries(entries);
+    if (list.length === 0) return;
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const s = tx.objectStore(STORE);
+      for (const [k, v] of list) s.put(v, k);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transacción IndexedDB abortada.'));
+    });
   }
   async clear(): Promise<void> {
     await this.tx('readwrite', (s) => s.clear());

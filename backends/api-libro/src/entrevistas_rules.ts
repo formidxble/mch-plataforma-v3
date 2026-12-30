@@ -67,14 +67,16 @@ function conReintento<T>(fn: () => T): T {
 }
 
 export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Record<string, ActionDef> {
-  const leer = (ctx: ActionContext) => {
+  const leer = (ctx: ActionContext, includeRelated: boolean) => {
     const u = ctx.user as SessionClaims;
     const id = str(ctx.payload.id);
     if (!/^sev_[A-Za-z0-9_-]+$/.test(id)) throw validation('id inválido (sev_…)', { field: 'id' });
-    const { changes } = ctx.openBook('DB_LIBRO').sync({ sinceRev: 0, tables: ['student_events', 'evidences', 'agreements'] });
-    const ev = (changes.student_events?.upserts ?? []).find((r) => r.id === id);
+    const book = ctx.openBook('DB_LIBRO');
+    const ev = book.readByIds('student_events', [id]).get(id);
     const visible = !!ev && hasPerm(u, 'libro.view_fichas') && (isAdmin(u) || u.courses.includes('*') || u.courses.includes(str(ev.course_id)));
     if (!ev || !visible || access(u, ev) === 'none') throw validation('El registro no existe', { id });
+    if (!includeRelated) return { u, ev, adjuntos: [] as HeadlessRecord[], acuerdos: [] as HeadlessRecord[] };
+    const { changes } = book.sync({ sinceRev: 0, tables: ['evidences', 'agreements'] });
     return {
       u,
       ev,
@@ -92,7 +94,7 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
     'event.requestAccess': {
       handler: (ctx) =>
         conReintento(() => {
-          const { u, ev } = leer(ctx);
+          const { u, ev } = leer(ctx, false);
           const motivo = str(ctx.payload.motivo).trim();
           if (motivo.length < 5 || motivo.length > 500) throw validation('Indique el motivo (entre 5 y 500 caracteres)', { field: 'motivo' });
           if (access(u, ev) === 'full') return { ok: true, data: { estado: 'compartida' } };
@@ -109,7 +111,7 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
     'event.setAccess': {
       handler: (ctx) =>
         conReintento(() => {
-          const { u, ev, adjuntos, acuerdos } = leer(ctx);
+          const { u, ev } = leer(ctx, false);
           const persona = str(ctx.payload.user_id);
           const allow = ctx.payload.allow;
           if (!puedeCompartir(u, ev)) throw new ApiError('FORBIDDEN', 'Solo quien registró puede compartirlo.');
@@ -121,6 +123,7 @@ export function accesoActions(access: (u: SessionClaims, r: Rec) => Access): Rec
             return allow ? [...resto, persona] : resto;
           };
           if (cambiar(ev).length > MAX_COMPARTIDOS) throw validation(`Se puede compartir con hasta ${MAX_COMPARTIDOS} personas`);
+          const { adjuntos, acuerdos } = leer(ctx, true);
           const access_requests = solicitudes(ev).map((s) => (s.user_id === persona ? { ...s, estado: allow ? 'compartida' : 'rechazada', by: u.sub, resuelta_at: ctx.deps.clock.now() } : s));
           const ops: MutateOp[] = [{ table: 'student_events', op: 'upsert', id: ev.id, expectedRev: ev.rev, data: { ...ev, shared_with: cambiar(ev), ...(access_requests.length ? { access_requests } : {}) } }];
           for (const a of adjuntos) ops.push({ table: 'evidences', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, shared_with: cambiar(a) } });

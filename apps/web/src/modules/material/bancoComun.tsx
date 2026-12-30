@@ -5,7 +5,7 @@ import { boardText, isPublished, labelsFor, versionIndex, type Labels, type Vers
 import type { Catalog } from '../../lib/catalog';
 import type { Rec } from '../../lib/sync';
 import { useApp, useTables, type TablesState } from '../../ui/context';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import './material.css';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
