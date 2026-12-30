@@ -39,6 +39,25 @@ Opcionales y personales: el documento oficial es el libro de papel. Se guardan e
 
 El docente (`role: 'docente'`) tiene un menú corto igual en las tres aplicaciones; el resto está en «Más» (`menuCorto` en `lib/nav.ts`).
 
+## Casos de convivencia (`casos`)
+
+Se guardan en `cases`, un registro por caso. La plataforma no es un canal de denuncias: el caso lo abre Convivencia y anota cómo y cuándo llegó.
+
+- **Quién los ve:** quien tiene `libro.protocolos`, el responsable y las personas agregadas al caso. Los dos últimos leen, no editan. Para el resto no
+  hay rastro en listas, búsqueda, informes ni descargas. Ser administrador no basta.
+- **Número:** va en el id (`cas_2027_0014` se muestra `2027-0014`). Si está tomado, se prueba con el siguiente. Un caso no se elimina: se anula.
+- **Contenido:** `materia`, `relato`, `falta`, `recibido_el`, `recibido_por`, `informa`, `otros`, `participantes[]` (`student_id`, `course_id`, `rol`),
+  `etapas[]`, `medidas[]`, `gestiones[]`, `plazos[]`, `vinculos[]`, `resolucion` y `viene_de`. Tope: 40.000 caracteres (`MAX_CASO`).
+- **Vínculos:** son ids de `student_events`. El registro enlazado conserva sus propias reglas de acceso y no se copia.
+- **Plazos:** la investigación, en meses, y la suspensión de resguardo, en días hábiles, salen de `lcf_faltas.plazos` (2 y 15 si no se cambian). Los
+  días hábiles descuentan sábados, domingos y feriados de `lcf_calendario`, no las vacaciones ni los interferiados.
+- **Archivos:** `evidences` con `scope_type: 'case'`. Al cambiar quién ve un caso, el servidor reenvía sus archivos para que `sync` los entregue o quite.
+- **Faltas:** `lcf_faltas.faltas[]` (`id`, `nombre`, `gravedad`, `medidas[]`). Las edita `libro.edit_fichas`. Cada registro guarda el texto de la falta,
+  no su id, para que cambiar el listado no altere lo ya registrado.
+- **IA:** nada de un caso se envía a IA.
+
+El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
+
 ## Formatos compartidos
 
 Todo registro nuevo usa las tablas existentes; no se crean tablas por función. Excepción: `teacher_records`, `cases`, `workshops` y
@@ -78,7 +97,7 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función. 
   - `details.casos: [{ student_id, texto, medidas_texto, … }]`. En el consejo, además: `motivos[]`, `promedio`, `asistencia` (foto de los datos), `progreso`, `brecha`, `socioemocional`, `vision_estudiante`, `vision_apoderado`, `fuentes`, `resolucion` (`promueve`, `repite` o vacío), `texto` (fundamento) y `medidas[]`.
   - Consejo: `anio` (año escolar analizado; puede registrarse con el libro siguiente ya abierto) y `details.base: { dias, forzado }` (días de clases del año; `forzado` si mandan sobre la planilla de `grades.asistencia`). El acta firmada es una evidencia `kind: 'acta_firmada'` con `event_id`; su plan, `plans` `dec67` con `details.event_id`.
   - `closed_at`, `closed_by` y `reopened[]` los escribe solo el servidor (`course.close`, `course.reopen`). PIN con `course.setPin` / `course.checkInPin`. Reglas en `backends/api-libro/src/reuniones_rules.ts`.
-- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos` y `calendario`.
+- **Configuración:** `libro_config`, id `lcf_<clave>`: `plantillas_cartas`, `plantillas_correos`, `firmantes`, `metas_entrevistas`, `normativas`, `traspaso`, `catalogo_prebasica`, `catalogos`, `calendario` y `faltas`.
   - `metas_entrevistas`: `por_semestre` (meta general) y `personas: { [user_id]: { por_estudiante, alcance: 'jefatura' | 'asignados' } }`. La meta es por semestre; en el año se exige el doble.
   - `plantillas_correos`: `plantillas: { citacion | no_asistencia | reagendamiento | acuerdos: { asunto, texto } }` con marcadores `{ESTUDIANTE}`, `{FECHA}`… Los correos a apoderados son borradores que envía la persona desde su cuenta.
   - `plantillas_cartas`: `plantillas: [{ id, nombre, descripcion, titulo, cuerpo, firmas[], criterio }]`. El cuerpo admite `{{campo}}`, `{{normativa:Título}}`, `## ` para subtítulos y `- ` para listas. Sin registro se usan las tres de base.

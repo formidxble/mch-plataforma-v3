@@ -12,7 +12,7 @@ const VISTAS: Record<string, string[]> = {
   asistencia: ['planilla', 'panel', 'justificaciones', 'suspensiones', 'control'],
   cargas: ['nomina', 'matricula', 'sin-curso', 'notas', 'funcionarios', 'exportar'],
   cartas: ['generar', 'actas'],
-  configuracion: ['cartas', 'correos', 'metas', 'traspaso', 'firmantes', 'normativas', 'evaluaciones', 'variables'],
+  configuracion: ['cartas', 'correos', 'metas', 'traspaso', 'firmantes', 'normativas', 'faltas', 'evaluaciones', 'variables'],
   enfermeria: ['atenciones', 'accidentes', 'estadisticas', 'seguro'],
   entrevistas: ['registrar', 'cita', 'ficha', 'ficha-en-blanco', 'historial', 'registro', 'jefes', 'firmadas', 'acuerdos', 'solicitudes', 'metas', 'correos'],
   informes: ['ficha', 'presentaciones'],

@@ -1,0 +1,124 @@
+/* Casos de convivencia */
+.cs-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cs-filtros .field {
+  flex: 0 1 300px;
+  margin: 0;
+}
+.cs-rotulo {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cs-roles {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cs-roles label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+}
+.cs-agregar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin: 12px 0;
+}
+.cs-agregar .field {
+  flex: 1 1 170px;
+  margin: 0;
+}
+.cs-agregar .field:has(textarea) {
+  flex: 3 1 280px;
+}
+.cs-datos {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.cs-datos > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 4px 14px;
+}
+.cs-datos dt {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.cs-datos dd {
+  margin: 0;
+}
+.cs-datos dd,
+.cs-texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cs-persona {
+  display: block;
+}
+.cs-etapas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: end;
+  justify-content: space-between;
+}
+.cs-etapas .field {
+  margin: 0;
+}
+.cs-etapas ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cs-etapas li {
+  display: grid;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.cs-etapas li.ya {
+  color: var(--ink);
+}
+.cs-etapas li.on {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+  font-weight: 600;
+}
+.cs-etapas li small {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.cs-subir,
+.reg-chips + .field {
+  margin-top: 10px;
+}
+.cs-mano {
+  margin-bottom: 14px;
+}
+@media (max-width: 760px) {
+  .cs-datos > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cs-roles label {
+    grid-template-columns: minmax(0, 1fr) 140px;
+  }
+}

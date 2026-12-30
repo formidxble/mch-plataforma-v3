@@ -641,3 +641,29 @@
     width: 130px;
   }
 }
+
+/* Evidencias de una tarea y Plan de Gestión de la Convivencia */
+.plan-evid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13.5px;
+}
+.plan-evid-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+@media (max-width: 560px) {
+  .plan-evid-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .plan-evid-fila input:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.pg-anio .field {
+  flex: 0 1 160px;
+}

@@ -55,6 +55,9 @@ export function temaDe(tabla: Tabla, r: Rec, o: Origen): Tema {
   return e ? temaDe('student_events', e, o) : 'convivencia';
 }
 
+/** Archivo de un caso de convivencia: vive en el caso y no entra a ninguna otra lista ni informe, ni siquiera como cuenta. */
+export const esDeCaso = (r: Rec): boolean => r.scope_type === 'case';
+
 export interface Separado {
   visibles: Rec[];
   /** Los que la persona puede leer pero quedaron fuera. */
@@ -67,7 +70,7 @@ export interface Separado {
 export function separar(tabla: Tabla, list: Rec[], o: Origen, conSensibles: boolean): Separado {
   const out: Separado = { visibles: [], sensibles: 0, reservados: 0 };
   for (const r of list) {
-    if (anulado(r)) continue;
+    if (anulado(r) || esDeCaso(r)) continue;
     const n = nivelReserva(tabla, r, o);
     if (n === 'reservado') out.reservados++;
     else if (n === 'sensible' && !conSensibles) out.sensibles++;

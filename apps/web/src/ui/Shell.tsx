@@ -29,6 +29,7 @@ const RevisionDatos = lazy(() => import('../modules/gestion/RevisionDatos').then
 const Licencias = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.Licencias })));
 const PermisosAdm = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.PermisosAdm })));
 const Plan = lazy(() => import('../modules/gestion/plan/Plan').then((m) => ({ default: m.Plan })));
+const PlanGestion = lazy(() => import('../modules/gestion/plan/PlanGestion').then((m) => ({ default: m.PlanGestion })));
 const Pme = lazy(() => import('../modules/gestion/Pme').then((m) => ({ default: m.Pme })));
 const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ default: m.Semana })));
 const SinClases = lazy(() => import('../modules/gestion/SinClases').then((m) => ({ default: m.SinClases })));
@@ -71,10 +72,13 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/pedir-espacio') return <PedirEspacio />;
   if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
   if (path === '/plan-utp' && allowed('/plan-utp')) return <Plan />;
+  if (path === '/plan-gestion' && allowed('/plan-gestion')) return <PlanGestion />;
   if (path === '/pme' && allowed('/pme')) return <Pme />;
   if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
   if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
   if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
+  // Casos: también entra quien recibió acceso a uno; la página muestra solo lo que el servidor le entrega.
+  if ((path === '/libro/casos' || match('/libro/casos/:id', path)) && allowed('/libro')) return <Libro path={path} />;
   // Áreas del Libro: «/libro/<área>» y sus subrutas; el permiso es el del ítem del menú.
   if (path.startsWith('/libro/') && items.some((i) => i.app === 'libro' && (path === i.path || path.startsWith(`${i.path}/`)) && i.path !== '/libro')) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;

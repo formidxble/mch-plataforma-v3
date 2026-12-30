@@ -8,7 +8,7 @@ import { ApiError, validation } from '../../shared/errors';
 import { fileActions } from '../../shared/files_actions';
 import type { SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, ActionContext, ActionDef } from '../../shared/router';
-import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
+import type { MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
 import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
@@ -36,15 +36,13 @@ function opFor(p: Record<string, unknown>, extra: Record<string, unknown> = {}):
 
 function access(ctx: ActionContext, op: MutateOp): AccessContext {
   const hb = ctx.openBook('DB_LIBRO');
-  let cache: Map<string, HeadlessRecord> | null = null;
-  const full = () => (cache ??= new Map((hb.sync({ sinceRev: 0, tables: ['evidences'] }).changes.evidences?.upserts ?? []).map((r) => [r.id, r])));
   return {
     action: 'mutate',
     book: ctx.schema.books.DB_LIBRO!,
     tables: ['evidences'],
     ops: [op],
-    current: () => full(),
-    currentByIds: (table, ids) => (table === 'evidences' ? (cache ? new Map(ids.flatMap((id) => (cache!.has(id) ? [[id, cache!.get(id)!] as const] : []))) : hb.readByIds(table, ids)) : new Map()),
+    current: (table) => new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r])),
+    currentByIds: (table, ids) => hb.readByIds(table, ids),
   };
 }
 
@@ -67,10 +65,11 @@ export function libroFileActions(drive: () => DriveApi): Record<string, ActionDe
       const prepared = libroPrepareOps(u, access(ctx, op))[0]!;
       return { id: op.id, data: { ...prepared.data, drive_id: file.id, file_name: file.name, mime_type: file.mimeType, size: file.size } };
     },
-    readFilter(u) {
+    readFilter(u, rec, read) {
       // Mismo control de tabla que `sync` (p. ej. sin `libro.view_fichas` no hay evidencias).
       const syncCtx = { action: 'sync', book: {} as AccessContext['book'], tables: ['evidences'], current: () => new Map(), currentByIds: () => new Map() } satisfies AccessContext;
-      const filter = libroRecordFilter(u);
+      // El archivo de un caso se entrega según el caso, que se lee en el mismo libro.
+      const filter = libroRecordFilter(u, (table) => (table === 'cases' && typeof rec.scope_id === 'string' ? read(table, [rec.scope_id]) : new Map()));
       return libroAuthorize(u, syncCtx) ? filter : () => null;
     },
   });

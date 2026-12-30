@@ -80,3 +80,55 @@ describe('casos de convivencia', () => {
     expect(code(guardar(CONV, 0, { ...CASO, date: '2026-02-31' }, `cas_${TEST_YEAR}_0002`))).toBe('VALIDATION_ERROR');
   });
 });
+
+describe('archivos de un caso', () => {
+  const CARPETA = 'carpeta_evidencias_01';
+  const PDF = Buffer.from('%PDF-1.4 inventado').toString('base64');
+  const subir = (u: Parameters<typeof api.guardar>[0], over: Record<string, unknown> = {}) =>
+    api.post(u, 'files.upload', { id: 'ev_caso', scope_type: 'case', scope_id: ID, title: 'Acta inventada', name: 'acta.pdf', mimeType: 'application/pdf', dataBase64: PDF, ...over });
+  const NADIE = [DOC, UTP, ADMIN, ENF];
+
+  beforeEach(() => void env.props.set('LIBRO_EVIDENCIAS_FOLDER_ID', CARPETA));
+
+  it('los agrega quien gestiona el caso, los descarga quien lo lee y para el resto no existen', () => {
+    guardar(CONV);
+    for (const u of [...NADIE, INVITADO]) expect([u.sub, code(subir(u))]).toEqual([u.sub, 'FORBIDDEN']);
+    expect(env.drive.calls.createFile).toBe(0);
+    const r = subir(CONV, { student_id: 'stu_1', course_id: 'crs_1a', confidentiality: 'normal' });
+    expect(code(r)).toBe('OK');
+    for (const u of [CONV, INVITADO]) {
+      expect(api.sync(u, 'evidences').filas).toMatchObject([{ id: 'ev_caso', confidentiality: 'restricted', uploaded_by: 'usr_conv' }]);
+      expect(code(api.post(u, 'files.get', { id: 'ev_caso' }))).toBe('OK');
+    }
+    // Sin estudiante ni curso: ninguna otra lista lo puede encontrar.
+    expect(api.sync(CONV, 'evidences').filas[0]).not.toHaveProperty('student_id');
+    expect(api.sync(CONV, 'evidences').filas[0]).not.toHaveProperty('course_id');
+    for (const u of NADIE) {
+      expect([u.sub, api.sync(u, 'evidences').filas]).toEqual([u.sub, []]);
+      expect([u.sub, api.sync(u, 'evidences', 1).eliminados]).toEqual([u.sub, []]);
+      expect([u.sub, code(api.post(u, 'files.get', { id: 'ev_caso' }))]).toEqual([u.sub, 'FORBIDDEN']);
+    }
+  });
+
+  it('se retiran sin eliminarse, y no cambian de caso ni de archivo', () => {
+    guardar(CONV);
+    guardar(CONV, 0, CASO, `cas_${TEST_YEAR}_0002`);
+    subir(CONV);
+    const { id: _id, rev: r, ...ev } = api.sync(CONV, 'evidences').filas[0]!;
+    expect(code(api.eliminar(CONV, 'evidences', 'ev_caso', r))).toBe('FORBIDDEN');
+    expect(code(api.guardar(CONV, 'evidences', 'ev_caso', r, { ...ev, scope_id: `cas_${TEST_YEAR}_0002` }))).toBe('FORBIDDEN');
+    expect(code(api.guardar(CONV, 'evidences', 'ev_caso', r, { ...ev, scope_type: 'student', student_id: 'stu_1', course_id: 'crs_1a' }))).toBe('FORBIDDEN');
+    expect(code(api.guardar(INVITADO, 'evidences', 'ev_caso', r, { ...ev, retirado: true }))).toBe('FORBIDDEN');
+    expect(code(api.guardar(CONV, 'evidences', 'ev_caso', r, { ...ev, retirado: true, drive_id: 'otro' }))).toBe('OK');
+    expect(api.sync(CONV, 'evidences').filas[0]).toMatchObject({ retirado: true, drive_id: ev.drive_id });
+  });
+
+  it('dar o quitar acceso al caso entrega o retira también sus archivos', () => {
+    const r1 = rev(guardar(CONV));
+    const r2 = rev(subir(CONV));
+    expect(code(guardar(CONV, r1, { ...CASO, shared_with: ['usr_doc'] }))).toBe('OK');
+    expect(api.sync(INVITADO, 'evidences', r2)).toMatchObject({ filas: [], eliminados: ['ev_caso'] });
+    expect(api.sync(DOC, 'evidences', r2).filas).toMatchObject([{ id: 'ev_caso' }]);
+    expect(api.sync(UTP, 'evidences', r2)).toMatchObject({ filas: [], eliminados: [] });
+  });
+});

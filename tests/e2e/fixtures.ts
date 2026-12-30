@@ -86,6 +86,8 @@ const APP_OF: Record<string, string> = {
   Registrar: 'Libro de Clases',
   'Alertas y agenda': 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
+  'Casos de convivencia': 'Libro de Clases',
+  'Plan de Gestión': 'Libro de Clases',
   'Mis notas': 'Libro de Clases',
   Leccionario: 'Libro de Clases',
   'Mi planificación': 'Clases y Material',

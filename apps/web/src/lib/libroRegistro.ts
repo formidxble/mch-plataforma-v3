@@ -265,7 +265,7 @@ export const anulado = (e: Rec) => e.status === 'anulado';
 export const sensibleEv = (e: Rec) => e.restricted === true || (s(e.confidentiality) !== '' && s(e.confidentiality) !== 'normal');
 
 const SKIP = new Set(['tipo_original', 'registrado_por', 'origen', 'polaridad', 'atencion', 'seguro']);
-const LABELS: Record<string, string> = { participantes: 'Con quién', motivo: 'Motivo', compromisos: 'Compromisos', acompanan: 'Acompañaron', detalle: 'Detalle', desarrollo: 'Desarrollo', intervencion: 'Intervención realizada' };
+const LABELS: Record<string, string> = { participantes: 'Con quién', motivo: 'Motivo', compromisos: 'Compromisos', acompanan: 'Acompañaron', detalle: 'Detalle', falta: 'Falta del reglamento', desarrollo: 'Desarrollo', intervencion: 'Intervención realizada' };
 
 export interface Fila {
   label: string;

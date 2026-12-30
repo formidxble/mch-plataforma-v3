@@ -43,7 +43,7 @@
  */
 import catalog from '../../../schemas/event-catalog.json' with { type: 'json' };
 import { porAsignar, prepareAttendanceRecord, prepareCertificate } from './asistencia_rules';
-import { caseAuthorize, caseVisible, prepareCase } from './case_rules';
+import { adjuntoAuthorize, adjuntoVisible, caseAuthorize, caseVisible, esDeCaso, prepareAdjunto, prepareCase, reenviarAdjuntos } from './case_rules';
 import { conMiSolicitud, sellarCompartir, sinSolicitudes } from './entrevistas_rules';
 import { prepareEvaluation } from './evaluation_rules';
 import { authorizeAcuerdo, authorizeReunion, prepareReunion } from './reuniones_rules';
@@ -171,6 +171,7 @@ export function libroRecordFilter(u: SessionClaims, current?: AccessContext['cur
     if (table === 'teacher_records') return teacherVisible(u, r, isAdmin(u) || inScope(u, courseOf(r)));
     if (table === 'cases') return caseVisible(u, r);
     if (table === 'workshops') return workshopVisible(u, r);
+    if (table === 'evidences' && esDeCaso(r)) return adjuntoVisible(u, r, (id) => current?.('cases').get(id));
     if (table === 'course_sections' && esLectorDeNuevo(u.sub, r)) return r;
     if (!isAdmin(u) && !inScope(u, courseOf(r)) && !porAsignar(u, table, r)) return null;
     if (table === 'course_sections' && esNuevo(r) && !nuevoVisible(u.sub, u.courses.includes('*') || hasPerm(u, 'libro.edit_fichas'), r)) return null;
@@ -248,6 +249,10 @@ export function libroAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
       if (!ok) return false;
       continue;
     }
+    if (op.table === 'evidences' && (esDeCaso(cur) || esDeCaso(op.data))) {
+      if (!adjuntoAuthorize(u, op, cur, (id) => ctx.currentByIds('cases', [id]).get(id))) return false;
+      continue;
+    }
     if (!writePerm(u, op.table)) return false;
     const reunion = authorizeReunion(u, op, cur, !!cur && inScope(u, courseOf(cur)));
     if (reunion !== undefined) {
@@ -320,6 +325,7 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
       return { ...op, data: preparePlan(u, data, cur) };
     }
     if (op.table === 'evidences') {
+      if (esDeCaso(data)) return { ...op, data: prepareAdjunto(u, data, cur) };
       if (!['normal', 'area', 'restricted'].includes(str(data.confidentiality) || 'normal')) throw validation('confidentiality inválida');
       // El archivo en Drive solo lo fija files.upload (o una importación): no se puede apuntar a otro archivo.
       for (const f of ['drive_id', 'file_name', 'mime_type', 'size']) data[f] = cur ? (cur[f] ?? null) : null;
@@ -345,5 +351,9 @@ export function libroPrepareOps(u: SessionClaims, ctx: AccessContext): MutateOp[
     }
     return { ...op, data };
   });
-  return resendAgreements(ctx, ops);
+  return reenviarAdjuntos(
+    resendAgreements(ctx, ops),
+    (id) => ctx.currentByIds('cases', [id]).get(id),
+    () => ctx.current('evidences').values(),
+  );
 }
