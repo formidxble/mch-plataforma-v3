@@ -1071,6 +1071,92 @@ legend {
 .oa-pick input {
   margin-top: 0.2rem;
 }
+.oa-datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+.oa-dato {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.oa-dato.ok {
+  border-color: var(--ok-bd);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.oa-dato.warn {
+  border-color: var(--warn-bd);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.oa-dato.bad {
+  border-color: var(--danger-bd);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.oa-tributa,
+.oa-tributa > span {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.oa-tributa > span {
+  color: var(--ink);
+}
+.oa-estandares {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.oa-estandares details {
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+}
+.oa-estandares summary {
+  cursor: pointer;
+}
+.oa-estandares p {
+  margin: 0.5rem 0 0;
+}
+.oa-estandares dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.6rem;
+  margin: 0.6rem 0 0;
+}
+.oa-estandares dt {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.oa-estandares dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+}
+.oa-reusar {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.oa-reusar summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--navy);
+}
+.oa-reusar details .oa-pick {
+  margin-top: 0.4rem;
+  max-height: 14rem;
+}
 
 /* Tables */
 .table-wrap {

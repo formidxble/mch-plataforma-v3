@@ -633,6 +633,7 @@ test.describe('trayectorias SIMCE', () => {
   test('malla interactiva, mapa de trayectorias con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
+    await page.getByRole('tab', { name: 'Malla Interactiva' }).click();
     await expect(page.getByRole('heading', { name: 'Malla Interactiva de Progresión Curricular' })).toBeVisible();
     const malla = page.getByRole('list', { name: 'Malla curricular' });
     await expect(malla.getByRole('listitem', { name: '4° Básico' }).getByText('SIMCE 4° Básico')).toBeVisible();

@@ -7,6 +7,8 @@
  * - `unit_plannings`: `material.plan_edit`; cada autor edita las suyas; UTP/admin, todas.
  * - `material_reviews` (revisión de material por docente): solo UTP/admin (`material.relocate`) la leen y
  *   escriben; sobre una revisión existente solo cambia el seguimiento.
+ * - `material_reports` (resultados agregados SIMCE y DIA por curso, y avance de la importación de material): los ve
+ *   `material.view`; solo entran por importación y nunca llevan datos de estudiantes.
  * - `copy_requests`: con `material.plan_edit` se piden copias propias (editables o anulables mientras están
  *   pendientes); `material.copies` (UTP o encargado de multicopiado) ve todas y cambia su estado.
  */
@@ -27,7 +29,15 @@ export const isCopyProcessor = (u: SessionClaims): boolean => isAdmin(u) || hasP
 export function materialRecordFilter(u: SessionClaims): RecordFilter {
   return (table, r) => {
     if (table === 'copy_requests') return isCopyProcessor(u) || r.author_id === u.sub ? r : null;
-    if (table === 'material_reviews') return curator(u) ? r : null;
+    if (table === 'material_reviews' || table === 'plan_expectations') return curator(u) ? r : null;
+    if (table === 'plan_history_detail') return null;
+    if (table === 'plan_history') {
+      if (!hasPerm(u, 'material.view')) return null;
+      if (curator(u)) return r;
+      if (r.estado === 'vacia') return null;
+      const { faltas: _faltas, aprobacion: _aprobacion, ...visible } = r;
+      return visible;
+    }
     if (table !== 'materials') return r;
     if (r.status === 'cuarentena') {
       if (!curator(u)) return null;
@@ -44,8 +54,16 @@ export function materialRecordFilter(u: SessionClaims): RecordFilter {
 
 export function materialAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   if (ctx.action === 'sync') {
-    return ctx.tables.every((t) => (t === 'pii_quarantine' ? canQuarantineAdmin(u) : t === 'copy_requests' ? isCopyProcessor(u) || hasPerm(u, 'material.plan_edit') : t === 'material_reviews' ? curator(u) : isAdmin(u) || hasPerm(u, 'material.view')));
+    return ctx.tables.every((t) => {
+      if (t === 'plan_history_detail') return false;
+      if (t === 'pii_quarantine') return canQuarantineAdmin(u);
+      if (t === 'copy_requests') return isCopyProcessor(u) || hasPerm(u, 'material.plan_edit');
+      if (t === 'material_reviews' || t === 'plan_expectations') return curator(u);
+      return hasPerm(u, 'material.view');
+    });
   }
+  // Rechazar todo el lote antes de que current() lea una tabla de solo importación.
+  if (ctx.tables.some((t) => t === 'plan_history' || t === 'plan_history_detail' || t === 'plan_expectations' || t === 'material_reports')) return false;
   for (const op of ctx.ops ?? []) {
     const cur = ctx.current(op.table).get(op.id);
     if (op.expectedRev > 0 && (!cur || cur.rev !== op.expectedRev)) return false;
