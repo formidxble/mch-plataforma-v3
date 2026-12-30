@@ -19,7 +19,7 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 | --- | --- | --- | --- |
 | **`admin`** | Total (incluye lazy-load de Administración, cargas masivas, cierre de año, RBAC, auditoría, respaldos) | Total (incluye confidenciales si tiene permiso `libro.protocolos`) | Total (incluye reubicación Drive y cuarentena PII) |
 | **`directivo_utp`** | Lectura y edición de calendario, coberturas, horarios, espacios, PME | Fichas, eventos de estudiante/curso, notas, planes, reportes | Total + auditoría de cobertura y reubicaciones |
-| **`convivencia`** | Vista docente + lectura calendario/horarios | Total convivencia, entrevistas, acuerdos, planes, **asistencia** y **`libro.protocolos`** (confidenciales) | Solo lectura |
+| **`convivencia`** | Vista docente + lectura calendario/horarios + Plan de Gestión (tareas del plan UTP con códigos 36 y 50) | Total convivencia, entrevistas, acuerdos, planes, **asistencia** y **`libro.protocolos`** (confidenciales) | Solo lectura |
 | **`pie`** | Vista docente + lectura calendario/horarios | Fichas de sus cursos/estudiantes PIE, eventos área PIE, planes PIE, respaldos | Lectura + planificación |
 | **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
 | **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
@@ -63,6 +63,7 @@ Sus reglas se aplican antes que cualquier excepción de administración: ser `ad
 | --- | --- | --- |
 | `teacher_records` | Su autor. Si la comparte, también `libro.edit_fichas` (UTP y administración). Las adhesivas, nadie más. | Solo su autor; quien lo reemplaza no la hereda. |
 | `cases` | `libro.protocolos` explícito (con cursos asignados, solo si todos los del caso son suyos), el responsable y `shared_with[]`. | `libro.protocolos`. |
+| `evidences` de un caso | Quien lee el caso. | Quien edita el caso. No se eliminan: se retiran. |
 | `workshops` | `libro.edit_fichas` y los responsables del taller. | `libro.edit_fichas`; el responsable, solo las sesiones. |
 | `student_health` | Enfermería, completa. `libro.view_fichas` en sus cursos (también UTP y administración), solo «qué hacer». | Enfermería. |
 

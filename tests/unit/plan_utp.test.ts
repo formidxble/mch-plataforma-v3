@@ -66,6 +66,31 @@ describe('plan de trabajo UTP · permisos y concurrencia', () => {
     expect(code(save(docente, 0))).toBe('FORBIDDEN');
   });
 
+  it('Convivencia ve y edita solo los códigos 36 y 50 (Plan de Gestión)', () => {
+    const CONV = session('usr_c', 'convivencia');
+    const ops = (id: string, rev: number, over = {}) => ({ ops: [{ table: 'plan_tasks', op: 'upsert', id, expectedRev: rev, data: { ...TASK, ...over } }] });
+    const ajena = (save(UTP, 0) as { rev: number }).rev;
+    const suya = (post(CONV, 'mutate', ops('plt_2', 0, { codigo: '36' })) as { rev: number }).rev;
+    expect(code(post(CONV, 'mutate', ops('plt_3', 0, { codigo: '50' })))).toBe('OK');
+    expect(code(post(CONV, 'mutate', ops('plt_4', 0)))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'mutate', ops('plt_1', ajena, { codigo: '36' })))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'mutate', ops('plt_2', suya, { codigo: '24' })))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'mutate', { ops: [{ table: 'plan_tasks', op: 'delete', id: 'plt_2', expectedRev: suya }] }))).toBe('FORBIDDEN');
+    const visto = post(CONV, 'sync', { tables: ['plan_tasks', 'plan_config'] }) as unknown as { data: { changes: { plan_tasks: { upserts: { id: string }[] } } } };
+    expect(visto.data.changes.plan_tasks.upserts.map((t) => t.id)).toEqual(['plt_2', 'plt_3']);
+    expect(code(post(CONV, 'mutate', { ops: [{ table: 'plan_config', op: 'upsert', id: 'plc_2027', expectedRev: 0, data: { anio: 2027, team: ['A'] } }] }))).toBe('FORBIDDEN');
+    expect(code(post(CONV, 'sync', { tables: ['pme_tasks'] }))).toBe('FORBIDDEN');
+  });
+
+  it('evidencias: solo https, y una página anterior que no las envía no las borra', () => {
+    const evidencias = [{ titulo: 'Acta', url: 'https://example.cl/acta' }];
+    const rev = (save(UTP, 0, { evidencias }) as { rev: number }).rev;
+    expect(code(save(UTP, rev, { title: 'Otro título' }))).toBe('OK');
+    const leer = () => (post(UTP, 'sync', { tables: ['plan_tasks'] }) as unknown as { data: { changes: { plan_tasks: { upserts: Record<string, unknown>[] } } } }).data.changes.plan_tasks.upserts[0]!;
+    expect(leer()).toMatchObject({ title: 'Otro título', evidencias });
+    for (const url of ['http://example.cl', 'javascript:alert(1)', '']) expect(code(save(UTP, leer().rev as number, { evidencias: [{ titulo: 'X', url }] }))).toBe('VALIDATION_ERROR');
+  });
+
   it('dos personas sobre la misma tarea: la segunda recibe CONFLICT', () => {
     const rev = (save(UTP, 0) as { rev: number }).rev;
     expect(code(save(UTP, rev, { title: 'Primera' }))).toBe('OK');

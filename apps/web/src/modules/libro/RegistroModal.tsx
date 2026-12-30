@@ -29,6 +29,7 @@ import {
   type TipoDef,
   type TipoId,
 } from '../../lib/libroRegistro';
+import { faltasDe, textoFalta } from '../../lib/libroConfig';
 import { can } from '../../lib/nav';
 import { estaActivo } from '../../lib/pasoCurso';
 import { onPrimaryAction } from '../../lib/primaryAction';
@@ -83,10 +84,18 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
   const disponibles = useMemo(() => tiposDisponibles(user), [user]);
   const inicial = (registro ? tipoDeEvento(registro) : null) ?? (tipoInicial && disponibles.some((t) => t.id === tipoInicial) ? tipoInicial : disponibles[0]?.id) ?? 'observacion';
   const [tipoId, setTipoId] = useState<TipoId>(inicial);
-  const t: TipoDef = TIPO[tipoId];
   const [date, setDate] = useState(str(registro?.date) || todayIso());
   const [ids, setIds] = useState<string[]>(registro ? [str(registro.student_id)] : (studentIds ?? []));
-  const [values, setValues] = useState<Record<string, string>>(() => (registro ? valoresDe(registro, t) : {}));
+  const [values, setValues] = useState<Record<string, string>>(() => (registro ? { ...valoresDe(registro, TIPO[inicial]), falta: str((registro.details as Record<string, unknown> | undefined)?.falta) } : {}));
+  const conf0 = useTables(['libro_config']);
+  // La falta se elige del reglamento (Configuración → Faltas y plazos). Sin listado, el campo no aparece.
+  const t: TipoDef = useMemo(() => {
+    const base = TIPO[tipoId];
+    if (tipoId !== 'anotacion_neg' && tipoId !== 'suspension') return base;
+    const textos = faltasDe(conf0.data.libro_config).map(textoFalta);
+    if (values.falta && !textos.includes(values.falta)) textos.unshift(values.falta);
+    return textos.length ? { ...base, campos: [{ key: 'falta', label: 'Falta del reglamento', type: 'select', target: 'details', options: textos.map((x) => ({ value: x, label: x })) }, ...base.campos] } : base;
+  }, [tipoId, conf0.data.libro_config, values.falta]);
   const [acuerdos, setAcuerdos] = useState<AcuerdoBorrador[]>([]);
   const [sensible, setSensible] = useState<boolean | null>(registro ? str(registro.confidentiality) !== 'normal' && str(registro.confidentiality) !== '' : null);
   const [nivel, setNivel] = useState<'area' | 'restricted'>(registro && registro.confidentiality === 'restricted' ? 'restricted' : 'area');

@@ -57,7 +57,21 @@ function year(v: unknown): number {
   return v as number;
 }
 
-export function preparePlanTask(d: Record<string, unknown>): Record<string, unknown> {
+/** Enlaces que respaldan la tarea (acta, lista, fotos en Drive): `[{ titulo, url }]`, solo https. */
+function evidencias(v: unknown): { titulo: string; url: string }[] {
+  const field = 'evidencias';
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 20) throw validation('evidencias inválido (máximo 20)', { field });
+  return v.map((x) => {
+    const e = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    const url = text(e, 'url', 1000, true);
+    if (!/^https:\/\/[^\s"'<>]+$/.test(url)) throw validation('El enlace de la evidencia debe empezar con https://', { field });
+    return { titulo: text(e, 'titulo', 200, true), url };
+  });
+}
+
+/** `vigente`: la tarea guardada. Una página anterior a API_CORE 0.16.0 no envía `evidencias`; no debe borrarlas. */
+export function preparePlanTask(d: Record<string, unknown>, vigente?: () => Record<string, unknown> | undefined): Record<string, unknown> {
   const anio = year(d.anio);
   const title = text(d, 'title', 220, true);
   const out = {
@@ -86,6 +100,7 @@ export function preparePlanTask(d: Record<string, unknown>): Record<string, unkn
     expected: text(d, 'expected', 4000),
     total: count(d, 'total'),
     count: count(d, 'count'),
+    evidencias: evidencias(d.evidencias === undefined ? vigente?.()?.evidencias : d.evidencias),
   };
   if (out.date_start > out.date_end) throw validation('La fecha final debe ser igual o posterior al inicio', { field: 'date_end' });
   if (!out.date_start.startsWith(String(anio)) || !out.date_end.startsWith(String(anio))) throw validation(`Las fechas deben ser de ${anio}`, { field: 'date_start' });

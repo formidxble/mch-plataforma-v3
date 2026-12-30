@@ -7,7 +7,7 @@ import type { MutateOp, Rec } from './sync';
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
-export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables' | 'calendario' | 'evaluaciones';
+export type ClaveConfig = 'plantillas_cartas' | 'plantillas_correos' | 'firmantes' | 'metas_entrevistas' | 'normativas' | 'traspaso' | 'catalogo_prebasica' | 'variables' | 'calendario' | 'evaluaciones' | 'faltas';
 
 export const configDe = (list: Rec[] | undefined, clave: ClaveConfig): Rec | undefined => (list ?? []).find((r) => r.id === `lcf_${clave}`);
 
@@ -98,4 +98,65 @@ export function contextoNormativo(list: Rec[] | undefined, max = 2500): string {
     out += t;
   }
   return out;
+}
+
+// ---------- Faltas y medidas del reglamento interno, y plazos de los casos ----------
+
+export const GRAVEDADES = [
+  { value: 'leve', label: 'Leve' },
+  { value: 'grave', label: 'Grave' },
+  { value: 'gravisima', label: 'Gravísima' },
+] as const;
+export type Gravedad = (typeof GRAVEDADES)[number]['value'];
+const esGravedad = (v: unknown): v is Gravedad => GRAVEDADES.some((g) => g.value === v);
+
+export interface Falta {
+  id: string;
+  nombre: string;
+  gravedad: Gravedad;
+  /** Medidas que el reglamento contempla para esa falta. */
+  medidas: string[];
+}
+
+export function faltasDe(list: Rec[] | undefined): Falta[] {
+  const orden = (f: Falta) => GRAVEDADES.findIndex((g) => g.value === f.gravedad);
+  return arr(configDe(list, 'faltas')?.faltas)
+    .map((f) => ({ id: s(f.id), nombre: s(f.nombre), gravedad: esGravedad(f.gravedad) ? f.gravedad : ('leve' as const), medidas: Array.isArray(f.medidas) ? f.medidas.map(s).filter(Boolean) : [] }))
+    .filter((f) => f.id && f.nombre)
+    .sort((a, b) => orden(a) - orden(b) || a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+/** Así queda escrita en el registro o caso: si el reglamento cambia después, lo ya registrado no se altera. */
+export const textoFalta = (f: Falta) => `${GRAVEDADES.find((g) => g.value === f.gravedad)!.label} · ${f.nombre}`;
+
+export interface PlazosConvivencia {
+  /** Meses para terminar la investigación. */
+  investigacion_meses: number;
+  /** Máximo de días hábiles de una suspensión de resguardo. */
+  suspension_dias: number;
+}
+export const PLAZOS_BASE: PlazosConvivencia = { investigacion_meses: 2, suspension_dias: 15 };
+export const LIMITES_PLAZOS = { investigacion_meses: { min: 1, max: 12 }, suspension_dias: { min: 1, max: 60 } } as const;
+
+export function plazosConvivencia(list: Rec[] | undefined): PlazosConvivencia {
+  const p = configDe(list, 'faltas')?.plazos as Record<string, unknown> | undefined;
+  const num = (k: keyof PlazosConvivencia) => {
+    const v = p?.[k];
+    return typeof v === 'number' && Number.isInteger(v) && v >= LIMITES_PLAZOS[k].min && v <= LIMITES_PLAZOS[k].max ? v : PLAZOS_BASE[k];
+  };
+  return { investigacion_meses: num('investigacion_meses'), suspension_dias: num('suspension_dias') };
+}
+
+/** Lista pegada desde el reglamento: una falta por línea, `gravedad; falta; medida | medida`. */
+export function leerFaltas(texto: string, makeId: () => string): { faltas: Falta[]; errores: string[] } {
+  const faltas: Falta[] = [];
+  const errores: string[] = [];
+  texto.split(/\r?\n/).forEach((linea, i) => {
+    if (!linea.trim()) return;
+    const [g = '', nombre = '', medidas = ''] = linea.split(linea.includes('\t') ? '\t' : ';').map((x) => x.trim());
+    const gravedad = g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (!esGravedad(gravedad) || !nombre) errores.push(`Línea ${i + 1}: ${nombre ? 'la gravedad debe ser leve, grave o gravísima' : 'falta el nombre'}.`);
+    else faltas.push({ id: makeId(), nombre: nombre.slice(0, 200), gravedad, medidas: medidas.split('|').map((m) => m.trim()).filter(Boolean) });
+  });
+  return { faltas, errores };
 }

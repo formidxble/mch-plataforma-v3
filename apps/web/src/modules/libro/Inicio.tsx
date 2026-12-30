@@ -22,6 +22,7 @@ import { Enfermeria } from './Registrar';
 
 /** Secciones de la ficha de traspaso que la persona tiene pendientes. */
 const AvisoTraspaso = lazy(() => import('./areas/traspaso/AvisoTraspaso'));
+const CasosEnMano = lazy(() => import('./areas/casos/EnMano'));
 
 export function Inicio() {
   const { user } = useApp();
@@ -72,6 +73,7 @@ function Hola() {
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
       <Suspense fallback={null}>
         <AvisoTraspaso />
+        <CasosEnMano />
       </Suspense>
       <div className="lib-kpis">
         <div className="lib-card lib-kpi">
