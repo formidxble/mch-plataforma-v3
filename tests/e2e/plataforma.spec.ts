@@ -676,7 +676,7 @@ test.describe('trayectorias SIMCE', () => {
 });
 
 test.describe('calendario de evaluaciones', () => {
-  test('el docente agenda una evaluación con OA y se advierte la carga del día', async ({ page, login, backend }) => {
+  test('UTP agenda una excepción con OA y se advierte la carga del día', async ({ page, login, backend }) => {
     const { today } = todayParts();
     // Primer día hábil del mes en curso (la cuadrícula es de lunes a viernes).
     const day = [...Array(7).keys()].map((i) => i + 1).find((d) => {
@@ -685,17 +685,18 @@ test.describe('calendario de evaluaciones', () => {
     })!;
     const date = `${today.slice(0, 8)}${String(day).padStart(2, '0')}`;
     backend.seed('DB_LIBRO', 'evaluations', [
-      { id: 'evl_lenguaje', date, course_id: 'crs_1a', asignatura: 'lenguaje-y-comunicacion', tipo: 'prueba', titulo: 'Comprensión lectora', author_id: 'usr_utp' },
-      { id: 'evl_ciencias', date, course_id: 'crs_1a', asignatura: 'ciencias-naturales', tipo: 'trabajo', titulo: 'Maqueta de animales', author_id: 'usr_utp' },
+      { id: 'evl_lenguaje', date, course_id: 'crs_1a', asignatura: 'lenguaje-y-comunicacion', tipo: 'prueba', titulo: 'Comprensión lectora', author_id: 'usr_docente' },
+      { id: 'evl_ciencias', date, course_id: 'crs_1a', asignatura: 'ciencias-naturales', tipo: 'trabajo', titulo: 'Maqueta de animales', author_id: 'usr_docente' },
     ]);
-    await login('docente');
+    await login('utp');
     await goTo(page, 'Calendario Evaluaciones');
     await page.getByRole('tab', { name: 'Calendario' }).click();
     await expect(page.getByRole('cell', { name: `${day}: 2 evaluaciones` })).toBeVisible();
     await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toHaveCount(0);
 
     await page.getByLabel('Fecha', { exact: true }).fill(date);
-    await expect(page.getByText('Ese día el curso ya tiene 2 evaluaciones sumativas. Considere otra fecha.')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
+    await expect(page.getByText(/Ese día el curso ya tiene 2 evaluaciones sumativas \(máximo 2\)\. Puede guardarla igual, como excepción de UTP\./)).toBeVisible();
     await page.getByRole('combobox', { name: 'Asignatura', exact: true }).selectOption({ label: 'Matemática' });
     await page.getByLabel('Título / OA evaluado').fill('Prueba de números');
     await page.getByText(/^Vincular Objetivos de Aprendizaje/).click();
@@ -705,15 +706,8 @@ test.describe('calendario de evaluaciones', () => {
     await expect(page.getByRole('cell', { name: `${day}: 3 evaluaciones` })).toBeVisible();
     await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toBeVisible();
     const saved = backend.rows('DB_LIBRO', 'evaluations').find((e) => e.titulo === 'Prueba de números');
-    expect(saved).toMatchObject({ date, course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', author_id: 'usr_docente' });
+    expect(saved).toMatchObject({ date, course_id: 'crs_1a', asignatura: 'matematica', tipo: 'prueba', author_id: 'usr_utp' });
     expect(saved!.oas).toHaveLength(1);
-    await page.getByRole('tab', { name: 'Lista' }).click();
-
-    // La evaluación de otra persona se ve sin poder editarla.
-    await page.getByRole('button', { name: 'Maqueta de animales', exact: true }).click();
-    const ajena = page.getByRole('dialog', { name: 'Maqueta de animales' });
-    await expect(ajena.getByText('Trabajo / proyecto')).toBeVisible();
-    await expect(ajena.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
   });
 });
 

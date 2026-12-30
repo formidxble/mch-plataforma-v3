@@ -133,6 +133,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   entrega: FilePenLine,
   // Clases y Material (mismos íconos que la plataforma publicada)
   miplan: ClipboardList,
+  cronograma: ChartGantt,
   mevaluaciones: CalendarDays,
   ciclos: Layers,
   ciclo: BookOpen,

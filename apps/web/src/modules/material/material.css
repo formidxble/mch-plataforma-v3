@@ -3582,3 +3582,116 @@ i.gapdot {
     grid-template-columns: 1fr;
   }
 }
+
+/* Calendario Evaluaciones: días bloqueados y evaluaciones que quedaron en uno. */
+.mt-eva-bloq {
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mt-eva-bloq svg {
+  vertical-align: -1px;
+}
+.eva-day.bloqueado {
+  background: repeating-linear-gradient(135deg, #f8fafc 0 6px, #eef2f7 6px 12px);
+}
+.eva-bloqueo {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Cronograma anual */
+.mt-cro-filtros {
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.mt-cro-filtros .mt-form-grid {
+  width: 100%;
+}
+.mt-cro-volver {
+  margin-bottom: 10px;
+}
+.mt-table.mt-cro {
+  min-width: 860px;
+}
+.mt-cro tbody th {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: #fff;
+  min-width: 190px;
+}
+.mt-cro tbody td {
+  vertical-align: middle;
+}
+.mt-cro .mt-cro-mes {
+  width: 46px;
+  padding: 4px 2px;
+  text-align: center;
+}
+.mt-cro td.mt-cro-mes.on {
+  color: var(--navy);
+}
+.mt-page .mt-cro-mes button {
+  width: 100%;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: #fff;
+  box-shadow: none;
+  cursor: pointer;
+}
+.mt-page .mt-cro-mes button:hover {
+  border-color: var(--navy-2);
+  background: #eef2f8;
+}
+.mt-page .mt-cro-mes button[aria-pressed='true'] {
+  background: var(--navy);
+  border-color: var(--navy);
+}
+.mt-page .mt-cro-num {
+  width: 74px;
+  text-align: right;
+}
+.mt-cro-pie {
+  margin-top: 12px;
+}
+.mt-cro-marca {
+  display: none;
+}
+.mt-cro thead th,
+.mt-cro tbody th {
+  vertical-align: middle;
+}
+@media (max-width: 760px) {
+  .mt-cro tbody th {
+    min-width: 130px;
+  }
+}
+@media print {
+  .mt-table.mt-cro {
+    min-width: 0;
+  }
+  .mt-page:has(.print-doc) .mt-head {
+    display: none;
+  }
+  .mt-cro-marca {
+    display: inline;
+  }
+  .mt-page .mt-cro input {
+    background: none;
+    border: 0;
+    color: #000;
+    padding: 0;
+  }
+}
