@@ -23,7 +23,7 @@
 }
 .act .page-head p {
   font-size: 14px;
-  color: #475569;
+  color: var(--muted);
 }
 .act .page-actions {
   align-items: center;
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 6px;
   margin: 6px 0 4px;
-  color: #475569;
+  color: var(--muted);
   font-size: 14px;
   text-decoration: none;
 }
@@ -140,9 +140,9 @@ dialog.modal button.btn.danger {
 }
 .act button.pill.on,
 .act button.pill.on:hover:not(:disabled) {
-  background: var(--navy);
+  background: var(--sel);
   border-color: var(--navy);
-  color: #fff;
+  color: var(--navy);
 }
 .act .pill i {
   font-style: normal;
@@ -154,7 +154,7 @@ dialog.modal button.btn.danger {
   text-align: center;
 }
 .act .pill.on i {
-  background: rgba(255, 255, 255, 0.22);
+  background: none;
 }
 .act .dot {
   width: 9px;
@@ -208,7 +208,7 @@ dialog.modal button.btn.danger {
   flex-wrap: wrap;
   margin: 2px 4px 14px;
   font-size: 14px;
-  color: #475569;
+  color: var(--muted);
 }
 .act .pfil label {
   display: inline-flex;
@@ -267,7 +267,7 @@ dialog.modal button.btn.danger {
   position: sticky;
   z-index: 3;
   background: #fff;
-  color: #64748b;
+  color: var(--muted);
   font-weight: 500;
 }
 .gtab thead tr:first-child th {
@@ -297,7 +297,7 @@ dialog.modal button.btn.danger {
   vertical-align: bottom;
   padding-bottom: 6px;
   font-size: 12px;
-  color: #475569;
+  color: var(--muted);
 }
 .gm {
   text-align: left;
@@ -380,7 +380,7 @@ dialog.modal button.btn.danger {
   text-overflow: ellipsis;
 }
 .gtit small {
-  color: #64748b;
+  color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -472,7 +472,7 @@ dialog.modal button.btn.danger {
   background: var(--a-pink);
 }
 .gh-row .gl small {
-  color: #64748b;
+  color: var(--muted);
   font-size: 11px;
 }
 .gh-row td {
@@ -498,7 +498,7 @@ dialog.modal button.btn.danger {
 .gvac {
   padding: 28px !important;
   text-align: center;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 .act .legend {
@@ -507,7 +507,7 @@ dialog.modal button.btn.danger {
   align-items: center;
   gap: 6px 8px;
   font-size: 13px;
-  color: #64748b;
+  color: var(--muted);
   margin: 14px 6px 16px;
 }
 .act .legend .gb.demo {
@@ -540,7 +540,7 @@ dialog.modal button.btn.danger {
   border-color: var(--line);
 }
 .hitos-list small {
-  color: #64748b;
+  color: var(--muted);
   font-weight: 400;
 }
 
@@ -567,11 +567,11 @@ dialog.modal button.btn.danger {
 .tf-form .tf-l {
   font-size: 13px;
   font-weight: 500;
-  color: #475569;
+  color: var(--muted);
 }
 .tf-form .tf-hint {
   font-size: 12px;
-  color: #64748b;
+  color: var(--muted);
 }
 .tf-form .pchk.tf-fld {
   flex-direction: row;
@@ -583,7 +583,7 @@ dialog.modal button.btn.danger {
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--soft);
-  color: #475569;
+  color: var(--muted);
   font-size: 13px;
 }
 .seg-act {
@@ -612,8 +612,8 @@ dialog.modal button.btn.danger {
 }
 .seg-act button.on,
 .seg-act button.on:hover:not(:disabled) {
-  background: var(--navy);
-  color: #fff;
+  background: var(--sel);
+  color: var(--navy);
 }
 .tf-foot {
   display: flex;
@@ -792,7 +792,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   cursor: cell;
 }
 .cal5-d.out {
-  background: #f8fafc;
+  background: var(--soft);
 }
 .cal5-d.out .cal5-n,
 .cal5-d.out .lic-chip {
@@ -961,7 +961,7 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .adm-tbl tr.cero th,
 .adm-tbl tr.cero td {
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--muted));
   font-weight: 500;
 }
 .lic-tbl tr.can {
@@ -969,7 +969,7 @@ dialog.modal:has(.tf-form) .tf-foot {
 }
 .lic-tbl tr.can:hover th,
 .lic-tbl tr.can:hover td {
-  background: #f8fafc;
+  background: var(--soft);
 }
 .tbl-note {
   margin: 12px 0 0;
@@ -1048,7 +1048,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--soft);
 }
 .lic-ficha .stat b {
   display: block;
@@ -1112,7 +1112,7 @@ dialog.modal:has(.tf-form) .tf-foot {
   cursor: pointer;
 }
 .adm-tbl.dt tr.can:hover td {
-  background: #f8fafc;
+  background: var(--soft);
 }
 .adm-tbl.dt td.clip {
   max-width: 420px;
@@ -1377,7 +1377,7 @@ button.side-pend:hover:not(:disabled) {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--navy);
+  color: var(--ink);
 }
 .pend-list .cnt {
   padding: 1px 8px;
@@ -1510,4 +1510,11 @@ button.pend-i.k-c {
   .lic-ficha {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
+.side-foot .side-pend {
+  background: var(--warn-bg) !important;
+  color: var(--warn) !important;
+  border-color: var(--warn-bd) !important;
 }

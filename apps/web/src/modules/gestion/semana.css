@@ -20,11 +20,11 @@
 }
 .phead h1 {
   margin: 0;
-  font-size: 24px;
-  font-weight: 650;
   line-height: 1.15;
-  color: var(--navy);
-  letter-spacing: -0.025em;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.02em;
 }
 .phead .sub {
   margin: 4px 0 0;
@@ -148,9 +148,10 @@
 
 /* ---------- Grilla de la semana ---------- */
 .card.semana {
-  padding: 0;
   overflow: hidden;
-  border-radius: 14px;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 0 !important;
 }
 .card.semana.editing {
   border: 2px solid var(--gold);
@@ -175,8 +176,8 @@ button.wk-d:hover:not(:disabled) {
   align-items: baseline;
   justify-content: flex-start;
   gap: 2px 8px;
-  min-height: 52px;
-  padding: 14px 12px;
+  min-height: 38px;
+  padding: 8px 10px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -195,9 +196,9 @@ button.wk-d:hover:not(:disabled) {
   background: var(--soft);
 }
 .wk-d b {
-  font-size: 17px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--navy);
+  color: var(--ink);
 }
 .wk-d span {
   font-size: 13px;
@@ -211,29 +212,29 @@ button.wk-d:hover:not(:disabled) {
 }
 .wk-d.today,
 button.wk-d.today:hover:not(:disabled) {
-  background: var(--gold);
+  background: var(--sel);
 }
 .wk-d.today b,
 .wk-d.today span {
-  color: var(--navy);
+  color: var(--ink);
 }
 .secbar {
   grid-column: 1 / -1;
-  padding: 3px 12px;
-  background: #f3f6fa;
-  color: var(--navy-2);
-  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  border-left: 3px solid var(--gold);
+  background: var(--bg);
+  border-left: 0;
+  color: var(--muted);
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+  padding: 6px 12px 4px;
 }
 .wk2 .wk-cell {
   position: relative;
-  min-height: 90px;
-  padding: 8px 8px 34px;
+  min-height: 60px;
+  padding: 5px 5px 26px;
 }
 .wk2 .wk-cell.fila-info {
   min-height: 0;
@@ -290,8 +291,8 @@ button.add:hover:not(:disabled),
 
 /* ---------- Tarjetas ---------- */
 .semana .ev.grp {
-  padding: 8px 12px;
   word-break: break-word;
+  padding: 4px 8px;
 }
 .semana .ev.grp .gt {
   margin-bottom: 3px;
@@ -301,7 +302,7 @@ button.add:hover:not(:disabled),
   display: block;
   width: 100%;
   text-align: left;
-  color: var(--tx);
+  color: var(--muted);
 }
 .ev.grp.lst .gl {
   padding: 2px 0;
@@ -579,21 +580,27 @@ button.pill:hover:not(:disabled) {
 }
 .pill.on,
 button.pill.on:hover:not(:disabled) {
-  background: var(--navy);
+  background: var(--sel);
   border-color: var(--navy);
-  color: #fff;
+  color: var(--navy);
 }
 .pill i {
-  min-width: 20px;
-  padding: 1px 7px;
   border-radius: 99px;
-  background: rgba(0, 0, 0, 0.08);
   font-size: 11px;
   font-style: normal;
   text-align: center;
+  background: none;
+  color: inherit;
+  opacity: .75;
+  padding: 0;
+  min-width: 0;
 }
 .pill.on i {
-  background: rgba(255, 255, 255, 0.22);
+  background: none;
+  color: inherit;
+  opacity: .75;
+  padding: 0;
+  min-width: 0;
 }
 .pills .sep {
   flex: none;
@@ -603,9 +610,10 @@ button.pill.on:hover:not(:disabled) {
   background: var(--line-strong);
 }
 .cal-pg .card.nopad {
-  padding: 0;
   overflow: hidden;
-  border-radius: 14px;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 0 !important;
 }
 .cal {
   display: grid;
@@ -613,13 +621,13 @@ button.pill.on:hover:not(:disabled) {
 }
 .cal-h {
   padding: 10px;
-  background: #f3f6fa;
   border-bottom: 1px solid var(--line);
-  color: var(--navy-2);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  background: var(--bg);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
 }
 .cal-d {
   min-height: 124px;
@@ -662,9 +670,9 @@ button.pill.on:hover:not(:disabled) {
   font-style: normal;
 }
 .cal-d.today .cal-n span {
-  background: var(--gold);
-  color: var(--navy);
   font-weight: 700;
+  background: var(--navy);
+  color: #fff;
 }
 .cal-n .tag {
   font-style: normal;
@@ -672,9 +680,10 @@ button.pill.on:hover:not(:disabled) {
   font-size: 11.5px;
 }
 .tag.blue {
-  background: #e3eaf7;
-  color: var(--navy);
   border: 1px solid #c9d6ee;
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
 }
 .cal .ev {
   --bg: #e1eafa;
@@ -682,13 +691,14 @@ button.pill.on:hover:not(:disabled) {
   --tx: #18346e;
   margin: 0 0 4px;
   padding: 4px 7px;
-  border-radius: 8px;
   border-left: 3px solid var(--bd);
-  background: var(--bg);
-  color: var(--tx);
   font-size: 12px;
   line-height: 1.25;
   cursor: pointer;
+  background: var(--ev-bg,#fff) !important;
+  color: var(--ink) !important;
+  border-left-width: 3px;
+  border-radius: 3px;
 }
 .cal .ev b {
   font-weight: 500;
@@ -757,7 +767,7 @@ button.pill.on:hover:not(:disabled) {
 .fld-l {
   font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--ink);
 }
 .fld-h {
   font-size: 12px;
@@ -774,7 +784,7 @@ button.pill.on:hover:not(:disabled) {
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--soft);
+  background: none;
 }
 .seg label {
   flex: 1;
@@ -798,8 +808,8 @@ button.pill.on:hover:not(:disabled) {
   cursor: pointer;
 }
 .seg input:checked + span {
-  background: var(--navy);
-  color: #fff;
+  background: var(--sel);
+  color: var(--navy);
 }
 .seg input:focus-visible + span {
   outline: 2px solid var(--navy-2);
@@ -843,7 +853,7 @@ button.lnk-hor:hover:not(:disabled) {
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #f8fafc;
+  background: var(--soft);
 }
 .dhead b {
   display: block;
@@ -925,8 +935,8 @@ button.lnk-hor:hover:not(:disabled) {
 }
 .ph-seg button.on,
 .ph-seg button.on:hover:not(:disabled) {
-  background: var(--navy);
-  color: #fff;
+  background: var(--sel);
+  color: var(--navy);
 }
 .ph-wrap {
   overflow-x: auto;
@@ -1151,4 +1161,112 @@ button.lnk-hor:hover:not(:disabled) {
   align-self: center;
   margin-left: auto;
   white-space: nowrap;
+}
+
+/* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
+.cal-d.we {
+  background: var(--bg);
+}
+.ev .det b {
+  color: var(--ink);
+}
+.card.nopad,
+.page>.card.semana {
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 0 !important;
+}
+
+/* Semana en pantalla: una línea por actividad; el color de la sección queda en la marca lateral. */
+.semana .ev.grp {
+  margin-bottom: 3px;
+  padding: 1px 0 1px 6px;
+  border-left-width: 2px;
+}
+.semana .ev.grp .gt {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.semana .ev.grp.lst .gt {
+  color: var(--muted);
+  font-weight: 600;
+}
+.semana .ev.evs {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 0 4px;
+}
+.semana .ev.evs > * {
+  grid-column: 2;
+}
+.semana .ev.evs > .evt {
+  grid-column: 1 / -1;
+}
+.semana .ev.evs .gl {
+  display: contents;
+}
+.semana .ev.evs .gt {
+  grid-row: 1;
+}
+.semana .ev.evs .gl b {
+  grid-area: 1 / 1;
+}
+.semana .ev.evs .gl .lug {
+  grid-area: 2 / 2;
+  font-size: 11px;
+  opacity: 1;
+}
+.semana .ev.grp .gl b {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.semana .h-fin {
+  display: none;
+}
+.semana .ev.evs .lug,
+.semana .ev.grp.lst .gl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.semana .ev.evs:focus .lug,
+.semana .ev.grp.lst .gl:focus {
+  white-space: normal;
+}
+.semana .ev.grp.lst .gl,
+.semana .ev.grp.lst button.gl.fija {
+  padding: 1px 0;
+  border: 0;
+  font-size: 12px;
+  color: var(--ink);
+}
+.semana details.det > summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--navy);
+}
+.semana .det {
+  margin: 0;
+  font-size: 11.5px;
+}
+.semana button.add {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  bottom: 3px;
+}
+@media (max-width: 900px) {
+  .semana button.add {
+    width: 36px;
+    height: 36px;
+  }
+  .semana .ev.evs.clic,
+  .semana button.gl.fija {
+    min-height: 32px;
+  }
 }

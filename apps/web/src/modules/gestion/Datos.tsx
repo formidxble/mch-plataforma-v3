@@ -185,7 +185,7 @@ export function Datos({ inicial }: { inicial?: Tab }) {
     <section className="page act tram-page datos-page">
       <header className="page-head">
         <div>
-          <h1>Configuración</h1>
+          <h1>Datos y nóminas</h1>
           <p className="muted">{tab === 'datos' ? 'Datos, respaldo y conexión con Google Workspace' : tab === 'preparar' ? `Semanas lectivas y actividades permanentes de ${info.activeYear}` : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}</p>
         </div>
         <div className="row">

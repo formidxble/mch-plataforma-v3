@@ -8,6 +8,7 @@
  * Orden: prioridad por perfil (configurable; por defecto PIE → Convivencia → Docentes), luego quien
  * tenga menos coberturas ese día y luego por nombre.
  */
+import { inJornada } from '../../shared/jornada';
 import type { HeadlessRecord } from '../../shared/sheets_engine';
 
 export const DEFAULT_COVERAGE_PRIORITY = ['pie', 'convivencia', 'docente'];
@@ -16,6 +17,8 @@ export interface CoverageInput {
   /** `YYYY-MM-DD`. */
   date: string;
   absentUserId: string;
+  jornada?: unknown;
+  suspensions?: HeadlessRecord[];
   users: HeadlessRecord[];
   blocks: HeadlessRecord[];
   absences: HeadlessRecord[];
@@ -140,6 +143,8 @@ export function coverageCandidates(input: CoverageInput): BlockCoverage[] {
   const nameOf = (u: HeadlessRecord) => `${str(u.nombres)} ${str(u.apellidos)}`.trim() || str(u.email);
 
   return effectiveBlocks(input.absentUserId)
+    .filter((b) => (!b.type || b.type === 'clase') && inJornada(input.jornada, b.start, b.end))
+    .filter((b) => !input.suspensions?.some((x) => absenceCovers(x, input.date) && Array.isArray(x.courses) && x.courses.includes(b.course_id) && inJornada(x.jornada, b.start, b.end)))
     .map((b) => ({ b, start: minutes(b.start), end: minutes(b.end) }))
     .filter((x): x is { b: HeadlessRecord; start: number; end: number } => x.start !== null && x.end !== null && x.start < x.end)
     .sort((x, y) => x.start - y.start)

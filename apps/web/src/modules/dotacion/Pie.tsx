@@ -28,6 +28,7 @@ export function Pie() {
   const s = useStaffing();
   const { plan, assignments } = s;
   const [tab, setTab] = useState('cursos');
+  const [diferencias, setDiferencias] = useState(false);
   const [newPie, setNewPie] = useState(false);
   const [editTeacher, setEditTeacher] = useState<Rec | null>(null);
   const [assign, setAssign] = useState<PieRow | null>(null);
@@ -112,6 +113,7 @@ export function Pie() {
             <p className="m-empty">Agregue los cursos del año en «Cursos, sedes y bloques».</p>
           ) : (
             <div className="m-table-wrap">
+              <label><input type="checkbox" checked={diferencias} onChange={(e) => setDiferencias(e.target.checked)} /> Solo diferencias con la regla o las horas asignadas</label>
               <table className="m-table m-table--dense m-pie">
                 <thead>
                   <tr>
@@ -139,10 +141,13 @@ export function Pie() {
                 <tbody>
                   {T.rows.map((f) => {
                     const falta = f.ped - f.asignadas;
+                    const ajuste = f.data.base != null || f.data.h_neet != null;
+                    if (diferencias && !falta && f.base === f.baseRegla && f.hNeet === f.hNeetRegla) return null;
                     return (
                       <tr key={f.curso.id} className={f.activo ? '' : 'is-muted'}>
                         <td>
                           <strong>{f.curso.nombre}</strong>
+                          {ajuste ? <button className="m-btn m-btn--sm" title="Quitar los ajustes manuales de base y horas NEET" onClick={() => void setCourse(f.curso.id, { base: undefined, h_neet: undefined })}>Volver al cálculo automático</button> : null}
                         </td>
                         <td>
                           <input type="checkbox" aria-label={`${f.curso.nombre}: curso con PIE`} checked={f.activo} onChange={(e) => void setCourse(f.curso.id, { activo: e.target.checked })} />
@@ -299,10 +304,13 @@ function JecComparison({ plan, totals }: { plan: PlanConfig; totals: ReturnType<
 
 /** Campo numérico que guarda al salir (no en cada tecla). */
 function NumInput({ label, value, onSave }: { label: string; value: number | undefined | null; onSave: (v: number | undefined) => unknown }) {
+  const [error, setError] = useState('');
   const shown = value === undefined || value === null ? '' : String(value);
   return (
+    <span>
     <input
       key={shown}
+      onInput={() => setError('')}
       className="m-input m-input--sm m-input--num"
       type="number"
       min={0}
@@ -312,11 +320,18 @@ function NumInput({ label, value, onSave }: { label: string; value: number | und
       onBlur={(e) => {
         const t = e.target.value.trim();
         const v = t === '' ? undefined : Number(t);
-        if (t === shown || (v !== undefined && (!Number.isFinite(v) || v < 0))) return;
+        if (e.target.validity.badInput || (v !== undefined && (!Number.isFinite(v) || v < 0))) {
+          e.target.value = shown;
+          setError(`Valor rechazado. Ingrese un número no negativo. Valor vigente: ${shown || 'sin definir'}.`);
+          return;
+        }
+        if (t === shown) return;
         void onSave(v);
       }}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
     />
+    {error ? <small role="alert" className="error-text">{error}</small> : null}
+    </span>
   );
 }
 

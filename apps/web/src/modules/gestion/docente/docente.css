@@ -313,7 +313,7 @@
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #f8fafc;
+  background: var(--soft);
   color: var(--navy);
   font-size: 12px;
 }
@@ -520,3 +520,10 @@
 .dc-apoyos summary { cursor: pointer; color: var(--info); padding: 4px 0; }
 .dc-apoyos ul { margin: 4px 0; padding-left: 16px; }
 .dc-apoyos ul ul { color: var(--muted); }
+
+/* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
+.dc-grid h3 {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+}

@@ -249,7 +249,10 @@ function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Re
     .split(/[,\s]+/)
     .map((x) => x.trim())
     .filter(Boolean);
-  const badDates = excluded.filter((x) => !DATE_RE.test(x));
+  const badDates = excluded.filter((x) => {
+    const day = new Date(x + 'T12:00:00Z');
+    return !DATE_RE.test(x) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== x;
+  });
   const errors = {
     title: !f.title.trim() ? 'Obligatorio' : undefined,
     end: !(toMin(f.start) < toMin(f.end)) ? 'Debe ser posterior al inicio' : undefined,
@@ -368,6 +371,11 @@ function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Re
           />
         </label>
         <TextInput label="Semanas en que no se hace (fechas AAAA-MM-DD, separadas por coma)" value={f.excluded} onChange={set('excluded')} placeholder="Ej.: 2026-12-16" error={errors.excluded} />
+        <div className="row wrap">
+          {[...new Set(excluded)].sort().map((d) => (
+            <button type="button" key={d} className="btn sm" aria-label={`Quitar excepción ${d}`} onClick={() => set('excluded')(excluded.filter((x) => x !== d).join(', '))}>{d} ×</button>
+          ))}
+        </div>
         <div className="field mat-parts">
           <label>Participantes ({participants.length})</label>
           {participants.length ? (

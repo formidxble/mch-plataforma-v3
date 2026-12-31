@@ -7,6 +7,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { fileKind } from '../../lib/banco';
 import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
+import { onLogout } from '../../lib/vista';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
@@ -22,6 +23,9 @@ const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undef
 const fmt = (n: number) => n.toLocaleString('es-CL');
 const STATUS_LABEL: Record<string, string> = { pendiente: 'Por revisar', archivado: 'Archivado', cuarentena: 'Cuarentena' };
 
+let vistaBuscador: 'cards' | 'table' = 'table';
+onLogout(() => { vistaBuscador = 'table'; });
+
 export function Buscador() {
   const { user } = useApp();
   const data = useBanco();
@@ -30,7 +34,11 @@ export function Buscador() {
   const canPropose = can(user, 'material.plan_edit') || curator;
   const plan = usePlan();
   const togglePlan = usePlanToggle(data);
-  const [view, setView] = useState<'cards' | 'table'>('cards');
+  const [view, cambiarVista] = useState<'cards' | 'table'>(vistaBuscador);
+  const setView = (v: 'cards' | 'table') => {
+    vistaBuscador = v;
+    cambiarVista(v);
+  };
   const [f, setF] = useState<BoardFilters>({ ...EMPTY_BOARD_FILTERS });
   const [ciclo, setCiclo] = useState('');
   const [curso, setCurso] = useState('');
@@ -42,6 +50,7 @@ export function Buscador() {
   const [preview, setPreview] = useState<{ m: Rec; versions: Rec[] } | null>(null);
   const [relocating, setRelocating] = useState<Rec | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [anterior, setAnterior] = useState<{ ciclo: string; curso: string; asig: string; unidad: string; mine: boolean; f: BoardFilters } | null>(null);
   const q = useDeferredValue(f.q);
   const pageSize = view === 'cards' ? 24 : 35;
 
@@ -179,6 +188,27 @@ export function Buscador() {
               </label>
             ) : null}
           </div>
+        ) : null}
+        {anterior ? (
+          <button className="mt-btn sm" onClick={() => reset(() => {
+            setCiclo(anterior.ciclo);
+            setCurso(anterior.curso);
+            setAsig(anterior.asig);
+            setUnidad(anterior.unidad);
+            setMine(anterior.mine);
+            setF(anterior.f);
+            setAnterior(null);
+          })}>Volver a los filtros anteriores</button>
+        ) : !items.length && (mine || ciclo || curso || asig || unidad || f.oa || f.tipo || f.origen || f.anio) ? (
+          <button className="mt-btn sm" onClick={() => reset(() => {
+            setAnterior({ ciclo, curso, asig, unidad, mine, f });
+            setCiclo('');
+            setCurso('');
+            setAsig('');
+            setUnidad('');
+            setMine(false);
+            setF({ ...EMPTY_BOARD_FILTERS, q: f.q });
+          })}>Buscar en todo el banco</button>
         ) : null}
         <div className="mt-summary tabular">
           <strong>{fmt(grouped.length)}</strong> {f.agrupar ? 'materiales únicos' : 'archivos'} encontrados

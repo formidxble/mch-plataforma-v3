@@ -337,9 +337,9 @@ export function Asistencia({ courseId, students, attendance }: { courseId: strin
                 {days.map((d) => {
                   const v = st(s.id, d);
                   return (
-                    <td key={d} className={`st-${v || 'p'}`}>
+                    <td key={d} className={`st-${v || 'vacio'}`}>
                       {editable ? (
-                        <button className="cell" onClick={() => cycle(s.id, d)} aria-label={`Día ${d}: ${v || 'presente'}`}>
+                        <button className="cell" onClick={() => cycle(s.id, d)} aria-label={`Día ${d}: ${v || 'sin marcar'}`}>
                           {ST_LABEL[v] ?? v}
                         </button>
                       ) : (

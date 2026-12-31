@@ -7,12 +7,29 @@ import { fileToBase64, MAX_UPLOAD_BYTES, Modal, Select, TextArea, TextInput } fr
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import type { CatalogIndex } from './useCatalog';
 
-export function AportarMaterial({ index, onClose }: { index: CatalogIndex | null; onClose: () => void }) {
+export interface ContextoAporte {
+  curso: string;
+  asignatura: string;
+  unidad: string;
+  oas?: string[];
+}
+
+export function AportarMaterial({ index, inicial, onClose }: { inicial?: ContextoAporte; index: CatalogIndex | null; onClose: () => void }) {
   const { call, run, sync } = useApp();
   const [file, setFile] = useState<File | null>(null);
-  const [f, setF] = useState({ curso: '', asignatura: '', unidad: '', kind: 'guia', oas: [] as string[], extracto: '', anio: String(new Date().getFullYear()) });
+  const [f, setF] = useState({ curso: inicial?.curso ?? '', asignatura: inicial?.asignatura ?? '', unidad: inicial?.unidad ?? '', kind: 'guia', oas: inicial?.oas ?? [] as string[], extracto: '', anio: String(new Date().getFullYear()) });
   const [busy, setBusy] = useState(false);
   const tooBig = (file?.size ?? 0) > MAX_UPLOAD_BYTES;
+  const cambiar = (patch: Partial<ContextoAporte>) => {
+    const next = { ...f, ...patch };
+    const oas = f.oas.filter((id) => {
+      const oa = index?.oa.get(id);
+      return oa && oa.curso === next.curso && oa.asignatura === next.asignatura && (!next.unidad || oa.unidades.includes(next.unidad));
+    });
+    const perdidos = f.oas.length - oas.length;
+    if (perdidos && !window.confirm(`Se quitarán ${perdidos} objetivos que no pertenecen a la nueva selección. ¿Continuar?`)) return;
+    setF({ ...next, oas });
+  };
   const submit = async () => {
     if (!file || tooBig) return;
     setBusy(true);
@@ -52,7 +69,7 @@ export function AportarMaterial({ index, onClose }: { index: CatalogIndex | null
           {tooBig ? <small className="error-text">Supera los 10 MB</small> : null}
         </div>
         <div className="row wrap">
-          <CurriculoFields index={index} curso={f.curso} asignatura={f.asignatura} unidad={f.unidad} onChange={(p) => setF((x) => ({ ...x, ...p, ...(p.curso !== undefined || p.asignatura !== undefined ? { oas: [] } : {}) }))} />
+          <CurriculoFields index={index} curso={f.curso} asignatura={f.asignatura} unidad={f.unidad} onChange={cambiar} />
         </div>
         <div className="row wrap">
           <Select label="Tipo" value={f.kind} onChange={(v) => setF((x) => ({ ...x, kind: v }))} options={MATERIAL_KINDS} />

@@ -195,6 +195,7 @@ test('aviso al entrar y acuerdos: no reaparece al cerrarlo; plazo, historial y c
   const vencidos = page.getByRole('region', { name: 'Vencidos' });
   await expect(vencidos).toContainText('Leer quince minutos diarios');
   await expect(page.getByText('De otra persona')).toHaveCount(0);
+  await vencidos.getByText('Cambiar', { exact: true }).first().click();
   await vencidos.getByRole('button', { name: 'Cambiar plazo' }).click();
   await vencidos.getByLabel('Nuevo plazo').fill(mas(HOY, 20));
   await vencidos.getByLabel('Motivo (opcional)').fill('Falta el informe');

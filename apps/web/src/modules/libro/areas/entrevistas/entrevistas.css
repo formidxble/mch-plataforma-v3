@@ -87,7 +87,7 @@ select.ent-falta { border-color: var(--warn); }
 .ent-item p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .ent-acceso { margin-top: 6px; }
 
-.ent-aviso { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border: 1px solid var(--warn-bd); border-radius: 12px; background: var(--warn-bg); }
+.ent-aviso { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 3px 8px; border-bottom: 1px solid var(--line); background: white; font-size: 13px; }
 .ent-aviso > svg { flex: none; color: var(--warn); }
 .ent-aviso ul { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
 
@@ -127,4 +127,13 @@ select.ent-falta { border-color: var(--warn); }
   .ent-datos { grid-template-columns: 1fr 1fr; }
   .ent-item, .ent-tabla tr { break-inside: avoid; }
   .print-doc .lib-card { padding: 0; border: 0; box-shadow: none; }
+}
+
+.ent-cambios summary { cursor: pointer; color: var(--navy); font-weight: 600; }
+.ent-cita.ent-acu { padding: 6px 0; }
+@media screen and (min-width: 1100px) {
+  .ent-acu > div { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
+  .ent-acu > div > p { margin: 0; line-height: 1.3; }
+  .ent-acu > div > :is(.row, .ent-hist, .ent-cambios[open]) { grid-column: 1 / -1; }
+  .ent-cita.ent-acu { align-items: center; padding: 3px 0; }
 }

@@ -120,7 +120,7 @@
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.015em;
-  color: var(--navy);
+  color: var(--ink);
   line-height: 1.25;
 }
 
@@ -525,7 +525,7 @@
   margin: 0;
   font-size: 19px;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--ink);
 }
 
 .mt-ce-body-desc {
@@ -643,7 +643,7 @@
   border-bottom: 1px solid var(--line);
   font-size: 13px;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -842,7 +842,7 @@
 .mt-ce-paper-skill h2 {
   margin: 0;
   font-size: 16px;
-  color: var(--navy);
+  color: var(--ink);
 }
 
 .mt-ce-paper-std {

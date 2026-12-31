@@ -13,6 +13,7 @@ import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
 import { coversFor, sameBlock } from './gestion_rules';
+import { inJornada } from '../../shared/jornada';
 import { coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -147,6 +148,8 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         const blocks = coverageCandidates({
           date,
           absentUserId: userId,
+          jornada: ctx.payload.jornada,
+          suspensions: datedRows(ctx, 'class_suspensions', year),
           users: table(ctx, 'DB_CORE', 'users'),
           blocks: tableIfBook(ctx, 'schedule_blocks', year),
           absences: datedRows(ctx, 'absences', year),
@@ -181,6 +184,12 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
           const mode = ctx.payload.replacementMode ?? 'blocks';
           if (mode !== 'blocks' && mode !== 'full_period' && mode !== 'none') throw validation('replacementMode inválido', { field: 'replacementMode' });
           const coverages = Array.isArray(ctx.payload.blockCoverages) ? (ctx.payload.blockCoverages as Record<string, unknown>[]) : [];
+          for (const c of coverages) {
+            const day = str(c.date);
+            if (!DATE_RE.test(day) || day < str(req.date_from) || day > (str(req.date_to) || str(req.date_from)) || !inJornada(req.jornada, c.start, c.end)) {
+              throw validation('La cobertura está fuera de la fecha o jornada solicitada.', { field: 'blockCoverages' });
+            }
+          }
           const materials = Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : [];
           ops.push({
             table: 'absences',

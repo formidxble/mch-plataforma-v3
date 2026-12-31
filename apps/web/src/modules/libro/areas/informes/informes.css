@@ -30,8 +30,8 @@
   background: var(--soft);
 }
 .inf-lista a[aria-current] {
-  background: var(--navy);
-  color: #fff;
+  background: var(--sel);
+  color: var(--navy);
   font-weight: 600;
 }
 .inf-movil {
@@ -127,7 +127,7 @@
 .inf-seccion h3 {
   margin: 0 0 6px;
   font-size: 14px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .inf-seccion > p {
   margin: 0;
@@ -357,7 +357,7 @@
   margin: 0;
   font-size: 3.2cqw;
   line-height: 1.15;
-  color: var(--navy);
+  color: var(--ink);
 }
 .pre-in header p {
   margin: 0.5cqw 0 0;

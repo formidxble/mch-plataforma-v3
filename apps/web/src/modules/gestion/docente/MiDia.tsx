@@ -159,6 +159,11 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                       </b>
                       <div>
                         <strong>{title}</strong>
+                        {!sin && me === user.id && b.type === 'clase' && course && date.startsWith(String(info.activeYear)) && user.courses.some((id) => id === '*' || id === course.id) && (can(user, 'libro.attendance_edit') || can(user, 'libro.view_fichas')) ? (
+                          <a href={`#/registro/asistencia?curso=${encodeURIComponent(course.id)}&fecha=${date}`}>
+                            {can(user, 'libro.attendance_edit') ? 'Tomar asistencia' : 'Ver asistencia'}
+                          </a>
+                        ) : null}
                         <small>
                           {sin ? 'Curso sin clases · ' : ''}
                           {str(spaces.get(spaceOfBlock(b, courses))?.name)}

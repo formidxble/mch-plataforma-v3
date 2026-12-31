@@ -388,8 +388,21 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
   const fs = findingsOf(r);
   const open = driveLinks(r)?.open;
   const hl = highlightedFor(r, teacherKey);
-  const [note, setNote] = useState(str(r.follow_note));
-  const save = (follow_up: string, follow_note = note) => run(() => sync.mutate([{ table: 'material_reviews', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...r, follow_up, follow_note } }]), 'Seguimiento guardado.');
+  const [draft, setDraft] = useState<{ rev: number; follow_up: string; follow_note: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const original = { rev: r.rev, follow_up: str(r.follow_up) || 'pendiente', follow_note: str(r.follow_note) };
+  const fields = draft ?? original;
+  const changed = fields.follow_up !== original.follow_up || fields.follow_note !== original.follow_note;
+  const save = async () => {
+    if (!draft || !changed || saving) return;
+    setSaving(true);
+    try {
+      const ok = await run(() => sync.mutate([{ table: 'material_reviews', op: 'upsert', id: r.id, expectedRev: draft.rev, data: { ...r, follow_up: draft.follow_up, follow_note: draft.follow_note } }]), 'Seguimiento guardado.');
+      if (ok) setDraft(null);
+    } finally {
+      setSaving(false);
+    }
+  };
   const names = teacherKeys(r).map((k) => (k.startsWith('nombre:') ? k.slice(7) : nameOf(k) || k));
   const hlUrl = hl ? `https://drive.google.com/file/d/${hl}/view` : '';
   const mat = useMemo(
@@ -487,7 +500,7 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
         <footer className="mt-rev-follow no-print">
           <label className="small">
             Seguimiento{' '}
-            <select value={str(r.follow_up) || 'pendiente'} onChange={(e) => void save(e.target.value)} aria-label={`Seguimiento de ${str(r.name)}`}>
+            <select disabled={saving} value={fields.follow_up} onChange={(e) => setDraft({ ...fields, follow_up: e.target.value })} aria-label={`Seguimiento de ${str(r.name)}`}>
               {FOLLOW_UP.map((x) => (
                 <option key={x.value} value={x.value}>
                   {x.label}
@@ -495,7 +508,11 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
               ))}
             </select>
           </label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== str(r.follow_note) && void save(str(r.follow_up) || 'pendiente', note)} placeholder="Nota (sin datos de estudiantes)" aria-label={`Nota de seguimiento de ${str(r.name)}`} />
+          <input disabled={saving} value={fields.follow_note} onChange={(e) => setDraft({ ...fields, follow_note: e.target.value })} placeholder="Nota (sin datos de estudiantes)" aria-label={`Nota de seguimiento de ${str(r.name)}`} />
+          {changed ? <>
+            <button className="mt-btn sm primary" disabled={saving} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar seguimiento'}</button>
+            <button className="mt-btn sm" disabled={saving} onClick={() => setDraft(null)}>Descartar cambios</button>
+          </> : null}
         </footer>
       ) : null}
     </article>

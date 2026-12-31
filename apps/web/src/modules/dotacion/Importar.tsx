@@ -3,7 +3,7 @@
  * (`admin.importBatch`, JSON, CSV o `.xlsx` limpio, idempotentes). No se leen colores ni negritas de Excel: AGENTS.md §2.3.
  */
 import { ArrowLeftRight, CalendarDays, Database, FileDown, FileText, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DOTACION_TABLES, exportTables, IMPORTS, readImport, type ImportPlan } from '../../lib/cargas';
 import { chunks } from '../../lib/csv';
 import { downloadBytes } from '../../lib/descarga';
@@ -22,11 +22,24 @@ export { leerPlanArchivo };
 export function ImportDialog({ title, plan, year, revive, onClose }: { title: string; plan: ImportPlan; year?: number; revive?: boolean; onClose: () => void }) {
   const { call, sync } = useApp();
   const [busy, setBusy] = useState(false);
+  const stop = useRef(false);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => () => { stop.current = true; }, []);
+  const close = () => {
+    if (!busy) return onClose();
+    stop.current = true;
+    setStopping(true);
+  };
   const [log, setLog] = useState<string[]>([]);
   const [done, setDone] = useState(false);
   const total = plan.parts.reduce((t, p) => t + p.records.length, 0);
   const label = (table: string) => IMPORTS.find((i) => i.table === table)?.label ?? table;
   const go = async () => {
+    stop.current = false;
+    setStopping(false);
+    setLog([]);
+    let procesados = 0;
+    let lote = '';
     setBusy(true);
     try {
       for (const p of plan.parts) {
@@ -37,28 +50,37 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
         const lots = chunks(p.records, 500);
         for (let i = 0; i < lots.length; i++) {
           setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `Enviando ${label(p.table)}: lote ${i + 1} de ${lots.length}…`]);
+          lote = `${def.service} · ${label(p.table)} · lote ${i + 1} de ${lots.length}`;
           const res = await call<{ applied: number; unchanged: number }>(def.service, 'admin.importBatch', { table: p.table, records: lots[i], ...(def.year && year ? { year } : {}), ...(revive ? { revive: true } : {}) });
+          procesados += lots[i]!.length;
           applied += res.applied;
           unchanged += res.unchanged;
+          if (stop.current) {
+            void sync.sync([p.table], def.year && year ? { year } : {}).catch(() => {});
+            setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `${label(p.table)} · lote ${i + 1} de ${lots.length}. ${applied} aplicados y ${unchanged} sin cambios. Se detuvo el envío. Registros pendientes: ${total - procesados}. Los lotes procesados quedaron guardados.`]);
+            return;
+          }
         }
         setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `${label(p.table)}: ${applied} aplicados, ${unchanged} sin cambios.`]);
         void sync.sync([p.table], def.year && year ? { year } : {}).catch(() => {});
       }
       setDone(true);
     } catch (err) {
-      setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `Se detuvo: ${(err as Error).message}. Los lotes anteriores quedaron guardados; puede reintentar (cargar de nuevo no duplica registros).`]);
+      setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `Se detuvo en ${lote}. ${procesados} registros confirmados y ${total - procesados} sin confirmar. ${(err as Error).message}. Los lotes anteriores quedaron guardados; puede reintentar (cargar de nuevo no duplica registros).`]);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Modal title={title} onClose={onClose} wide>
+    <Modal title={title} onClose={close} wide>
       <div className="form">
+        {revive ? <p className="alert warn">Se restaurarán los registros del archivo en sus años de origen. Se actualizarán las coincidencias por ID y se recuperarán los registros eliminados. Descargue un respaldo actual antes de continuar.</p> : null}
         {plan.parts.length ? (
           <ul className="m-list">
             {plan.parts.map((p) => (
               <li key={p.table}>
                 <strong>{label(p.table)}</strong>: {p.records.length} registros leídos
+                {revive ? <small> · {IMPORTS.find((i) => i.table === p.table)?.service} · Año de destino según archivo {Array.from(new Set(p.records.map((r) => String(r.anio ?? 'sin especificar')))).join(', ')}</small> : null}
               </li>
             ))}
           </ul>
@@ -87,8 +109,8 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
           </ul>
         ) : null}
         <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            {done ? 'Cerrar' : 'Cancelar'}
+          <button className="ghost" onClick={close} disabled={busy && stopping}>
+            {busy ? (stopping ? 'Esperando el lote actual…' : 'Detener después de este lote') : done ? 'Cerrar' : 'Cancelar'}
           </button>
           {!done ? (
             <button onClick={() => void go()} disabled={busy || plan.errors.length > 0 || total === 0}>

@@ -344,8 +344,8 @@ export function PedirEspacio() {
   const [bookingId, setBookingId] = useState(() => newId('res_'));
   const [sending, once] = useOnce();
   const space = spaces.find((x) => x.id === spaceId) ?? spaces[0];
-  // Al cambiar de día o de espacio se limpia la selección.
-  const key = `${date}|${space?.id ?? ''}`;
+  // Al cambiar de sala se mantienen los bloques y se revisa su disponibilidad.
+  const key = date;
   if (key !== selKey) {
     setSelKey(key);
     setSel([]);
@@ -361,6 +361,7 @@ export function PedirEspacio() {
     const o = uses.filter((x) => x.a < b.b && x.b > b.a);
     return { b, o, free: !o.length && !past && !weekend && !closed && d.ready };
   });
+  const ocupados = rows.filter(({ b, free }) => !free && sel.includes(b.code));
   const range = selectionRange(sel);
   const mineCourses = myCourses(d.blocks, d.courses, me);
   const myBookings = d.bookings.filter((x) => x.user_id === me && str(x.date) >= today).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
@@ -430,7 +431,7 @@ export function PedirEspacio() {
         <>
           <div className="pills scroll" role="group" aria-label="Espacio">
             {spaces.map((x) => (
-              <button key={x.id} className={x.id === space?.id ? 'pill on' : 'pill'} aria-pressed={x.id === space?.id} title={str(x.ubicacion)} onClick={() => setSpaceId(x.id)}>
+              <button key={x.id} className={x.id === space?.id ? 'pill on' : 'pill'} aria-pressed={x.id === space?.id} title={str(x.ubicacion)} onClick={() => { setSpaceId(x.id); setWarned(''); }}>
                 {str(x.name)}
               </button>
             ))}
@@ -476,6 +477,12 @@ export function PedirEspacio() {
               );
             })}
           </div>
+        </div>
+      ) : null}
+      {ocupados.length ? (
+        <div role="alert" className="alert warn">
+          No disponibles en esta sala: {ocupados.map(({ b }) => b.code).join(', ')}. Elige otra sala o
+          <button className="lnk" onClick={() => setSel(sel.filter((code) => !ocupados.some(({ b }) => b.code === code)))}>quitar bloques no disponibles</button>
         </div>
       ) : null}
       {range && 'error' in range ? <div className="alert error">{range.error}</div> : null}
@@ -527,7 +534,7 @@ export function PedirEspacio() {
                 <small>Si quieres reservar igual, vuelve a pulsar el botón.</small>
               </div>
             ) : null}
-            <button className="btn dark wide" disabled={sending} onClick={() => void once(reserve)}>
+            <button className="btn dark wide" disabled={sending || !!ocupados.length} onClick={() => void once(reserve)}>
               <Check size={15} aria-hidden="true" /> Reservar
             </button>
           </div>
@@ -618,7 +625,7 @@ export function PermisoDocente() {
   };
   const jornada = f.kind === 'admin_medio' ? f.jornada : 'completa';
   const to = f.kind === 'permiso' && f.to > f.date ? f.to : '';
-  const list = tramosPeriodo((day) => d.g.on(day).schedule_blocks ?? [], idsFor(me, user), f.date, to || f.date, jornada);
+  const list = tramosPeriodo((day) => (d.g.on(day).schedule_blocks ?? []).filter((b) => !suspensionFor(d, b.course_id, day, b.start, b.end)), idsFor(me, user), f.date, to || f.date, jornada);
   const hasMat = (k: string) => !!(mat[k]?.t.trim() || mat[k]?.l.trim() || mat[k]?.atts.length);
   const ready = list.filter((t) => hasMat(t.key)).length;
   const mine = d.requests.filter((r) => r.user_id === me).sort((a, b) => str(b.date_from).localeCompare(str(a.date_from)));
@@ -780,6 +787,15 @@ export function PermisoDocente() {
                     </label>
                     <small className="muted">PDF, guía o imagen (máx. 10 MB)</small>
                   </div>
+                  {(m.t.trim() || m.l.trim()) && ready < list.length ? (
+                    <button className="btn sm" disabled={uploads.size > 0} onClick={() => setMat((prev) => {
+                      const next = { ...prev };
+                      for (const tramo of list) {
+                        if (!hasMat(tramo.key)) next[tramo.key] = { t: m.t, l: m.l, atts: [] };
+                      }
+                      return next;
+                    })}>Copiar indicaciones y enlace {list.length - ready === 1 ? 'al tramo vacío' : `a los ${list.length - ready} tramos vacíos`}</button>
+                  ) : null}
                   <AttachmentChips items={m.atts} onRemove={(fileId) => removeAtt(t.key, fileId)} />
                 </div>
               );

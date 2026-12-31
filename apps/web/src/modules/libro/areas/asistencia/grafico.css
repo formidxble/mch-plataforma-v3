@@ -15,7 +15,7 @@
   padding: 0;
   list-style: none;
   font-size: 12px;
-  color: #475569;
+  color: var(--muted);
 }
 .gra-leyenda i {
   display: inline-block;

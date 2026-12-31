@@ -14,9 +14,9 @@
   font-weight: 500;
 }
 .enf-chips button.on {
-  background: var(--navy);
+  background: var(--sel);
   border-color: var(--navy);
-  color: #fff;
+  color: var(--navy);
 }
 .enf-datos {
   display: grid;

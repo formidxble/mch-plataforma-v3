@@ -48,6 +48,13 @@ test.describe('ingreso y sesión', () => {
       await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
+      if (mobile) await nav.getByRole('link', { name: 'Mi día', exact: true }).click();
+      const link = page.getByRole('link', { name: 'Ver asistencia' }).first();
+      const fecha = (await link.getAttribute('href'))!.split('fecha=')[1]!;
+      await link.click();
+      await expect(page.getByLabel('Curso', { exact: true })).toHaveValue('crs_1a');
+      await expect(page.getByLabel('Fecha', { exact: true })).toHaveValue(fecha);
+      await expect(page.getByRole('button', { name: 'Guardar asistencia' })).toHaveCount(0);
     });
   });
 
@@ -170,6 +177,12 @@ test.describe('libro de uso diario', () => {
     await expect(page.getByRole('heading', { name: 'Asistencia del día' })).toBeVisible();
     await page.getByLabel('Curso').selectOption('crs_1a');
     await page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true }).click();
+    const fechaLista = page.getByLabel('Fecha', { exact: true });
+    await fechaLista.fill(today.endsWith('-01') ? today.slice(0, 8) + '02' : today.slice(0, 8) + '01');
+    const ausente = page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true });
+    await expect(ausente).not.toBeChecked();
+    await fechaLista.fill(today);
+    await expect(ausente).toBeChecked();
     await page.getByRole('button', { name: 'Marcar el resto presente' }).click();
     await page.getByRole('button', { name: 'Guardar asistencia' }).click();
     await expect(page.getByText('Asistencia guardada.')).toBeVisible();
@@ -274,7 +287,7 @@ test.describe('gestión', () => {
     expect(backend.rows('DB_GESTION', 'class_suspensions')[0]).toMatchObject({ date_from: monday, courses: ['crs_1a'], jornada: 'tarde', reason: 'Jornada de reflexión' });
 
     await goTo(page, 'Hoy');
-    await page.getByRole('button', { name: 'Generar 08:00' }).click();
+    await page.getByRole('button', { name: 'Generar parte 08:00' }).click();
     const report = page.getByRole('dialog', { name: 'Parte diario' }).getByRole('table');
     await expect(report).toContainText('Cursos sin clases');
     await expect(report).toContainText('1° Básico A');
@@ -302,19 +315,24 @@ test.describe('gestión', () => {
       await login('utp');
       const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
       await expect(card).toContainText('Día administrativo');
-      await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('0/2 cubiertos');
+      await expect(page.getByRole('heading', { name: /Por cubrir/ })).toContainText('0/2 cubiertos');
       const first = card.locator('.afe').first();
-      await expect(first).toContainText('1° Básico A · Lenguaje');
-      await expect(first.locator('.chip.g-verde')).toContainText('Paula Prueba');
-      await first.locator('.chip.g-verde').click();
+      await expect(first).toContainText('1° Básico A');
+      await expect(first).toContainText('Lenguaje');
+      // La persona con más prioridad ya viene elegida.
+      await expect(first.getByLabel(/^Reemplazo para/)).toHaveValue('usr_pie');
+      await expect(first).toContainText('PIE en el curso');
+      await first.getByRole('button', { name: 'Asignar' }).click();
       await expect(page.getByText('Reemplazo asignado.')).toBeVisible();
-      await expect(first.locator('.tag.green')).toContainText('Paula Prueba');
       expect(backend.rows('DB_GESTION', 'absences')[0]!.block_coverages).toEqual([expect.objectContaining({ date: today, block_id: 'blk_d1', user_id: 'usr_pie' })]);
+      await expect(page.getByRole('heading', { name: /Por cubrir/ })).toContainText('1/2 cubiertos');
 
-      const second = card.locator('.afe').nth(1);
-      await second.getByRole('button', { name: 'No requiere' }).click();
-      await expect(page.getByRole('heading', { name: /Ausencias y cobertura/ })).toContainText('2/2 cubiertos');
-      await first.getByRole('button', { name: '+ Nota' }).click();
+      await first.getByLabel(/^Reemplazo para/).selectOption('@no_requiere');
+      await first.getByRole('button', { name: 'Asignar' }).click();
+      await expect(page.getByRole('heading', { name: /Por cubrir/ })).toContainText('2/2 cubiertos');
+      await page.getByText('2 clases resueltas').click();
+      await expect(first).toContainText('Paula Prueba');
+      await first.getByRole('button', { name: 'Agregar nota' }).click();
       await page.getByLabel('Nota', { exact: true }).fill('Deja guía en UTP');
       await page.getByRole('button', { name: 'Guardar' }).click();
       await expect(first.locator('.nota-t')).toContainText('Deja guía en UTP');
@@ -350,6 +368,14 @@ test.describe('gestión', () => {
     await goTo(page, 'Usuarios y permisos');
     await page.getByRole('row', { name: /Daniela Prueba/ }).getByRole('button', { name: 'Editar' }).click();
     await page.getByLabel('Cumpleaños (MM-DD)').fill('3-14');
+    const docente = () => backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_docente')!;
+    const previo = { ...docente() };
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Revocar sesiones' }).click();
+    await expect(page.getByText('Sesiones revocadas.')).toBeVisible();
+    expect(docente().cumpleanos).toBe(previo.cumpleanos);
+    expect(docente().session_ver).toBe(Number(previo.session_ver ?? 0) + 1);
+    await expect(page.getByLabel('Cumpleaños (MM-DD)')).toHaveValue('3-14');
     await page.getByLabel('Horas de contrato').fill('44');
     await page.getByLabel('Horas lectivas').fill('28:30');
     await page.getByLabel('Horas no lectivas').fill('15,5');
@@ -374,6 +400,8 @@ test.describe('gestión', () => {
       const instr = page.getByLabel(/^Indicaciones para/);
       await expect(instr).toHaveCount(2);
       await instr.nth(0).fill('Lectura páginas 10 a 12');
+      await page.getByRole('button', { name: /Copiar indicaciones y enlace/ }).click();
+      await expect(instr.nth(1)).toHaveValue('Lectura páginas 10 a 12');
       await instr.nth(1).fill('Guía de fracciones del banco');
       await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
       await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
@@ -391,6 +419,10 @@ test.describe('gestión', () => {
       const selects = page.getByRole('combobox', { name: /Cobertura/ });
       await expect(selects).toHaveCount(2);
       await selects.nth(0).selectOption({ index: 1 });
+      page.once('dialog', async (dialog) => {
+        expect(dialog.message()).toContain('1 bloque');
+        await dialog.accept();
+      });
       await page.getByRole('button', { name: 'Confirmar' }).click();
       await expect(page.getByText('Solicitud aprobada.')).toBeVisible();
       const [abs] = backend.rows('DB_GESTION', 'absences');
@@ -420,6 +452,8 @@ test.describe('material', () => {
   test('docente aporta material; UTP lo publica en el banco', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
+    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
     await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
     await page.getByRole('button', { name: 'Aportar material' }).click();
     const dialog = page.getByRole('dialog');
@@ -494,6 +528,8 @@ test.describe('material', () => {
   test('banco visual: filtros, vista previa en Drive y Mi planificación hacia una clase del planificador', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
+    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
     const guia = page.getByRole('article', { name: 'Guía de fracciones' });
     const legado = page.getByRole('article', { name: '2023-05-02_Lectura_comprensiva.pdf' });
     await expect(guia).toBeVisible();
@@ -544,6 +580,11 @@ test.describe('material', () => {
     await expect(page.getByRole('heading', { name: 'Cobertura Curricular OA y Preparación de Material' })).toBeVisible();
     await expect(page.getByRole('meter', { name: 'Cobertura de 1° Ciclo' })).toBeVisible();
     await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
+    const unidad = page.getByRole('button', { name: /^1° Básico · Matemática · Unidad/ }).first();
+    await expect(unidad).toHaveAttribute('aria-expanded', 'false');
+    await unidad.click();
+    await expect(unidad).toHaveAttribute('aria-expanded', 'true');
+    await page.getByLabel('Ver todas las unidades en detalle').check();
     const conMaterial = page.getByRole('button', { name: /^Copiar OA 5 de 1° Básico · Matemática Unidad \d+$/ });
     await expect(conMaterial).toHaveText('OA 5 (1)');
     await expect(page.getByRole('button', { name: /^Copiar OA 1 de 1° Básico · Matemática .*\(sin material\)$/ }).first()).toBeVisible();
@@ -565,6 +606,8 @@ test.describe('impresión y copias', () => {
   test('el docente pide copias desde el banco y UTP las atiende en la cola', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
+    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
     await page.getByRole('article', { name: 'Guía de fracciones' }).getByRole('button', { name: 'Vista previa' }).click();
     await page.getByRole('dialog', { name: 'Vista previa del material' }).getByRole('button', { name: 'Solicitar copias' }).click();
     const form = page.getByRole('region', { name: 'Datos de la solicitud' });
@@ -621,8 +664,12 @@ test.describe('revisión de material por docente', () => {
     await page.getByRole('button', { name: 'Copiar pauta de retroalimentación de Daniela Prueba' }).click();
     await expect(page.getByText(/Pauta de retroalimentación copiada|No se pudo copiar/)).toBeVisible();
     await guia.getByRole('combobox', { name: 'Seguimiento de Guía de fracciones' }).selectOption('conversado');
+    await guia.getByLabel('Nota de seguimiento de Guía de fracciones').fill('Revisar la unidad');
+    await guia.getByLabel('Nota de seguimiento de Guía de fracciones').blur();
+    expect(backend.rows('DB_MATERIAL', 'material_reviews').find((r) => r.id === 'mrv_a')?.follow_up).not.toBe('conversado');
+    await guia.getByRole('button', { name: 'Guardar seguimiento' }).click();
     await expect(page.getByText('Seguimiento guardado.')).toBeVisible();
-    expect(backend.rows('DB_MATERIAL', 'material_reviews').find((r) => r.id === 'mrv_a')).toMatchObject({ follow_up: 'conversado', follow_by: 'usr_utp', severity: 'critico' });
+    expect(backend.rows('DB_MATERIAL', 'material_reviews').find((r) => r.id === 'mrv_a')).toMatchObject({ follow_up: 'conversado', follow_note: 'Revisar la unidad', follow_by: 'usr_utp', severity: 'critico' });
 
     await page.getByRole('button', { name: 'Salir' }).click();
     await login('docente');

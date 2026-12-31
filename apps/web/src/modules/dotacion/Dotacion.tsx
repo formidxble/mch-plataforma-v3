@@ -237,6 +237,16 @@ export default function Dotacion() {
 function StatusCell({ row }: { row: BoardRow }) {
   return (
     <span className="st-wrap">
+      {row.load.maxSr > 0 ? (
+        <meter
+          aria-label={`Horas SR de ${row.name.corto}`}
+          title={`${fmtN(row.load.porTipo.SR)} de ${fmtN(row.load.maxSr)} horas SR`}
+          min={0}
+          max={row.load.maxSr}
+          value={Math.min(row.load.porTipo.SR, row.load.maxSr)}
+          style={{ width: '100%', height: 8 }}
+        />
+      ) : null}
       {statusChips(row).map((c) => (
         <span key={c.text} className={`st-chip st-${c.tone}`} title={c.title}>
           {c.type ? <Dot type={c.type} /> : null}

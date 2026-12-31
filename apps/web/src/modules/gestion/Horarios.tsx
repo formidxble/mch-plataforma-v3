@@ -129,7 +129,7 @@ export function Horarios() {
     <section className="page org">
       <PHead
         title="Horarios"
-        sub={sub}
+        sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub} · Para una excepción puntual usa «Sin clases»`}
         actions={
           <>
             {canEdit && !isClosedDate(days[4]!, g.active) ? (

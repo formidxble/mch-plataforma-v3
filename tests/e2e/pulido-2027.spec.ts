@@ -56,11 +56,17 @@ test.describe('pulido 2027', () => {
       await expect(firstAfe).toBeVisible();
 
       // 3 clics seguidos dentro de la ventana de coalescing (250 ms): asignar, quitar y dejar «No requiere».
-      await firstAfe.getByRole('button', { name: 'Inspectoría + Guía' }).click();
-      await expect(firstAfe.locator('.cubre')).toContainText('Inspectoría');
-      await firstAfe.getByRole('button', { name: 'Quitar reemplazo' }).click();
-      await firstAfe.getByRole('button', { name: 'No requiere' }).click();
-      await expect(firstAfe.locator('.cubre')).toContainText('No requiere reemplazo');
+      const opcion = firstAfe.getByLabel(/^Reemplazo para/);
+      const asignar = firstAfe.getByRole('button', { name: 'Asignar' });
+      await opcion.selectOption('@inspectoria');
+      await asignar.click();
+      await page.locator('.cubiertos summary').click();
+      await expect(page.locator('.cubiertos .cubre').first()).toContainText('Inspectoría');
+      await page.locator('.cubiertos').getByRole('button', { name: 'Quitar reemplazo' }).first().click();
+      await opcion.selectOption('@no_requiere');
+      await asignar.click();
+      await page.locator('.cubiertos summary').click();
+      await expect(page.locator('.cubiertos .cubre').first()).toContainText('No requiere reemplazo');
 
       // La UI ya refleja el estado final antes de que responda el servidor.
       expect(backend.rows('DB_GESTION', 'absences')[0]?.block_coverages).toEqual([]);

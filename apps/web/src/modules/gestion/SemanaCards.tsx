@@ -31,13 +31,25 @@ function visibleTime(e: Rec): string {
   return own.replace('-', '–');
 }
 
-export function EventCard({ e, fixed = null, names, dup, tools, onOpen, draggable, onDragStart }: { e: Rec; fixed?: Rec | null; names: Names; dup?: boolean; tools?: ReactNode; onOpen?: () => void; draggable?: boolean; onDragStart?: (ev: DragEvent) => void }) {
+export function EventCard({ e, fixed = null, names, dup, compacta, tools, onOpen, draggable, onDragStart }: { e: Rec; fixed?: Rec | null; names: Names; dup?: boolean; /** Pantalla: el detalle de varios tramos queda plegado. */ compacta?: boolean; tools?: ReactNode; onOpen?: () => void; draggable?: boolean; onDragStart?: (ev: DragEvent) => void }) {
   const ev = withFixedTime(e, fixed);
   const items = parseDetail(ev.detail_lines);
   const time = visibleTime(ev);
   const extra = items.length ? '' : [(Array.isArray(ev.courses) ? (ev.courses as string[]) : []).map(names.course).filter(Boolean).join(', '), str(ev.space_id) ? names.space(str(ev.space_id)) : ''].filter(Boolean).join(' · ');
+  const detalle = items.map((i, n) =>
+    'sub' in i ? (
+      <div key={n} className="dsub">
+        {i.sub}
+      </div>
+    ) : (
+      <div key={n} className="dit">
+        {i.hora ? <b>{i.hora}</b> : null} {itemText(i)}
+      </div>
+    ),
+  );
   return (
     <div
+      title={compacta ? [str(ev.title), time, extra].filter(Boolean).join(' · ') : undefined}
       className={`ev grp evs ${SECTION_CLASS[sectionOf(ev)] ?? 'k-est'}${dup ? ' dup' : ''}${onOpen ? ' clic' : ''}`}
       draggable={draggable}
       onDragStart={onDragStart}
@@ -50,28 +62,32 @@ export function EventCard({ e, fixed = null, names, dup, tools, onOpen, draggabl
       <b className="gt">{str(ev.title)}</b>
       {time || extra ? (
         <div className="gl">
-          {time ? <b>{time}</b> : null}
+          {time ? <Hora t={time} /> : null}
           {extra ? <span className="lug">{time ? ` (${extra})` : extra}</span> : null}
         </div>
       ) : null}
       {dup ? <i className="tag amber">¿duplicado?</i> : null}
-      {items.length ? (
-        <div className="det">
-          {items.map((i, n) =>
-            'sub' in i ? (
-              <div key={n} className="dsub">
-                {i.sub}
-              </div>
-            ) : (
-              <div key={n} className="dit">
-                {i.hora ? <b>{i.hora}</b> : null} {itemText(i)}
-              </div>
-            ),
-          )}
-        </div>
+      {items.length > 1 && compacta ? (
+        <details className="det" onClick={(x) => x.stopPropagation()} onKeyDown={(x) => x.stopPropagation()}>
+          <summary>{items.length} tramos</summary>
+          {detalle}
+        </details>
+      ) : items.length ? (
+        <div className="det">{detalle}</div>
       ) : null}
       {tools}
     </div>
+  );
+}
+
+/** «08:00–09:30»: en la Semana solo se ve el inicio (el tramo completo está en el título y en la ficha). */
+function Hora({ t }: { t: string }) {
+  const [ini, fin] = t.split('–');
+  return (
+    <b>
+      {ini}
+      {fin ? <span className="h-fin">–{fin}</span> : null}
+    </b>
   );
 }
 
@@ -87,7 +103,7 @@ function Lines({ items, names, title, onLine }: { items: Rec[]; names: Names; ti
           </>
         );
         return onLine ? (
-          <button key={m.id} type="button" className="gl fija" title="Cambiar solo este día o desde una fecha" onClick={() => onLine(m)}>
+          <button key={m.id} type="button" className="gl fija" title={`${str(m.start)} ${title(m)}${names.space(str(m.space_id)) ? ` · ${names.space(str(m.space_id))}` : ''}. Cambiar solo este día o desde una fecha`} onClick={() => onLine(m)}>
             {body}
           </button>
         ) : (

@@ -6,7 +6,7 @@
  */
 import { Flag, Lock, Paperclip, Plus, Trash2, Users, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { todayIso } from '../../lib/dates';
+import { addDays, todayIso } from '../../lib/dates';
 import { areaLabel } from '../../lib/eventForm';
 import {
   adjuntosDe,
@@ -134,17 +134,26 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
   const conSeguimiento = admiteMarca(t, 'requiere_seguimiento');
   const archivoGrande = !!archivo && archivo.size > MAX_UPLOAD_BYTES;
 
+  const [borradores, setBorradores] = useState<Partial<Record<TipoId, typeof values>>>({});
   const cambiarTipo = (id: TipoId) => {
+    if (id === tipoId) return;
+    if (ids.length > TIPO[id].max) {
+      window.alert(`Hay ${ids.length} estudiantes seleccionados. Para cambiar a este tipo, elige como máximo ${TIPO[id].max}. Se conservará tu selección.`);
+      return;
+    }
+    if (archivo && !admiteMarca(TIPO[id], 'adjuntar_archivo') && !window.confirm('Este tipo no admite el archivo adjunto. ¿Cambiar y quitar el archivo?')) return;
+    setBorradores((prev) => ({ ...prev, [tipoId]: values }));
     setTipoId(id);
-    setValues({});
+    setValues(borradores[id] ?? {});
     setSensible(null);
     if (!admiteMarca(TIPO[id], 'adjuntar_archivo')) setArchivo(null);
     setErrores([]);
-    setIds((l) => l.slice(0, TIPO[id].max));
+
   };
   const agregarCurso = () => {
     const del = students.filter((x) => x.course_id === cursoMasivo && !ids.includes(x.id)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
-    setIds((l) => [...l, ...del.map((x) => x.id)].slice(0, max));
+    if (ids.length + del.length > max) return window.alert(`El curso supera el máximo de ${max}. Selecciona a los estudiantes individualmente.`);
+    setIds((l) => [...l, ...del.map((x) => x.id)]);
   };
   const setVal = (k: string, v: string) => setValues((x) => ({ ...x, [k]: v }));
 
@@ -152,7 +161,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
     const faltan = faltantes(t, values);
     if (archivoGrande) faltan.push('archivo');
     setErrores(faltan);
-    if (faltan.length || !ids.length) return;
+    if (faltan.length || !ids.length || ids.length > max) return;
     const adjunto = !!archivo && conAdjunto;
     const dest = elegidos.map((x) => ({ id: x.id, courseId: str(x.course_id) }));
     setSaving(true);
@@ -316,6 +325,9 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
                 <button type="button" className="icon" aria-label="Quitar acuerdo" onClick={() => setAcuerdos((l) => l.filter((_, j) => j !== i))}>
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
+                <div className="row wrap" style={{ gridColumn: '1 / -1' }}>
+                  {[7, 14, 30].map((dias) => <button type="button" key={dias} disabled={!date} className="ghost small" onClick={() => setAcuerdos((prev) => prev.map((x, j) => j === i ? { ...x, plazo: addDays(date, dias) } : x))}>+{dias} días</button>)}
+                </div>
               </div>
             ))}
             <button type="button" className="ghost small reg-self" onClick={() => setAcuerdos((l) => [...l, { texto: '', responsableId: user.id, plazo: '' }])}>

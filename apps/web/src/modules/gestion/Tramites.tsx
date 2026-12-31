@@ -238,6 +238,11 @@ export function PermisosAdm() {
   const admin = c.absences.filter((a) => ADMIN_KINDS.includes(str(a.kind)));
   const upcoming = currentAndUpcoming(c.current, c.today, ADMIN_KINDS);
   const summary = adminDaysByUser(c.absences, c.year, c.nameOf, c.staff);
+  const [todos, setTodos] = useState(false);
+  const [busqueda, setBusqueda] = useState('');
+  const filas = summary.rows.filter((r) => busqueda.trim()
+    ? r.name.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
+    : todos || summary.rows.length <= 40 || r.total > 0);
   const add = (date: string) => setOpen({ kind: 'new', date, defaultKind: 'administrativo' });
   return (
     <section className="page act tram-page">
@@ -268,6 +273,13 @@ export function PermisosAdm() {
           <p className="muted sm">Aún no hay días administrativos registrados en {c.year}.</p>
         ) : (
           <div className="tbl-wrap">
+            {summary.rows.length > 40 ? (
+              <div className="row wrap">
+                <input type="search" aria-label="Buscar funcionario en toda la nómina" placeholder="Buscar en toda la nómina" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+                <label><input type="checkbox" checked={todos} disabled={!!busqueda.trim()} onChange={(e) => setTodos(e.target.checked)} /> Incluir personas sin registros</label>
+                <span role="status">{filas.length} de {summary.rows.length}</span>
+              </div>
+            ) : null}
             <table className="adm-tbl">
               <thead>
                 <tr>
@@ -279,7 +291,7 @@ export function PermisosAdm() {
                 </tr>
               </thead>
               <tbody>
-                {summary.rows.map((r) => (
+                {filas.map((r) => (
                   <tr key={r.userId || r.name} className={r.total ? undefined : 'cero'}>
                     <th scope="row">{r.name}</th>
                     <td className="num">{r.full}</td>
@@ -321,6 +333,11 @@ export function Licencias() {
   const month = ofMonth(c.absences, c.ym, [LICENSE_KIND]).sort((a, b) => from(a).localeCompare(from(b)) || c.order(a).localeCompare(c.order(b), 'es'));
   const upcoming = currentAndUpcoming(c.current.filter(visible), c.today, null);
   const summary = licenseDaysByUser(c.absences, c.year, c.nameOf, c.staff);
+  const [todos, setTodos] = useState(false);
+  const [busqueda, setBusqueda] = useState('');
+  const filas = summary.rows.filter((r) => busqueda.trim()
+    ? r.name.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
+    : todos || summary.rows.length <= 40 || r.count > 0);
   const add = (date: string, defaultKind = LICENSE_KIND) => setOpen({ kind: 'new', date, defaultKind });
   const defaultDate = c.ym === c.today.slice(0, 7) ? c.today : `${c.ym}-01`;
   return (
@@ -407,6 +424,13 @@ export function Licencias() {
           <p className="muted sm">Aún no hay licencias médicas registradas en {c.year}.</p>
         ) : (
           <div className="tbl-wrap">
+            {summary.rows.length > 40 ? (
+              <div className="row wrap">
+                <input type="search" aria-label="Buscar funcionario en toda la nómina" placeholder="Buscar en toda la nómina" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+                <label><input type="checkbox" checked={todos} disabled={!!busqueda.trim()} onChange={(e) => setTodos(e.target.checked)} /> Incluir personas sin registros</label>
+                <span role="status">{filas.length} de {summary.rows.length}</span>
+              </div>
+            ) : null}
             <table className="adm-tbl">
               <thead>
                 <tr>
@@ -418,7 +442,7 @@ export function Licencias() {
                 </tr>
               </thead>
               <tbody>
-                {summary.rows.map((r) => (
+                {filas.map((r) => (
                   <tr key={r.userId || r.name} className={r.count ? undefined : 'cero'}>
                     <th scope="row">{r.name}</th>
                     <td className="num">{r.count}</td>

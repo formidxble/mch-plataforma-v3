@@ -1,5 +1,5 @@
 /**
- * Semana de Actividades, como en la plataforma publicada: la barra del día compartida con Hoy, el encabezado
+ * Semana de Actividades, como en la plataforma publicada: el encabezado
  * «Semana N de clases», columnas de lunes a viernes con las ausencias del día y bandas por grupo
  * (información y cumpleaños, estudiantes, funcionarios, talleres y reforzamientos). Incluye el modo edición,
  * el orden cronológico, el PDF carta, el boletín del viernes y los cumpleaños.
@@ -21,7 +21,7 @@ import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
-import { DayBar, nextWorkday, stepWorkday } from './DayBar';
+import { nextWorkday, stepWorkday } from './DayBar';
 import { RepetidosModal } from './Repetidos';
 import { CRONO_KEY, readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
@@ -145,6 +145,7 @@ export function Semana() {
       e={e}
       fixed={fixed}
       names={names}
+      compacta
       dup={edit && model.duplicates.has(e.id)}
       tools={edit && dayOpen(str(e.date)) ? tools(e) : undefined}
       onOpen={dayOpen(str(e.date)) ? () => setForm({ record: e, defaults: { date: str(e.date) } }) : undefined}
@@ -219,7 +220,6 @@ export function Semana() {
 
   return (
     <section className="page semana-pg">
-      <DayBar date={date} onChange={setDate} weeks={g.data.school_weeks ?? []} />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
       <div className="phead">
@@ -228,6 +228,9 @@ export function Semana() {
           <p className="sub">{model.subtitle}</p>
         </div>
         <div className="pacts">
+          <label className="check" title="Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).">
+            <input type="checkbox" checked={chrono} onChange={(e) => setChrono(e.target.checked)} /> Orden cronológico
+          </label>
           <div className="datenav">
             <button type="button" className="ibtn" aria-label="Anterior" onClick={() => setDate(addDays(date, -7))}>
               <ChevronLeft size={16} aria-hidden="true" />
@@ -256,13 +259,6 @@ export function Semana() {
             <Mail size={15} aria-hidden="true" /> Boletín del viernes
           </button>
         </div>
-      </div>
-      <div className="sem-opc">
-        <label className="pchk sem-chk">
-          <input type="checkbox" checked={chrono} onChange={(e) => setChrono(e.target.checked)} />
-          <span>Orden cronológico</span>
-        </label>
-        <span className="muted sm-t">Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).</span>
       </div>
       {edit ? (
         <div className="editbar">

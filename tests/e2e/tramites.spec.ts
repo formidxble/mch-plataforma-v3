@@ -187,7 +187,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     const y = year();
     await login('utp');
     await goTo(page, 'Datos y nóminas');
-    await expect(page.getByRole('heading', { name: 'Configuración' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Datos y nóminas' })).toBeVisible();
     // Abre en «Datos y conexión», como la plataforma publicada.
     await expect(page.getByRole('tab', { name: 'Datos y conexión' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('button', { name: 'Descargar base unificada (.xlsx)' })).toBeVisible();

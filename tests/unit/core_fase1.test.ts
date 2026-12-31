@@ -80,6 +80,17 @@ describe('coberturas', () => {
     expect(isoWeekday('2026-03-08')).toBe(7);
   });
 
+  it('ofrece solo clases de la jornada solicitada sin cursos suspendidos', () => {
+    const clase = blk('blk_1', 'usr_aus', 1, '08:00', '09:30');
+    const input = {
+      date: '2026-03-02', absentUserId: 'usr_aus', users: [u('usr_aus', 'docente')], absences: [],
+      blocks: [clase, { ...clase, id: 'blk_2', type: 'preparacion' }, blk('blk_3', 'usr_aus', 1, '15:00', '16:30')],
+      jornada: 'manana',
+    };
+    expect(coverageCandidates(input).map((x) => x.blockId)).toEqual(['blk_1']);
+    expect(coverageCandidates({ ...input, suspensions: [{ ...clase, courses: ['crs_1a'], date_from: input.date }] })).toEqual([]);
+  });
+
   it('propone libres, ordenados por prioridad de perfil y carga del día', () => {
     const res = coverageCandidates({
       date: '2026-03-02',
@@ -259,6 +270,10 @@ describe('bitácora y accesos', () => {
     expect(page.rows.map((r) => r.record_id)).toEqual(['cal_4', 'cal_3']);
     const next = data<{ rows: Record<string, unknown>[] }>(post(ADMIN, 'admin.audit', { limit: 2, offset: 4 }));
     expect(next.rows.map((r) => r.record_id)).toEqual(['cal_0']);
+    const filtrada = data<{ total: number; rows: Record<string, unknown>[] }>(post(ADMIN, 'admin.audit', { service: 'API_CORE', action: page.rows[0]!.action, limit: 1, offset: 4 }));
+    expect(filtrada.total).toBe(5);
+    expect(filtrada.rows[0]?.record_id).toBe('cal_0');
+    expect(data<{ total: number }>(post(ADMIN, 'admin.audit', { service: 'API_LIBRO' })).total).toBe(0);
     expect(code(post(UTP, 'admin.audit'))).toBe('FORBIDDEN');
   });
 });

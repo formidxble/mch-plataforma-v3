@@ -55,8 +55,8 @@ export function RevisionDatos() {
   const bySev = pool.filter((f) => !sev || f.severity === sev);
   const shown = bySev.filter((f) => !group || f.group === group);
   const count = (s: Severity) => pool.filter((f) => f.severity === s).length;
-  // Las pestañas por tipo de dato muestran siempre el total (como la plataforma publicada); la lista combina ambos filtros.
-  const groupCount = (g: Group) => pool.filter((f) => f.group === g).length;
+  // Los subtotales por tipo de dato respetan la gravedad elegida.
+  const groupCount = (g: Group) => bySev.filter((f) => f.group === g).length;
 
   const toggleIgnore = (f: Finding) => {
     const next = new Set(ignored);

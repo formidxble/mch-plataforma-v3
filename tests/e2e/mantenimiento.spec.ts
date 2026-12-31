@@ -62,6 +62,12 @@ test.describe('mantenimiento', () => {
     await page.getByLabel('1° Medio A: NEET').fill('4');
     await page.getByLabel('1° Medio A: NEET').blur();
     await expect.poll(() => config(backend).pie?.cursos?.['1MA']?.neet).toBe(4);
+    const neet = page.getByLabel('1° Medio A: NEET');
+    await neet.fill('-1');
+    await neet.blur();
+    await expect(neet).toHaveValue('4');
+    await expect(page.getByText(/Valor rechazado/)).toBeVisible();
+    expect(config(backend).pie?.cursos?.['1MA']?.neet).toBe(4);
     await page.getByLabel('1° Medio A: NEEP').fill('5');
     await page.getByLabel('1° Medio A: NEEP').blur();
     await expect.poll(() => config(backend).pie?.cursos?.['1MA']).toMatchObject({ neet: 4, neep: 5 });
@@ -526,4 +532,34 @@ test.describe('mantenimiento', () => {
     expect(sesiones(backend).filter((x) => x.unidad === 'A:sta_ori_a')).toEqual([{ unidad: 'A:sta_ori_a', dia: ori.dia, p, len: 1, fijo: true }]);
     expect(sesiones(backend).reduce((t, x) => t + (x.len as number), 0)).toBe(27);
   });
+});
+
+test('detener la importación espera el segundo lote y deja un registro pendiente', async ({ page, login, backend }) => {
+  await login('admin');
+  await page.goto('/#/admin/importar');
+  const staffing_teachers = Array.from({ length: 1001 }, (_, i) => ({
+    id: 'stt_lote_' + i, anio: 2027, nombre: 'Docente ficticio ' + i, horas: { sr_tit: 10 },
+  }));
+  await page.getByLabel('Elegir DOTACIÓN (JSON, CSV o XLSX)').setInputFiles({
+    name: 'carga.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ staffing_teachers })),
+  });
+  const dlg = page.getByRole('dialog', { name: 'Importar DOTACIÓN 2027' });
+  let lotes = 0;
+  let liberar!: () => void;
+  const pausa = new Promise<void>((resolve) => { liberar = resolve; });
+  await page.route('https://e2e.invalid/core', async (route) => {
+    if (route.request().postData()?.includes('admin.importBatch') && ++lotes === 2) await pausa;
+    await route.fallback();
+  });
+  await dlg.getByRole('button', { name: /Importar 1001 registros/ }).click();
+  try {
+    await expect.poll(() => lotes, { timeout: 15000 }).toBe(2);
+    await dlg.getByRole('button', { name: 'Detener después de este lote' }).click();
+    await expect(dlg.getByText('Esperando el lote actual…')).toBeVisible();
+  } finally {
+    liberar();
+  }
+  await expect(dlg.getByText(/Registros pendientes: 1/)).toBeVisible();
+  expect(lotes).toBe(2);
+  expect(backend.rows('DB_CORE', 'staffing_teachers').filter((r) => String(r.id).startsWith('stt_lote_'))).toHaveLength(1000);
 });

@@ -5,8 +5,8 @@
  * (`lib/reglasEvaluaciones.ts`): un docente no puede agendar fuera de las reglas; UTP sí, como excepción.
  */
 import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { todayIso as today } from '../../lib/dates';
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { addDays, formatDate, todayIso as today } from '../../lib/dates';
 import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, MAX_TITULO, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
 import { enlacePublico } from '../../lib/publico';
@@ -36,6 +36,18 @@ function useReglas(evaluaciones: Rec[], evaluacionesListas: boolean): { ctx: Con
 }
 
 /** Reglas que no cumple la fecha elegida: a un docente le impiden guardar; a UTP solo le avisan. */
+function Alternativas({ ctx, date, curso, tipo, id, elegir }: { ctx: ContextoReglas; date: string; curso: string; tipo: string; id?: string; elegir: (date: string) => void }) {
+  if (!curso || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const opciones: string[] = [];
+  for (let i = 1; i <= 120 && opciones.length < 2; i++) {
+    const dia = addDays(date, i);
+    if (dia.slice(0, 4) !== date.slice(0, 4)) break;
+    if (!faltasDe(ctx, { date: dia, course_id: curso, tipo }, id).length) opciones.push(dia);
+  }
+  if (!opciones.length) return null;
+  return <div className="row wrap">Fechas disponibles {opciones.map((dia) => <button type="button" key={dia} className="mt-btn sm" onClick={() => elegir(dia)}>{formatDate(dia, true)}</button>)}</div>;
+}
+
 function Faltas({ faltas, autoriza }: { faltas: string[]; autoriza: boolean }) {
   if (!faltas.length) return null;
   return (
@@ -61,6 +73,15 @@ export function Evaluaciones() {
   const courseName = (id: string) => str(myCourses.find((c) => c.id === id)?.name) || id;
   const subjectName = (id: string) => (index ? index.asigName(id) : id);
   const users = byId(core.data.users ?? []);
+  const [nueva, setNueva] = useState(() => blank(''));
+  const fechaNueva = useRef<HTMLInputElement>(null);
+  const agendarDia = (date: string) => {
+    const otroCurso = course && course !== (nueva.course_id || myCourses[0]?.id);
+    if (otroCurso && nueva.oas.length && !window.confirm('El cambio de curso quitará los objetivos elegidos. ¿Continuar?')) return;
+    setNueva((prev) => ({ ...prev, date, ...(otroCurso ? { course_id: course, asignatura: '', oas: [] } : {}) }));
+    fechaNueva.current?.focus();
+    fechaNueva.current?.scrollIntoView({ block: 'center' });
+  };
   const [view, setView] = useState<'lista' | 'calendario'>('lista');
   const [month, setMonth] = useState('');
   const [course, setCourse] = useState('');
@@ -116,7 +137,7 @@ export function Evaluaciones() {
       </div>
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
 
-      {editor ? <Agendar courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} /> : null}
+      {editor ? <Agendar f={nueva} setF={setNueva} fechaNueva={fechaNueva} courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} /> : null}
 
       <div className="mt-panel mt-eva-list">
         <div className="mt-panel-head">
@@ -225,7 +246,9 @@ export function Evaluaciones() {
                       return (
                         <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${overloaded.has(cell.date) ? 'overloaded' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
                           <div className="eva-day-head">
-                            <span className="eva-num">{cell.day}</span>
+                            {editor && cell.inMonth && course ? (
+                              <button type="button" className="mt-link eva-num" aria-label={`Agendar el ${formatDate(cell.date)} en ${courseName(course)}`} onClick={() => agendarDia(cell.date)}>{cell.day}</button>
+                            ) : <span className="eva-num">{cell.day}</span>}
                           </div>
                           {bloqueo ? <span className="eva-bloqueo">{bloqueo}</span> : null}
                           {evs.map((e) => (
@@ -254,9 +277,8 @@ export function Evaluaciones() {
 const blank = (course: string) => ({ date: '', course_id: course, asignatura: '', tipo: 'prueba', titulo: '', notas: '', oas: [] as string[] });
 
 /** Formulario superior «Agendar nueva evaluación». */
-function Agendar({ courses, ctx, listas, autoriza, index }: { courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null }) {
+function Agendar({ f, setF, fechaNueva, courses, ctx, listas, autoriza, index }: { f: ReturnType<typeof blank>; setF: Dispatch<SetStateAction<ReturnType<typeof blank>>>; fechaNueva: React.RefObject<HTMLInputElement | null>; courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null }) {
   const { sync, run } = useApp();
-  const [f, setF] = useState(() => blank(str(courses[0]?.id)));
   const courseId = f.course_id || str(courses[0]?.id);
   const course = courses.find((c) => c.id === courseId);
   const subjects = index ? subjectsForCourse(index.cat, course) : [];
@@ -275,7 +297,7 @@ function Agendar({ courses, ctx, listas, autoriza, index }: { courses: Rec[]; ct
       <div className="mt-step">Agendar nueva evaluación</div>
       <div className="mt-form-grid c4">
         <MtField label="Fecha">
-          <input type="date" value={date} onChange={(e) => set({ date: e.target.value })} />
+          <input ref={fechaNueva} type="date" value={date} onChange={(e) => set({ date: e.target.value })} />
         </MtField>
         <MtField label="Curso">
           <select value={courseId} onChange={(e) => set({ course_id: e.target.value, asignatura: '', oas: [] })}>
@@ -318,6 +340,7 @@ function Agendar({ courses, ctx, listas, autoriza, index }: { courses: Rec[]; ct
         </button>
       </div>
       <Faltas faltas={faltas} autoriza={autoriza} />
+      {faltas.length ? <Alternativas ctx={ctx} date={date} curso={courseId} tipo={f.tipo} elegir={(v) => set({ date: v })} /> : null}
       {catCourse ? (
         <details className="mt-eva-oas">
           <summary>Vincular Objetivos de Aprendizaje del catálogo (opcional){f.oas.length ? ` · ${f.oas.length} elegidos` : ''}</summary>
@@ -386,6 +409,7 @@ function EvaluationEditor({ rec, courses, ctx, listas, autoriza, index, readOnly
           <TextInput label="Título / OA evaluado" value={f.titulo} onChange={(v) => setF((x) => ({ ...x, titulo: v.slice(0, MAX_TITULO) }))} />
         </div>
         <Faltas faltas={faltas} autoriza={autoriza} />
+        {faltas.length ? <Alternativas ctx={ctx} date={f.date} curso={f.course_id} tipo={f.tipo} id={rec.id} elegir={(v) => setF((x) => ({ ...x, date: v }))} /> : null}
         <TextArea label="Observaciones (sin datos de estudiantes)" value={f.notas} onChange={(v) => setF((x) => ({ ...x, notas: v }))} rows={2} />
         {catCourse ? (
           <div className="field">

@@ -10,6 +10,8 @@
  *  5. OTRO (gris): otra PIE en aula de recursos (solo en «Otros»).
  * Quien solo tiene horas no lectivas no se propone: se asigna con «Otro nombre…».
  */
+import { inJornada, normalizarJornada as norm, RE_HOURS, toMin } from '../../../../backends/shared/jornada';
+export { inJornada, toMin };
 import { addDays, isoWeekday, sameWeekday } from './dates';
 import type { Rec } from './sync';
 
@@ -41,12 +43,6 @@ export const BLOQUES = [
   ['T7', '19:00', '19:45'],
 ].map(([code, start, end]) => ({ code: code!, start: start!, end: end!, a: toMin(start), b: toMin(end) }));
 
-/** Minutos desde medianoche de «HH:MM» (o NaN). */
-export function toMin(v: unknown): number {
-  const m = /^(\d{1,2})[:.](\d{2})/.exec(s(v).trim());
-  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
-}
-
 /** Código M1…T7 del bloque que más se traslapa con el horario. */
 export function blockCode(start: unknown, end: unknown): string {
   const a = toMin(start);
@@ -61,24 +57,6 @@ export function blockCode(start: unknown, end: unknown): string {
     }
   }
   return best;
-}
-
-const RE_HOURS = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/;
-const norm = (v: unknown) =>
-  s(v)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-
-/** ¿El horario cae en el tramo de la ausencia? (`completa`, `mañana`, `tarde` desde las 14:00, o «HH:MM-HH:MM»). */
-export function inJornada(jornada: unknown, start: unknown, end?: unknown): boolean {
-  const j = norm(jornada);
-  if (!j || j === 'completa' || j === 'ambas') return true;
-  const m = RE_HOURS.exec(j);
-  if (m) return toMin(start) < toMin(m[2]) && toMin(end ?? start) > toMin(m[1]);
-  const morning = toMin(start) < 14 * 60;
-  return j === 'manana' ? morning : j === 'tarde' ? !morning : true;
 }
 
 /** «solo mañana», «solo tarde (desde 14:00)» o «de 11:00 a 14:00»; vacío si es el día completo. */
@@ -415,12 +393,22 @@ export function candidates(data: CoverageData, date: string, start: string, end:
   return out.sort((x, y) => ORDER[x.group] - ORDER[y.group] || Number(y.profPie) - Number(x.profPie) || x.count - y.count || surname(x.id).localeCompare(surname(y.id), 'es'));
 }
 
-/** Propuestas visibles en la tarjeta: todas las prioritarias y hasta 3 docentes (primero PIE titular y quien conoce al curso). */
-export function visibleCandidates(all: Candidate[]): { shown: Candidate[]; rest: number } {
-  const main = all.filter((c) => c.group !== 'DOC' && c.group !== 'OTRO');
-  const docs = all.filter((c) => c.group === 'DOC').sort((x, y) => Number(y.profPie) - Number(x.profPie) || Number(y.teaches) - Number(x.teaches));
-  const shown = [...main, ...docs.slice(0, 3)];
-  return { shown, rest: all.length - shown.length };
+/**
+ * Una sugerencia por clase, en el orden recibido: el primer candidato que no se haya sugerido ya para otra clase a la
+ * misma hora. Si no queda nadie libre, la clase queda sin sugerencia.
+ */
+export function sugerir(clases: { key: string; start: string; end: string; candidatos: Candidate[] }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const usados: { id: string; a: number; b: number }[] = [];
+  for (const { key, start, end, candidatos } of clases) {
+    const a = toMin(start);
+    const b = toMin(end);
+    const c = candidatos.find((x) => !usados.some((u) => u.id === x.id && u.a < b && u.b > a));
+    if (!c) continue;
+    out.set(key, c.id);
+    usados.push({ id: c.id, a, b });
+  }
+  return out;
 }
 
 export interface DaySummary {
@@ -430,6 +418,7 @@ export interface DaySummary {
   withoutClasses: Rec[];
   /** Ausencias resueltas para todo el período (reemplazo contratado o sin reemplazo). */
   noAction: Rec[];
+  /** Clases por cubrir (horas seguidas del mismo curso cuentan como una, igual que en la lista). */
   affected: number;
   covered: number;
 }
@@ -443,9 +432,9 @@ export function daySummary(data: CoverageData, date: string): DaySummary {
   let affected = 0;
   let covered = 0;
   for (const a of needing) {
-    for (const x of affectedBlocks(data, a, date)) {
+    for (const t of tramosOf(data, a, date)) {
       affected++;
-      if (x.cover) covered++;
+      if (t.cover) covered++;
     }
   }
   return { needing, withoutClasses, noAction, affected, covered };

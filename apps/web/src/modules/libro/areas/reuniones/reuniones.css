@@ -125,7 +125,7 @@
 }
 .reu-datos dt {
   font-size: 12px;
-  color: #475569;
+  color: var(--muted);
 }
 .reu-datos dd {
   margin: 0;
@@ -507,7 +507,7 @@
 .reu-acta h3 {
   margin: 14px 0 5px;
   font-size: 14px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .reu-acta h3.reu-acta-t {
   font-size: 17px;

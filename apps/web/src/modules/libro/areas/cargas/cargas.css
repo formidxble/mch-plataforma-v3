@@ -25,7 +25,7 @@
 .car-tarjeta h3 {
   margin: 0;
   font-size: 15px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .car-tarjeta p,
 .car-tarjeta dl {
@@ -102,7 +102,7 @@
 .car-lista label > span > small,
 .car-lista li > span > small {
   display: block;
-  color: #475569;
+  color: var(--muted);
   font-size: 12.5px;
 }
 .car-campo {
@@ -150,7 +150,7 @@
 }
 .car-func small {
   grid-column: 2 / -1;
-  color: #475569;
+  color: var(--muted);
 }
 .car-pasos th select {
   display: block;

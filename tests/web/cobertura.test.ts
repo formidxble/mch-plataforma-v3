@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignCover, blockCode, candidates, cicloSharedBlocks, type CoverageData, coverOf, daySummary, inJornada, jornadaText, monthlyCounts, noClassesReason, personConflicts, replacementConflicts, setNote, tramosOf, visibleCandidates } from '../../apps/web/src/lib/cobertura';
+import { assignCover, blockCode, candidates, cicloSharedBlocks, type CoverageData, coverOf, daySummary, inJornada, jornadaText, monthlyCounts, noClassesReason, personConflicts, replacementConflicts, setNote, tramosOf, sugerir } from '../../apps/web/src/lib/cobertura';
 import { parseDetail, startMinutes } from '../../apps/web/src/lib/detalle';
 import { dayLine, schoolWeek } from '../../apps/web/src/lib/semanas';
 import type { Rec } from '../../apps/web/src/lib/sync';
@@ -64,7 +64,7 @@ describe('bloques y tramos', () => {
     // El 3° Medio A solo está sin clases en la mañana: el bloque de la tarde sí se cubre.
     const s = daySummary(d, DATE);
     expect(s.needing.map((a) => a.id)).toEqual(['abs_1']);
-    expect([s.affected, s.covered]).toEqual([3, 0]);
+    expect([s.affected, s.covered]).toEqual([2, 0]);
   });
 });
 
@@ -85,9 +85,13 @@ describe('propuestas de reemplazo', () => {
     expect([doc.freed, doc.teaches]).toEqual([true, true]);
     // Quien solo tiene horas no lectivas no se propone.
     expect(c.some((x) => x.id === 'usr_nolect')).toBe(false);
-    const v = visibleCandidates(c);
-    expect(v.shown.map((x) => x.id)).toEqual(['usr_pie', 'usr_pie2', 'usr_conv', 'usr_doc']);
-    expect(v.rest).toBe(1);
+    // Dos clases a la misma hora no reciben la misma sugerencia; a otra hora la persona vuelve a estar disponible.
+    const s = sugerir([
+      { key: 'a', start: '08:00', end: '09:30', candidatos: c },
+      { key: 'b', start: '08:45', end: '09:30', candidatos: c.slice(0, 1) },
+      { key: 'c', start: '09:30', end: '10:15', candidatos: c },
+    ]);
+    expect([...s]).toEqual([['a', 'usr_pie'], ['c', 'usr_pie']]);
   });
 
   it('no propone a quien está ausente, ya cubre otro curso o participa en una actividad fija a esa hora', () => {
@@ -118,7 +122,7 @@ describe('asignar, quitar y notas', () => {
     expect(coverOf(withCover, DATE, d.blocks[0]!)).toMatchObject({ user_id: 'usr_pie' });
     expect(monthlyCounts([withCover], DATE).get('usr_pie')).toBe(2);
     const d2 = { ...d, absences: [withCover] };
-    expect(daySummary(d2, DATE)).toMatchObject({ affected: 3, covered: 2 });
+    expect(daySummary(d2, DATE)).toMatchObject({ affected: 2, covered: 1 });
     expect(tramosOf(d2, withCover, DATE)[0]!.cover).toMatchObject({ user_id: 'usr_pie' });
 
     const withNote = { ...withCover, block_coverages: setNote(withCover, DATE, d.blocks[0]!, 'Deja guía en UTP') } as Rec;
@@ -131,7 +135,7 @@ describe('asignar, quitar y notas', () => {
     const a = d.absences[0]!;
     const blocks = d.blocks.filter((b) => b.user_id === 'usr_aus');
     const done = { ...a, block_coverages: [...assignCover(a, DATE, blocks.slice(0, 2), { special: 'inspectoria' }), ...assignCover(a, DATE, blocks.slice(2), { special: 'no_requiere' })] } as Rec;
-    expect(daySummary({ ...d, absences: [done] }, DATE)).toMatchObject({ affected: 3, covered: 3 });
+    expect(daySummary({ ...d, absences: [done] }, DATE)).toMatchObject({ affected: 2, covered: 2 });
     expect(monthlyCounts([done], DATE).size).toBe(0);
   });
 

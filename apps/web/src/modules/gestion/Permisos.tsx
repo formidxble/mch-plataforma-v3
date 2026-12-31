@@ -73,6 +73,7 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
   const [resolution, setResolution] = useState('');
   const [mode, setMode] = useState('blocks');
   const [replacement, setReplacement] = useState('');
+  const [totalBlocks, setTotalBlocks] = useState<number | null>(null);
   const [assign, setAssign] = useState<Assignment[]>([]);
   const dates = workdays(reqFrom, reqTo);
   const materials = Array.isArray(request.block_materials) ? (request.block_materials as Record<string, unknown>[]) : [];
@@ -118,6 +119,11 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
   };
 
   const submit = async () => {
+    if (decision === 'aprobada' && mode === 'blocks') {
+      if (totalBlocks === null) return;
+      const pending = totalBlocks - assign.length;
+      if (pending > 0 && !window.confirm(`${pending === 1 ? 'Queda 1 bloque' : `Quedan ${pending} bloques`} sin reemplazo. ¿Aprobar de todas formas?`)) return;
+    }
     const target = await inActive();
     if (!target) return;
     const res = await run(
@@ -233,14 +239,14 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
                 ) : null}
               </>
             ) : null}
-            {mode === 'blocks' ? <CoveragePicker userId={str(request.user_id)} dates={dates} value={assign} onChange={setAssign} /> : null}
+            {mode === 'blocks' ? <CoveragePicker key={request.id} jornada={str(request.jornada)} onReady={setTotalBlocks} userId={str(request.user_id)} dates={dates} value={assign} onChange={setAssign} /> : null}
           </>
         ) : null}
         <div className="row end">
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={() => void once(submit)} disabled={busy || (decision === 'aprobada' && mode === 'full_period' && !replacement)}>
+          <button onClick={() => void once(submit)} disabled={busy || (decision === 'aprobada' && mode === 'blocks' && totalBlocks === null) || (decision === 'aprobada' && mode === 'full_period' && !replacement)}>
             Confirmar
           </button>
         </div>

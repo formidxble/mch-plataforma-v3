@@ -82,6 +82,7 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
   const [motivo, setMotivo] = useState('');
   const puede = can(user, 'libro.create_events');
   const abierto = isOpen(a);
+  const dias = abierto && FECHA.test(str(a.due_date)) ? Math.round((Date.parse(todayIso()) - Date.parse(str(a.due_date))) / 86400000) : 0;
   const hist = historialAcuerdo(a, d.users);
   const marcar = (to: EstadoAcuerdo, ok: string) => void queue([opEstadoAcuerdo(a, to, user.id, Date.now(), todayIso())], { okText: ok });
   const guardarPlazo = () => {
@@ -108,10 +109,13 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
         </p>
         <p className="muted small">
           {a.scope_type === 'course' ? d.curso(a.scope_id) : <EnlaceEstudiante d={d} id={a.scope_id} />}
+          {dias > 0 ? <strong className="error-text"> · {dias} {dias === 1 ? 'día' : 'días'} de atraso</strong> : null}
           {[a.due_date ? ` · plazo ${formatDate(a.due_date)}` : ' · sin plazo', str(a.responsible_name) ? ` · ${str(a.responsible_name)}` : '', a.cerrado_el ? ` · cerrado el ${formatDate(a.cerrado_el)}` : ''].join('')}
         </p>
         {puede && abierto ? (
-          <div className="ent-acciones">
+          <details className="ent-cambios">
+            <summary>Cambiar</summary>
+            <div className="ent-acciones">
             {a.status === 'pendiente' ? (
               <button className="ghost small" onClick={() => marcar('en_proceso', 'Acuerdo en proceso.')}>
                 En proceso
@@ -123,7 +127,8 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
             <button className="ghost small" onClick={() => setMover(!mover)}>
               Cambiar plazo
             </button>
-          </div>
+            </div>
+          </details>
         ) : null}
         {mover ? (
           <div className="row wrap">

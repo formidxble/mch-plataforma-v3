@@ -7,6 +7,7 @@ import { can } from '../../lib/nav';
 import { estaActivo } from '../../lib/pasoCurso';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
+import { onLogout } from '../../lib/vista';
 import { match, navigate } from '../../ui/router';
 import { EventForm } from './EventForm';
 import { Badge, Card, Empty, Page, Select, Status, Table, Tabs, TextArea, TextInput } from './ui';
@@ -29,8 +30,14 @@ export function Registrar({ path }: { path: string }) {
 
 /** Curso elegido, compartido entre las pestañas de Registrar mientras la página siga abierta. */
 let lastCourse = '';
-function useCourseChoice(): [string, (v: string) => void] {
-  const [course, set] = useState(lastCourse);
+type Marcas = Record<string, AttStatus>;
+let pendientes: Record<string, Marcas> = {};
+onLogout(() => {
+  lastCourse = '';
+  pendientes = {};
+});
+function useCourseChoice(inicial = lastCourse): [string, (v: string) => void] {
+  const [course, set] = useState(inicial);
   return [course, (v: string) => set((lastCourse = v))];
 }
 
@@ -63,7 +70,7 @@ function RegistroRapido({ nav }: { nav: React.ReactNode }) {
   const [date, setDate] = useState(todayIso());
   const [sel, setSel] = useState<string[]>([]);
   const [quick, setQuick] = useState<QuickKind>('positiva');
-  const [summary, setSummary] = useState('');
+  const [resumenes, setResumenes] = useState<Record<string, string>>({});
   const courseId = courses.some((c) => c.id === course) ? course : courses.length === 1 ? courses[0]!.id : '';
   const { list } = useCourseStudents(courseId);
   const def = QUICK_KINDS.find((k) => k.id === quick)!;
@@ -71,6 +78,8 @@ function RegistroRapido({ nav }: { nav: React.ReactNode }) {
   const [areaSel, setArea] = useState('');
   const area = areas.includes(areaSel) ? areaSel : (areas[0] ?? '');
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const summary = resumenes[courseId] ?? '';
+  const setSummary = (v: string) => setResumenes((prev) => ({ ...prev, [courseId]: v }));
   const save = async () => {
     const ops = quickEventOps({ studentIds: sel, courseId, date, area, quick, summary }, () => newId('sev_'));
     const ok = await run(() => sync.mutate(ops), sel.length === 1 ? 'Registro guardado.' : `${sel.length} registros guardados.`);
@@ -141,12 +150,24 @@ const ST_OPTS: { st: AttStatus; label: string; title: string }[] = [
 function AsistenciaDia({ nav }: { nav: React.ReactNode }) {
   const { user, sync, run } = useApp();
   const courses = useMyCourses();
-  const [course, setCourse] = useCourseChoice();
-  const [date, setDate] = useState(todayIso());
-  const [marks, setMarks] = useState<Record<string, AttStatus>>({});
+  const origen = new URLSearchParams(window.location.hash.split('?')[1]);
+  const [course, setCourse] = useCourseChoice(origen.get('curso') ?? lastCourse);
+  const [date, setDate] = useState(() => {
+    const fecha = origen.get('fecha') ?? '';
+    const dia = new Date(fecha + 'T12:00:00Z');
+    return Number.isFinite(dia.getTime()) && dia.toISOString().slice(0, 10) === fecha ? fecha : todayIso();
+  });
+  const [borradores, setBorradores] = useState(pendientes);
   const att = useTables(['attendance']);
   const courseId = courses.some((c) => c.id === course) ? course : courses.length === 1 ? courses[0]!.id : '';
   const { list } = useCourseStudents(courseId);
+  const clave = [user.id, courseId, date].join('|');
+  const marks = borradores[clave] ?? {};
+  const setMarks = (cambio: Marcas | ((actual: Marcas) => Marcas)) => {
+    const next = typeof cambio === 'function' ? cambio(pendientes[clave] ?? {}) : cambio;
+    pendientes = { ...pendientes, [clave]: next };
+    setBorradores(pendientes);
+  };
   const records = att.data.attendance ?? [];
   const editable = can(user, 'libro.attendance_edit');
   const current = (id: string): AttStatus | '' => marks[id] ?? dayStatus(findAttendance(records, id, date.slice(0, 7)), date);
@@ -165,12 +186,12 @@ function AsistenciaDia({ nav }: { nav: React.ReactNode }) {
     const ops = attendanceDayOps(records, courseId, date, marks);
     if (ops.length === 0) return setMarks({});
     const ok = await run(() => sync.mutate(ops), 'Asistencia guardada.');
-    if (ok) setMarks({});
+    if (ok) setMarks((actual) => actual === marks ? {} : actual);
   };
   return (
     <Page title="Asistencia del día" subtitle={longDate(date)}>
       {nav}
-      <CourseDate courses={courses} course={courseId} setCourse={(v) => (setCourse(v), setMarks({}))} date={date} setDate={(v) => (setDate(v), setMarks({}))} />
+      <CourseDate courses={courses} course={courseId} setCourse={setCourse} date={date} setDate={setDate} />
       <Status loading={att.loading} error={att.error} onRetry={() => void att.refresh()} />
       {weekend ? <div className="alert warn">La fecha elegida es fin de semana.</div> : null}
       {!editable ? <div className="alert info">Su perfil puede ver la asistencia, pero no marcarla.</div> : null}
@@ -204,8 +225,9 @@ function AsistenciaDia({ nav }: { nav: React.ReactNode }) {
             })}
           </ul>
           {editable ? (
-            <div className="row end">
+            <div className="row end att-guardar">
               <span className="muted small">P = presente · A = ausente · T = atraso · J = justificada</span>
+              <span role="status">{Object.keys(marks).length ? `${Object.keys(marks).length} marcas pendientes` : ''}</span>
               <button onClick={save} disabled={Object.keys(marks).length === 0}>
                 Guardar asistencia
               </button>

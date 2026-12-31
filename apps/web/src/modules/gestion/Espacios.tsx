@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { isClosedDate } from '../../lib/anios';
 import { BLOQUES, toMin } from '../../lib/cobertura';
 import { formatDate, todayIso } from '../../lib/dates';
-import { buildingLabel, buildingsOf, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
+import { buildingLabel, buildingsOf, dayUses, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
@@ -20,7 +20,8 @@ import { PHead, Pill } from './PHead';
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
 
-const TABLES = ['space_bookings', 'schedule_blocks', 'weekly_matrix', 'calendar_events'];
+type DatosEspacio = SpaceData & { suspensions: Rec[] };
+const TABLES = ['class_suspensions', 'space_bookings', 'schedule_blocks', 'weekly_matrix', 'calendar_events'];
 
 export function Espacios() {
   const { user, sync, run } = useApp();
@@ -50,8 +51,8 @@ export function Espacios() {
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
   const admin = can(user, 'core.admin');
   const monday = weekOf(date)[0]!;
-  const data: SpaceData = useMemo(
-    () => ({ blocks: g.data.schedule_blocks ?? [], courses: core.data.courses ?? [], users: core.data.users ?? [], matrix: (g.data.weekly_matrix ?? []).filter((m) => !m.deleted_at), bookings: g.data.space_bookings ?? [], events: g.data.calendar_events ?? [] }),
+  const data: DatosEspacio = useMemo(
+    () => ({ suspensions: g.data.class_suspensions ?? [], blocks: g.data.schedule_blocks ?? [], courses: core.data.courses ?? [], users: core.data.users ?? [], matrix: (g.data.weekly_matrix ?? []).filter((m) => !m.deleted_at), bookings: g.data.space_bookings ?? [], events: g.data.calendar_events ?? [] }),
     [core.data, g.data],
   );
   const users = byId(core.data.users ?? []);
@@ -156,9 +157,10 @@ export function Espacios() {
   );
 }
 
-function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: SpaceData; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
+function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: DatosEspacio; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
   const { user, info, queue } = useApp();
-  const [booking, setBooking] = useState(false);
+  const [booking, setBooking] = useState<{ date: string; start: string; end: string } | null>(null);
+  const usos = useMemo(() => weekOf(monday).map((day) => dayUses(space.id, day, data, user.id)), [space.id, monday, data, user.id]);
   const occ = occupancy(space.id, data, monday);
   const days = weekOf(monday);
   const users = byId(data.users);
@@ -221,8 +223,11 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
                   <b>{r.code}</b>
                   <small>{r.start}</small>
                 </div>
-                {days.map((_, i) => (
+                {days.map((day, i) => (
                   <div key={i} className="hg-cell" role="cell">
+                    {day >= todayIso() && !isClosedDate(day, info.activeYear) && !usos[i]?.some((use) => use.a < r.b && use.b > r.a) ? (
+                      <button className="lnk" aria-label={`Reservar ${day} a las ${r.start}`} onClick={() => setBooking({ date: day, start: r.start, end: r.end })}>Libre</button>
+                    ) : null}
                     {(occ.get(`${r.code}|${i + 1}`) ?? []).map((x) => (
                       <div key={x.txt} className={`hb ${x.cls}`}>
                         <small>{x.txt}</small>
@@ -240,27 +245,29 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
               Editar ficha
             </button>
           ) : null}
-          <button className="btn dark" onClick={() => setBooking(true)}>
+          <button className="btn dark" onClick={() => setBooking({ date, start: '08:00', end: '09:30' })}>
             <Plus size={15} aria-hidden="true" /> Reservar
           </button>
         </div>
       </div>
-      {booking ? <BookingForm spaceId={space.id} date={date} bookings={data.bookings} courses={data.courses} onClose={() => setBooking(false)} /> : null}
+      {booking ? <BookingForm spaceId={space.id} {...booking} data={data} onClose={() => setBooking(null)} /> : null}
     </Modal>
   );
 }
 
-function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: string; date: string; bookings: Rec[]; courses: Rec[]; onClose: () => void }) {
+function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: string; date: string; start: string; end: string; data: DatosEspacio; onClose: () => void }) {
   const { user, info, sync, run } = useApp();
   // Id fijo mientras la ventana está abierta: reintentar no duplica la reserva.
   const [id] = useState(() => newId('res_'));
   const [busy, once] = useOnce();
   const first = date < todayIso() ? todayIso() : date;
-  const [f, setF] = useState({ date: isClosedDate(first, info.activeYear) ? `${info.activeYear}-01-01` : first, start: '08:00', end: '09:30', course_id: '', activity: '' });
+  const [f, setF] = useState({ date: isClosedDate(first, info.activeYear) ? `${info.activeYear}-01-01` : first, start, end, course_id: '', activity: '' });
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const { bookings, courses } = data;
+  const uso = f.date && dayUses(spaceId, f.date, data, user.id).find((x) => x.a < toMin(f.end) && x.b > toMin(f.start));
   const clash = bookings.find((b) => b.space_id === spaceId && b.date === f.date && overlaps(f, { start: str(b.start), end: str(b.end) }));
   const closed = isClosedDate(f.date, info.activeYear);
-  const valid = toMin(f.start) < toMin(f.end) && !clash && !closed;
+  const valid = toMin(f.start) < toMin(f.end) && !clash && !uso && !closed;
   const save = async () => {
     if (!valid) return;
     const ok = await run(() => sync.mutate([{ table: 'space_bookings', op: 'upsert', id, expectedRev: 0, data: { ...f, space_id: spaceId, user_id: user.id } }]), 'Reserva registrada.');
@@ -274,6 +281,7 @@ function BookingForm({ spaceId, date, bookings, courses, onClose }: { spaceId: s
           <TextInput label="Inicio" type="time" value={f.start} onChange={set('start')} />
           <TextInput label="Término" type="time" value={f.end} onChange={set('end')} error={toMin(f.start) >= toMin(f.end) ? 'Debe ser posterior' : undefined} />
         </div>
+        {uso && !clash ? <div className="alert warn">Horario ocupado · {uso.txt}</div> : null}
         {clash ? (
           <div className="alert warn">
             Se cruza con otra reserva ({str(clash.start)}–{str(clash.end)}).

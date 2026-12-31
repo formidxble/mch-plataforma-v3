@@ -10,7 +10,8 @@ import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
 import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
-import { useApp } from '../../ui/context';
+import { AportarMaterial } from './AportarMaterial';
+import { personName, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { MtHead, useBanco, useCopy, type BancoData } from './bancoComun';
@@ -35,6 +36,13 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const { user } = useApp();
   const data = useBanco();
   const { pub, labels, cat, index } = data;
+  const [autor, setAutor] = useState('');
+  const personal = useTables(['users']);
+  const autores = useMemo(() => {
+    const ids = new Set(pub.map((m) => m.author_id));
+    return (personal.data.users ?? []).filter((u) => ids.has(u.id) && personName(u)).sort((a, b) => personName(a).localeCompare(personName(b), 'es'));
+  }, [pub, personal.data.users]);
+  const [aportando, setAportando] = useState(false);
   const curator = can(user, 'material.relocate');
   const copy = useCopy();
   const [init] = useState(() => {
@@ -73,7 +81,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     setSel((x) => ({ ...x, asig: (u && split.find((o) => unitInAsig(u, o.key))?.key) || split[0]!.key }));
   }, [subjects, sel.asig, sel.unidad, f.oa, index]);
   const asigBase = splitAsig(sel.asig).asignatura;
-  const subjectMats = useMemo(() => pub.filter((m) => (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && boardAsigKey(m) === sel.asig), [pub, ciclo, sel.curso, sel.asig]);
+  const subjectMats = useMemo(() => pub.filter((m) => (!autor || m.author_id === autor) && (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && boardAsigKey(m) === sel.asig), [pub, ciclo, sel.curso, sel.asig, autor]);
   const tabs = useMemo(() => unitTabs(cat, sel.curso, sel.asig, subjectMats), [cat, sel.curso, sel.asig, subjectMats]);
   const unitCounts = useMemo(() => {
     const out = new Map<string, number>();
@@ -280,6 +288,16 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           ))}
         </div>
         <div className="mt-unitbar-tools">
+          {autores.length ? (
+            <select value={autor} aria-label="Autor del material" onChange={(e) => { setAutor(e.target.value); setShown(PAGE); }}>
+              <option value="">Todos los autores</option>
+              {autores.map((u) => <option key={u.id} value={u.id}>{personName(u)}</option>)}
+            </select>
+          ) : null}
+          {sel.curso && asigBase && sel.unidad && (curator || can(user, 'material.plan_edit')) ? (
+            <button className="mt-btn sm" onClick={() => setAportando(true)}>Aportar a esta unidad</button>
+          ) : null}
+          {aportando ? <AportarMaterial index={index} inicial={{ curso: sel.curso, asignatura: asigBase, unidad: sel.unidad }} onClose={() => setAportando(false)} /> : null}
           <label className="mt-search">
             <Search size={14} aria-hidden="true" />
             <input type="search" placeholder={`Buscar en ${asigName || 'la asignatura'}...`} value={f.q} onChange={(e) => setFilter({ q: e.target.value })} aria-label="Buscar en la asignatura" />

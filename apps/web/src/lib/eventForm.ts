@@ -168,6 +168,7 @@ export interface AgreementDraft {
   text: string;
   due_date: string;
   responsible_name: string;
+  responsible_id?: string;
 }
 
 export function validAgreements(list: AgreementDraft[]): AgreementDraft[] {
