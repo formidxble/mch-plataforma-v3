@@ -12,15 +12,14 @@ test.describe('plantillas y configuración', () => {
     await page.getByRole('button', { name: 'Guardar firmantes' }).click();
     await expect(page.getByText('Firmantes guardados.')).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Normativas' }).click();
     await page.getByRole('button', { name: 'Agregar normativa' }).click();
     await page.getByLabel('Título').fill('Reglamento interno');
     await page.getByLabel('Texto', { exact: true }).fill('La puntualidad se acuerda con la familia.');
     await page.getByRole('button', { name: 'Guardar normativa' }).click();
     await expect(page.getByText('Normativa guardada.')).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Plantillas de cartas' }).click();
-    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
+    await page.getByRole('tab', { name: 'Plantillas', exact: true }).click();
+    await expect(page.locator('#conf-cartas').getByRole('listitem')).toHaveCount(3);
     await page.getByRole('button', { name: 'Nueva plantilla' }).click();
     const d = page.getByRole('dialog', { name: 'Nueva plantilla' });
     await d.getByLabel('Nombre').fill('Puntualidad');
@@ -53,7 +52,7 @@ test.describe('plantillas y configuración', () => {
     await expect(page.getByText('Variables guardadas.')).toBeVisible();
     expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ id: 'lcf_variables', asistencia_minima: 87.5, tipos_documento: [{ label: 'Informe social' }] });
     await page.goto('/#/estudiantes/stu_1');
-    await abrirPestana(page, 'Documentos');
+    await abrirPestana(page, 'Documentos y trámites');
     await page.getByRole('button', { name: 'Subir documento' }).click();
     await expect(page.getByLabel('Tipo de documento').getByRole('option', { name: 'Informe social' })).toHaveCount(1);
   });

@@ -372,8 +372,9 @@ export interface FiltroLista {
   estado: 'todas' | 'abiertas' | 'cerradas';
   kind: string;
 }
-export const filtrar = (events: Rec[], f: FiltroLista): Rec[] =>
-  events.filter((e) => (f.kind ? e.kind === f.kind : e.kind === 'reunion_lineal' || e.kind === 'reunion_apoderados') && !anulado(e) && (!f.courseId || e.course_id === f.courseId) && (f.estado === 'todas' || (f.estado === 'cerradas') === cerrada(e))).sort(masReciente);
+/** `consejos`: solo para quien ve las fichas, porque nombran a estudiantes con su situación. */
+export const filtrar = (events: Rec[], f: FiltroLista, consejos = false): Rec[] =>
+  events.filter((e) => (f.kind ? e.kind === f.kind : e.kind === 'reunion_lineal' || e.kind === 'reunion_apoderados' || e.kind === 'consejo_evaluacion') && (consejos || e.kind !== 'consejo_evaluacion') && !anulado(e) && (!f.courseId || e.course_id === f.courseId) && (f.estado === 'todas' || (f.estado === 'cerradas') === cerrada(e))).sort(masReciente);
 
 /** Reuniones y consejos donde se trató a un estudiante, con su resolución si la hubo. */
 export const reunionesDeEstudiante = (events: Rec[], studentId: string): { e: Rec; caso: Obj }[] =>

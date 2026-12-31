@@ -9,10 +9,10 @@
  * - Un electivo o una clase de varios cursos va una vez en el horario del docente (no una por curso: contaría doble).
  */
 import { toMin } from './cobertura';
-import { actividadAplica, teacherBlocks, type Actividad } from './horarioDocente';
+import { actividadAplica, teacherBlocks } from './horarioDocente';
 import { ownFields } from './horarios';
 import { choques, periodsOf, placedByUnit, unitRooms, type HorarioCtx } from './horariosCurso';
-import { pendingUnits, summarizeCourses } from './mantenimiento';
+import { pendingUnits, summarizeCourses, type Curso } from './mantenimiento';
 import type { MutateOp, Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -252,4 +252,42 @@ export function planPublicar(e: EntradaPublicar): PlanPublicar {
   out.avisos.cursosVacios = e.courses.filter((c) => c.status !== 'inactivo' && !usados.has(c.id) && ![...sinCurso].some((x) => cursoDe.get(x) === c.id)).map((c) => s(c.name) || c.id);
   out.avisos.sinSala = [...sinSala].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   return out;
+}
+
+export interface CambioCurso {
+  id: string;
+  nombre: string;
+  /** Cuenta que queda como jefatura; vacío si no cambia. */
+  jefe?: string;
+  /** Espacio que queda como sala; vacío si no cambia. */
+  sala?: string;
+}
+
+/**
+ * Jefatura y sala planificadas que difieren de las que hoy muestra cada curso de la plataforma. Lo que falta en
+ * Mantenimiento no borra lo vigente, y lo que no tiene su par (sin cuenta o sala sin su espacio) se informa.
+ */
+export function jefaturasYSalas(e: Pick<EntradaPublicar, 'courses' | 'spaces' | 'users' | 'cursoManual'> & { ctx: Pick<HorarioCtx, 'plan' | 'teachers'>; jefeDe: (c: Curso) => string }): { cambios: CambioCurso[]; pendientes: string[] } {
+  const cursoDe = parearCursos(e.ctx, e.courses, e.cursoManual);
+  const porId = new Map(e.courses.map((c) => [c.id, c]));
+  const activos = new Set(e.users.filter((u) => u.status !== 'inactive').map((u) => u.id));
+  const docente = new Map(e.ctx.teachers.map((t) => [t.id, t]));
+  const espacio = new Map(e.ctx.plan.espacios.map((x) => [x.id, x.nombre]));
+  const salaPorNombre = new Map(e.spaces.filter((x) => !x.deleted_at).map((x) => [norm(s(x.name)), x.id]));
+  const cambios: CambioCurso[] = [];
+  const pendientes: string[] = [];
+  for (const c of e.ctx.plan.cursos) {
+    const actual = porId.get(cursoDe.get(c.id) ?? '');
+    if (!actual) continue;
+    const t = docente.get(e.jefeDe(c));
+    const uid = s(t?.user_id);
+    if (t && !activos.has(uid)) pendientes.push(`${c.nombre}: ${s(t.nombre) || 'la jefatura'} no tiene cuenta vinculada`);
+    const jefe = t && activos.has(uid) && uid !== s(actual.profesor_jefe_id) ? uid : undefined;
+    const nombreSala = espacio.get(c.sala);
+    const idSala = nombreSala ? salaPorNombre.get(norm(nombreSala)) : undefined;
+    if (nombreSala && !idSala) pendientes.push(`${c.nombre}: «${nombreSala}» no existe en Espacios`);
+    const sala = idSala && idSala !== s(actual.sala_id) ? idSala : undefined;
+    if (jefe || sala) cambios.push({ id: actual.id, nombre: s(actual.name) || c.nombre, ...(jefe ? { jefe } : {}), ...(sala ? { sala } : {}) });
+  }
+  return { cambios, pendientes };
 }

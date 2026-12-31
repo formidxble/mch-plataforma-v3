@@ -303,7 +303,7 @@
 button + .lib-h2,
 .ca-barra + .lib-h2,
 .ca-lleno + .lib-h2,
-section + section > .lib-h2 {
+section + section:not(.lib-card) > .lib-h2 {
   margin-top: 18px;
 }
 .ca-escala label input {

@@ -11,13 +11,15 @@ import './noticias.css';
 
 const LEE = ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit'];
 
-/** No ocupa espacio si no hay noticias vigentes. */
+/** Quien publica la ve siempre; para el resto no ocupa espacio si no hay noticias vigentes. */
 export function MuroNoticias() {
   const { user } = useApp();
   const lee = canAny(user, LEE);
   const t = useTables(['libro_config'], { enabled: lee });
   const lista = noticiasEn(t.data.libro_config ?? [], todayIso());
-  if (!lista.length) return null;
+  const publica = can(user, 'libro.edit_fichas');
+  const [nueva, setNueva] = useState(false);
+  if (!lista.length && !publica) return null;
   return (
     <section className="card not-muro" aria-label="Noticias">
       <h3>
@@ -29,7 +31,16 @@ export function MuroNoticias() {
           {r.cuerpo ? <p>{str(r.cuerpo)}</p> : null}
         </article>
       ))}
-      {lista.length > 4 || can(user, 'libro.edit_fichas') ? <a href="#/noticias">{lista.length > 4 ? `Ver las ${lista.length} noticias` : 'Administrar noticias'}</a> : null}
+      {lista.length ? null : <p className="muted small">No hay noticias vigentes.</p>}
+      <div className="row wrap">
+        {publica ? (
+          <button type="button" className="ghost small" onClick={() => setNueva(true)}>
+            <Plus size={14} aria-hidden="true" /> Publicar noticia
+          </button>
+        ) : null}
+        <a href="#/noticias">{lista.length > 4 ? `Ver las ${lista.length} noticias` : publica ? 'Administrar noticias' : 'Ver noticias'}</a>
+      </div>
+      {nueva ? <Editor rec={undefined} hoy={todayIso()} onClose={() => setNueva(false)} onQuitar={() => setNueva(false)} /> : null}
     </section>
   );
 }

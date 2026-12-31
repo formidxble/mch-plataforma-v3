@@ -8,11 +8,11 @@ test.describe('libro de clases', () => {
   test('menú lateral con «Nuevo registro»; registro rápido desde Seguimiento del Libro', async ({ page, login, backend, isMobile }) => {
     await login('utp');
     await goTo(page, 'Seguimiento del Libro');
-    await expect(page.getByRole('heading', { name: 'Hola, Ulises' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Seguimiento del Libro' })).toBeVisible();
     if (!isMobile) {
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
       await expect(nav).toContainText('Principal');
-      await expect(nav).toContainText('Más herramientas');
+      await expect(nav).toContainText('Informes');
       await expect(page.locator('.side-quien small')).not.toBeEmpty();
       // El botón del menú abre el mismo modal.
       await page.locator('.side-primary').click();
@@ -31,6 +31,7 @@ test.describe('libro de clases', () => {
     const [ev] = backend.rows('DB_LIBRO', 'student_events');
     expect(ev).toMatchObject({ student_id: 'stu_2', kind: 'anotacion', author_id: 'usr_utp', confidentiality: 'normal', details: { polaridad: 'negativa' } });
     await expect(page.getByText('1 anotación negativa')).toBeVisible();
+    await page.goto('/#/estudiantes/stu_2?ver=registros');
     await expect(page.getByText('Interrumpe reiteradamente la clase.')).toBeVisible();
   });
 
@@ -122,12 +123,13 @@ test.describe('libro de clases', () => {
     expect(typeof evi!.drive_id).toBe('string');
     expect(JSON.stringify(evi)).not.toContain(Buffer.from('%PDF-1.4 prueba').toString('base64'));
 
+    await page.goto('/#/estudiantes/stu_1?ver=registros');
     await page.locator('.reg-linea > summary', { hasText: 'Trabaja concentrada en la guía.' }).click();
     const card = page.locator('.reg', { hasText: 'Trabaja concentrada en la guía.' });
     await expect(card.getByText('Seguimiento')).toBeVisible();
     await expect(card.getByRole('button', { name: 'respaldo.pdf' })).toBeVisible();
     if (!isMobile) {
-      await goTo(page, 'Alertas y agenda');
+      await goTo(page, 'Alertas de mis cursos');
       await expect(page.getByText('Marcados para seguimiento')).toBeVisible();
     }
   });

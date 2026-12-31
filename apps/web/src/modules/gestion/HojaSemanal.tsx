@@ -1,18 +1,17 @@
 /** PDF carta de la Semana: las mismas bandas y tarjetas en carta apaisada, para imprimir o guardar en PDF. */
 import type { ReactNode } from 'react';
 import { addDays, isoWeekday, mondayOf, todayIso } from '../../lib/dates';
-import { courseNames, jornadaLabel } from '../../lib/gestionDiaria';
 import { weekModel, type WeekDay } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
-import { byId, str, useTables } from '../../ui/context';
+import { byId, useTables } from '../../ui/context';
 import { Page, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { activeOn } from './common';
 import { PrintDoc } from '../../ui/PrintDoc';
 import { readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
-import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
+import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard, SinClasesCard } from './SemanaCards';
 import './semana.css';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
@@ -27,16 +26,7 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
   const courses = byId(core.data.courses ?? []);
   const go = (d: string) => navigate(`/semana/hoja/${d}`);
   const card = (e: Rec, fixed: Rec | null) => <EventCard key={e.id} e={e} fixed={fixed} names={names} />;
-  const suspensions = (d: WeekDay) =>
-    activeOn(g.data.class_suspensions ?? [], d.date).map((x) => (
-      <div key={x.id} className="ev grp k-nota">
-        <b className="gt">Sin clases ({jornadaLabel(x.jornada).toLowerCase()})</b>
-        <div className="gl">
-          {courseNames(x.courses, courses)}
-          {str(x.reason) ? <span className="lug"> · {str(x.reason)}</span> : null}
-        </div>
-      </div>
-    ));
+  const suspensions = (d: WeekDay) => activeOn(g.data.class_suspensions ?? [], d.date).map((x) => <SinClasesCard key={x.id} x={x} courses={courses} />);
   const row = (cls: string, body: (d: WeekDay) => ReactNode) =>
     model.days.map((d, i) => (
       <div key={`${cls}-${d.date}`} className={`wk-cell ${cls}${i === 4 ? ' u' : ''}`}>

@@ -13,6 +13,9 @@ import { byId, personName, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextArea } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
 import { MtHead, useBanco, type BancoData } from './bancoComun';
+import { leerInformes } from '../../lib/informesMaterial';
+import { Importacion } from './resultados/Resumen';
+import './resultados/resultados.css';
 import { VistaPrevia } from './VistaPrevia';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
@@ -27,11 +30,15 @@ export function Reubicaciones() {
   const data = useBanco();
   const core = useTables(['users']);
   const users = byId(core.data.users ?? []);
-  const [tab, setTab] = useRecordado<'cambios' | 'pendientes' | 'fuera'>('material/Reubicaciones.tab', 'cambios');
+  const reports = useTables(['material_reports']);
+  const importacion = useMemo(() => leerInformes(reports.data.material_reports ?? []).importacion, [reports.data.material_reports]);
+  const [elegida, setTab] = useRecordado<'cambios' | 'pendientes' | 'fuera' | 'importacion' | null>('material/Reubicaciones.tab', null);
   const [preview, setPreview] = useState<Rec | null>(null);
   const [moving, setMoving] = useState<Rec | null>(null);
   const rows = useMemo(() => relocationRows(data.all), [data.all]);
   const pendientes = useMemo(() => data.all.filter((m) => m.status === 'pendiente'), [data.all]);
+  // Se parte por lo que espera revisión, que es lo que cuenta el número del menú.
+  const tab = elegida ?? (pendientes.length ? 'pendientes' : 'cambios');
   const fuera = useMemo(() => data.all.filter((m) => m.status === 'archivado' || m.status === 'cuarentena'), [data.all]);
   const names = { curso: data.labels.curso, asig: data.labels.asig, unidad: data.unitName };
   const where = (m: Rec) => [data.labels.curso(cursoKey(m)), data.labels.asig(asigKey(m)), data.unitOf(m)].filter(Boolean).join(' · ') || 'Sin curso asignado';
@@ -48,14 +55,15 @@ export function Reubicaciones() {
   };
 
   const tabs = [
-    { id: 'cambios' as const, label: `Correcciones (${rows.length})` },
     { id: 'pendientes' as const, label: `Por revisar (${pendientes.length})` },
+    { id: 'cambios' as const, label: `Correcciones (${rows.length})` },
     { id: 'fuera' as const, label: `Archivo y cuarentena (${fuera.length})` },
+    { id: 'importacion' as const, label: 'Importación' },
   ];
 
   return (
-    <section className="mt-page" aria-label="Reubicaciones y correcciones curriculares">
-      <MtHead title={`Reubicaciones y Correcciones Curriculares (${rows.length})`} subtitle="Los cambios que marcas con «Reubicar» se aplican de inmediato en el banco para todo el colegio. Desde aquí puedes revisarlos o deshacerlos, publicar los aportes de los docentes y devolver material archivado." />
+    <section className="mt-page" aria-label="Aportes y reubicaciones">
+      <MtHead title="Aportes y reubicaciones" subtitle="Los cambios que marcas con «Reubicar» se aplican de inmediato en el banco para todo el colegio. Desde aquí puedes revisarlos o deshacerlos, publicar los aportes de los docentes y devolver material archivado." />
       <Status loading={data.t.loading && !data.all.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
       <div className="mt-seg tabs" role="tablist" aria-label="Secciones">
         {tabs.map((t) => (
@@ -65,7 +73,9 @@ export function Reubicaciones() {
         ))}
       </div>
 
-      {tab === 'cambios' ? (
+      {tab === 'importacion' ? (
+        <div className="mt-rs">{reports.loading ? <p role="status">Cargando…</p> : <Importacion informe={importacion} />}</div>
+      ) : tab === 'cambios' ? (
         rows.length === 0 ? (
           <div className="mt-panel mt-plan-empty">
             <CircleCheck size={30} aria-hidden="true" className="ok" />

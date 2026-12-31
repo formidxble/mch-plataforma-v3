@@ -2,9 +2,8 @@
  * Horarios (Actividades → Organización académica), como en la plataforma publicada: vistas Por curso,
  * Por docente / PIE y Sábana, con la semana elegida y los bloques sin docente achurados.
  */
-import { CalendarX } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { isClosedDate, yearOf } from '../../lib/anios';
+import { yearOf } from '../../lib/anios';
 import { eventCourses } from '../../lib/choques';
 import { BLOQUES, type CoverageData, coverLabel, suspensionFor } from '../../lib/cobertura';
 import { addDays, isoWeekday, todayIso } from '../../lib/dates';
@@ -43,7 +42,6 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
 import { DateNav, PHead, Pill } from './PHead';
-import { SuspensionEditor } from './SinClases';
 import { BlockEditor, BlockInfo, type BlockDefaults } from './BlockEditor';
 import './horarios.css';
 
@@ -81,7 +79,6 @@ export function Horarios() {
   const g = useBooks(TABLES, days);
   const [tab, setTab] = useView<Tab>('mch:hor-tab', 'curso');
   const [courseId, setCourseId] = useView<string>('mch:hor-curso', '');
-  const [newSusp, setNewSusp] = useState(false);
   const data: CoverageData = useMemo(
     () => ({
       users: core.data.users ?? [],
@@ -133,14 +130,9 @@ export function Horarios() {
     <section className="page org">
       <PHead
         title="Horarios"
-        sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub} · Para una excepción puntual usa «Sin clases»`}
+        sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub}`}
         actions={
           <>
-            {canEdit && !isClosedDate(days[4]!, g.active) ? (
-              <button className="btn sm" onClick={() => setNewSusp(true)}>
-                <CalendarX size={15} aria-hidden="true" /> Sin clases
-              </button>
-            ) : null}
             <DateNav label="Semana actual" prevLabel="Semana anterior" nextLabel="Semana siguiente" onPrev={() => setDate(addDays(date, -7))} onNext={() => setDate(addDays(date, 7))} onToday={() => setDate(todayIso())} />
           </>
         }
@@ -200,7 +192,6 @@ export function Horarios() {
         />
       ) : null}
       {editor?.record && !gestion ? <BlockInfo record={editor.record} users={data.users} courses={data.courses} spaces={core.data.spaces ?? []} onClose={() => setEditor(null)} /> : null}
-      {newSusp ? <SuspensionEditor record={null} courses={data.courses} onClose={() => setNewSusp(false)} /> : null}
     </section>
   );
 }

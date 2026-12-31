@@ -82,7 +82,8 @@ test.describe('pulido 2027', () => {
     test('permiso docente con adjunto: UTP resuelve, reemplazante descarga en Mi día y tercero es bloqueado', async ({ page, login, backend }) => {
       const today = '2026-05-04';
       await login('docente');
-      await page.goto('/#/permisos');
+      await page.goto('/#/mi-perfil');
+      await page.getByRole('button', { name: 'Solicitar permiso' }).click();
       await page.getByLabel('Fecha').fill(today);
       const inputFile = page.locator('input[type="file"]').first();
       await expect(inputFile).toBeAttached();
@@ -225,11 +226,11 @@ test.describe('pulido 2027', () => {
   test('Trayectorias SIMCE muestra flechas Bézier, ficha de 3 columnas, inspector dual y deep-link Banco → Currículo', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
-    await page.getByRole('tab', { name: 'Malla Interactiva' }).click();
+    await page.getByRole('tab', { name: 'Malla', exact: true }).click();
     await expect(page.getByLabel('Flechas Bézier de progresión')).toBeChecked();
     await page.locator('.mt-malla-oa').first().click();
     await expect(page.locator('.mt-malla-detail')).toBeVisible();
-    await page.getByRole('tab', { name: 'Mapa de Trayectorias' }).click();
+    await page.getByRole('tab', { name: 'Hacia una prueba SIMCE' }).click();
     await expect(page.locator('.mt-tray-page')).toBeVisible();
 
     await goTo(page, '1° Ciclo');
@@ -245,6 +246,8 @@ test.describe('pulido 2027', () => {
   });
 
   test.describe('nada de lo escrito se pierde', () => {
+    test.use({ momento: { today: '2027-03-10', activeYear: 2026 } });
+    const TAREA = { anio: 2027, codigo: '24', status: 'pendiente', date_start: '2027-03-01', date_end: '2027-03-12', action: 'Plan lector', project: 'DAT', kind: 'U', owner: 'UTP', source: 'INT', check: 'propuesta', product: 'Informe ficticio', note: '', trashed: false, lane: '' };
     /** Corta (o repone) las escrituras a Actividades; las lecturas siguen respondiendo. */
     const cortarEscrituras = async (page: import('@playwright/test').Page) => {
       const corte = { activo: true };
@@ -253,25 +256,27 @@ test.describe('pulido 2027', () => {
       );
       return corte;
     };
-    const editarProyecto = async (page: import('@playwright/test').Page, actual: string, nuevo: string) => {
-      await page.locator('.gtit', { hasText: actual }).click();
-      const dlg = page.getByRole('dialog', { name: 'Editar proyecto' });
-      await dlg.getByLabel('Proyecto', { exact: true }).fill(nuevo);
+    const TITULO = 'Reunión, actividad o entrega';
+    const tarea = (page: import('@playwright/test').Page, titulo: string) => page.getByRole('button', { name: titulo, exact: true });
+    const editarTarea = async (page: import('@playwright/test').Page, actual: string, nuevo: string) => {
+      await tarea(page, actual).click();
+      const dlg = page.getByRole('dialog', { name: 'Ficha de tarea' });
+      await dlg.getByLabel(TITULO).fill(nuevo);
       await dlg.getByRole('button', { name: 'Guardar' }).click();
       await expect(dlg).toHaveCount(0);
     };
 
     test.beforeEach(({ backend }) => {
-      backend.seed('DB_GESTION', 'pme_projects', [{ id: 'prj_1', name: 'Plan lector', area: 'Gestión Pedagógica', responsible_id: 'usr_pie' }]);
+      backend.seed('DB_CORE', 'plan_tasks', [{ ...TAREA, id: 'plt_1', title: 'Plan lector' }]);
     });
-    const nombre = (backend: import('./backend').Backend) => () => backend.rows('DB_GESTION', 'pme_projects')[0]?.name;
+    const nombre = (backend: import('./backend').Backend) => () => backend.rows('DB_CORE', 'plan_tasks')[0]?.title;
 
     test('sin conexión: el cambio se ve, queda en espera y se guarda al reconectar', async ({ page, login, backend }) => {
       await login('utp');
-      await page.goto('/#/pme');
+      await page.goto('/#/plan-utp');
       const corte = await cortarEscrituras(page);
-      await editarProyecto(page, 'Plan lector', 'Plan lector 2027');
-      await expect(page.locator('.gtit', { hasText: 'Plan lector 2027' })).toBeVisible();
+      await editarTarea(page, 'Plan lector', 'Plan lector 2027');
+      await expect(tarea(page, 'Plan lector 2027')).toBeVisible();
       const barra = page.locator('.stalled');
       await expect(barra).toContainText('Sin conexión: 1 cambio en espera');
       expect(nombre(backend)()).toBe('Plan lector');
@@ -285,16 +290,16 @@ test.describe('pulido 2027', () => {
 
     test('otra persona lo cambió antes: avisa y permite guardar la versión propia', async ({ page, login, backend }) => {
       await login('utp');
-      await page.goto('/#/pme');
-      await page.locator('.gtit', { hasText: 'Plan lector' }).click();
-      const dlg = page.getByRole('dialog', { name: 'Editar proyecto' });
-      await dlg.getByLabel('Proyecto', { exact: true }).fill('Mi versión');
-      backend.edit('DB_GESTION', 'pme_projects', 'prj_1', { name: 'Versión de otra persona', area: 'Gestión Pedagógica' });
+      await page.goto('/#/plan-utp');
+      await tarea(page, 'Plan lector').click();
+      const dlg = page.getByRole('dialog', { name: 'Ficha de tarea' });
+      await dlg.getByLabel(TITULO).fill('Mi versión');
+      backend.edit('DB_CORE', 'plan_tasks', 'plt_1', { ...TAREA, title: 'Versión de otra persona' });
       await dlg.getByRole('button', { name: 'Guardar' }).click();
       const aviso = page.getByRole('alert').filter({ hasText: 'No se guardó' });
       await expect(aviso).toContainText('Otra persona lo modificó mientras usted lo editaba.');
       expect(nombre(backend)()).toBe('Versión de otra persona');
-      await expect(page.locator('.gtit', { hasText: 'Versión de otra persona' })).toBeVisible();
+      await expect(tarea(page, 'Versión de otra persona')).toBeVisible();
       await aviso.getByRole('button', { name: 'Guardar mi versión' }).click();
       await expect.poll(nombre(backend)).toBe('Mi versión');
       await expect(aviso).toHaveCount(0);
@@ -302,12 +307,12 @@ test.describe('pulido 2027', () => {
 
     test('salir justo después de guardar envía el cambio antes de cerrar la sesión', async ({ page, login, backend }) => {
       await login('utp');
-      await page.goto('/#/pme');
+      await page.goto('/#/plan-utp');
       await page.route(/^https:\/\/e2e\.invalid\/core$/, async (route) => {
         if ((route.request().postData() ?? '').includes('"mutate"')) await new Promise((r) => setTimeout(r, 800));
         await route.fallback();
       });
-      await editarProyecto(page, 'Plan lector', 'Plan lector final');
+      await editarTarea(page, 'Plan lector', 'Plan lector final');
       await page.getByRole('button', { name: 'Salir' }).click();
       await expect(page.getByText('Guardando sus últimos cambios antes de salir…')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Ingresar con Google (prueba)' })).toBeVisible();

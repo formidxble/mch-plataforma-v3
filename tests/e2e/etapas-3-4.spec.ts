@@ -50,10 +50,11 @@ test.describe('etapas 3 y 4', () => {
     // El docente lo ve en la ficha, sin el texto de la restricción ni como anotación.
     await login('docente');
     await page.goto('/#/estudiantes/stu_2');
-    await abrirPestana(page, 'Retiros y certificados');
+    await abrirPestana(page, 'Documentos y trámites');
+    await expect(page.getByText(/con Tía Ficticia\. Control médico/)).toBeVisible();
+    await abrirPestana(page, 'Ficha');
     await expect(page.getByText('Hay una restricción de retiro.')).toBeVisible();
     await expect(page.getByText('Solo con llamada previa')).toHaveCount(0);
-    await expect(page.getByText(/con Tía Ficticia\. Control médico/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Registros (0)' })).toBeVisible();
   });
 
@@ -206,7 +207,7 @@ test.describe('etapas 3 y 4', () => {
   test('Mi día: recordatorios propios, noticias de UTP y apoyos PIE del bloque', async ({ page, login, backend }) => {
     backend.seed('DB_LIBRO', 'plans', [{ id: 'pln_1', course_id: 'crs_1a', type: 'pai', area: 'pie', status: 'vigente', scope_type: 'student', scope_id: 'stu_1', strategies: ['Sentar cerca de la pizarra'], details: {}, responsible_id: 'usr_pie', author_id: 'usr_pie' }]);
     await login('utp');
-    await goTo(page, 'Noticias');
+    // Se publica desde Hoy; la administración completa queda a un enlace.
     await page.getByRole('button', { name: 'Publicar noticia' }).click();
     const d = page.getByRole('dialog');
     await d.getByLabel('Título').fill('Jornada de reflexión');

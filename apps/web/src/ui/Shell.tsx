@@ -1,17 +1,18 @@
 import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { instalarImpresion } from './imprimirAbierto';
-import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { APPS, appOf, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import type { NavBadge } from '../modules/material/navBadges';
-import { useApp, useTables } from './context';
+import { useApp } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
-import { APP_VERSION, Brand, Modal, VersionTag } from './kit';
+import { Brand, Modal, VersionTag } from './kit';
 import { useHistorial, useOrigen } from './recordar';
 import { match, navigate, useRoute } from './router';
+import { VistasProvider } from './vistas';
 import './shell.css';
 
 const Hoy = lazy(() => import('../modules/gestion/Hoy').then((m) => ({ default: m.Hoy })));
@@ -19,25 +20,18 @@ const PendingActionsBtn = lazy(() => import('../modules/gestion/PendingActionsBt
 const MaterialNavBadges = lazy(() => import('../modules/material/MaterialNavBadges'));
 
 const Calendario = lazy(() => import('../modules/gestion/Calendario').then((m) => ({ default: m.Calendario })));
-const Coberturas = lazy(() => import('../modules/gestion/Coberturas').then((m) => ({ default: m.Coberturas })));
 const Espacios = lazy(() => import('../modules/gestion/Espacios').then((m) => ({ default: m.Espacios })));
 const Horarios = lazy(() => import('../modules/gestion/Horarios').then((m) => ({ default: m.Horarios })));
 const Permanentes = lazy(() => import('../modules/gestion/Permanentes').then((m) => ({ default: m.Permanentes })));
-const InicioDocente = lazy(() => import('../modules/gestion/docente/Docente').then((m) => ({ default: m.InicioDocente })));
+const MiPerfil = lazy(() => import('../modules/gestion/docente/MiPerfil').then((m) => ({ default: m.MiPerfil })));
 const MiSemana = lazy(() => import('../modules/gestion/docente/Docente').then((m) => ({ default: m.MiSemana })));
 const PedirEspacio = lazy(() => import('../modules/gestion/docente/Docente').then((m) => ({ default: m.PedirEspacio })));
-const PermisoDocente = lazy(() => import('../modules/gestion/docente/Docente').then((m) => ({ default: m.PermisoDocente })));
 const HojaSemanal = lazy(() => import('../modules/gestion/HojaSemanal').then((m) => ({ default: m.HojaSemanal })));
-const ParteDiario = lazy(() => import('../modules/gestion/ParteDiario').then((m) => ({ default: m.ParteDiario })));
 const Datos = lazy(() => import('../modules/gestion/Datos').then((m) => ({ default: m.Datos })));
-const RevisionDatos = lazy(() => import('../modules/gestion/RevisionDatos').then((m) => ({ default: m.RevisionDatos })));
-const Licencias = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.Licencias })));
-const PermisosAdm = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.PermisosAdm })));
+const Ausencias = lazy(() => import('../modules/gestion/Tramites').then((m) => ({ default: m.Ausencias })));
 const Plan = lazy(() => import('../modules/gestion/plan/Plan').then((m) => ({ default: m.Plan })));
 const PlanGestion = lazy(() => import('../modules/gestion/plan/PlanGestion').then((m) => ({ default: m.PlanGestion })));
-const Pme = lazy(() => import('../modules/gestion/Pme').then((m) => ({ default: m.Pme })));
 const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ default: m.Semana })));
-const SinClases = lazy(() => import('../modules/gestion/SinClases').then((m) => ({ default: m.SinClases })));
 const PanelDirectivo = lazy(() => import('../modules/gestion/PanelDirectivo').then((m) => ({ default: m.PanelDirectivo })));
 const Noticias = lazy(() => import('../modules/gestion/Noticias').then((m) => ({ default: m.Noticias })));
 const Libro = lazy(() => import('../modules/libro/Libro'));
@@ -65,28 +59,20 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   if (path === '/calendario') return <Calendario />;
   const hoja = match('/semana/hoja/:lunes', path);
   if (hoja) return <HojaSemanal lunes={hoja.lunes!} />;
-  if (path === '/parte-diario' && allowed('/parte-diario')) return <ParteDiario />;
-  if (path === '/sin-clases' && allowed('/sin-clases')) return <SinClases />;
-  // `/personal` y `/permisos` quedan como alias de las direcciones anteriores.
-  if ((path === '/datos' || path === '/personal') && allowed('/datos')) return <Datos key="datos" />;
-  if (path === '/preparar-anio' && allowed('/datos')) return <Datos key="preparar" inicial="preparar" />;
-  if (path === '/revision-datos' && allowed('/revision-datos')) return <RevisionDatos />;
-  if (path === '/permisos-adm' || path === '/permisos') return profile === 'docente' ? <PermisoDocente /> : <PermisosAdm />;
-  if (path === '/licencias' && allowed('/licencias')) return <Licencias />;
+  if (path === '/datos' && allowed('/datos')) return <Datos />;
+  // La dirección anterior de los permisos lleva a cada quien a lo suyo.
+  if (path === '/mi-perfil' || ((path === '/permisos' || path === '/permisos-adm') && (profile === 'docente' || !allowed('/permisos-adm')))) return <MiPerfil />;
+  if (path === '/permisos-adm' || path === '/permisos') return <Ausencias />;
   if (path === '/espacios') return <Espacios />;
   if (path === '/horarios') return <Horarios />;
   if (path === '/permanentes') return <Permanentes />;
-  if (path === '/inicio-docente') return <InicioDocente />;
   if (path === '/mi-semana') return <MiSemana />;
   if (path === '/pedir-espacio') return <PedirEspacio />;
-  if (path === '/coberturas' && allowed('/coberturas')) return <Coberturas />;
   if (path === '/panel-directivo' && allowed('/panel-directivo')) return <PanelDirectivo />;
   if (path === '/noticias' && allowed('/noticias')) return <Noticias />;
   if (path === '/plan-utp' && allowed('/plan-utp')) return <Plan />;
   if (path === '/plan-gestion' && allowed('/plan-gestion')) return <PlanGestion />;
-  if (path === '/pme' && allowed('/pme')) return <Pme />;
-  if (path === '/libro' && allowed('/libro')) return <Libro path={path} />;
-  if ((path === '/registro' || path.startsWith('/registro/')) && allowed('/registro')) return <Libro path={path} />;
+  if (path === '/libro' && (allowed('/libro') || allowed('/libro/enfermeria'))) return <Libro path={allowed('/libro') ? path : '/libro/enfermeria'} />;
   if ((path === '/libro/panel' && allowed('/libro/panel')) || (path === '/acuerdos' && allowed('/acuerdos'))) return <Libro path={path} />;
   // Casos: también entra quien recibió acceso a uno; la página muestra solo lo que el servidor le entrega.
   if ((path === '/libro/casos' || match('/libro/casos/:id', path)) && allowed('/libro')) return <Libro path={path} />;
@@ -161,19 +147,21 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const menuItems = useMemo(() => forProfile(items, viewProfile), [items, viewProfile]);
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
-    for (const i of menuItems.filter((x) => x.app === shownApp && !x.hidden)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
+    for (const i of entradasDe(menuItems, viewProfile).filter((x) => x.app === shownApp)) g.set(i.section, [...(g.get(i.section) ?? []), i]);
     return [...g.entries()];
-  }, [menuItems, shownApp]);
+  }, [menuItems, shownApp, viewProfile]);
 
-  const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
+  /** Enfermería entra al Libro por su propia página. */
+  const firstOf = (app: AppId) => (app === 'libro' && !items.some((i) => i.path === '/libro') && items.some((i) => i.path === '/libro/enfermeria') ? '/libro/enfermeria' : (menuItems.find((i) => i.app === app && !i.hidden)?.path ?? '/hoy'));
   // Sección activa: la ruta del menú más larga que contiene la actual (así «/libro/panel» no marca también «/libro»).
   const activePath = items.reduce<string>((best, i) => ((path === i.path || (i.path !== '/hoy' && path.startsWith(`${i.path}/`))) && i.path.length > best.length ? i.path : best), '');
   // El banco tiene una sola entrada: sus ciclos y el buscador son vistas de ella.
   const enBanco = /^\/(banco-|buscador)/.test(activePath);
-  const active = (p: string) => p === activePath || (enBanco && p === '/banco');
+  const entrada = entradaDe(activePath, menuItems, viewProfile);
+  const active = (p: string) => p === entrada || (enBanco && p === '/banco');
 
   const corto = useMemo(() => menuCorto(user, menuItems), [user, menuItems]);
-  const enCorto = (c: { path: string; tambien?: string[] }) => active(c.path) || !!c.tambien?.some(active);
+  const enCorto = (c: { path: string }) => active(c.path);
   const [mas, setMas] = useState(() => sessionStorage.getItem('mch.mas') === '1');
   useEffect(() => sessionStorage.setItem('mch.mas', mas ? '1' : ''), [mas]);
   // Si la página abierta está en «Más», el menú la muestra marcada.
@@ -185,6 +173,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   // Mantenimiento se abre solo desde el panel UTP de Actividades (o desde Actividades, si la persona no tiene ese panel).
   const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
   const [badges, setBadges] = useState<Record<string, NavBadge | undefined>>({});
+  const grupo = useMemo(() => grupoDe(path, menuItems, viewProfile), [path, menuItems, viewProfile]);
+  const accion = corto ? APPS.find((a) => a.id === 'libro')!.primaryAction : appDef.primaryAction;
+  const accionApp: AppId = corto ? 'libro' : shownApp;
   const mainView = useMemo(() => routeView(path, items, viewProfile), [path, items, viewProfile]);
 
   return (
@@ -200,10 +191,10 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           <VersionTag />
         </a>
         <div className="top-actions">
-          <span className="user-chip" title={roleLabel}>
+          <a className="user-chip" href="#/mi-perfil" title={`Mi perfil · ${roleLabel}`}>
             <ShieldCheck size={15} aria-hidden="true" />
             <span className="user-name">{firstLastName(user)}</span>
-          </span>
+          </a>
           <button className="logout" aria-label="Salir" onClick={() => logout()}>
             <LogOut size={15} aria-hidden="true" />
             <span>Salir</span>
@@ -264,18 +255,18 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 ))}
               </div>
             ) : null}
-            {appDef.primaryAction?.visible(user) ? (
+            {accion?.visible(user) ? (
               <button
                 className="side-primary"
-                title={appDef.primaryAction.label}
+                title={accion.label}
                 onClick={() => {
-                  if (shownApp !== currentApp) navigate(firstOf(shownApp));
+                  if (accionApp !== currentApp) navigate(firstOf(accionApp));
                   setMenuOpen(false);
-                  requestPrimaryAction(shownApp);
+                  requestPrimaryAction(accionApp);
                 }}
               >
-                <NavIcon name={appDef.primaryAction.icon} />
-                <span>{appDef.primaryAction.label}</span>
+                <NavIcon name={accion.icon} />
+                <span>{accion.label}</span>
               </button>
             ) : null}
             {corto ? (
@@ -315,7 +306,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                       <Cloud size={15} aria-hidden="true" />
                       <span className="side-label">
                         <strong>
-                          Guardado en la plataforma · <AnioDotacion />
+                          Guardado en la plataforma
                         </strong>
                         <small>Uso interno de UTP. Los datos se guardan en la base de la plataforma, con su sesión.</small>
                       </span>
@@ -324,15 +315,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   <div className={shownApp === 'admin' ? 'side-status admin-hide' : 'side-status'}>
                     <span className="side-sync" title="Datos al día">
                       <span className="dot" aria-hidden="true" />
-                      <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos · 0 PII` : `Año escolar ${info.activeYear}`}</span>
+                      <span className="side-label">{shownApp === 'material' && badges['ciclo:'] ? `${badges['ciclo:'].text} recursos` : `Año escolar ${info.activeYear}`}</span>
                     </span>
                   </div>
-                  {shownApp === 'material' && menuItems.some((i) => i.path === '/trayectorias') ? (
-                    <a className="side-res" href="#/trayectorias" onClick={() => setMenuOpen(false)} title="Atlas Trayectorias">
-                      <NavIcon name="mtrayectorias" />
-                      <span>Atlas Trayectorias</span>
-                    </a>
-                  ) : null}
                 </>
               )}
               {shownApp === 'actividades' && canUtp ? (
@@ -366,13 +351,15 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             </div>
           </div>
           <div className="side-cuenta">
-            <span className="side-avatar" title={`${displayName(user)} · ${roleLabel}`} aria-hidden="true">
+            <a className={path === '/mi-perfil' ? 'side-perfil active' : 'side-perfil'} href="#/mi-perfil" title={`Mi perfil: ${displayName(user)} · ${roleLabel}`} aria-label="Mi perfil" onClick={() => setMenuOpen(false)}>
+            <span className="side-avatar" aria-hidden="true">
               {`${user.nombres.trim()[0] ?? ''}${user.apellidos.trim()[0] ?? ''}`.toUpperCase()}
             </span>
             <span className="side-quien">
               <strong>{firstLastName(user)}</strong>
-              <small>{roleLabel}</small>
+              <small>{roleLabel} · Mi perfil</small>
             </span>
+            </a>
             <button className="icon side-salir" aria-label="Salir" title="Salir" onClick={() => logout()}>
               <LogOut size={16} aria-hidden="true" />
             </button>
@@ -381,7 +368,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         <main className="content" id="contenido">
           <ErrorBoundary resetKey={path}>
             <Volver items={menuItems} path={path} />
-            <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
+            <VistasProvider grupo={grupo} path={path}>
+              <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
+            </VistasProvider>
           </ErrorBoundary>
         </main>
       </div>
@@ -514,10 +503,3 @@ function Palette({ items, onClose }: { items: NavItem[]; onClose: () => void }) 
   );
 }
 
-/** Año de la dotación: el último planificado. Tras el cierre coincide con el año activo hasta que se prepare el siguiente. */
-function AnioDotacion() {
-  const { info } = useApp();
-  const t = useTables(['staffing_config']);
-  const years = (t.data.staffing_config ?? []).map((c) => Number(c.anio)).filter(Number.isInteger);
-  return <>{years.length ? Math.max(...years) : info.activeYear + 1}</>;
-}

@@ -1,6 +1,6 @@
 /**
- * Trayectorias SIMCE, como en la plataforma anterior: malla interactiva de OA curso a curso, mapa de trayectorias
- * hacia cada estándar, escalera longitudinal 2° básico → 2° medio y ruta para subir de nivel. Todo sale del catálogo
+ * Trayectorias SIMCE, como en la plataforma anterior: malla interactiva de OA curso a curso, malla
+ * hacia cada prueba, escalera longitudinal 2° básico → 2° medio y ruta para subir de nivel. Todo sale del catálogo
  * oficial; los conteos de material, del banco publicado.
  */
 import { ArrowLeft, ArrowRight, Bookmark, Compass, Copy, Download, GitBranch, Layers, LayoutGrid, Pin, Rocket, Route, Search, Sparkles, TrendingUp, X } from 'lucide-react';
@@ -9,7 +9,7 @@ import { oaPorEstandarSheets } from '../../lib/caminoEstandar';
 import type { CatEstandar, CatOa, Vinculo } from '../../lib/catalog';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { insuficienteText, NIVEL_BADGE, nivelMinimo, norm, type NivelMinimo } from '../../lib/estandares';
-import { mallaColumns, oaSemanticLine, oaSemanticLines, oaStandards, relations, scopeColumns } from '../../lib/malla';
+import { mallaColumns, oaSemanticLine, oaSemanticLines, oaStandards, relations } from '../../lib/malla';
 import { descriptor, levelJump, longitudinalLadder, materialsPerOa, NIVEL_LABEL, pruebas, route, SALTOS, semanticLineInfo, semanticLineOf, trajectoryText, type Alcance, type Nivel, type Prueba, type Salto } from '../../lib/trayectorias';
 import { buildXlsx } from '../../lib/xlsx';
 import { useTables } from '../../ui/context';
@@ -47,17 +47,15 @@ export function Trayectorias() {
   const subject = subjects.includes(subjectSel) ? subjectSel : (subjects[0] ?? '');
   const [goal, setGoal] = useRecordado<{ prueba: string; std: string }>('material/Trayectorias.goal', { prueba: '', std: '' });
   const [line, setLine] = useRecordado('material/Trayectorias.line', '');
-  // Objetivo, estándar y alcance de la malla viven aquí: siguen puestos al cambiar de vista.
+  // Objetivo y estándar de la malla viven aquí: siguen puestos al cambiar de vista.
   const [pinnedId, setPinnedId] = useRecordado('material/Trayectorias.pinnedId', '');
   const [stdId, setStd] = useRecordado('material/Trayectorias.stdId', '');
-  const [scope, setScope] = useRecordado('material/Trayectorias.scope', '');
   const ir = (id: Tab) => {
     if (id === tab) return;
     if (tab === 'malla' && stdId) {
       const p = all.find((x) => x.standards.some((s) => s.id === stdId));
       if (p) setGoal({ prueba: p.id, std: stdId });
     } else if (id === 'malla' && (tab === 'mapa' || tab === 'nivel') && goal.std && !pinnedId) {
-      setScope(goal.prueba);
       setStd(goal.std);
     }
     setTab(id);
@@ -76,16 +74,18 @@ export function Trayectorias() {
           {(
             [
               ['camino', 'Camino al estándar', <Route key="i" size={15} aria-hidden="true" />],
-              ['malla', 'Malla Interactiva', <LayoutGrid key="i" size={15} aria-hidden="true" />],
-              ['mapa', 'Mapa de Trayectorias', <Compass key="i" size={15} aria-hidden="true" />],
+              ['malla', 'Malla', <LayoutGrid key="i" size={15} aria-hidden="true" />],
               ['escalera', 'Escalera 2°B → 2°M', <TrendingUp key="i" size={15} aria-hidden="true" />],
-              ['nivel', 'Subir de Nivel', <Rocket key="i" size={15} aria-hidden="true" />],
+              ['nivel', 'Subir de nivel', <Rocket key="i" size={15} aria-hidden="true" />],
             ] as [Tab, string, ReactNode][]
-          ).map(([id, label, icon]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} title={PREGUNTA[id]} onClick={() => ir(id)}>
+          ).map(([id, label, icon]) => {
+            const activa = tab === id || (id === 'malla' && tab === 'mapa');
+            return (
+            <button key={id} role="tab" aria-selected={activa} className={activa ? 'active' : ''} title={PREGUNTA[id]} onClick={() => (activa ? undefined : ir(id))}>
               {icon} {label}
             </button>
-          ))}
+            );
+          })}
         </div>
         <button type="button" className="mt-btn sm mt-ce-excel-btn" disabled={!index || !all.length} onClick={downloadExcel}>
           <Download size={14} aria-hidden="true" /> Descargar OA por estándar (Excel)
@@ -100,8 +100,8 @@ export function Trayectorias() {
         (() => {
           const shared: Shared = { index, all, perOa, subject, setSubject, subjects };
           if (tab === 'camino') return <CaminoEstandar {...shared} />;
-          if (tab === 'malla') return <Malla {...shared} pinnedId={pinnedId} setPinnedId={setPinnedId} stdId={stdId} setStd={setStd} scope={scope} setScope={setScope} onMapa={toMapa} onEscalera={toEscalera} />;
-          if (tab === 'mapa') return <Mapa {...shared} goal={goal} setGoal={setGoal} onEscalera={toEscalera} />;
+          if (tab === 'malla') return <Malla {...shared} pinnedId={pinnedId} setPinnedId={setPinnedId} stdId={stdId} setStd={setStd} onIr={ir} onMapa={toMapa} onEscalera={toEscalera} />;
+          if (tab === 'mapa') return <Mapa {...shared} goal={goal} setGoal={setGoal} onIr={ir} onEscalera={toEscalera} />;
           if (tab === 'escalera') return <Escalera {...shared} line={line} setLine={setLine} onMapa={toMapa} />;
           return <SubirNivel {...shared} goal={goal} setGoal={setGoal} />;
         })()
@@ -125,8 +125,24 @@ interface Foco {
   setPinnedId: (id: string) => void;
   stdId: string;
   setStd: (id: string) => void;
-  scope: string;
-  setScope: (id: string) => void;
+}
+
+/** La malla se ve con todos los cursos o solo lo que lleva a una prueba, con sus estándares al final. */
+function AlcanceMalla({ tab, onIr }: { tab: 'malla' | 'mapa'; onIr: (id: Tab) => void }) {
+  return (
+    <div>
+      <div className="mt-step">Qué mostrar</div>
+      <MtTabs
+        label="Alcance de la malla"
+        value={tab}
+        onChange={onIr}
+        tabs={[
+          { id: 'malla', label: 'Todos los cursos', icon: <LayoutGrid size={14} aria-hidden="true" /> },
+          { id: 'mapa', label: 'Hacia una prueba SIMCE', icon: <Compass size={14} aria-hidden="true" /> },
+        ]}
+      />
+    </div>
+  );
 }
 
 /** El objetivo fijado en la malla, con lo que viene antes y después, a la vista en las demás pestañas. */
@@ -211,19 +227,15 @@ function Malla({
   setPinnedId,
   stdId,
   setStd,
-  scope,
-  setScope,
+  onIr,
   onMapa,
   onEscalera,
-}: Shared & Foco & { onMapa: (p: Prueba, s?: CatEstandar) => void; onEscalera: (s: CatEstandar) => void }) {
+}: Shared & Foco & { onIr: (id: Tab) => void; onMapa: (p: Prueba, s?: CatEstandar) => void; onEscalera: (s: CatEstandar) => void }) {
   const copy = useCopy();
   const stds = index.std;
-  const columns = useMemo(() => mallaColumns(index.cat, subject, all), [index, subject, all]);
+  const cols = useMemo(() => mallaColumns(index.cat, subject, all), [index, subject, all]);
   const tests = useMemo(() => all.filter((p) => p.asignatura === subject), [all, subject]);
-  const scoped = tests.find((p) => p.id === scope) ?? null;
-  const cols = useMemo(() => scopeColumns(columns, scoped), [columns, scoped]);
-  const target = scoped ?? tests[0] ?? null;
-  const lines = useMemo(() => [...new Set(columns.flatMap((c) => c.oas.map((o) => oaSemanticLine(o, stds, subject))).filter(Boolean))], [columns, stds, subject]);
+  const lines = useMemo(() => [...new Set(cols.flatMap((c) => c.oas.map((o) => oaSemanticLine(o, stds, subject))).filter(Boolean))], [cols, stds, subject]);
   const [line, setLine] = useRecordado('material/Trayectorias.line141', '');
   const [q, setQ] = useRecordado('material/Trayectorias.q', '');
   const [arrows, setArrows] = useRecordado('material/Trayectorias.arrows', true);
@@ -247,7 +259,7 @@ function Malla({
   const rel = useMemo(() => (focus ? relations(cols, focus, stds, subject) : { before: new Set<string>(), after: new Set<string>() }), [cols, focus, stds, subject]);
   const selectedStd = stdId ? stds.get(stdId) ?? null : null;
   const required = useMemo(() => new Set(stdId ? index.oasDeEstandar(stdId).map((o) => o.id) : []), [stdId, index]);
-  const gapCount = useMemo(() => columns.flatMap((c) => c.oas).filter((o) => oaStandards(o, stds, subject).length && !perOa.get(o.id)).length, [columns, stds, subject, perOa]);
+  const gapCount = useMemo(() => cols.flatMap((c) => c.oas).filter((o) => oaStandards(o, stds, subject).length && !perOa.get(o.id)).length, [cols, stds, subject, perOa]);
   const shown = useMemo(() => cols.reduce((n, c) => n + c.oas.filter(visible).length, 0), [cols, visible]);
 
   // Tecla Escape para liberar foco fijado, hover o estándar seleccionado.
@@ -376,7 +388,7 @@ function Malla({
   return (
     <>
       <MtHead
-        title="Malla Interactiva de Progresión Curricular"
+        title="Malla de progresión curricular"
         subtitle={
           <>
             Explora los <strong>Objetivos de Aprendizaje (OA)</strong> organizados curso a curso al estilo de una <strong>malla curricular interactiva</strong>. Pasa el cursor para previsualizar o haz clic en cualquier OA para fijar en <strong className="mt-blue">azul lo que se construye antes</strong> y en <strong className="mt-green">verde lo que proyecta después</strong> a lo largo de 1°B → 2°M.
@@ -386,33 +398,29 @@ function Malla({
       <div className="mt-panel mt-form-panel">
         <div className="mt-tray-controls">
           <div>
-            <div className="mt-step">1. Asignatura</div>
-            <SubjectSeg subject={subject} subjects={subjects} setSubject={(s) => (setSubject(s), setScope(''), setLine(''), setStd(''), setPinnedId(''), setHoveredId(''))} />
+            <div className="mt-step">Asignatura</div>
+            <SubjectSeg subject={subject} subjects={subjects} setSubject={(s) => (setSubject(s), setLine(''), setStd(''), setPinnedId(''), setHoveredId(''))} />
           </div>
-          <div>
-            <div className="mt-step">2. Alcance de la malla</div>
-            <MtTabs
-              label="Alcance de la malla"
-              value={scope}
-              onChange={(v) => (setScope(v), setStd(''))}
-              tabs={[{ id: '', label: `Malla completa (${columns[0] ? index.cursoName(columns[0].curso).replace(' Básico', 'B') : ''}–${columns.at(-1) ? index.cursoName(columns.at(-1)!.curso).replace(' Medio', 'M').replace(' Básico', 'B') : ''})`, icon: <LayoutGrid size={14} aria-hidden="true" /> }, ...tests.map((p) => ({ id: p.id, label: index.cursoName(p.curso) }))]}
-            />
-          </div>
+          <AlcanceMalla tab="malla" onIr={onIr} />
         </div>
         <div>
-          <div className="mt-step">3. Filtrar por línea longitudinal (opcional — simplifica la vista)</div>
+          <div className="mt-step">Filtrar por línea longitudinal (opcional: simplifica la vista)</div>
           <MtPills label="Línea de progresión" value={line} onChange={setLine} options={[{ value: '', label: `Todas las líneas (${lines.length})` }, ...lines.map((l) => ({ value: l, label: semanticLineInfo(l).label, dot: semColor(l) }))]} />
         </div>
         <div className="mt-tray-tools">
-          {target ? (
+          {tests.length ? (
             <label className="mt-inline-field">
-              <span>Iluminar Estándar ({testName(target, index)}):</span>
+              <span>Iluminar estándar:</span>
               <select value={stdId} onChange={(e) => (setStd(e.target.value), setPinnedId(''), setHoveredId(''))}>
                 <option value="">— Selecciona un estándar para ver sus OA requeridos —</option>
-                {target.standards.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.codigo} · {s.tema} ({s.nivel_minimo})
-                  </option>
+                {tests.map((p) => (
+                  <optgroup key={p.id} label={testName(p, index)}>
+                    {p.standards.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.codigo} · {s.tema} ({s.nivel_minimo})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
@@ -705,7 +713,7 @@ function Malla({
               ) : null}
               {firstStd && firstStdPrueba ? (
                 <button type="button" className="mt-btn sm" onClick={() => onMapa(firstStdPrueba, firstStd)}>
-                  <Compass size={13} aria-hidden="true" /> Ir al Mapa
+                  <Compass size={13} aria-hidden="true" /> Ver hacia la prueba
                 </button>
               ) : null}
               {firstStd ? (
@@ -720,7 +728,7 @@ function Malla({
         <div className="mt-panel mt-help">
           <LayoutGrid size={20} aria-hidden="true" />
           <div>
-            <strong>¿Cómo usar esta Malla Interactiva?</strong>
+            <strong>¿Cómo usar la malla?</strong>
             <p>
               Pasa el cursor sobre cualquier tarjeta de <strong>OA</strong> para previsualizar en <strong className="mt-blue">azul su base previa</strong> y en <strong className="mt-green">verde su progresión longitudinal (1°B → 2°M)</strong>. Haz clic para fijar el foco y explorar la ficha detallada inferior, o pulsa <kbd>Esc</kbd> para liberar.
             </p>
@@ -731,7 +739,7 @@ function Malla({
   );
 }
 
-/* ---------- Mapa de trayectorias ---------- */
+/* ---------- Malla hacia una prueba SIMCE ---------- */
 
 const NIVEL_SELECT: { value: '' | NivelMinimo; label: string }[] = [
   { value: '', label: 'Nivel: Todos' },
@@ -749,7 +757,7 @@ const TOP = 40;
 
 type MapSel = { kind: 'std'; id: string } | { kind: 'oa'; id: string };
 
-function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal, onEscalera }: Shared & { goal: { prueba: string; std: string }; setGoal: (g: { prueba: string; std: string }) => void; onEscalera: (s: CatEstandar) => void }) {
+function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal, onIr, onEscalera }: Shared & { goal: { prueba: string; std: string }; setGoal: (g: { prueba: string; std: string }) => void; onIr: (id: Tab) => void; onEscalera: (s: CatEstandar) => void }) {
   const copy = useCopy();
   const tests = all.filter((p) => p.asignatura === subject);
   const prueba = tests.find((p) => p.id === goal.prueba) ?? tests[0]!;
@@ -826,7 +834,7 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
   return (
     <>
       <MtHead
-        title="Mapa de Trayectorias hacia cada SIMCE"
+        title="Malla de progresión curricular"
         subtitle={
           <>
             Explora cómo convergen los <strong>Objetivos de Aprendizaje (OA)</strong> año a año hasta alcanzar cada <strong>Estándar de Aprendizaje SIMCE</strong>. Pasa el cursor o haz clic en cualquier <strong>OA o estándar</strong> para inspeccionar la relación bidireccional.
@@ -836,11 +844,12 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
       <div className="mt-panel mt-form-panel">
         <div className="mt-tray-controls">
           <div>
-            <div className="mt-step">1. Asignatura</div>
+            <div className="mt-step">Asignatura</div>
             <SubjectSeg subject={subject} subjects={subjects} setSubject={(s) => (setSubject(s), setGoal({ prueba: '', std: '' }), setPinned({ kind: 'std', id: '' }), setHovered(null), setEje(''))} />
           </div>
+          <AlcanceMalla tab="mapa" onIr={onIr} />
           <div>
-            <div className="mt-step">3. Alcance de la trayectoria</div>
+            <div className="mt-step">Cuánto camino mostrar</div>
             <MtTabs
               label="Alcance de la trayectoria"
               value={alcance}
@@ -853,7 +862,7 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
           </div>
         </div>
         <div>
-          <div className="mt-step">2. Meta SIMCE objetivo</div>
+          <div className="mt-step">Prueba SIMCE</div>
           <TestCards list={tests} value={prueba.id} onChange={(id) => (setGoal({ prueba: id, std: '' }), setPinned({ kind: 'std', id: '' }), setHovered(null), setEje(''))} meta={(p) => `${p.standards.length} est. · Adecuado ≥ ${p.cutAdecuado ?? '—'} pts`} index={index} />
         </div>
         <div className="mt-std-filters">
@@ -1134,7 +1143,7 @@ function CutBar({ p, index, onSelect }: { p: Prueba; index: CatalogIndex; onSele
   const a = p.cutAdecuado ?? max;
   const pct = (v: number) => `${((v - min) / (max - min)) * 100}%`;
   return (
-    <button type="button" className="mt-cut mt-cut-btn" onClick={() => onSelect(p)} aria-label={`Ir al Mapa de ${testName(p, index)} (Adecuado desde ${a} puntos)`}>
+    <button type="button" className="mt-cut mt-cut-btn" onClick={() => onSelect(p)} aria-label={`Ver la malla hacia ${testName(p, index)} (Adecuado desde ${a} puntos)`}>
       <div className="mt-cut-top">
         <strong>{testName(p, index)}</strong>
         <span className="mono">≥ {a}</span>
@@ -1152,7 +1161,7 @@ function CutBar({ p, index, onSelect }: { p: Prueba; index: CatalogIndex; onSele
         <span>≥{a}</span>
       </div>
       <span className="mt-cut-cta">
-        Ver Mapa <ArrowRight size={11} aria-hidden="true" />
+        Ver en la malla <ArrowRight size={11} aria-hidden="true" />
       </span>
     </button>
   );
@@ -1183,7 +1192,7 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
         title="Escalera Longitudinal de Estándares"
         subtitle={
           <>
-            Observa cómo escala la exigencia de una misma habilidad o eje desde <strong>2° Básico hasta 2° Medio</strong>, comparando niveles de logro y los OA que sostienen cada peldaño. Haz clic en un hito de puntaje para abrirlo en el Mapa.
+            Observa cómo escala la exigencia de una misma habilidad o eje desde <strong>2° Básico hasta 2° Medio</strong>, comparando niveles de logro y los OA que sostienen cada peldaño. Haz clic en un hito de puntaje para abrirlo en la malla.
           </>
         }
         actions={
@@ -1214,7 +1223,7 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
           </div>
         </div>
         <div className="mt-cuts-head">
-          <div className="mt-step">Umbrales oficiales de puntaje SIMCE por hito (escala 160–360 pts · clic para ir al Mapa)</div>
+          <div className="mt-step">Umbrales oficiales de puntaje SIMCE por hito (escala 160–360 pts · clic para ir a la malla)</div>
           <div className="mt-cuts-legend" aria-hidden="true">
             <span>
               <i style={{ background: '#ef4444' }} />
@@ -1275,7 +1284,7 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
                     <div className="mt-std-card-head">
                       <span className="mt-badge navy mono">Peldaño {i + 1}</span>
                       <button className="mt-btn xs" onClick={() => onMapa(p, stds[0])}>
-                        <Compass size={12} aria-hidden="true" /> Mapa <ArrowRight size={12} aria-hidden="true" />
+                        <Compass size={12} aria-hidden="true" /> Malla <ArrowRight size={12} aria-hidden="true" />
                       </button>
                     </div>
                     <h3>{testName(p, index)}</h3>

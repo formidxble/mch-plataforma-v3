@@ -2,7 +2,7 @@
  * Estándares SIMCE × OA, como en la plataforma anterior: plan anual por estándares de un curso y asignatura,
  * detalle por curso y unidad, y lectura de cada documento oficial de Estándares de Aprendizaje.
  */
-import { Award, BookOpen, CalendarRange, ChevronDown, Copy, Download, FileText, Layers, Printer, Search, Sparkles, Target } from 'lucide-react';
+import { Award, BookOpen, CalendarRange, Copy, FileText, Layers, Printer, Search, Sparkles, Target } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CICLOS } from '../../lib/bancoCiclos';
 import type { CatEstandar, CatOa } from '../../lib/catalog';
@@ -96,23 +96,17 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
             Organiza el año completo por <strong>Estándares de Aprendizaje</strong> (viendo qué OA involucra cada estándar) o revisa el detalle por unidad y por documento oficial.
           </>
         }
+        actions={
+          <>
+            <button className="mt-btn sm" disabled={!plan} title={title ? `Plan anual de ${title}` : undefined} onClick={() => plan && copy(annualPlanText(plan, title, index.cursoName), 'Plan anual copiado.')}>
+              <Copy size={14} aria-hidden="true" /> Copiar plan anual
+            </button>
+            <button className="mt-btn sm" onClick={() => window.print()}>
+              <Printer size={14} aria-hidden="true" /> Imprimir / PDF
+            </button>
+          </>
+        }
       />
-      <details className="mt-menu no-print">
-        <summary className="mt-btn sm">
-          <Download size={14} aria-hidden="true" /> Exportar y Fuentes <ChevronDown size={13} aria-hidden="true" />
-        </summary>
-        <div className="mt-menu-list">
-          <button disabled={!plan} onClick={() => plan && copy(annualPlanText(plan, title, index.cursoName), 'Plan anual copiado.')}>
-            <Copy size={14} aria-hidden="true" /> Copiar plan anual ({title || 'sin curso'})
-          </button>
-          <button onClick={() => window.print()}>
-            <Printer size={14} aria-hidden="true" /> Imprimir / PDF
-          </button>
-          <p className="mt-muted small">
-            Fuente: {cat.fuente}. Catálogo {cat.catalog_version}, actualizado {cat.actualizado}.
-          </p>
-        </div>
-      </details>
 
       <div className="mt-panel mt-std-top">
         <MtTabs
@@ -179,6 +173,9 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
           {curso && asig && plan ? tab === 'plan' ? <PlanAnual index={index} plan={plan} title={title} curso={curso.curso} asig={asig.id} perOa={perOa} /> : <PorUnidad key={`${curso.curso}|${asig.id}|${initialUnidad}`} index={index} curso={curso.curso} asig={asig.id} initialUnidad={initialUnidad} title={title} plan={plan} perOa={perOa} /> : null}
         </>
       )}
+      <p className="mt-muted small">
+        Fuente: {cat.fuente}. Catálogo {cat.catalog_version}, actualizado {cat.actualizado}.
+      </p>
     </>
   );
 }
@@ -298,14 +295,6 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
           <p className="mt-muted">
             Referente: <strong>{plan.documento}</strong> · Curso evaluado por Estándares {plan.documento.replace(/^Estándares de Aprendizaje\s*[—-]\s*/, '')} · Cobertura oficial: {plan.tramo.replace(/\.?$/, '.')}
           </p>
-        </div>
-        <div className="mt-head-actions no-print">
-          <button className="mt-btn sm primary" onClick={() => copy(annualPlanText(plan, title, index.cursoName), 'Plan anual copiado.')}>
-            <Copy size={14} aria-hidden="true" /> Copiar Plan Anual
-          </button>
-          <button className="mt-btn sm" onClick={() => window.print()}>
-            <Printer size={14} aria-hidden="true" /> Imprimir / PDF
-          </button>
         </div>
       </div>
       <div className="mt-badges">

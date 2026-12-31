@@ -27,7 +27,9 @@ import { findAttendance, monthAbsences, type AttStatus } from '../../../../lib/l
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { chunks } from '../../../../lib/csv';
 import { buildXlsx } from '../../../../lib/xlsx';
+import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
+import { useParametro } from '../../../../ui/recordar';
 import { Card, Check, Empty, Select } from '../../ui';
 import { CursoSelect, pctTexto, useCurso, type Datos } from './comun';
 
@@ -43,23 +45,31 @@ const NOMBRE: Record<string, string> = { A: 'inasistencia', T: 'atraso', J: 'ina
 /** Borradores sin guardar por usuario, curso y mes: cambiar de curso no los pierde (solo en memoria). */
 const borradores = new Map<string, Borrador>();
 
-export function Planilla({ d }: { d: Datos }) {
+/** Con `fijo` (ficha del curso) no se elige curso; con `estudiante` queda solo su fila. */
+export function Planilla({ d, fijo = '', estudiante }: { d: Datos; fijo?: string; estudiante?: Rec }) {
   const { user, sync, run, toast } = useApp();
-  const [curso, setCurso] = useCurso(d.cursos);
-  const [mesElegido, setMes] = useState('');
+  const [pedido] = useParametro('curso', '');
+  const [mesPedido] = useParametro('mes', '');
+  const [elegido, setElegido] = useCurso(d.cursos, pedido);
+  const enFicha = !!fijo || !!estudiante;
+  const curso = enFicha ? fijo : elegido;
+  const setCurso = (v: string) => (enFicha ? undefined : setElegido(v));
+  const [mesElegido, setMes] = useState(mesPedido);
+  const editable = d.editable && !!curso;
   // Por defecto, el mes en curso si ya tiene asistencia; si no (año terminado), el último con datos.
   const mesInicial = useMemo(() => {
     const hoy = d.today.slice(0, 7);
     const con = new Set(d.asistencia.map((r) => normMonth(r.month)));
     return con.has(hoy) ? hoy : (d.meses.filter((m) => m <= hoy && con.has(m)).at(-1) ?? (d.meses.includes(hoy) ? hoy : d.meses.at(-1)!));
   }, [d.asistencia, d.meses, d.today]);
-  const mes = mesElegido || mesInicial;
+  const mes = d.meses.includes(mesElegido) ? mesElegido : mesInicial;
   const [pincel, setPincel] = useState<AttStatus | ''>('A');
   const [descontar, setDescontar] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [, pintar] = useState(0);
   const tabla = useRef<HTMLTableElement>(null);
-  const clave = `${user.id}|${curso}|${mes}`;
+  const de = estudiante?.id ?? '';
+  const clave = `${user.id}|${curso}|${mes}|${de}`;
   const b = borradores.get(clave) ?? {};
   const setB = (x: Borrador) => {
     if (cambiosDe(x)) borradores.set(clave, x);
@@ -67,7 +77,7 @@ export function Planilla({ d }: { d: Datos }) {
     pintar((n) => n + 1);
   };
 
-  const students = d.porCurso(curso);
+  const students = useMemo(() => (estudiante ? [estudiante] : d.porCurso(curso)), [estudiante, d, curso]);
   const regs = useMemo(() => d.asistencia.filter((r) => r.course_id === curso || students.some((x) => x.id === r.student_id)), [d.asistencia, curso, students]);
   const porEst = useMemo(() => porEstudiante(regs), [regs]);
   const dias = useMemo(() => diasPlanilla(mes, d.anio, d.suspensiones, curso, regs), [mes, d.anio, d.suspensiones, curso, regs]);
@@ -76,7 +86,7 @@ export function Planilla({ d }: { d: Datos }) {
   const choques = choquesDe(b, regs, mes);
   const sinDetalle = students.reduce((t, x) => t + sinFecha(findAttendance(porEst.get(x.id) ?? [], x.id, mes)).ausentes, 0);
   const conExcedente = students.flatMap((x) => excedente(findAttendance(porEst.get(x.id) ?? [], x.id, mes)).map((dia) => `${nombreLista(x)}, día ${Number(dia)}`));
-  const pendientes = [...borradores.entries()].filter(([k]) => k.startsWith(`${user.id}|`) && k !== clave).map(([k]) => k.split('|'));
+  const pendientes = [...borradores.entries()].filter(([k]) => k.startsWith(`${user.id}|${enFicha ? `${curso}|` : ''}`) && k.endsWith(`|${de}`) && k !== clave).map(([k]) => k.split('|'));
 
   const valor = (studentId: string, dia: string) => {
     const c = celda(findAttendance(porEst.get(studentId) ?? [], studentId, mes), dia);
@@ -103,7 +113,7 @@ export function Planilla({ d }: { d: Datos }) {
       tabla.current?.querySelector<HTMLElement>(`[data-c="${fila + m[0]}-${col + m[1]}"]`)?.focus();
       return;
     }
-    if (!d.editable || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!editable || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toUpperCase();
     if (['A', 'T', 'J', 'P'].includes(k)) poner(studentId, dia, k as AttStatus);
     else if (e.key === 'Delete' || e.key === 'Backspace') poner(studentId, dia, '');
@@ -138,9 +148,9 @@ export function Planilla({ d }: { d: Datos }) {
   return (
     <div className="asis-planilla-hoja">
       <div className="row wrap filters">
-        <CursoSelect cursos={d.cursos} value={curso} onChange={setCurso} />
+        {enFicha ? null : <CursoSelect cursos={d.cursos} value={curso} onChange={setCurso} />}
         <Select label="Mes" value={mes} onChange={setMes} options={d.meses.map((m) => ({ value: m, label: nombreMes(m) }))} />
-        {curso ? (
+        {curso && !estudiante ? (
           <>
             <button type="button" className="lib-btn" onClick={excel} disabled={n > 0} title={n ? 'Guarde los cambios antes de descargar' : undefined}>
               <Download size={16} aria-hidden="true" /> Excel
@@ -163,14 +173,14 @@ export function Planilla({ d }: { d: Datos }) {
           .
         </div>
       ) : null}
-      {!curso ? <Empty>Elija un curso para ver su planilla.</Empty> : null}
-      {curso && students.length === 0 ? <Empty>Sin estudiantes en este curso.</Empty> : null}
-      {curso && students.length ? (
+      {!curso && !enFicha ? <Empty>Elija un curso para ver su planilla.</Empty> : null}
+      {(curso || enFicha) && students.length === 0 ? <Empty>Sin estudiantes en este curso.</Empty> : null}
+      {(curso || estudiante) && students.length ? (
         <Card className="asis-card">
           <h2 className="asis-solo-impresion">
-            Asistencia · {str(cursoRec?.name)} · {nombreMes(mes)} {mes.slice(0, 4)}
+            Asistencia · {[str(cursoRec?.name), estudiante ? nombreLista(estudiante) : ''].filter(Boolean).join(' · ')} · {nombreMes(mes)} {mes.slice(0, 4)}
           </h2>
-          {d.editable ? (
+          {editable ? (
             <div className="asis-barra asis-np">
               <div className="asis-pinceles" role="radiogroup" aria-label="Marca que se pone al hacer clic">
                 {PINCEL.map((p) => (
@@ -217,7 +227,7 @@ export function Planilla({ d }: { d: Datos }) {
           {sinDetalle > 0 ? (
             <div className="alert info asis-np">
               Este mes tiene {sinDetalle} {sinDetalle === 1 ? 'inasistencia' : 'inasistencias'} sin fecha (vienen como total del mes, columna «s/f»).
-              {d.editable ? <Check label="Al marcar una inasistencia, descontarla de ese total para no contarla dos veces" checked={descontar} onChange={setDescontar} /> : null}
+              {editable ? <Check label="Al marcar una inasistencia, descontarla de ese total para no contarla dos veces" checked={descontar} onChange={setDescontar} /> : null}
             </div>
           ) : null}
           {conExcedente.length ? (
@@ -235,7 +245,7 @@ export function Planilla({ d }: { d: Datos }) {
                   <th className="nom">Estudiante</th>
                   {dias.map((x) => (
                     <th key={x.d} className={`dia ${x.sin ? 'sin' : ''} ${isoWeekday(x.date) === 1 ? 'lunes' : ''} ${x.date === d.today ? 'hoy' : ''}`} title={x.sin || formatDate(x.date, true)}>
-                      {d.editable && !x.sin && x.date <= d.today ? (
+                      {editable && !x.sin && x.date <= d.today ? (
                         <button type="button" aria-label={`Marcar presentes a quienes no tienen marca el ${Number(x.d)}`} title={`${formatDate(x.date, true)} · clic: el resto presente`} onClick={() => restoPresente(x.d)}>
                           <small>{x.letra}</small>
                           {Number(x.d)}
@@ -279,11 +289,11 @@ export function Planilla({ d }: { d: Datos }) {
                   return (
                     <tr key={x.id}>
                       <th scope="row" className="nom">
-                        <a href={`#/libro/asistencia/panel/${encodeURIComponent(x.id)}`}>{nombreLista(x)}</a>
+                        {estudiante ? nombreLista(x) : <a href={`#/libro/asistencia/panel/${encodeURIComponent(x.id)}`}>{nombreLista(x)}</a>}
                       </th>
                       {dias.map((dia, col) => {
                         const c = valor(x.id, dia.d);
-                        const activa = d.editable && (!dia.sin || !!c.st);
+                        const activa = editable && (!dia.sin || !!c.st);
                         return (
                           <td
                             key={dia.d}
@@ -313,7 +323,7 @@ export function Planilla({ d }: { d: Datos }) {
           </div>
           <p className="muted small">
             P presente · A inasistencia · T atraso · J justificada · S suspensión · – sin clases.
-            <span className="asis-np"> Con el teclado: flechas para moverse y A, T, J, P o Supr para marcar.{d.editable ? ' Clic en el número del día: el resto queda presente.' : ''}</span>
+            <span className="asis-np"> Con el teclado: flechas para moverse y A, T, J, P o Supr para marcar.{editable ? ' Clic en el número del día: el resto queda presente.' : ''}</span>
           </p>
           <p className="asis-solo-impresion">Firma profesor(a) jefe: ______________________________ &nbsp;&nbsp; Inspectoría: ______________________________</p>
         </Card>

@@ -1,10 +1,11 @@
 /**
- * Revisión de datos («modo secreto» de la plataforma publicada): errores de datos, cosas por revisar y datos por
- * completar, calculados desde las tablas migradas (`lib/revisionDatos.ts`). «Ignorar» vale para esta sesión
- * del navegador (`sessionStorage`); «Corregir» abre aquí mismo el editor de ese registro, en el campo que falta.
+ * «Por revisar» de Datos y nóminas: errores de datos, cosas por revisar y datos por completar, calculados desde
+ * las tablas (`lib/revisionDatos.ts`). «Ignorar» vale para esta sesión del navegador (`sessionStorage`);
+ * «Corregir» abre aquí mismo el editor de ese registro, en el campo que falta.
  */
 import { AlertTriangle, Pencil } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { repeatedPairs } from '../../lib/choques';
 import { campoDe, faltaHorario, GROUPS, type Finding, type Group, permisoDe, SEVERITY_LABEL, type Severity, sortFindings } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
@@ -16,14 +17,15 @@ import { ActividadForm } from './ActividadForm';
 import { AbsenceEditor } from './Ausencia';
 import { BlockEditor } from './BlockEditor';
 import { EditorDato } from './EditorDato';
-import { REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
+import { RepetidosModal } from './Repetidos';
+import { REVIEW_GROUP_KEY, type useFindings } from './revisionHooks';
 import { enfocarCampo } from '../../ui/enfocarCampo';
 import './tramites.css';
 
 
 const IGNORED_KEY = 'mch:revision-ignoradas';
 
-const readIgnored = (): Set<string> => {
+export const readIgnored = (): Set<string> => {
   try {
     return new Set(JSON.parse(sessionStorage.getItem(IGNORED_KEY) ?? '[]') as string[]);
   } catch {
@@ -38,9 +40,10 @@ const KPI: { sev: Severity; label: [string, string]; cls: string }[] = [
 ];
 const SEV_TAG: Record<Severity, string> = { error: 'red', aviso: 'amber', info: 'blue' };
 
-export function RevisionDatos() {
+export function RevisionDatos({ r, events }: { r: ReturnType<typeof useFindings>; events: Rec[] }) {
   const { user, info } = useApp();
-  const r = useFindings();
+  const pairs = useMemo(() => repeatedPairs(events), [events]);
+  const [repetidos, setRepetidos] = useState(false);
   const [ignored, setIgnored] = useState(readIgnored);
   const [showIgnored, setShowIgnored] = useState(false);
   const [sev, setSev] = useRecordado<Severity | null>('gestion/RevisionDatos.sev', null);
@@ -105,23 +108,7 @@ export function RevisionDatos() {
   const lista = useRef<HTMLUListElement>(null);
 
   return (
-    <section className="page act tram-page rev-page">
-      <header className="page-head">
-        <div>
-          <h1>Revisión de datos</h1>
-          <p className="muted">
-            Modo secreto · {showIgnored ? `${pool.length} ignorada${pool.length === 1 ? '' : 's'}` : `${pool.length} cosa${pool.length === 1 ? '' : 's'} por revisar`}
-          </p>
-        </div>
-        <div className="row">
-          <button className={`btn${showIgnored ? ' dark' : ''}`} aria-pressed={showIgnored} onClick={() => setShowIgnored((x) => !x)}>
-            {showIgnored ? 'Ver pendientes' : 'Ver ignoradas'}
-          </button>
-          <button className="btn" onClick={() => navigate('/hoy')}>
-            Salir
-          </button>
-        </div>
-      </header>
+    <div className="rev-page">
       <Status loading={r.loading} error={r.error} onRetry={r.refresh} />
       <div className="rev-kpis">
         {KPI.map((k) => (
@@ -147,7 +134,20 @@ export function RevisionDatos() {
             {g} <span className="cnt">{groupCount(g)}</span>
           </button>
         ))}
+        <button className={`pill${showIgnored ? ' on' : ''}`} aria-pressed={showIgnored} onClick={() => setShowIgnored((x) => !x)}>
+          {showIgnored ? 'Ver pendientes' : 'Ver ignoradas'}
+        </button>
       </div>
+      {pairs.length ? (
+        <div className="alert warn">
+          <span>
+            {pairs.length} evento{pairs.length === 1 ? '' : 's'} del calendario aparece{pairs.length === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.
+          </span>
+          <button className="btn sm" onClick={() => setRepetidos(true)}>
+            Revisar y unir repetidos
+          </button>
+        </div>
+      ) : null}
       <div className="card g-card rev-card">
         {shown.length === 0 ? <p className="rev-ok">✓ Nada pendiente en esta selección.</p> : null}
         {shown.length ? (
@@ -189,6 +189,7 @@ export function RevisionDatos() {
         <BlockEditor record={abierto.rec} users={r.data.users} courses={r.data.courses} spaces={r.data.spaces} blocks={r.data.schedule_blocks} matrix={r.data.weekly_matrix} year={info.activeYear} onClose={cerrar} />
       ) : null}
       {abierto && ['courses', 'spaces', 'weekly_matrix', 'school_weeks'].includes(abierto.f.table) ? <EditorDato table={abierto.f.table} record={abierto.rec} users={r.data.users.filter((u) => u.status !== 'inactive')} spaces={r.data.spaces} onClose={cerrar} /> : null}
-    </section>
+      {repetidos ? <RepetidosModal pairs={pairs} onClose={() => setRepetidos(false)} /> : null}
+    </div>
   );
 }

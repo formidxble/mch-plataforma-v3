@@ -1,8 +1,10 @@
 /** Componentes de interfaz mínimos y accesibles (solo íconos de lucide). */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useTitulo, VistasGrupo } from './vistas';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Page({ title, actions, children, subtitle, prev, next }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; prev?: { label: string; onClick: () => void }; next?: { label: string; onClick: () => void } }) {
+  const titulo = useTitulo(title);
   return (
     <section className="page">
       <header className="page-head">
@@ -13,7 +15,7 @@ export function Page({ title, actions, children, subtitle, prev, next }: { title
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
             ) : null}
-            <h1>{title}</h1>
+            <h1>{titulo}</h1>
             {next ? (
               <button className="ghost step" aria-label={next.label} onClick={next.onClick}>
                 <ChevronRight size={16} aria-hidden="true" />
@@ -24,6 +26,7 @@ export function Page({ title, actions, children, subtitle, prev, next }: { title
         </div>
         {actions ? <div className="page-actions">{actions}</div> : null}
       </header>
+      <VistasGrupo />
       {children}
     </section>
   );

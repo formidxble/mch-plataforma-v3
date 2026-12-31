@@ -1,10 +1,10 @@
-/** Mis acciones (`/libro/mis-acciones`): lo que me falta y lo que he registrado, por curso y tipo, para abrir, editar o imprimir. */
+/** Lo que registré (`/libro/mis-acciones`): la historia propia por curso y tipo, para abrir, editar o imprimir. Lo pendiente está en el inicio. */
 import { Lock, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDate } from '../../../../lib/dates';
 import { rangoPeriodo, PERIODOS } from '../../../../lib/libroEntrevistas';
 import { armarInforme, informeRegistro, type Informe } from '../../../../lib/libroInformes';
-import { accionesDe, faltaDe, filtrarFalta, GRUPOS_ACCION, GRUPOS_FALTA, porCurso, type Accion, type Falta, type GrupoAccion } from '../../../../lib/libroMisAcciones';
+import { accionesDe, GRUPOS_ACCION, porCurso, type Accion, type GrupoAccion } from '../../../../lib/libroMisAcciones';
 import { nombreLista, puedeEditarEvento } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
 import { displayName } from '../../../../lib/session';
@@ -18,34 +18,29 @@ import { puedeAbrir } from '../informes/alcance';
 import { useFuentes } from '../informes/datos';
 import { Hoja } from '../informes/Hoja';
 import { Anios } from '../reuniones';
+import Pendientes from './Pendientes';
 
-const VISIBLES = 6;
 const POR_CURSO = 30;
 
 export default function Area({ path: _path }: { path: string }) {
   const { user, info } = useApp();
   const [year, setYear] = useState(info.activeYear);
   const { f, cursos, loading, error, refresh } = useFuentes(year);
-  const [vista, setVista] = useRecordado<'cargo' | 'mias'>('mis-acciones.vista', 'cargo');
+  const [vista, setVista] = useRecordado<'mias' | 'nombre'>('mis-acciones.vista', 'mias');
   const [grupo, setGrupo] = useRecordado<GrupoAccion | ''>('mis-acciones.grupo', '');
   const [periodo, setPeriodo] = useRecordado('mis-acciones.periodo', 'anio');
   const [q, setQ] = useRecordado('mis-acciones.q', '');
   const [conSensibles, setConSensibles] = useState(false);
   const [hoja, setHoja] = useState<{ de: 'historial' } | { de: 'registro'; ev: Rec } | null>(null);
-  const rapido = user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas');
   const [desde, hasta] = rangoPeriodo(year, periodo);
 
   const todas = useMemo(() => accionesDe(user.id, f), [user.id, f]);
   const registre = useMemo(() => todas.filter((a) => a.mia), [todas]);
   const aMiNombre = useMemo(() => todas.filter((a) => !a.mia), [todas]);
-  const acciones = vista === 'mias' ? registre : aMiNombre;
-  // Lo pendiente es siempre del año elegido; un año cerrado no tiene nada por hacer.
-  const falta = useMemo(() => (year === f.activeYear ? faltaDe(user.id, { ...f, cursos, rapido }) : []), [user.id, f, cursos, rapido, year]);
+  const propias = vista === 'mias' || !aMiNombre.length;
+  const acciones = propias ? registre : aMiNombre;
   const nombre = (id: string) => (id ? nombreLista(f.todos.get(id)) : '');
-  // «Todo el año» no recorta los plazos: lo vencido de antes o con plazo posterior sigue siendo suyo.
-  const faltaVista = filtrarFalta(falta, periodo === 'anio' ? { desde: '', hasta: '9999', q } : { desde, hasta, q }, nombre);
   const quien = (id: string) => { const u = f.users.get(id); return u ? displayName(u as unknown as Parameters<typeof displayName>[0]) : 'otra persona'; };
-  const nombreCurso = useMemo(() => new Map(cursos.map((c) => [c.id, str(c.name)])), [cursos]);
   const grupos = porCurso(acciones, { grupo, desde, hasta, q }, cursos, nombre);
   const total = grupos.reduce((n, g) => n + g.items.length, 0);
   const cuenta = (g: GrupoAccion) => acciones.filter((a) => a.grupo === g).length;
@@ -85,7 +80,7 @@ export default function Area({ path: _path }: { path: string }) {
           });
     const avisos = [...new Set(informe.flatMap((x) => x.avisos))];
     return (
-      <Page title="Mis acciones">
+      <Page title="Lo que registré">
         <section className="lib-card inf-opciones inf-np">
           {hoja.de === 'historial' ? (
             <div className="inf-campos">
@@ -119,8 +114,8 @@ export default function Area({ path: _path }: { path: string }) {
   const cargando = loading && !cursos.length;
   return (
     <Page
-      title="Mis acciones"
-      subtitle="Lo que registró usted y lo que tiene a su cargo, por separado"
+      title="Lo que registré"
+      subtitle="Todo lo que ha registrado en el año, para abrirlo, editarlo o imprimirlo"
       actions={
         <button className="lib-btn" disabled={cargando || !todas.length} onClick={() => setHoja({ de: 'historial' })}>
           <Printer size={16} aria-hidden="true" /> Imprimir mi historial
@@ -128,15 +123,19 @@ export default function Area({ path: _path }: { path: string }) {
       }
     >
       <Status loading={loading} error={error} onRetry={refresh} />
+      {/* Sin acceso al inicio del Libro (Enfermería), lo pendiente se ve aquí. */}
+      {can(user, 'libro.view_fichas') || year !== f.activeYear ? null : <Pendientes />}
       <section className="lib-card inf-opciones" aria-label="Qué mostrar">
-        <div className="lib-seg" role="group" aria-label="Autoría">
-          <button className={vista === 'cargo' ? 'on' : ''} aria-pressed={vista === 'cargo'} onClick={() => setVista('cargo')}>
-            A mi cargo ({falta.length + aMiNombre.length})
-          </button>
-          <button className={vista === 'mias' ? 'on' : ''} aria-pressed={vista === 'mias'} onClick={() => setVista('mias')}>
-            Registré ({registre.length})
-          </button>
-        </div>
+        {aMiNombre.length ? (
+          <div className="lib-seg" role="group" aria-label="Autoría">
+            <button className={vista === 'mias' ? 'on' : ''} aria-pressed={vista === 'mias'} onClick={() => setVista('mias')}>
+              Registré ({registre.length})
+            </button>
+            <button className={vista === 'nombre' ? 'on' : ''} aria-pressed={vista === 'nombre'} onClick={() => setVista('nombre')}>
+              A mi nombre, por otra persona ({aMiNombre.length})
+            </button>
+          </div>
+        ) : null}
         <div className="inf-campos">
           {acciones.length ? <Select label="Tipo" value={grupo} onChange={(v) => setGrupo(v as GrupoAccion | '')} options={[{ value: '', label: `Todos (${acciones.length})` }, ...GRUPOS_ACCION.filter((g) => cuenta(g.id)).map((g) => ({ value: g.id, label: `${g.label} (${cuenta(g.id)})` }))]} /> : null}
           <Select label="Período" value={periodo} onChange={setPeriodo} options={PERIODOS.map((p) => (year === f.activeYear && p.value === f.hoy.slice(5, 7) ? { ...p, label: `Este mes (${p.label.toLowerCase()})` } : p))} />
@@ -144,58 +143,15 @@ export default function Area({ path: _path }: { path: string }) {
           <Anios year={year} onChange={setYear} />
         </div>
         <p className="muted small" aria-live="polite">
-          {vista === 'mias'
-            ? `${total === registre.length ? total : `${total} de ${registre.length}`} ${registre.length === 1 ? 'registro creado' : 'registros creados'} por usted, del más reciente al más antiguo`
-            : `${faltaVista.length === falta.length ? falta.length : `${faltaVista.length} de ${falta.length}`} por hacer, lo vencido primero`}
+          {total === acciones.length ? total : `${total} de ${acciones.length}`} {acciones.length === 1 ? 'registro' : 'registros'} {propias ? 'de usted' : 'a su nombre'}, del más reciente al más antiguo
         </p>
       </section>
-      {vista === 'cargo' && year === f.activeYear ? <PorHacer falta={faltaVista} filtrada={falta.length > 0} nombre={nombre} curso={nombreCurso} cargando={cargando} /> : null}
-      {vista === 'cargo' && grupos.length ? <h2 className="lib-h2">Registrado por otra persona a mi nombre</h2> : null}
       {grupos.length ? (
         grupos.map((g) => <Curso key={`${g.course?.id ?? '-'}/${year}`} titulo={g.course ? str(g.course.name) : 'Sin curso'} items={g.items} abierto={grupos.length <= 3 || q.trim() !== ''} nombre={nombre} quien={quien} ctx={ctx} onImprimir={(ev) => setHoja({ de: 'registro', ev })} />)
-      ) : vista === 'cargo' ? null : (
+      ) : (
         <Empty>{cargando ? 'Cargando los datos del Libro…' : acciones.length ? 'Ningún registro coincide con los filtros.' : 'Aún no ha registrado nada en este año.'}</Empty>
       )}
     </Page>
-  );
-}
-
-function PorHacer({ falta, filtrada, nombre, curso, cargando }: { falta: Falta[]; filtrada: boolean; nombre: (id: string) => string; curso: Map<string, string>; cargando: boolean }) {
-  const { user } = useApp();
-  const [todo, setTodo] = useState<string[]>([]);
-  const grupos = GRUPOS_FALTA.map((g) => ({ ...g, items: falta.filter((x) => x.grupo === g.id) })).filter((g) => g.items.length);
-  if (cargando) return null;
-  if (!grupos.length) return <p className="lib-card">{filtrada ? 'Ningún pendiente coincide con los filtros.' : 'No tiene nada pendiente en el Libro.'}</p>;
-  return (
-    <div className="mis-pend">
-      {grupos.map((g) => (
-        <section key={g.id} className="lib-card" aria-label={g.label}>
-          <h2 className="lib-h2">
-            {g.label} <Badge tone={g.items.some((x) => x.vencida) ? 'danger' : 'neutral'}>{String(g.items.length)}</Badge>
-          </h2>
-          <ul className="mis-lista">
-            {(todo.includes(g.id) ? g.items : g.items.slice(0, VISIBLES)).map((x) => (
-              <li key={x.id}>
-                <span className="txt">
-                  {puedeAbrir(user, x.ruta) ? <a href={`#${x.ruta}`}>{x.texto}</a> : x.texto}
-                  <br />
-                  <span className="muted small">{[nombre(x.studentId), curso.get(x.courseId)].filter(Boolean).join(' · ')}</span>
-                </span>
-                {x.plazo ? <Badge tone={x.vencida ? 'danger' : 'neutral'}>{`${x.vencida ? 'Venció' : 'Plazo'} ${formatDate(x.plazo)}`}</Badge> : null}
-              </li>
-            ))}
-          </ul>
-          <div className="inf-acciones mis-mas">
-            {g.items.length > VISIBLES && !todo.includes(g.id) ? (
-              <button className="lib-btn sm" onClick={() => setTodo([...todo, g.id])}>
-                Mostrar los {g.items.length}
-              </button>
-            ) : null}
-            {puedeAbrir(user, g.ruta) ? <a href={`#${g.ruta}`}>{g.ver}</a> : null}
-          </div>
-        </section>
-      ))}
-    </div>
   );
 }
 

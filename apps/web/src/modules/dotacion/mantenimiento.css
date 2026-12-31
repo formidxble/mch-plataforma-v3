@@ -238,6 +238,27 @@
   box-shadow: var(--sh);
 }
 
+/* Año de trabajo: actual o proyección */
+.m-anio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 16px;
+}
+.m-anio .m-seg[aria-pressed='true'] {
+  background: var(--navy);
+  color: #fff;
+}
+.m-anio--otro .m-seg[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--navy);
+}
+.m-anio__txt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 /* Pestañas */
 .m-tabs {
   display: flex;
@@ -281,6 +302,9 @@
 }
 .m-stats--6 {
   grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.m-stats--7 {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 .m-stat {
   display: flex;
@@ -902,6 +926,12 @@
   gap: 8px;
   font-size: 0.9rem;
   cursor: pointer;
+}
+.m-check:has(+ .m-check) {
+  margin-right: 18px;
+}
+.m-table-wrap + .m-btn {
+  margin-top: 12px;
 }
 .m-check input {
   width: 16px;

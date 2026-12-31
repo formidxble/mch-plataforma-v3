@@ -1,6 +1,7 @@
 /** Área Asistencia del Libro: planilla mensual, panel, justificaciones, suspensiones y control. */
 import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
+import { useParametro } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Page, Status, Tabs } from '../../ui';
 import { useDatos } from './comun';
@@ -23,8 +24,9 @@ export default function Area({ path }: { path: string }) {
     ...(fichas ? [{ id: 'suspensiones', label: 'Suspensiones' }] : []),
     { id: 'control', label: 'Control' },
   ];
+  const [curso] = useParametro('curso', '');
   const [, , , seg, id] = path.split('/');
-  const tab = tabs.some((t) => t.id === seg) ? seg! : d.editable ? 'planilla' : 'panel';
+  const tab = tabs.some((t) => t.id === seg) ? seg! : d.editable || curso ? 'planilla' : 'panel';
   return (
     <Page title="Asistencia" subtitle={d.editable ? 'Planilla del mes, justificaciones y control del 85 %' : 'Consulta de la asistencia de sus cursos'}>
       <div className="asis-np">

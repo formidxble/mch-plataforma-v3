@@ -6,8 +6,9 @@ import { FileSpreadsheet, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import { PERIODOS, rangoPeriodo } from '../../../../lib/libroEntrevistas';
-import { armarInforme, FIRMAS_INFORME, hojasInforme, INFORMES, nombreArchivo, PARTES_FICHA, veFuncionarios, type Alcance, type DefInforme, type Opciones } from '../../../../lib/libroInformes';
+import { armarInforme, FIRMAS_INFORME, enLista, hojasInforme, informesDe, nombreArchivo, PARTES_FICHA, veFuncionarios, type Alcance, type DefInforme, type Opciones } from '../../../../lib/libroInformes';
 import type { FuentesPresentacion } from '../../../../lib/libroPresentaciones';
+import { esPrebasica } from '../../../../lib/libroPlanillas';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
 import { displayName } from '../../../../lib/session';
@@ -31,10 +32,10 @@ export default function Area({ path }: { path: string }) {
   const [, , , pedido = '', quien = '', id = ''] = path.split('/').map(decodeURIComponent);
   const [year, setYear] = useState(info.activeYear);
   const { f, loading, error, refresh } = useFuentes(year);
-  const lista = INFORMES.filter((x) => x.id !== 'logro' || veFuncionarios(user));
+  const lista = informesDe(user);
   const def = lista.find((x) => x.id === pedido) ?? lista.find((x) => x.id === 'curso')!;
   const pres = pedido === 'presentaciones';
-  if (!can(user, 'libro.reports')) return <Page title="Imprimir y reportes"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Mis acciones</a>.</Empty></Page>;
+  if (!can(user, 'libro.reports')) return <Page title="Imprimir y reportes"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Lo que registré</a>.</Empty></Page>;
   return (
     <Page title="Imprimir y reportes" subtitle="Elija un informe, revise cómo saldrá y luego imprímalo, guárdelo en PDF o llévelo a Excel">
       <Status loading={loading} error={error} onRetry={refresh} />
@@ -48,8 +49,8 @@ export default function Area({ path }: { path: string }) {
           <nav className="inf-lista inf-np" aria-label="Informes">
             {(['Estudiante', 'Curso', 'Seguimiento', 'Funcionarios'] as const).map((g) => [
               <h2 key={g}>{g}</h2>,
-              ...lista.filter((x) => x.grupo === g).map((x) => (
-                <a key={x.id} href={`#${BASE}/${x.id}`} aria-current={x.id === def.id ? 'page' : undefined}>
+              ...enLista(lista).filter((x) => x.grupo === g).map((x) => (
+                <a key={x.id} href={`#${BASE}/${x.id}`} aria-current={x.id === (def.vista?.de ?? def.id) ? 'page' : undefined}>
                   {x.label}
                 </a>
               )),
@@ -102,6 +103,7 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
   const [partes, setPartes] = useState<string[]>(PARTES_FICHA.map((p) => p.id));
   const [firmas, setFirmas] = useState<string[]>(def.firmas);
   const k = cursosDe(f.courses, alcance, ciclo, curso);
+  const parvularia = esPrebasica(f.courses.find((c) => c.id === k.curso));
   const st = f.students.find((x) => x.id === estudiante);
   const uno = alcance === 'estudiante';
   const paraFamilia = def.familia === true && (uno || def.id === 'ficha');
@@ -135,7 +137,7 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
     <div>
       <section className="lib-card inf-opciones inf-np">
         <div className="inf-movil">
-          <Select label="Informe" value={def.id} onChange={(v) => navigate(`${BASE}/${v}`)} options={lista.map((x) => ({ value: x.id, label: x.label }))} />
+          <Select label="Informe" value={def.vista?.de ?? def.id} onChange={(v) => navigate(`${BASE}/${v}`)} options={[...enLista(lista), ...(def.enPantalla ? [def] : [])].map((x) => ({ value: x.id, label: x.label }))} />
         </div>
         <p className="muted">{def.ayuda}</p>
         <div className="inf-destino">
@@ -164,6 +166,7 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
           </p>
         </div>
         <div className="inf-campos">
+          {def.vista ? <Select label="Cómo verla" value={def.id} onChange={(v) => navigate(alcance === 'curso' && k.curso ? `${BASE}/${v}/curso/${encodeURIComponent(k.curso)}` : `${BASE}/${v}`)} options={lista.filter((x) => x.vista?.de === def.vista!.de).map((x) => ({ value: x.id, label: x.vista!.label }))} /> : null}
           {def.alcances.length > 1 ? <Select label="De quién" value={alcance} onChange={(v) => setAlcance(v as Alcance)} options={def.alcances.map((a) => ({ value: a, label: ALCANCE[a] }))} /> : null}
           {uno ? (
             st ? (
@@ -242,7 +245,11 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
           {hojas.length > 1 ? <span className="muted small">{hojas.length} documentos, uno por página</span> : null}
         </div>
       </section>
-      {listo ? hojas.map((x, i) => <Hoja key={i} x={x} emisor={nombreEmisor} />) : <Empty>{cargando ? 'Cargando los datos del Libro…' : uno ? 'Busque a un estudiante para ver su informe.' : 'No hay datos con este criterio.'}</Empty>}
+      {def.id === 'rendimiento' && alcance === 'curso' && parvularia ? (
+        <p className="lib-card inf-np">
+          En Prekínder y Kínder no se informan notas: se entrega el <a href={`#/cursos/${encodeURIComponent(k.curso)}?ver=informe-hogar`}>informe al hogar</a>.
+        </p>
+      ) : listo ? hojas.map((x, i) => <Hoja key={i} x={x} emisor={nombreEmisor} />) : <Empty>{cargando ? 'Cargando los datos del Libro…' : uno ? 'Busque a un estudiante para ver su informe.' : 'No hay datos con este criterio.'}</Empty>}
       <Otros />
     </div>
   );
@@ -251,7 +258,8 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
 /** Lo que cada área ya imprime por su cuenta. */
 const OTROS: [string, string][] = [
   ['/libro/reuniones', 'Actas de reuniones'],
-  ['/libro/consejo', 'Acta e informe del consejo'],
+  ['/libro/consejo', 'Resumen de curso y acta del consejo'],
+  ['/libro/informe-hogar', 'Informe al hogar (Prekínder y Kínder, en vez de notas)'],
   ['/libro/asistencia', 'Planilla de asistencia'],
   ['/libro/cartas', 'Cartas de compromiso'],
   ['/libro/traspaso', 'Fichas de traspaso'],
@@ -260,7 +268,7 @@ const OTROS: [string, string][] = [
   ['/libro/pie/planes', 'Planes individuales y de curso'],
   ['/libro/entrevistas/ficha-en-blanco', 'Ficha de entrevista en blanco'],
   ['/libro/enfermeria', 'Declaración de accidente escolar'],
-  ['/libro/sin-reportes', 'Estudiantes sin registros'],
+  ['/libro/sin-reportes', 'Registros por curso y estudiantes sin registros'],
 ];
 function Otros() {
   const { user } = useApp();

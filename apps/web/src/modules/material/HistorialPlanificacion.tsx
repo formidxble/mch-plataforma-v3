@@ -31,6 +31,7 @@ import {
   asigNameOf,
   buildGapReport,
   buildUnitPlanningFromHistory,
+  cicloDeCurso,
   CICLOS_HISTORIAL,
   compareCursos,
   compareYears,
@@ -64,6 +65,16 @@ import { MtDialog, MtHead, MtTabs } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 type TabId = 'planificaciones' | 'cronograma' | 'brechas';
+
+/** Filtros compartidos por las tres vistas; `anio` nulo = todavía sin elegir. */
+interface Filtros {
+  anio: string | null;
+  ciclo: string;
+  curso: string;
+  asignatura: string;
+}
+type Alcance = Filtros & { anio: string };
+const SIN_FILTROS: Filtros = { anio: null, ciclo: '', curso: '', asignatura: '' };
 
 const fmtNum = (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-CL');
 const fmtPct = (n: number) => `${fmtNum(n)}%`;
@@ -100,8 +111,16 @@ export function HistorialPlanificacion() {
   );
 
   const [tab, setTab] = useState<TabId>('planificaciones');
+  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
   const [selectedPlan, setSelectedPlan] = useState<PlanHistory | null>(null);
   const activeTab: TabId = !isUtp && tab === 'brechas' ? 'planificaciones' : tab;
+  const years = useMemo(
+    () => [...new Set([...history, ...expectations].map((p) => p.anio).filter((y) => y > 0))].sort((a, b) => b - a),
+    [history, expectations],
+  );
+  // Sin elegir año, la lista muestra todos; las tablas por mes y de lo que faltó parten en el más reciente.
+  const anio = filtros.anio ?? (activeTab === 'planificaciones' || !years[0] ? '' : String(years[0]));
+  const alcance: Alcance = { ...filtros, anio };
 
   const loading = histTable.loading || (isUtp && expTable.loading);
   const error = histTable.error ?? (isUtp ? expTable.error : null) ?? catError;
@@ -112,7 +131,7 @@ export function HistorialPlanificacion() {
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'planificaciones', label: 'Planificaciones', icon: <FileText size={14} aria-hidden="true" /> },
-    { id: 'cronograma', label: 'Cronograma anual', icon: <CalendarRange size={14} aria-hidden="true" /> },
+    { id: 'cronograma', label: 'Por mes', icon: <CalendarRange size={14} aria-hidden="true" /> },
     ...(isUtp ? [{ id: 'brechas' as const, label: 'Qué faltó', icon: <ClipboardCheck size={14} aria-hidden="true" /> }] : []),
   ];
 
@@ -126,8 +145,17 @@ export function HistorialPlanificacion() {
       />
       <Status loading={loading} error={error} onRetry={retry} />
 
-      <div className="mt-hp-bar no-print">
-        <MtTabs label="Secciones del historial" value={activeTab} tabs={tabs} onChange={setTab} />
+      <div className="mt-panel mt-hp-filters no-print">
+        <MtTabs label="Cómo ver los años anteriores" value={activeTab} tabs={tabs} onChange={setTab} />
+        {isEmptyAll ? null : (
+          <FiltrosComunes
+            items={activeTab === 'brechas' ? expectations : history}
+            years={years}
+            catalogIndex={catalogIndex}
+            alcance={alcance}
+            onChange={(cambio) => setFiltros((f) => ({ ...f, ...cambio }))}
+          />
+        )}
       </div>
 
       {isEmptyAll ? (
@@ -136,14 +164,15 @@ export function HistorialPlanificacion() {
           <p>Cuando UTP importe el historial desde Mantenimiento → Importar planillas, aparecerá aquí organizado por curso y asignatura.</p>
         </div>
       ) : activeTab === 'planificaciones' ? (
-        <TabPlanificaciones history={history} catalogIndex={catalogIndex} onOpen={setSelectedPlan} />
+        <TabPlanificaciones history={history} catalogIndex={catalogIndex} alcance={alcance} onLimpiar={() => setFiltros(SIN_FILTROS)} onOpen={setSelectedPlan} />
       ) : activeTab === 'cronograma' ? (
-        <TabCronograma history={history} catalogIndex={catalogIndex} onOpenPlan={setSelectedPlan} />
+        <TabCronograma history={history} catalogIndex={catalogIndex} alcance={alcance} onOpenPlan={setSelectedPlan} />
       ) : (
         <TabQueFalto
           history={history}
           expectations={expectations}
           catalogIndex={catalogIndex}
+          alcance={alcance}
           onOpenPlan={setSelectedPlan}
         />
       )}
@@ -161,6 +190,73 @@ export function HistorialPlanificacion() {
   );
 }
 
+function FiltrosComunes({
+  items,
+  years,
+  catalogIndex,
+  alcance,
+  onChange,
+}: {
+  items: { anio: number; curso: string; asignatura: string; asignatura_nombre: string }[];
+  years: number[];
+  catalogIndex: CatalogIndex | null;
+  alcance: Alcance;
+  onChange: (cambio: Partial<Filtros>) => void;
+}) {
+  const { anio, ciclo, curso, asignatura } = alcance;
+  const cursos = useMemo(() => {
+    const set = new Set(items.filter((p) => (!anio || String(p.anio) === anio) && (!ciclo || cicloDeCurso(p.curso) === ciclo)).map((p) => p.curso).filter(Boolean));
+    // Lo elegido en otra vista sigue en la lista aunque aquí no tenga filas: así se ve por qué no hay resultados.
+    if (curso) set.add(curso);
+    return [...set].sort(compareCursos);
+  }, [items, anio, ciclo, curso]);
+  const asignaturas = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of items) {
+      if (curso && p.curso !== curso) continue;
+      if (p.asignatura && !map.has(p.asignatura)) map.set(p.asignatura, asigNameOf(p.asignatura, p.asignatura_nombre, catalogIndex));
+    }
+    if (asignatura && !map.has(asignatura)) map.set(asignatura, asigNameOf(asignatura, '', catalogIndex));
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }, [items, curso, asignatura, catalogIndex]);
+  return (
+    <div className="mt-form-grid c4">
+      <select aria-label="Año" value={anio} onChange={(e) => onChange({ anio: e.target.value })}>
+        <option value="">Todos los años</option>
+        {years.map((y) => (
+          <option key={y} value={String(y)}>
+            {y}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Ciclo" value={ciclo} onChange={(e) => onChange({ ciclo: e.target.value, curso: '', asignatura: '' })}>
+        <option value="">Todos los ciclos</option>
+        {CICLOS_HISTORIAL.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Curso" value={curso} onChange={(e) => onChange({ curso: e.target.value, asignatura: '' })}>
+        <option value="">Todos los cursos</option>
+        {cursos.map((c) => (
+          <option key={c} value={c}>
+            {cursoNameOf(c, catalogIndex)}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Asignatura" value={asignatura} onChange={(e) => onChange({ asignatura: e.target.value })}>
+        <option value="">Todas las asignaturas</option>
+        {asignaturas.map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /* ======================================================================
  * Pestaña 1: Planificaciones
  * ====================================================================== */
@@ -168,38 +264,21 @@ export function HistorialPlanificacion() {
 function TabPlanificaciones({
   history,
   catalogIndex,
+  alcance,
+  onLimpiar,
   onOpen,
 }: {
   history: PlanHistory[];
   catalogIndex: CatalogIndex | null;
+  alcance: Alcance;
+  onLimpiar: () => void;
   onOpen: (p: PlanHistory) => void;
 }) {
-  const [anio, setAnio] = useState('');
-  const [curso, setCurso] = useState('');
-  const [asignatura, setAsignatura] = useState('');
+  const { anio, ciclo, curso, asignatura } = alcance;
   const [unidad, setUnidad] = useState('');
   const [docente, setDocente] = useState('');
   const [q, setQ] = useState('');
   const deferredQ = useDeferredValue(q);
-
-  const years = useMemo(
-    () => [...new Set(history.map((p) => p.anio).filter((y) => y > 0))].sort((a, b) => b - a),
-    [history],
-  );
-  const cursos = useMemo(
-    () => [...new Set(history.map((p) => p.curso).filter(Boolean))].sort(compareCursos),
-    [history],
-  );
-  const asignaturas = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of history) {
-      if (curso && p.curso !== curso) continue;
-      if (p.asignatura && !map.has(p.asignatura)) {
-        map.set(p.asignatura, asigNameOf(p.asignatura, p.asignatura_nombre, catalogIndex));
-      }
-    }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }, [history, curso, catalogIndex]);
 
   const unidades = useMemo(() => {
     const set = new Set<string>();
@@ -218,16 +297,17 @@ function TabPlanificaciones({
   );
 
   const filtered = useMemo(
-    () => filterPlanHistory(history, { anio, curso, asignatura, unidad, docente, q: deferredQ }, catalogIndex),
-    [history, anio, curso, asignatura, unidad, docente, deferredQ, catalogIndex],
+    () =>
+      filterPlanHistory(history, { anio, curso, asignatura, unidad, docente, q: deferredQ }, catalogIndex).filter(
+        (p) => !ciclo || cicloDeCurso(p.curso) === ciclo,
+      ),
+    [history, anio, ciclo, curso, asignatura, unidad, docente, deferredQ, catalogIndex],
   );
   const groups = useMemo(() => groupPlanHistory(filtered, catalogIndex), [filtered, catalogIndex]);
 
-  const hasFilters = Boolean(anio || curso || asignatura || unidad || docente || q.trim());
+  const hasFilters = Boolean(anio || ciclo || curso || asignatura || unidad || docente || q.trim());
   const clearFilters = () => {
-    setAnio('');
-    setCurso('');
-    setAsignatura('');
+    onLimpiar();
     setUnidad('');
     setDocente('');
     setQ('');
@@ -261,38 +341,7 @@ function TabPlanificaciones({
             </button>
           ) : null}
         </div>
-        <div className="mt-form-grid c5">
-          <select aria-label="Año" value={anio} onChange={(e) => setAnio(e.target.value)}>
-            <option value="">Todos los años</option>
-            {years.map((y) => (
-              <option key={y} value={String(y)}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Curso"
-            value={curso}
-            onChange={(e) => {
-              setCurso(e.target.value);
-              setAsignatura('');
-            }}
-          >
-            <option value="">Todos los cursos</option>
-            {cursos.map((c) => (
-              <option key={c} value={c}>
-                {cursoNameOf(c, catalogIndex)}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Asignatura" value={asignatura} onChange={(e) => setAsignatura(e.target.value)}>
-            <option value="">Todas las asignaturas</option>
-            {asignaturas.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+        <div className="mt-form-grid c2">
           <select aria-label="Unidad" value={unidad} onChange={(e) => setUnidad(e.target.value)}>
             <option value="">Todas las unidades</option>
             {unidades.hasCron ? <option value="__cronograma__">Cronograma anual</option> : null}
@@ -836,33 +885,20 @@ function DetallePlanModal({
 function TabCronograma({
   history,
   catalogIndex,
+  alcance,
   onOpenPlan,
 }: {
   history: PlanHistory[];
   catalogIndex: CatalogIndex | null;
+  alcance: Alcance;
   onOpenPlan: (p: PlanHistory) => void;
 }) {
-  const years = useMemo(
-    () => [...new Set(history.map((p) => p.anio).filter((y) => y > 0))].sort((a, b) => b - a),
-    [history],
-  );
-  const [anioSel, setAnioSel] = useState<string | null>(null);
-  const anio = anioSel ?? (years[0] ? String(years[0]) : '');
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
+  const { anio, ciclo, curso, asignatura } = alcance;
   const [selectedKey, setSelectedKey] = useState('');
 
-  const cursos = useMemo(
-    () =>
-      [...new Set(history.filter((p) => !anio || String(p.anio) === anio).map((p) => p.curso).filter(Boolean))].sort(
-        compareCursos,
-      ),
-    [history, anio],
-  );
-
   const rows = useMemo(
-    () => annualGrid(history, catalogIndex, { anio, ciclo, curso }),
-    [history, catalogIndex, anio, ciclo, curso],
+    () => annualGrid(history, catalogIndex, { anio, ciclo, curso, asignatura }),
+    [history, catalogIndex, anio, ciclo, curso, asignatura],
   );
   const planById = useMemo(() => new Map(history.map((p) => [p.id, p])), [history]);
   const selectedRow: AnnualGridRow | null = rows.find((r) => r.key === selectedKey) ?? null;
@@ -878,39 +914,7 @@ function TabCronograma({
   return (
     <>
       <div className="mt-panel mt-hp-filters no-print">
-        <div className="mt-form-grid c4">
-          <select aria-label="Año del cronograma" value={anio} onChange={(e) => (setAnioSel(e.target.value), setSelectedKey(''))}>
-            <option value="">Todos los años</option>
-            {years.map((y) => (
-              <option key={y} value={String(y)}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ciclo del cronograma"
-            value={ciclo}
-            onChange={(e) => {
-              setCiclo(e.target.value);
-              setCurso('');
-              setSelectedKey('');
-            }}
-          >
-            <option value="">Todos los ciclos</option>
-            {CICLOS_HISTORIAL.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Curso del cronograma" value={curso} onChange={(e) => (setCurso(e.target.value), setSelectedKey(''))}>
-            <option value="">Todos los cursos</option>
-            {cursos.map((c) => (
-              <option key={c} value={c}>
-                {cursoNameOf(c, catalogIndex)}
-              </option>
-            ))}
-          </select>
+        <div className="mt-head-actions">
           <button type="button" className="mt-btn sm" onClick={() => window.print()}>
             <Printer size={14} aria-hidden="true" /> Imprimir
           </button>
@@ -1118,46 +1122,18 @@ function TabQueFalto({
   history,
   expectations,
   catalogIndex,
+  alcance,
   onOpenPlan,
 }: {
   history: PlanHistory[];
   expectations: PlanExpectation[];
   catalogIndex: CatalogIndex | null;
+  alcance: Alcance;
   onOpenPlan: (p: PlanHistory) => void;
 }) {
-  const years = useMemo(
-    () =>
-      [...new Set([...expectations.map((e) => e.anio), ...history.map((h) => h.anio)].filter((y) => y > 0))].sort(
-        (a, b) => b - a,
-      ),
-    [expectations, history],
-  );
-  const [anioSel, setAnioSel] = useState<string | null>(null);
-  const anio = anioSel ?? (years[0] ? String(years[0]) : '');
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [asignatura, setAsignatura] = useState('');
+  const { anio, ciclo, curso, asignatura } = alcance;
   const [soloConBrechas, setSoloConBrechas] = useState(false);
   const [selectedKey, setSelectedKey] = useState('');
-
-  const cursos = useMemo(
-    () =>
-      [...new Set(expectations.filter((e) => !anio || String(e.anio) === anio).map((e) => e.curso).filter(Boolean))].sort(
-        compareCursos,
-      ),
-    [expectations, anio],
-  );
-  const asignaturas = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const e of expectations) {
-      if (anio && String(e.anio) !== anio) continue;
-      if (curso && e.curso !== curso) continue;
-      if (e.asignatura && !map.has(e.asignatura)) {
-        map.set(e.asignatura, asigNameOf(e.asignatura, e.asignatura_nombre, catalogIndex));
-      }
-    }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }, [expectations, anio, curso, catalogIndex]);
 
   const report = useMemo(
     () => buildGapReport(history, expectations, catalogIndex, { anio, ciclo, curso, asignatura, soloConBrechas }),
@@ -1231,56 +1207,7 @@ function TabQueFalto({
           </span>
         </div>
 
-        <div className="mt-form-grid c5 no-print">
-          <select aria-label="Año de brechas" value={anio} onChange={(e) => (setAnioSel(e.target.value), setSelectedKey(''))}>
-            <option value="">Todos los años</option>
-            {years.map((y) => (
-              <option key={y} value={String(y)}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ciclo de brechas"
-            value={ciclo}
-            onChange={(e) => {
-              setCiclo(e.target.value);
-              setCurso('');
-              setAsignatura('');
-              setSelectedKey('');
-            }}
-          >
-            <option value="">Todos los ciclos</option>
-            {CICLOS_HISTORIAL.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Curso de brechas"
-            value={curso}
-            onChange={(e) => {
-              setCurso(e.target.value);
-              setAsignatura('');
-              setSelectedKey('');
-            }}
-          >
-            <option value="">Todos los cursos</option>
-            {cursos.map((c) => (
-              <option key={c} value={c}>
-                {cursoNameOf(c, catalogIndex)}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Asignatura de brechas" value={asignatura} onChange={(e) => (setAsignatura(e.target.value), setSelectedKey(''))}>
-            <option value="">Todas las asignaturas</option>
-            {asignaturas.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+        <div className="no-print">
           <label className="mt-check">
             <input
               type="checkbox"

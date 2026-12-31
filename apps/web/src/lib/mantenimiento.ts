@@ -450,6 +450,8 @@ export type DiagLevel = 'proto' | 'warn' | 'neutral';
 export interface Diag {
   nivel: DiagLevel;
   txt: string;
+  /** El Resumen ya lo cuenta en una de sus cifras. */
+  enCifras?: true;
 }
 export const DIAG_LABEL: Record<DiagLevel, string> = { proto: 'Importante', warn: 'Revisar', neutral: 'Dato' };
 
@@ -481,7 +483,7 @@ export function diagnostics(p: PlanConfig, teachers: Rec[], assignments: Rec[], 
     const l = teacherLoad(t, assignments, tbl);
     const { max } = l;
     if (t.vacante === true && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula sin docente contratado (vacante)` });
-    else if (l.contrato && l.aula > max) out.push({ nivel: 'proto', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula superan el máximo de ${max} h para ${fmtN(l.contrato)} h de contrato (65/35)` });
+    else if (l.contrato && l.aula > max) out.push({ nivel: 'proto', txt: `${tname(t)}: ${fmtN(l.aula)} h de aula superan el máximo de ${max} h para ${fmtN(l.contrato)} h de contrato (65/35)`, enCifras: true });
     else if (!l.contrato && l.aula) out.push({ nivel: 'warn', txt: `${tname(t)}: tiene ${fmtN(l.aula)} h de aula pero no tiene horas de contrato registradas` });
   }
   if (usersById) {

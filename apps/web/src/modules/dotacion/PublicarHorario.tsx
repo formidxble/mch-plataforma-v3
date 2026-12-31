@@ -6,7 +6,10 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedYear } from '../../lib/anios';
 import { aplicarLotes } from '../../lib/lotes';
 import { can } from '../../lib/nav';
-import { planPublicar, type PlanPublicar } from '../../lib/publicarHorario';
+import { ownFields } from '../../lib/horarios';
+import { jefeCurso } from '../../lib/mantenimiento';
+import type { Rec } from '../../lib/sync';
+import { jefaturasYSalas, planPublicar, type PlanPublicar } from '../../lib/publicarHorario';
 import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
@@ -141,7 +144,7 @@ export function PublicarHorario({ s, onClose }: { s: Staffing; onClose: () => vo
             ) : null}
             <Elegidos s={s} manual={cursoManual} courses={courses} disabled={busy} onClear={(id) => elegirCurso(id, '')} />
             <Aviso title={n(a.sinCuenta.length, 'docente sin cuenta vinculada', 'docentes sin cuenta vinculada')} items={a.sinCuenta.map((x) => `${x.nombre}: ${x.motivo} (${n(x.bloques, 'bloque', 'bloques')})`)}>
-              <p>Sus clases se publican «sin docente» y sus horas no lectivas no se publican. Vincule la cuenta en «Dotación docente» y publique otra vez.</p>
+              <p>Sus clases se publican «sin docente» y sus horas no lectivas no se publican. Vincule la cuenta en «Docentes y carga» y publique otra vez.</p>
             </Aviso>
             <Aviso title={n(a.vacantes.length, 'asignación sin docente o vacante', 'asignaciones sin docente o vacantes')} items={a.vacantes.map((x) => `${x.texto}: ${n(x.bloques, 'bloque', 'bloques')}`)}>
               <p>Se publican «sin docente» para que el curso vea su clase.</p>
@@ -156,10 +159,11 @@ export function PublicarHorario({ s, onClose }: { s: Staffing; onClose: () => vo
               <p>Se conservan junto a lo publicado, salvo que marque quitarlos.</p>
             </Aviso>
             <Aviso title={n(a.sinSala.length, 'sala sin su par en Espacios', 'salas sin su par en Espacios')} items={a.sinSala}>
-              <p>Esas clases se publican sin sala. Use el mismo nombre en Datos y nóminas → Espacios.</p>
+              <p>Esas clases se publican sin sala. Use el mismo nombre en Actividades → Espacios.</p>
             </Aviso>
             <Aviso title={n(a.cursosVacios.length, 'curso de la plataforma queda sin clases publicadas', 'cursos de la plataforma quedan sin clases publicadas')} items={a.cursosVacios} />
             {a.compartidas ? <Note>{n(a.compartidas, 'bloque es', 'bloques son')} de varios cursos a la vez (electivos o grupos): se ven en el horario del docente con los cursos en el nombre.</Note> : null}
+            <JefaturasSalas s={s} cursoManual={cursoManual} courses={courses} spaces={spaces} freno={cerrado ? `${anio} está cerrado.` : estado === 'none' ? `Se pueden aplicar cuando ${anio} sea el año activo.` : ''} />
             <label className="m-check">
               <input type="checkbox" checked={noLectivos} disabled={busy} onChange={(e) => setNoLectivos(e.target.checked)} /> Incluir horas no lectivas y reuniones de cada docente ({p.noLectivos})
             </label>
@@ -193,6 +197,68 @@ export function PublicarHorario({ s, onClose }: { s: Staffing; onClose: () => vo
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** «Jefaturas y salas»: lo planificado que difiere de cada curso de la plataforma. Los cursos solo los cambia administración. */
+function JefaturasSalas({ s, cursoManual, courses, spaces, freno }: { s: Staffing; cursoManual: Record<string, string>; courses: Rec[]; spaces: Rec[]; freno: string }) {
+  const { user, sync, run } = useApp();
+  const [busy, setBusy] = useState(false);
+  const { cambios, pendientes } = useMemo(
+    () => jefaturasYSalas({ ctx: { plan: s.plan, teachers: s.teachers }, courses, spaces, users: s.users, cursoManual, jefeDe: (c) => jefeCurso(c, s.assignments) }),
+    [s.plan, s.teachers, s.users, s.assignments, courses, spaces, cursoManual],
+  );
+  if (!cambios.length && !pendientes.length) return null;
+  const persona = (id: unknown) => {
+    const u = s.usersById.get(str(id));
+    return u ? `${str(u.nombres)} ${str(u.apellidos)}`.trim() : 'sin jefatura';
+  };
+  const sala = (id: unknown) => str(spaces.find((x) => x.id === id)?.name) || 'sin sala';
+  const aplicar = async () => {
+    setBusy(true);
+    await run(async () => {
+      await sync.mutate(
+        cambios.flatMap((x) => {
+          const c = sync.get('courses', x.id);
+          return c ? [{ table: 'courses', op: 'upsert' as const, id: c.id, expectedRev: c.rev, data: { ...ownFields(c), ...(x.jefe ? { profesor_jefe_id: x.jefe } : {}), ...(x.sala ? { sala_id: x.sala } : {}) } }] : [];
+        }),
+      );
+      return true;
+    }, 'Jefaturas y salas actualizadas.');
+    setBusy(false);
+  };
+  return (
+    <details className="m-pub-av" open>
+      <summary>
+        Jefaturas y salas: {cambios.length === 1 ? 'cambia un curso' : `cambian ${cambios.length} cursos`}
+      </summary>
+      <ul>
+        {cambios.map((x) => {
+          const c = courses.find((y) => y.id === x.id);
+          return (
+            <li key={x.id}>
+              <strong>{x.nombre}</strong>
+              {x.jefe ? ` · jefatura: ${persona(c?.profesor_jefe_id)} → ${persona(x.jefe)}` : ''}
+              {x.sala ? ` · sala: ${sala(c?.sala_id)} → ${sala(x.sala)}` : ''}
+            </li>
+          );
+        })}
+        {pendientes.map((x) => (
+          <li key={x} className="muted">
+            {x}
+          </li>
+        ))}
+      </ul>
+      {!cambios.length ? null : freno ? (
+        <p>{freno}</p>
+      ) : can(user, 'core.admin') ? (
+        <button type="button" className="m-btn m-btn--sm" disabled={busy} onClick={() => void aplicar()}>
+          Aplicar jefaturas y salas
+        </button>
+      ) : (
+        <p>Las aplica administración desde esta misma ventana; el horario se puede publicar igual.</p>
+      )}
+    </details>
   );
 }
 

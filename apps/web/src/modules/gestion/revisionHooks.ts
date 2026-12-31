@@ -9,8 +9,6 @@ import { useTables } from '../../ui/context';
 
 /** Tipo de dato que el panel «Acciones pendientes» pide mostrar al abrir la revisión. */
 export const REVIEW_GROUP_KEY = 'mch:revision-grupo';
-/** Pestaña que «Corregir» abre en Datos y nóminas. */
-export const DATOS_TAB_KEY = 'mch:datos-tab';
 
 /** Hallazgos de la revisión con los datos sincronizados (solo gestión los usa). */
 export function useFindings(enabled = true): {

@@ -7,7 +7,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { apoyosDe } from '../../../lib/apoyosClase';
 import { TABLA } from '../../../lib/apuntes';
 import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
-import { dayLine } from '../../../lib/semanas';
+import { dayLine, dayMonth } from '../../../lib/semanas';
 import { addDays, isoWeekday, sameWeekday, todayIso } from '../../../lib/dates';
 import { birthdaysBetween } from '../../../lib/gestionDiaria';
 import { blockKind, DIAS, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
@@ -24,6 +24,7 @@ import { AttachmentChips, attachmentsOf } from '../leaveAttachments';
 import { MuroNoticias } from '../Noticias';
 import { DateNav, PHead } from '../PHead';
 import { byEventOrder, DocEvent, idsFor, KIND_LABEL, periodText, StatusTag, useDocenteData, useMe, VerComo } from './comun';
+import { PorVencer } from './PorVencer';
 import './docente.css';
 
 const FormClase = lazy(() => import('../../libro/areas/leccionario/FormClase').then((m) => ({ default: m.FormClase })));
@@ -74,6 +75,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
   const bdays = useMemo(() => birthdaysBetween(d.users, date, date), [d.users, date]);
   const today = todayIso();
   const recent = useMemo(() => d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= addDays(today, -7))), [d.requests, me, today]);
+  const proximas = d.bookings.filter((r) => r.user_id === me && str(r.date) >= today && r.date !== date).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
   const year = Number(date.slice(0, 4)) || undefined;
 
   return (
@@ -153,6 +155,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
             </div>
           ) : null}
           <div className="dc-grid">
+            <div className="col">
             <div className="card g-card">
               <h3>Mi horario</h3>
               {blocks.length ? (
@@ -170,8 +173,8 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                       <div>
                         <strong>{title}</strong>
                         {!sin && me === user.id && b.type === 'clase' && course && date.startsWith(String(info.activeYear)) && user.courses.some((id) => id === '*' || id === course.id) && (can(user, 'libro.attendance_edit') || can(user, 'libro.view_fichas')) ? (
-                          <a href={`#/registro/asistencia?curso=${encodeURIComponent(course.id)}&fecha=${date}`}>
-                            {can(user, 'libro.attendance_edit') ? 'Tomar asistencia' : 'Ver asistencia'}
+                          <a href={`#/libro/asistencia?curso=${encodeURIComponent(course.id)}&mes=${date.slice(0, 7)}`}>
+                            {can(user, 'libro.attendance_edit') ? 'Registrar asistencia' : 'Ver asistencia'}
                           </a>
                         ) : null}
                         <small>
@@ -227,6 +230,8 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                 </>
               ) : null}
             </div>
+            {date === today ? <PorVencer me={me} courses={courses} /> : null}
+            </div>
             <div className="col">
               <MuroNoticias />
               {me === user.id ? <Adhesivas /> : null}
@@ -255,31 +260,42 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                 ) : null}
               </div>
               <div className="card g-card">
-                <h3>¿Necesitas un día administrativo?</h3>
-                {recent.length ? (
-                  recent.slice(0, 3).map((r) => (
-                    <div key={r.id} className="md-it">
-                      <b>{periodText(r)}</b>
-                      <div>
-                        <strong>{KIND_LABEL[str(r.kind)] ?? str(r.kind)}</strong>
-                        {r.resolution ? <small>{str(r.resolution)}</small> : null}
+                <h3>Mis permisos y reservas</h3>
+                {recent.length || proximas.length ? (
+                  <>
+                    {recent.slice(0, 3).map((r) => (
+                      <div key={r.id} className="md-it">
+                        <b>{periodText(r)}</b>
+                        <div>
+                          <strong>{KIND_LABEL[str(r.kind)] ?? str(r.kind)}</strong>
+                          {r.resolution ? <small>{str(r.resolution)}</small> : null}
+                        </div>
+                        <StatusTag r={r} />
                       </div>
-                      <StatusTag r={r} />
-                    </div>
-                  ))
+                    ))}
+                    {proximas.slice(0, 4).map((r) => (
+                      <div key={r.id} className="md-it pink">
+                        <b>{dayMonth(str(r.date))}</b>
+                        <div>
+                          <strong>{str(spaces.get(str(r.space_id))?.name)}</strong>
+                          <small>
+                            {str(r.start)}–{str(r.end)}
+                          </small>
+                        </div>
+                      </div>
+                    ))}
+                  </>
                 ) : (
-                  <p className="muted sm">Solicítalo aquí y deja el material para cada bloque que se debe cubrir.</p>
+                  <p className="muted sm">Sin permisos en curso ni reservas próximas.</p>
                 )}
-                <a className="btn wide" href="#/permisos">
-                  <User size={15} aria-hidden="true" /> Solicitar permiso
-                </a>
-              </div>
-              <div className="card g-card">
-                <h3>¿Necesitas un espacio?</h3>
-                <p className="muted sm">Sala de computación, gimnasio, biblioteca y más: elige el día y los bloques libres.</p>
-                <a className="btn dark wide" href="#/pedir-espacio">
-                  <MapPin size={15} aria-hidden="true" /> Pedir espacio
-                </a>
+                <div className="row wrap">
+                  <a className="btn dark" href="#/pedir-espacio">
+                    <MapPin size={15} aria-hidden="true" /> Pedir espacio
+                  </a>
+                  <a className="btn" href="#/mi-perfil?solicitar=1">
+                    <User size={15} aria-hidden="true" /> Solicitar permiso
+                  </a>
+                </div>
               </div>
             </div>
           </div>
