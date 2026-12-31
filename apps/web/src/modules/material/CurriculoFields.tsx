@@ -6,8 +6,9 @@ import { unidadLabel } from '../../lib/historialPlan';
 import { fmtPct, logroTono, periodoDia, UMBRAL_CRITICO } from '../../lib/informesMaterial';
 import { basePorReforzar, oasReutilizables } from '../../lib/oaPlanificacion';
 import { Check, Empty, Select, TextInput } from '../../ui/kit';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
 import type { OaContexto } from './useOaContexto';
+import './curriculo.css';
 
 /** Curso, asignatura y unidad desde el catálogo oficial (conserva valores antiguos que no estén en él). */
 export function CurriculoFields({ index, curso, asignatura, unidad, onChange }: { index: CatalogIndex | null; curso: string; asignatura: string; unidad: string; onChange: (p: { curso?: string; asignatura?: string; unidad?: string }) => void }) {

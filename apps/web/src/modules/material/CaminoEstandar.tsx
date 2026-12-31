@@ -35,11 +35,11 @@ import type { Rec } from '../../lib/sync';
 import { descriptor, subjectShortName, type Prueba } from '../../lib/trayectorias';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
 import { openBancoWith } from './BancoCiclo';
 import './caminoEstandar.css';
 import { openPlanificadorWith } from './planTarget';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
 
 type PaperScope = 'one' | 'all';
 

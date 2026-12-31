@@ -58,6 +58,8 @@ export interface LockProvider {
 export interface PropertyStore {
   get(key: string): string | null;
   set(key: string, value: string): void;
+  /** Olvida lo leído en esta ejecución: obligatorio al consultar, dentro de un lock, algo que otra pudo cambiar. */
+  refresh?(): void;
 }
 
 export interface Clock {

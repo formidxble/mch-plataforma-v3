@@ -17,6 +17,7 @@ import { byId, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Check as CheckBox, Modal, Select, Status, TextInput } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
 import { PHead, Pill } from './PHead';
+import './horarios.css';
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
 

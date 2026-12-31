@@ -2,7 +2,7 @@
 import { VINCULO_LABEL } from '../../lib/catalog';
 import { nivelesDe, type EstandarDeUnidad } from '../../lib/estandaresPlan';
 import { semanticLineInfo, semanticLineOf } from '../../lib/trayectorias';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
 
 const ORDEN = ['elemental', 'adecuado', 'sobre'];
 

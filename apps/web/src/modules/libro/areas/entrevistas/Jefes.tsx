@@ -12,7 +12,7 @@ import type { SessionUser } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Empty, Modal, Table } from '../../../../ui/kit';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { Barra, href, useDatos, veTodas, type Datos } from './datos';
 import { useRegistro } from './Registro';
 

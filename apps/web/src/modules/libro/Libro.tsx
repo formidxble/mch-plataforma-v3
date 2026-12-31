@@ -5,7 +5,7 @@
  * pestañas de las fichas o en «Más herramientas».
  */
 import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, esTramite, nombreLegal, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -15,11 +15,10 @@ import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
-import { AvisoLibro } from './areas/entrevistas/Aviso';
 import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
 import { EventForm } from './EventForm';
 import { Historial } from './Historial';
-import { Alertas, AgendarEntrevista, Inicio } from './Inicio';
+import { Alertas, Inicio } from './Inicio';
 import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts';
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { LibroProvider, useLibro } from './RegistroModal';
@@ -27,6 +26,8 @@ import { Registrar } from './Registrar';
 import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
 import './libro.css';
 
+const AvisoLibro = lazy(() => import('./areas/entrevistas/Aviso').then((m) => ({ default: m.AvisoLibro })));
+const AgendarEntrevista = lazy(() => import('./areas/entrevistas/Cita').then((m) => ({ default: m.CitaModal })));
 const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
 const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
 const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
@@ -34,6 +35,7 @@ const Documentos = lazy(() => import('./areas/pie/Documentos'));
 const AvisoSalud = lazy(() => import('./areas/enfermeria/FichaSalud'));
 
 const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences'];
+const BASE_LIBRO_SET = new Set(['student_events', 'agreements', 'attendance', 'evidences']);
 
 /** Tablas del libro que cada perfil puede leer (igual que `canReadTable` del servidor). */
 function visibleTables(u: { role: string; perms: string[] }): string[] {
@@ -45,7 +47,9 @@ function visibleTables(u: { role: string; perms: string[] }): string[] {
 export default function Libro({ path }: { path: string }) {
   return (
     <LibroProvider>
-      <AvisoLibro path={path} />
+      <Suspense fallback={null}>
+        <AvisoLibro path={path} />
+      </Suspense>
       <Vista path={path} />
     </LibroProvider>
   );
@@ -141,29 +145,40 @@ function useCardCtx(agreements: Rec[], evidences: Rec[] = []): CardCtx {
 function Curso({ id }: { id: string }) {
   const { user, info, sync, run } = useApp();
   const tables = visibleTables(user);
-  const core = useTables(['courses', 'users']);
-  const libro = useTables(tables);
-  const allStudents = useStudents();
   const fichas = tables.includes('student_events');
   const [tab, setTab] = useState(fichas ? 'resumen' : 'paneo');
+  const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const core = useTables(['courses', 'users']);
+  const libro = useTables(baseTables, { enabled: baseTables.length > 0 });
+  const courseEventsT = useTables(['course_events'], { enabled: tab === 'paneo' && tables.includes('course_events') });
+  const allStudents = useStudents();
   const [modo, setModo] = useState<'' | 'A' | 'T'>('');
   const [marcados, setMarcados] = useState<string[]>([]);
   const [fecha, setFecha] = useState(todayIso());
   const [adding, setAdding] = useState(false);
-  const course = byId(core.data.courses ?? []).get(id);
-  const users = byId(core.data.users ?? []);
-  const students = activos(allStudents)
-    .filter((s) => s.course_id === id)
-    .sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
-  const ofCourse = (t: string) => (libro.data[t] ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id));
-  const events = ofCourse('student_events');
-  const attendance = ofCourse('attendance');
+  const course = useMemo(() => byId(core.data.courses ?? []).get(id), [core.data.courses, id]);
+  const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
+  const students = useMemo(
+    () =>
+      activos(allStudents)
+        .filter((s) => s.course_id === id)
+        .sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))),
+    [allStudents, id],
+  );
+  const events = useMemo(() => (libro.data.student_events ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.student_events, id]);
+  const attendance = useMemo(() => (libro.data.attendance ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.attendance, id]);
+  const courseEvents = useMemo(() => (courseEventsT.data.course_events ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [courseEventsT.data.course_events, id]);
+  const courseAgreements = useMemo(() => (libro.data.agreements ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.agreements, id]);
   const conteos = useMemo(() => conteosPorEstudiante(events, attendance), [events, attendance]);
   const ctx = useCardCtx(libro.data.agreements ?? [], libro.data.evidences);
-  const recientes = events
-    .filter((e) => !anulado(e) && !esTramite(e))
-    .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
-    .slice(0, 30);
+  const recientes = useMemo(
+    () =>
+      events
+        .filter((e) => !anulado(e) && !esTramite(e))
+        .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
+        .slice(0, 30),
+    [events],
+  );
   const editaAsistencia = can(user, 'libro.attendance_edit');
   const rol = str(course?.profesor_jefe_id) === user.id ? 'Profesor jefe' : (PERFIL[user.role] ?? user.role);
   const ya = (sid: string) => modo !== '' && dayStatus(findAttendance(attendance, sid, fecha.slice(0, 7)), fecha) === modo;
@@ -214,7 +229,7 @@ function Curso({ id }: { id: string }) {
         </>
       }
     >
-      <Status loading={libro.loading} error={libro.error} onRetry={() => void libro.refresh()} />
+      <Status loading={tab === 'paneo' ? courseEventsT.loading : libro.loading} error={(tab === 'paneo' ? courseEventsT.error : null) ?? libro.error} onRetry={() => void (tab === 'paneo' ? courseEventsT.refresh() : libro.refresh())} />
       {tabs.length > 1 ? <Seg label="Secciones del curso" tabs={tabs} value={tab} onChange={setTab} /> : null}
       {modo && tab === 'resumen' ? (
         <div className="lib-masivo">
@@ -301,10 +316,10 @@ function Curso({ id }: { id: string }) {
               <button onClick={() => setAdding(true)}>Nuevo registro de curso</button>
             )
           ) : null}
-          <Timeline scope="course" events={ofCourse('course_events')} users={users} />
+          <Timeline scope="course" events={courseEvents} users={users} />
         </>
       ) : null}
-      {tab === 'acuerdos' ? <AgreementsList agreements={ofCourse('agreements')} label={(a) => (a.scope_type === 'student' ? nombreLista(ctx.students.get(str(a.scope_id))) || 'De un estudiante' : 'Del curso')} /> : null}
+      {tab === 'acuerdos' ? <AgreementsList agreements={courseAgreements} label={(a) => (a.scope_type === 'student' ? nombreLista(ctx.students.get(str(a.scope_id))) || 'De un estudiante' : 'Del curso')} /> : null}
       {tab === 'documentos' ? <Evidencias scope="course" scopeId={id} courseId={id} evidences={(libro.data.evidences ?? []).filter((e) => e.scope_type === 'course' && e.scope_id === id)} /> : null}
     </Page>
   );
@@ -318,15 +333,16 @@ function Estudiantes() {
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
   const [q, setQ] = useState('');
+  const deferredQ = useDeferredValue(q);
   const [curso, setCurso] = useState('');
   const [n, setN] = useState(PAGINA);
-  const courses = (core.data.courses ?? []).filter((c) => inScope(user.courses, c.id) && c.status !== 'inactivo').sort(ordenCurso);
-  const names = new Map(courses.map((c) => [c.id, str(c.name)]));
+  const courses = useMemo(() => (core.data.courses ?? []).filter((c) => inScope(user.courses, c.id) && c.status !== 'inactivo').sort(ordenCurso), [core.data.courses, user.courses]);
+  const names = useMemo(() => new Map(courses.map((c) => [c.id, str(c.name)])), [courses]);
   // Egresados y retirados quedan sin curso tras el paso de curso: solo los ve quien tiene acceso a todo el colegio.
   const [fuera, setFuera] = useState(false);
   const todos = user.courses.includes('*');
-  const all = (studentsT.data.students ?? []).filter((s) => estaActivo(s) !== fuera && inScope(user.courses, str(s.course_id)));
-  const list = all.filter((s) => (!curso || s.course_id === curso) && coincideEstudiante(s, q)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
+  const all = useMemo(() => (studentsT.data.students ?? []).filter((s) => estaActivo(s) !== fuera && inScope(user.courses, str(s.course_id))), [studentsT.data.students, fuera, user.courses]);
+  const list = useMemo(() => all.filter((s) => (!curso || s.course_id === curso) && coincideEstudiante(s, deferredQ)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))), [all, curso, deferredQ]);
   return (
     <Page title="Estudiantes" subtitle={fuera ? `${all.length} egresados y retirados` : `${all.length} en la matrícula`}>
       <Status loading={studentsT.loading} error={studentsT.error} onRetry={() => void studentsT.refresh()} />
@@ -380,30 +396,52 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 function Estudiante({ id }: { id: string }) {
   const { user, info, queue } = useApp();
   const tables = visibleTables(user);
+  const [tab, setTab] = useState('resumen');
+  const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);
-  const libro = useTables(tables);
-  const [tab, setTab] = useState('resumen');
+  const libro = useTables(baseTables, { enabled: baseTables.length > 0 });
+  const gradesT = useTables(['grades'], { enabled: tab === 'notas' && tables.includes('grades') });
+  const plansT = useTables(['plans'], { enabled: tab === 'apoyos' && tables.includes('plans') });
   const [filtro, setFiltro] = useState<'todos' | TipoId>('todos');
   const [verAnulados, setVerAnulados] = useState(false);
   const [agendar, setAgendar] = useState(false);
-  const s = byId(studentsT.data.students ?? []).get(id);
-  const users = byId(core.data.users ?? []);
-  const course = byId(core.data.courses ?? []).get(str(s?.course_id));
-  const mine = (t: string) => (libro.data[t] ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id));
+  const s = useMemo(() => byId(studentsT.data.students ?? []).get(id), [studentsT.data.students, id]);
+  const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
+  const coursesMap = useMemo(() => byId(core.data.courses ?? []), [core.data.courses]);
+  const course = coursesMap.get(str(s?.course_id));
   const quick = !tables.includes('agreements');
-  const ctx = useCardCtx(mine('agreements'), libro.data.evidences);
-  const eventos = mine('student_events').filter((e) => !esTramite(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev);
-  const vigentes = eventos.filter((e) => !anulado(e));
-  const tiposPresentes = [...new Set(vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t))];
-  const listaRegistros = (verAnulados ? eventos : vigentes).filter((e) => filtro === 'todos' || tipoDeEvento(e) === filtro);
-  const conteo = new Map<string, number>();
-  for (const e of vigentes) conteo.set(etiquetaEvento(e).label, (conteo.get(etiquetaEvento(e).label) ?? 0) + 1);
-  const abiertos = mine('agreements')
-    .filter((a) => isOpen(a) && a.kind !== 'entrevista')
-    .sort((a, b) => (str(a.due_date) || '9999').localeCompare(str(b.due_date) || '9999'));
-  const eventoDe = byId(eventos);
-  const pieEvents = vigentes.filter((e) => e.area === 'pie');
+  const studentAgreements = useMemo(() => (libro.data.agreements ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [libro.data.agreements, id]);
+  const studentGrades = useMemo(() => (gradesT.data.grades ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [gradesT.data.grades, id]);
+  const studentPlans = useMemo(() => (plansT.data.plans ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [plansT.data.plans, id]);
+  const ctx = useCardCtx(studentAgreements, libro.data.evidences);
+  const eventos = useMemo(
+    () =>
+      (libro.data.student_events ?? [])
+        .filter((r) => (r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)) && !esTramite(r))
+        .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev),
+    [libro.data.student_events, id],
+  );
+  const vigentes = useMemo(() => eventos.filter((e) => !anulado(e)), [eventos]);
+  const tiposPresentes = useMemo(() => [...new Set(vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t))], [vigentes]);
+  const listaRegistros = useMemo(() => (verAnulados ? eventos : vigentes).filter((e) => filtro === 'todos' || tipoDeEvento(e) === filtro), [verAnulados, eventos, vigentes, filtro]);
+  // Una sola pasada para conteo y tono (evita O(K×N) al renderizar resumen).
+  const conteo = useMemo(() => {
+    const m = new Map<string, { k: number; tono: string }>();
+    for (const e of vigentes) {
+      const et = etiquetaEvento(e);
+      const cur = m.get(et.label);
+      if (cur) cur.k++;
+      else m.set(et.label, { k: 1, tono: et.tono });
+    }
+    return [...m.entries()].sort((a, b) => b[1].k - a[1].k);
+  }, [vigentes]);
+  const abiertos = useMemo(
+    () => studentAgreements.filter((a) => isOpen(a) && a.kind !== 'entrevista').sort((a, b) => (str(a.due_date) || '9999').localeCompare(str(b.due_date) || '9999')),
+    [studentAgreements],
+  );
+  const eventoDe = useMemo(() => byId(eventos), [eventos]);
+  const pieEvents = useMemo(() => vigentes.filter((e) => e.area === 'pie'), [vigentes]);
 
   const tabs = [
     { id: 'resumen', label: 'Resumen' },
@@ -449,8 +487,16 @@ function Estudiante({ id }: { id: string }) {
         </>
       }
     >
-      <Status loading={libro.loading} error={libro.error} onRetry={() => void libro.refresh()} />
-      {agendar ? <AgendarEntrevista studentId={id} onClose={() => setAgendar(false)} /> : null}
+      <Status
+        loading={tab === 'notas' ? gradesT.loading : tab === 'apoyos' ? plansT.loading : libro.loading}
+        error={(tab === 'notas' ? gradesT.error : tab === 'apoyos' ? plansT.error : null) ?? libro.error}
+        onRetry={() => void (tab === 'notas' ? gradesT.refresh() : tab === 'apoyos' ? plansT.refresh() : libro.refresh())}
+      />
+      {agendar ? (
+        <Suspense fallback={null}>
+          <AgendarEntrevista studentId={id} onClose={() => setAgendar(false)} />
+        </Suspense>
+      ) : null}
       {can(user, 'libro.view_fichas') ? (
         <Suspense fallback={null}>
           <AvisoSalud studentId={id} />
@@ -479,20 +525,15 @@ function Estudiante({ id }: { id: string }) {
               </>
             ) : null}
             <h2 className="lib-h2">Registros del año</h2>
-            {conteo.size === 0 ? (
+            {conteo.length === 0 ? (
               <p className="muted">Sin registros este año.</p>
             ) : (
               <div className="lib-conteo">
-                {[...conteo.entries()]
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([label, k]) => {
-                    const tono = vigentes.map(etiquetaEvento).find((t) => t.label === label)?.tono ?? 'mut';
-                    return (
-                      <span key={label}>
-                        <span className={`reg-tag ${tono}`}>{label}</span> <strong>{k}</strong>
-                      </span>
-                    );
-                  })}
+                {conteo.map(([label, { k, tono }]) => (
+                  <span key={label}>
+                    <span className={`reg-tag ${tono}`}>{label}</span> <strong>{k}</strong>
+                  </span>
+                ))}
               </div>
             )}
           </section>
@@ -585,7 +626,7 @@ function Estudiante({ id }: { id: string }) {
           <section className="lib-card">
             <h2 className="lib-h2">Planes de apoyo</h2>
             <Suspense fallback={<p className="muted">Cargando…</p>}>
-              <Planes studentId={id} courseId={str(s?.course_id)} plans={mine('plans')} />
+              <Planes studentId={id} courseId={str(s?.course_id)} plans={studentPlans} />
             </Suspense>
           </section>
         </>
@@ -610,9 +651,9 @@ function Estudiante({ id }: { id: string }) {
           <Asistencia courseId={str(s.course_id)} students={[s]} attendance={libro.data.attendance ?? []} />
         </>
       ) : null}
-      {tab === 'notas' ? <Notas grades={mine('grades')} /> : null}
-      {tab === 'historial' && s ? <Historial s={s} users={users} courses={byId(core.data.courses ?? [])} /> : null}
-      {tab === 'ficha' && s ? <FichaMatricula s={s} courses={byId(core.data.courses ?? [])} /> : null}
+      {tab === 'notas' ? <Notas grades={studentGrades} /> : null}
+      {tab === 'historial' && s ? <Historial s={s} users={users} courses={coursesMap} /> : null}
+      {tab === 'ficha' && s ? <FichaMatricula s={s} courses={coursesMap} /> : null}
       {Extra && s ? (
         <Suspense fallback={<p className="muted">Cargando…</p>}>
           <Extra student={s} />

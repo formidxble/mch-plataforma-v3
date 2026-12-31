@@ -1,5 +1,5 @@
 /** «Mi planificación» compartida entre el banco, el buscador, la vista previa y el menú (solo esta pestaña). */
-import { useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { EMPTY_PLAN, loadPlan, PLAN_KEY, savePlan, togglePlanItem, type LessonPlan } from '../../lib/miPlanificacion';
 import type { Rec } from '../../lib/sync';
 
@@ -48,19 +48,23 @@ export interface PlanStore {
 }
 
 export function usePlan(): PlanStore {
-  const p = useSyncExternalStore((cb) => {
+  const subscribe = useCallback((cb: () => void) => {
     listeners.add(cb);
     return () => listeners.delete(cb);
-  }, current);
-  return {
-    plan: p,
-    has: (id) => p.items.some((x) => x.materialId === id),
-    toggle: (m, courseLabel) => {
-      const next = togglePlanItem(current(), m, courseLabel);
-      setPlan(next);
-      return next.items.some((x) => x.materialId === m.id);
-    },
-    update: (patch) => setPlan({ ...current(), ...patch }),
-    clear: () => setPlan(EMPTY_PLAN),
-  };
+  }, []);
+  const p = useSyncExternalStore(subscribe, current);
+  return useMemo(
+    () => ({
+      plan: p,
+      has: (id: string) => p.items.some((x) => x.materialId === id),
+      toggle: (m: Rec, courseLabel?: string) => {
+        const next = togglePlanItem(current(), m, courseLabel);
+        setPlan(next);
+        return next.items.some((x) => x.materialId === m.id);
+      },
+      update: (patch: Partial<LessonPlan>) => setPlan({ ...current(), ...patch }),
+      clear: () => setPlan(EMPTY_PLAN),
+    }),
+    [p],
+  );
 }

@@ -17,6 +17,7 @@ import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
 import { PHead, Pill } from './PHead';
+import './horarios.css';
 
 const ppm = 1.25;
 const hh = (n: number) => String(n).padStart(2, '0');

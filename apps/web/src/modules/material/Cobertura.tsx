@@ -12,7 +12,8 @@ import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
 import { openPlanificadorWith } from './planTarget';
-import { useCatalog } from './useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
+import './trayectorias.css';
 
 const CICLOS_COV = ['1° Ciclo', '2° Ciclo', 'Enseñanza Media'];
 const fmtN = (n: number) => n.toLocaleString('es-CL');

@@ -10,7 +10,7 @@ import { useApp } from '../../../ui/context';
 import { MtDialog, MtField, MtPills, useCopy } from '../bancoComun';
 import { openBancoWith } from '../BancoCiclo';
 import { openPlanificadorWith } from '../planTarget';
-import type { CatalogIndex } from '../useCatalog';
+import type { CatalogIndex } from '../../../lib/useCatalog';
 import { Niveles } from './Simce';
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));

@@ -7,7 +7,7 @@ import { acuerdosDe, asistentes, ASISTENCIA_LABEL, BLOQUES, cerrada, KIND_LABEL,
 import type { Rec } from '../../../../lib/sync';
 import { personName, str } from '../../../../ui/context';
 import { Page } from '../../../../ui/kit';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import type { Base } from './datos';
 import { estadoAcuerdo } from './piezas';
 

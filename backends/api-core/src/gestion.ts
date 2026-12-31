@@ -37,16 +37,16 @@ export function readVariables(ctx: ActionContext): Record<string, unknown> {
   return out;
 }
 
-function table(ctx: ActionContext, book: 'DB_CORE' | 'DB_GESTION', name: string, year?: unknown): HeadlessRecord[] {
-  return ctx.openBook(book, year).sync({ sinceRev: 0, tables: [name] }).changes[name]?.upserts ?? [];
+function tableIfBook(ctx: ActionContext, name: string, year: number): HeadlessRecord[] {
+  return tablesIfBook(ctx, [name], year)[name] ?? [];
 }
 
-/** Como `table`, pero un año sin libro no aporta filas (p. ej. enero antes del cierre). */
-function tableIfBook(ctx: ActionContext, name: string, year: number): HeadlessRecord[] {
+function tablesIfBook(ctx: ActionContext, names: string[], year: number): Record<string, HeadlessRecord[]> {
   try {
-    return table(ctx, 'DB_GESTION', name, year);
+    const ch = ctx.openBook('DB_GESTION', year).sync({ sinceRev: 0, tables: names }).changes;
+    return Object.fromEntries(names.map((n) => [n, ch[n]?.upserts ?? []]));
   } catch (err) {
-    if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') return [];
+    if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') return Object.fromEntries(names.map((n) => [n, []]));
     throw err;
   }
 }
@@ -61,6 +61,20 @@ function datedRows(ctx: ActionContext, name: string, year: number): HeadlessReco
   const byId = new Map<string, HeadlessRecord>();
   for (const y of new Set([active, year, year - 1])) for (const r of tableIfBook(ctx, name, y)) if (!byId.has(r.id)) byId.set(r.id, r);
   return [...byId.values()].filter((r) => r.anulada !== true);
+}
+
+/** Versión agrupada de `datedRows`: lee varias tablas en 1 sola llamada `batchGet` por año. */
+function datedTables(ctx: ActionContext, names: string[], year: number): Record<string, HeadlessRecord[]> {
+  const active = ctx.activeYear();
+  const byTable = new Map(names.map((n) => [n, new Map<string, HeadlessRecord>()]));
+  for (const y of new Set([active, year, year - 1])) {
+    const res = tablesIfBook(ctx, names, y);
+    for (const n of names) {
+      const m = byTable.get(n)!;
+      for (const r of res[n] ?? []) if (!m.has(r.id)) m.set(r.id, r);
+    }
+  }
+  return Object.fromEntries(names.map((n) => [n, [...byTable.get(n)!.values()].filter((r) => r.anulada !== true)]));
 }
 
 /** Fecha de hoy en America/Santiago como `YYYY-MM-DD` (desfase −3 h; suficiente para filtrar por día). */
@@ -122,8 +136,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         if (!folderId) throw new ApiError('INTERNAL_ERROR', `${LEAVE_ATTACHMENTS_FOLDER_PROP} no configurado.`);
         const fileId = assertDriveId(ctx.payload.fileId, 'fileId');
         const year = Number.isInteger(ctx.payload.year) ? (ctx.payload.year as number) : ctx.activeYear();
-        const requests = datedRows(ctx, 'leave_requests', year);
-        const absences = datedRows(ctx, 'absences', year);
+        const { leave_requests: requests = [], absences = [] } = datedTables(ctx, ['leave_requests', 'absences'], year);
         const allowed =
           requests.some((r) => canReadLeaveAttachment(u, r, 'leave_requests', fileId)) ||
           absences.some((a) => canReadLeaveAttachment(u, a, 'absences', fileId));
@@ -142,14 +155,24 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         if (!DATE_RE.test(date)) throw validation('date debe tener formato AAAA-MM-DD', { field: 'date' });
         if (!/^usr_[A-Za-z0-9_-]+$/.test(userId)) throw validation('userId inválido', { field: 'userId' });
         const year = Number(date.slice(0, 4));
-        const vars = readVariables(ctx);
+        const core = ctx.openBook('DB_CORE').sync({ sinceRev: 0, tables: ['variables', 'users'] }).changes;
+        const vars: Record<string, unknown> = {};
+        for (const r of core.variables?.upserts ?? []) vars[r.id.replace(/^var_/, '')] = r.value;
         const priority = Array.isArray(vars.coverage_priority) ? (vars.coverage_priority as unknown[]).filter((x): x is string => typeof x === 'string') : DEFAULT_COVERAGE_PRIORITY;
+        const gestionYear = tablesIfBook(ctx, ['schedule_blocks', 'absences'], year);
+        const active = ctx.activeYear();
+        const absById = new Map<string, HeadlessRecord>();
+        for (const y of new Set([active, year, year - 1])) {
+          const rows = y === year ? (gestionYear.absences ?? []) : tableIfBook(ctx, 'absences', y);
+          for (const r of rows) if (!absById.has(r.id)) absById.set(r.id, r);
+        }
+        const absences = [...absById.values()].filter((r) => r.anulada !== true);
         const blocks = coverageCandidates({
           date,
           absentUserId: userId,
-          users: table(ctx, 'DB_CORE', 'users'),
-          blocks: tableIfBook(ctx, 'schedule_blocks', year),
-          absences: datedRows(ctx, 'absences', year),
+          users: core.users?.upserts ?? [],
+          blocks: gestionYear.schedule_blocks ?? [],
+          absences,
           priority,
         });
         return { ok: true, data: { date, userId, blocks } };
@@ -167,7 +190,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         if (decision !== 'aprobada' && decision !== 'rechazada') throw validation('decision debe ser aprobada o rechazada', { field: 'decision' });
         const resolution = str(ctx.payload.resolution).slice(0, 2000);
         const book = ctx.openBook('DB_GESTION', ctx.payload.year);
-        const req = (book.sync({ sinceRev: 0, tables: ['leave_requests'] }).changes.leave_requests?.upserts ?? []).find((r) => r.id === id);
+        const req = book.readByIds('leave_requests', [id]).get(id);
         if (!req) throw validation('La solicitud no existe', { id });
         if (req.rev !== expectedRev) {
           throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: req.rev });
@@ -227,7 +250,7 @@ export function coreGetActions(): Record<string, (ctx: ActionContext) => ApiSucc
       const key = 'mch:cursospub';
       const cached = ctx.deps.cache.get(key);
       if (cached) return { ok: true, data: JSON.parse(cached) as unknown };
-      const cursos = table(ctx, 'DB_CORE', 'courses')
+      const cursos = (ctx.openBook('DB_CORE').sync({ sinceRev: 0, tables: ['courses'] }).changes.courses?.upserts ?? [])
         .filter((c) => c.status !== 'inactivo')
         .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name)))
         .map((c) => ({ id: c.id, nombre: str(c.name) }));

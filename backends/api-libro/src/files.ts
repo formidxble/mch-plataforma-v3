@@ -8,7 +8,7 @@ import { ApiError, validation } from '../../shared/errors';
 import { fileActions } from '../../shared/files_actions';
 import type { SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, ActionContext, ActionDef } from '../../shared/router';
-import type { MutateOp } from '../../shared/sheets_engine';
+import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
 import { libroAuthorize, libroPrepareOps, libroRecordFilter } from './policy';
 
@@ -34,16 +34,36 @@ function opFor(p: Record<string, unknown>, extra: Record<string, unknown> = {}):
   return { table: 'evidences', op: 'upsert', id: p.id, expectedRev: 0, data: { ...data, ...extra } };
 }
 
+const cachedAccess = new WeakMap<ActionContext, AccessContext>();
+
 function access(ctx: ActionContext, op: MutateOp): AccessContext {
+  const prev = cachedAccess.get(ctx);
+  if (prev && prev.ops?.[0]?.id === op.id) return prev;
   const hb = ctx.openBook('DB_LIBRO');
-  return {
+  // Las comprobaciones y el registro final leen lo mismo: una sola lectura por tabla o registro.
+  const full = new Map<string, Map<string, HeadlessRecord>>();
+  const byId = new Map<string, HeadlessRecord | null>();
+  const acc: AccessContext = {
     action: 'mutate',
     book: ctx.schema.books.DB_LIBRO!,
     tables: ['evidences'],
     ops: [op],
-    current: (table) => new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r])),
-    currentByIds: (table, ids) => hb.readByIds(table, ids),
+    current: (table) => {
+      let m = full.get(table);
+      if (!m) full.set(table, (m = new Map((hb.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]))));
+      return m;
+    },
+    currentByIds: (table, ids) => {
+      const missing = [...new Set(ids)].filter((id) => !byId.has(`${table}|${id}`));
+      if (missing.length > 0) {
+        const fetched = hb.readByIds(table, missing);
+        for (const id of missing) byId.set(`${table}|${id}`, fetched.get(id) ?? null);
+      }
+      return new Map(ids.flatMap((id) => { const r = byId.get(`${table}|${id}`); return r ? [[id, r] as const] : []; }));
+    },
   };
+  cachedAccess.set(ctx, acc);
+  return acc;
 }
 
 export function libroFileActions(drive: () => DriveApi): Record<string, ActionDef> {

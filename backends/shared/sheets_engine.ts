@@ -76,12 +76,17 @@ export interface MutateResult {
  * - `undefined`: nunca lo pudo ver. No se informa nada, ni siquiera que existe.
  */
 export type RecordFilter = (table: string, record: HeadlessRecord) => HeadlessRecord | null | undefined;
+export type PreFilter = (table: string, getCol: (col: string) => CellValue) => boolean;
 
 export interface SyncRequest {
   sinceRev: number;
   tables: string[];
   /** Filtro RBAC/confidencialidad aplicado en servidor antes de responder. */
   filter?: RecordFilter;
+  /** Pre-filtro sobre columnas índice aplicado antes de `JSON.parse()` del payload. */
+  preFilter?: PreFilter;
+  /** Construye el filtro usando las tablas activas ya leídas (evita releer tablas hermanas). */
+  prepareFilter?: (ctx: { full: boolean; rawByTable: Map<string, Map<string, HeadlessRecord>> }) => RecordFilter | undefined;
 }
 
 export interface TableChanges {
@@ -101,6 +106,29 @@ export const ENGINE_LIMITS = {
   lockTimeoutMs: 15000,
   maxIdLength: 140,
 };
+
+/** Límite del historial de posiciones recientes en `_meta` en caché. */
+export const RECENT_MAX_BATCHES = 48;
+export const RECENT_MAX_ROWS = 384;
+const RECENT_MAX_META_CHARS = 40_000;
+/** Tablas pequeñas/maestras elegibles para caché cruda por `table_rev` (además de todo libro `readonly`). */
+const CACHED_TABLES = new Set([
+  'variables',
+  'courses',
+  'spaces',
+  'users',
+  'libro_config',
+  'plan_config',
+  'staffing_config',
+  'school_weeks',
+  'weekly_matrix',
+  'class_suspensions',
+]);
+const MAX_TABLE_CACHE_CHARS = 400_000;
+/** Ocupa el lugar de `_meta` en caché mientras se escribe: quien lea entretanto va a la hoja y no guarda lo leído. */
+const META_WRITING = 'escribiendo';
+/** Si la ejecución se corta a mitad de la escritura, la marca vence sola y `_meta` se relee de la hoja. */
+const META_WRITING_TTL_SECONDS = 120;
 
 const ID_RE = /^[a-z]{1,8}_[A-Za-z0-9_-]{1,128}$/;
 const SYSTEM_FIELDS = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
@@ -132,12 +160,26 @@ interface IndexEntry {
   /** Última fila ocupada (1 = solo encabezado). */
   maxRow: number;
   ids: Record<string, number>;
+  /** Solo en memoria: `trev` con que está guardado el mapa en caché (ver `loadIndex`). */
+  base?: number;
 }
 
 interface RowStatus {
   row: number;
   rev: number;
   deleted: boolean;
+}
+
+interface ParsedEntry {
+  row: number;
+  id: string;
+  /** `null` cuando `preFilter` descartó una fila activa antes de parsear su payload. */
+  record: HeadlessRecord | null;
+}
+
+interface TableCacheEntry {
+  trev: number;
+  values: CellValue[][];
 }
 
 interface PreparedOp {
@@ -183,31 +225,81 @@ export class HeadlessBook {
     if (toRead.length === 0) return { unchanged: true, full: false, rev, changes: {} };
 
     const res = this.readChanges(toRead, full ? 0 : sinceRev, meta);
+    const parsedByTable = new Map<string, Map<string, ParsedEntry>>();
+    const rawByTable = new Map<string, Map<string, HeadlessRecord>>();
+    toRead.forEach((table, i) => {
+      const rows = this.parseTable(table, res[i], full ? 0 : sinceRev, req.preFilter);
+      parsedByTable.set(table.name, rows);
+      if (req.prepareFilter) {
+        const active = new Map<string, HeadlessRecord>();
+        for (const entry of rows.values()) {
+          if (entry.record && entry.record.deleted_at === '') active.set(entry.id, entry.record);
+        }
+        rawByTable.set(table.name, active);
+      }
+    });
+
+    const filter = req.prepareFilter ? req.prepareFilter({ full, rawByTable }) : req.filter;
     const changes: Record<string, TableChanges> = {};
 
-    toRead.forEach((table, i) => {
-      const rows = this.parseTable(table, res[i], full ? 0 : sinceRev);
+    for (const table of toRead) {
+      const rows = parsedByTable.get(table.name)!;
       const out: TableChanges = { upserts: [], deletes: [] };
-      for (const { record } of rows.values()) {
+      for (const entry of rows.values()) {
+        if (entry.record === null) {
+          if (!full) out.deletes.push(entry.id);
+          continue;
+        }
+        const record = entry.record;
         if (record.deleted_at !== '') {
           if (!full) out.deletes.push(record.id);
           continue;
         }
-        const visible = req.filter ? req.filter(table.name, record) : record;
+        const visible = filter ? filter(table.name, record) : record;
         if (visible) out.upserts.push(visible);
         // Un registro que dejó de ser visible para este usuario se informa como eliminado en el delta.
         else if (!full && visible === null) out.deletes.push(record.id);
       }
       changes[table.name] = out;
-    });
+    }
 
     return { unchanged: false, full, rev, changes };
   }
 
-  /** Una sola llamada para las filas cambiadas. Si falta parte del historial, se usa la lectura normal. */
+  private canCacheTable(table: TableDef, meta: MetaState): boolean {
+    return meta.readonly || CACHED_TABLES.has(table.name);
+  }
+
+  private readTablesFull(tables: TableDef[], meta: MetaState): CellValue[][][] {
+    const results = new Array<CellValue[][]>(tables.length);
+    const misses: { idx: number; table: TableDef }[] = [];
+    tables.forEach((table, i) => {
+      if (this.canCacheTable(table, meta)) {
+        const cached = this.loadTableCache(table, meta.tableRevs[table.name] ?? -1);
+        if (cached) {
+          results[i] = cached;
+          return;
+        }
+      }
+      misses.push({ idx: i, table });
+    });
+    if (misses.length > 0) {
+      const fetched = this.deps.sheets.batchGet(
+        this.spreadsheetId,
+        misses.map((m) => quoteSheet(m.table.name)),
+      );
+      misses.forEach((m, j) => {
+        const values = fetched[j]?.values ?? [];
+        results[m.idx] = values;
+        if (this.canCacheTable(m.table, meta)) this.saveTableCache(m.table, meta.tableRevs[m.table.name] ?? 0, values);
+      });
+    }
+    return results;
+  }
+
+  /** Una sola llamada para las filas cambiadas. Si falta parte del historial, se usa la lectura normal (con caché de tablas). */
   private readChanges(tables: TableDef[], since: number, meta: MetaState): CellValue[][][] {
-    const readAll = () => this.deps.sheets.batchGet(this.spreadsheetId, tables.map(t => quoteSheet(t.name)))
-      .map(r => r.values ?? []);
+    const readAll = () => this.readTablesFull(tables, meta);
     if (!since || !meta.recent) return readAll();
     const batches = meta.recent.filter(b => b.rev > since);
     if (batches.length !== meta.globalRev - since || batches.some((b, i) => b.rev !== since + i + 1)) return readAll();
@@ -268,7 +360,7 @@ export class HeadlessBook {
       const rows = this.parseTable(table, res[0]?.values);
       for (const id of unique) {
         const entry = rows.get(id);
-        if (entry && entry.record.deleted_at === '') out.set(id, entry.record);
+        if (entry?.record && entry.record.deleted_at === '') out.set(id, entry.record);
       }
       return out;
     };
@@ -360,8 +452,9 @@ export class HeadlessBook {
 
   /** Estado de `_meta` desde `CacheService` o, si no está (o con `fresh`), desde la hoja. */
   getMeta(fresh = false): MetaState {
-    const cached = fresh ? null : this.deps.cache.get(this.metaCacheKey());
-    if (cached) {
+    const before = this.deps.cache.get(this.metaCacheKey());
+    const cached = fresh ? null : before;
+    if (cached && cached !== META_WRITING) {
       try {
         return JSON.parse(cached) as MetaState;
       } catch {
@@ -370,7 +463,10 @@ export class HeadlessBook {
     }
     const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(META)]);
     const meta = this.parseMeta(res[0]?.values);
-    this.deps.cache.put(this.metaCacheKey(), JSON.stringify(meta), CACHE_TTL_SECONDS);
+    // Sin lock: si durante la lectura empezó o terminó una escritura, lo leído puede ser anterior a ella.
+    if (this.deps.cache.get(this.metaCacheKey()) === before && before !== META_WRITING) {
+      this.deps.cache.put(this.metaCacheKey(), JSON.stringify(meta), CACHE_TTL_SECONDS);
+    }
     return meta;
   }
 
@@ -383,6 +479,7 @@ export class HeadlessBook {
       const res = this.deps.sheets.batchGet(this.spreadsheetId, [quoteSheet(META)]);
       const meta = this.parseMeta(res[0]?.values);
       if (!meta.entries.readonly) throw new ApiError('INTERNAL_ERROR', `El libro ${this.book.key} no tiene la clave readonly en _meta.`);
+      this.deps.cache.put(this.metaCacheKey(), META_WRITING, META_WRITING_TTL_SECONDS);
       this.deps.sheets.batchUpdate(this.spreadsheetId, [this.metaUpdate(meta, 'readonly', readonly, this.deps.clock.now())]);
       this.deps.cache.remove(this.metaCacheKey());
     });
@@ -391,7 +488,11 @@ export class HeadlessBook {
   /** Borra estado en caché (usar tras compactación, restauración o cambios estructurales). */
   invalidateCache(): void {
     this.deps.cache.remove(this.metaCacheKey());
-    for (const t of dataTables(this.book)) removeLarge(this.deps.cache, this.indexCacheKey(t.name));
+    for (const t of dataTables(this.book)) {
+      removeLarge(this.deps.cache, this.indexCacheKey(t.name));
+      this.deps.cache.remove(this.indexRevCacheKey(t.name));
+      removeLarge(this.deps.cache, this.tableCacheKey(t.name));
+    }
   }
 
   // ───────────────────────────── Escritura: mutate(ops) ─────────────────────────────
@@ -540,6 +641,7 @@ export class HeadlessBook {
       });
     }
     if (stale.size > 0) this.rebuildIndexes([...stale], meta, indexes, prepared, status);
+    const indexDirty = new Set<string>(stale);
     for (const p of prepared) if (!status.has(p.key)) status.set(p.key, null);
 
     // 3) Control optimista: cualquier discrepancia aborta el lote completo (409).
@@ -575,13 +677,20 @@ export class HeadlessBook {
           results.push({ table: t.name, id: p.op.id, op: 'delete', status: 'noop', rev: target.rev });
           continue;
         }
-        for (const [c, v] of [
-          ['rev', newRev],
-          ['updated_at', now],
-          ['updated_by', actor.userId],
-          ['deleted_at', now],
-        ] as const) {
-          updates.push({ range: rowRange(t.name, target.row, t.col[c] as number, t.col[c] as number), values: [[v]] });
+        if (t.col.updated_by === (t.col.updated_at as number) + 1 && t.col.deleted_at === (t.col.updated_at as number) + 2) {
+          updates.push(
+            { range: rowRange(t.name, target.row, t.col.rev as number, t.col.rev as number), values: [[newRev]] },
+            { range: rowRange(t.name, target.row, t.col.updated_at as number, t.col.deleted_at as number), values: [[now, actor.userId, now]] },
+          );
+        } else {
+          for (const [c, v] of [
+            ['rev', newRev],
+            ['updated_at', now],
+            ['updated_by', actor.userId],
+            ['deleted_at', now],
+          ] as const) {
+            updates.push({ range: rowRange(t.name, target.row, t.col[c] as number, t.col[c] as number), values: [[v]] });
+          }
         }
         touched.add(t.name);
         results.push({ table: t.name, id: p.op.id, op: 'delete', status: 'applied', rev: newRev });
@@ -599,13 +708,14 @@ export class HeadlessBook {
     }
 
     if (touched.size === 0) {
-      this.saveIndexes(indexes, new Set(), new Set());
+      this.saveIndexes(indexes, new Set(), new Set(), indexDirty);
       return { rev: meta.globalRev, results };
     }
 
     // 5) Altas primero (append RAW por tabla), luego 1 solo batchUpdate con cambios + _meta.
     const invalid = new Set<string>();
     for (const [tableName, rows] of appends) {
+      indexDirty.add(tableName);
       const { updatedRange } = sheets.append(this.spreadsheetId, `${quoteSheet(tableName)}!A1`, rows.map((r) => r.values));
       const span = parseRowSpan(updatedRange);
       const idx = indexes.get(tableName) as IndexEntry;
@@ -621,23 +731,26 @@ export class HeadlessBook {
       updates.push(this.metaUpdate(meta, `table_rev:${t}`, newRev, now));
       newMeta.tableRevs[t] = newRev;
     }
+    // Leer `recent` y marcar `_meta` ANTES de escribir: si la ejecución se corta tras `batchUpdate`, la siguiente
+    // petición relee `_meta` de la hoja. Con solo borrarlo, una lectura simultánea repondría la revisión anterior.
+    const prevMetaCached = this.deps.cache.get(this.metaCacheKey());
+    this.deps.cache.put(this.metaCacheKey(), META_WRITING, META_WRITING_TTL_SECONDS);
     sheets.batchUpdate(this.spreadsheetId, updates);
 
     // 6) Caché coherente con lo escrito (estamos aún bajo lock).
     // Un salto en el append puede indicar filas huérfanas. Nunca publicar un lote parcial.
     const applied = results.filter(r => r.status === 'applied');
-    if (!invalid.size && applied.length <= 128) {
+    if (!invalid.size && applied.length <= RECENT_MAX_ROWS) {
       const rows = applied.map(({ table, id }) => ({ table, id, row: indexes.get(table)!.ids[id]! }));
       const recent: RecentBatch[] = [{ rev: newRev, rows }];
-      const cached = this.deps.cache.get(this.metaCacheKey());
-      if (cached) {
+      if (prevMetaCached) {
         try {
-          const previous = (JSON.parse(cached) as MetaState).recent ?? [];
+          const previous = (JSON.parse(prevMetaCached) as MetaState).recent ?? [];
           let count = rows.length;
-          for (let i = previous.length - 1; i >= 0 && recent.length < 16; i--) {
+          for (let i = previous.length - 1; i >= 0 && recent.length < RECENT_MAX_BATCHES; i--) {
             const batch = previous[i]!;
             count += batch.rows.length;
-            if (batch.rev !== newRev - recent.length || count > 128) break;
+            if (batch.rev !== newRev - recent.length || count > RECENT_MAX_ROWS) break;
             recent.unshift(batch);
           }
         } catch {
@@ -646,12 +759,18 @@ export class HeadlessBook {
       }
       newMeta.recent = recent;
     }
-    this.deps.cache.put(this.metaCacheKey(), JSON.stringify(newMeta), CACHE_TTL_SECONDS);
+    let metaJson = JSON.stringify(newMeta);
+    while (newMeta.recent && newMeta.recent.length > 0 && metaJson.length > RECENT_MAX_META_CHARS) {
+      newMeta.recent.shift();
+      if (newMeta.recent.length === 0) delete newMeta.recent;
+      metaJson = JSON.stringify(newMeta);
+    }
+    this.deps.cache.put(this.metaCacheKey(), metaJson, CACHE_TTL_SECONDS);
     for (const t of touched) {
       const idx = indexes.get(t);
       if (idx) idx.trev = newRev;
     }
-    this.saveIndexes(indexes, touched, invalid);
+    this.saveIndexes(indexes, touched, invalid, indexDirty);
 
     return { rev: newRev, results };
   }
@@ -715,18 +834,58 @@ export class HeadlessBook {
     const raw = getLarge(this.deps.cache, this.indexCacheKey(table));
     if (!raw) return null;
     try {
-      return JSON.parse(raw) as IndexEntry;
+      const idx = JSON.parse(raw) as IndexEntry;
+      idx.base = idx.trev;
+      // `<base>:<vigente>`: el avance vale solo para el mapa sobre el que se anotó, no para otro guardado tarde.
+      const [base, current] = (this.deps.cache.get(this.indexRevCacheKey(table)) ?? '').split(':').map(Number);
+      if (base === idx.base && current! > idx.trev) idx.trev = current!;
+      return idx;
     } catch {
       return null;
     }
   }
 
-  private saveIndexes(indexes: Map<string, IndexEntry | null>, touched: Set<string>, invalid: Set<string>): void {
+  private saveIndexes(indexes: Map<string, IndexEntry | null>, touched: Set<string>, invalid: Set<string>, indexDirty: Set<string>): void {
     for (const [t, idx] of indexes) {
       const key = this.indexCacheKey(t);
-      if (invalid.has(t)) removeLarge(this.deps.cache, key);
-      else if (idx) putLarge(this.deps.cache, key, JSON.stringify(idx));
-      else if (touched.has(t)) removeLarge(this.deps.cache, key);
+      const revKey = this.indexRevCacheKey(t);
+      if (invalid.has(t)) {
+        removeLarge(this.deps.cache, key);
+        this.deps.cache.remove(revKey);
+      } else if (idx && indexDirty.has(t)) {
+        putLarge(this.deps.cache, key, JSON.stringify({ trev: idx.trev, maxRow: idx.maxRow, ids: idx.ids } satisfies IndexEntry));
+      } else if (idx && touched.has(t)) {
+        // Actualización o baja in-place: el mapa `ids -> row` no cambió; solo avanza el puntero de revisión.
+        this.deps.cache.put(revKey, `${idx.base}:${idx.trev}`, CACHE_TTL_SECONDS);
+      } else if (touched.has(t)) {
+        removeLarge(this.deps.cache, key);
+        this.deps.cache.remove(revKey);
+      }
+    }
+  }
+
+  private loadTableCache(table: TableDef, expectedTrev: number): CellValue[][] | null {
+    const raw = getLarge(this.deps.cache, this.tableCacheKey(table.name));
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as TableCacheEntry;
+      if (parsed.trev !== expectedTrev || !Array.isArray(parsed.values)) return null;
+      const header = parsed.values[0] ?? [];
+      if (!table.columns.every((c, i) => header[i] === c)) return null;
+      return parsed.values;
+    } catch {
+      return null;
+    }
+  }
+
+  private saveTableCache(table: TableDef, trev: number, values: CellValue[][]): void {
+    try {
+      const header = values[0] ?? [];
+      if (!table.columns.every((c, i) => header[i] === c)) return;
+      const raw = JSON.stringify({ trev, values } satisfies TableCacheEntry);
+      if (raw.length <= MAX_TABLE_CACHE_CHARS) putLarge(this.deps.cache, this.tableCacheKey(table.name), raw, CACHE_TTL_SECONDS);
+    } catch {
+      /* la caché es opcional */
     }
   }
 
@@ -752,14 +911,14 @@ export class HeadlessBook {
   }
 
   /** Filas de una pestaña indexadas por id (ante duplicados gana la última fila). */
-  private parseTable(table: TableDef, values: CellValue[][] | undefined, since = 0): Map<string, { row: number; record: HeadlessRecord }> {
+  private parseTable(table: TableDef, values: CellValue[][] | undefined, since = 0, preFilter?: PreFilter): Map<string, ParsedEntry> {
     const rows = values ?? [];
     const header = rows[0] ?? [];
     const matches = table.columns.every((c, i) => header[i] === c);
     if (!matches) {
       throw new ApiError('INTERNAL_ERROR', `La pestaña ${table.name} no coincide con el esquema. Ejecute bootstrapSpreadsheets() para diagnosticar.`);
     }
-    const out = new Map<string, { row: number; record: HeadlessRecord }>();
+    const out = new Map<string, ParsedEntry>();
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i] ?? [];
       if (since && toInt(cell(row, table.col.rev)) <= since) {
@@ -768,10 +927,30 @@ export class HeadlessBook {
         out.delete(String(cell(row, table.col.id)));
         continue;
       }
+      const id = cell(row, table.col.id as number);
+      if (typeof id !== 'string' || id === '') continue;
+      // Tombstone: evitar `JSON.parse()` del payload en filas eliminadas.
+      if (cell(row, table.col.deleted_at) !== '') {
+        out.set(id, { row: i + 1, id, record: this.rowToTombstone(table, row) });
+        continue;
+      }
+      if (preFilter && !preFilter(table.name, (col) => cell(row, table.col[col]))) {
+        out.set(id, { row: i + 1, id, record: null });
+        continue;
+      }
       const record = this.rowToRecord(table, row);
-      if (record) out.set(record.id, { row: i + 1, record });
+      if (record) out.set(record.id, { row: i + 1, id: record.id, record });
     }
     return out;
+  }
+
+  private rowToTombstone(table: TableDef, row: CellValue[]): HeadlessRecord {
+    const record: Record<string, unknown> = {};
+    for (const c of table.indexColumns) record[c] = cell(row, table.col[c] as number);
+    record.rev = toInt(record.rev);
+    record.schema_v = toInt(record.schema_v) || 1;
+    record.updated_by = String(record.updated_by);
+    return record as HeadlessRecord;
   }
 
   private rowToRecord(table: TableDef, row: CellValue[]): HeadlessRecord | null {
@@ -812,6 +991,14 @@ export class HeadlessBook {
 
   private indexCacheKey(table: string): string {
     return `mch:idx:${this.spreadsheetId}:${table}`;
+  }
+
+  private indexRevCacheKey(table: string): string {
+    return `mch:idxrev:${this.spreadsheetId}:${table}`;
+  }
+
+  private tableCacheKey(table: string): string {
+    return `mch:tbl:${this.spreadsheetId}:${table}`;
   }
 }
 

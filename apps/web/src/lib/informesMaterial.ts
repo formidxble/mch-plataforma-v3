@@ -3,7 +3,7 @@
  * curso y asignatura, y avance de la importación de material. Sin interfaz y sin datos de estudiantes.
  */
 import { cicloDeNivel, isPublished } from './bancoCiclos';
-import type { CatalogIndex } from '../modules/material/useCatalog';
+import type { CatalogIndex } from './useCatalog';
 import type { CatOa } from './catalog';
 import type { Rec } from './sync';
 

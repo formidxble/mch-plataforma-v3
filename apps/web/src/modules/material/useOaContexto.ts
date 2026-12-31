@@ -5,7 +5,7 @@ import { normalizePlanHistory, type PlanHistory } from '../../lib/historialPlan'
 import { leerInformes, logroPorOa, materialPorOa, type LogroOa } from '../../lib/informesMaterial';
 import { usosPrevios, type UsoPrevio } from '../../lib/oaPlanificacion';
 import { useTables } from '../../ui/context';
-import { CATALOG_VERSION } from './useCatalog';
+import { CATALOG_VERSION } from '../../lib/useCatalog';
 
 export interface OaContexto {
   logro: Map<string, LogroOa>;

@@ -6,7 +6,7 @@ import { formatDate } from '../../lib/dates';
 import { can } from '../../lib/nav';
 import { str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import type { CatalogIndex } from './useCatalog';
+import type { CatalogIndex } from '../../lib/useCatalog';
 
 export function Ensenado({ index }: { index: CatalogIndex }) {
   const { user, info } = useApp();

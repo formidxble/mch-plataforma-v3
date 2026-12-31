@@ -4,7 +4,7 @@ import { fechaCorta } from '../../../../lib/libroRegistro';
 import { comoNuevo, conclusionDe, encargados, esCierre, estudiantesDe, filasCurso, filasDe, GRUPOS, SECCION, seccionesDe, sugerenciasDe, tieneContenido, type Grupo } from '../../../../lib/libroTraspaso';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { Check, Empty } from '../../ui';
 import type { Detalle, Fichas } from './datos';
 import { eventoDe } from './Ficha';

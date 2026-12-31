@@ -4,7 +4,7 @@
  * (desde registros cronograma o deducido de inicio/término), reporte de brechas (§4), comparación 2025 vs 2026,
  * conversión a unidad borrador del Planificador y armado de hojas para Excel (`lib/xlsx.ts`).
  */
-import type { CatalogIndex } from '../modules/material/useCatalog';
+import type { CatalogIndex } from './useCatalog';
 import type { Rec } from './sync';
 import type { Cell, Sheet } from './xlsx';
 

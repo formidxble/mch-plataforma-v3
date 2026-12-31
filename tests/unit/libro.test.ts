@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { libroActions } from '../../backends/api-libro/src/actions';
 import { EVIDENCE_FOLDER_PROP, libroFileActions } from '../../backends/api-libro/src/files';
-import { libroAuthorize, libroPrepareOps, libroRecordFilter } from '../../backends/api-libro/src/policy';
+import { accesoActions } from '../../backends/api-libro/src/entrevistas_rules';
+import { confidentialAccess, libroAuthorize, libroPreFilter, libroPrepareOps, libroRecordFilter, libroSyncFilter } from '../../backends/api-libro/src/policy';
 import { aiActions, mailActions, piiFindings } from '../../backends/shared/ai_mail';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
@@ -44,10 +45,13 @@ function router() {
     servedBooks: ['DB_LIBRO'],
     deps: { ...env },
     authorize: libroAuthorize,
+    preFilter: libroPreFilter,
+    syncFilter: libroSyncFilter,
     recordFilter: libroRecordFilter,
     prepareOps: libroPrepareOps,
     actions: {
       ...libroActions(),
+      ...accesoActions(confidentialAccess),
       ...libroFileActions(() => env.drive),
       ...aiActions({ perms: ['libro.create_events'], http: () => http }),
       ...mailActions({ perms: ['libro.create_events'], mail: () => mail }),
@@ -604,5 +608,67 @@ describe('planes y acuerdos: no filtran lo reservado', () => {
     expect(Object.keys(res.tables)).toEqual(['agreements', 'plans']);
     expect(res.tables.agreements!.map((r) => r.id)).toEqual(['agr_n']);
     expect(res.tables.plans![0]).toMatchObject({ restricted: true });
+  });
+});
+
+describe('API_LIBRO · lecturas puntuales y evaluations', () => {
+  const agr = (id: string, extra: Record<string, unknown> = {}) => ({ id, scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', status: 'pendiente', text: 'Texto del acuerdo', ...extra });
+  const ev = (id: string, confidentiality: string, area: string, extra: Record<string, unknown> = {}) => ({ id, student_id: 'stu_1', course_id: 'crs_1a', date: '2026-05-04', area, kind: 'entrevista', confidentiality, status: 'vigente', author_id: 'usr_x', ...extra });
+
+  it('sync conjunto de student_events y agreements no lee student_events dos veces', () => {
+    seed('student_events', [ev('sev_r', 'restricted', 'convivencia'), ev('sev_n', 'normal', 'docente')]);
+    seed('agreements', [agr('agr_r', { event_id: 'sev_r' }), agr('agr_n', { event_id: 'sev_n' })]);
+    env.sheets.resetCounters();
+    const res = data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(DOC, 'sync', { tables: ['student_events', 'agreements'], sinceRev: 0 }));
+    expect(res.changes.agreements!.upserts.map((r) => r.id)).toEqual(['agr_n']);
+    const reads = env.sheets.batchGetLog.flat().filter((r) => r.startsWith("'student_events'"));
+    expect(reads).toHaveLength(1);
+  });
+
+  it('un acuerdo de su curso se ve igual en carga conjunta y separada aunque el registro sea de otro curso', () => {
+    seed('student_events', [ev('sev_otro', 'normal', 'docente', { course_id: 'crs_2a' }), ev('sev_res', 'restricted', 'convivencia', { course_id: 'crs_2a' })]);
+    seed('agreements', [agr('agr_otro', { event_id: 'sev_otro' }), agr('agr_res', { event_id: 'sev_res' })]);
+    for (const tables of [['agreements'], ['student_events', 'agreements']]) {
+      const res = data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(DOC, 'sync', { tables, sinceRev: 0 }));
+      expect(res.changes.agreements!.upserts.map((r) => r.id)).toEqual(['agr_otro']);
+      expect(res.changes.student_events?.upserts ?? []).toEqual([]);
+    }
+  });
+
+  it('delta de agreements usa readByIds sobre student_events y respeta confidencialidad', () => {
+    seed('student_events', [ev('sev_r', 'restricted', 'convivencia'), ev('sev_n', 'normal', 'docente')]);
+    seed('agreements', [agr('agr_n', { event_id: 'sev_n' })]);
+    const rev1 = libro().getMeta().globalRev;
+    // Agregar 1 acuerdo reservado y probar delta.
+    seed('agreements', [agr('agr_r', { event_id: 'sev_r' })]);
+    // Poblar índice de student_events.
+    libro().readByIds('student_events', ['sev_r']);
+    env.sheets.resetCounters();
+    const res = data<{ changes: Record<string, { upserts: HeadlessRecord[] }> }>(post(DOC, 'sync', { tables: ['agreements'], sinceRev: rev1 }));
+    expect(res.changes.agreements!.upserts).toEqual([]);
+    const sevReads = env.sheets.batchGetLog.flat().filter((r) => r.startsWith("'student_events'"));
+    expect(sevReads.every((r) => r.includes('!'))).toBe(true);
+  });
+
+  it('course.setPin y event.requestAccess usan lectura puntual', () => {
+    seed('course_events', [{ id: 'cev_1', course_id: 'crs_1a', area: 'docente', kind: 'reunion_lineal', author_id: 'usr_doc', date: '2026-05-04' }]);
+    seed('student_events', [ev('sev_r', 'restricted', 'convivencia', { author_id: 'usr_conv' })]);
+    // Poblar índices.
+    libro().readByIds('course_events', ['cev_1']);
+    libro().readByIds('student_events', ['sev_r']);
+    env.sheets.resetCounters();
+    expect(code(post(DOC, 'course.setPin', { eventId: 'cev_1', minutes: 10 }))).toBe('OK');
+    expect(env.sheets.batchGetLog.flat().some((r) => r === "'course_events'")).toBe(false);
+    env.sheets.resetCounters();
+    expect(code(post(DOC, 'event.requestAccess', { id: 'sev_r', motivo: 'Necesito revisar antecedentes del curso.' }))).toBe('OK');
+    expect(env.sheets.batchGetLog.flat().some((r) => r === "'student_events'" || r === "'evidences'" || r === "'agreements'")).toBe(false);
+  });
+
+  it('evaluations está habilitada en archive.read', () => {
+    bootstrapService(env, 'API_LIBRO', TEST_YEAR - 1);
+    seed('evaluations', [{ id: 'evl_1', course_id: 'crs_1a', date: `${TEST_YEAR - 1}-05-10`, asignatura: 'Matemática', tipo: 'prueba', titulo: 'P1', author_id: 'usr_doc' }], TEST_YEAR - 1);
+    const docente = { ...DOC, coursesByYear: { [TEST_YEAR - 1]: ['crs_1a'] } };
+    const res = data<{ tables: Record<string, HeadlessRecord[]> }>(post(docente, 'archive.read', { year: TEST_YEAR - 1, tables: ['evaluations'], scope: { courseId: 'crs_1a' } }));
+    expect(res.tables.evaluations!.map((r) => r.id)).toEqual(['evl_1']);
   });
 });

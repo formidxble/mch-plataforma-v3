@@ -61,7 +61,7 @@ import { useApp, useOnce, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { MtDialog, MtHead, MtTabs } from './bancoComun';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 type TabId = 'planificaciones' | 'cronograma' | 'brechas';
 

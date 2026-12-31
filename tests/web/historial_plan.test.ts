@@ -19,7 +19,7 @@ import {
 } from '../../apps/web/src/lib/historialPlan';
 import { navFor, searchNav } from '../../apps/web/src/lib/nav';
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
-import type { CatalogIndex } from '../../apps/web/src/modules/material/useCatalog';
+import type { CatalogIndex } from '../../apps/web/src/lib/useCatalog';
 
 const fakeCatalogIndex = (): CatalogIndex => {
   const oaList = [

@@ -3,7 +3,7 @@ import { CICLOS, cicloDeNivel } from '../../../lib/bancoCiclos';
 import { fmtNum, fmtPct, type DiaReport, type PrioridadOa, type SimceReport, type SimceAnio } from '../../../lib/informesMaterial';
 import { mediana, metaValida, resumenOa, serieSimce, correspondeDia } from '../../../lib/resultadosVista';
 import { MtField, MtPills } from '../bancoComun';
-import type { CatalogIndex } from '../useCatalog';
+import type { CatalogIndex } from '../../../lib/useCatalog';
 import { Cifras } from './Resumen';
 
 type Datos = { index: CatalogIndex; pruebas: SimceReport[]; dia: DiaReport[] };

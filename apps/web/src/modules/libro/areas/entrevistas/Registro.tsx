@@ -8,7 +8,7 @@ import { avanceMeta, conteosPapel, ESTAMENTOS, estamentoLabel, filasRegistro, me
 import { buildXlsx } from '../../../../lib/xlsx';
 import { str, useApp } from '../../../../ui/context';
 import { Badge, Table } from '../../../../ui/kit';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
 import { Barra, EnlaceEstudiante, href, SelectCurso, veTodas, type Datos } from './datos';
 
 const PAGINA = 100;

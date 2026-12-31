@@ -17,7 +17,7 @@ import { assertAbierta, reunionActions } from './reuniones_rules';
 
 export const PIN_TTL_MINUTES_DEFAULT = 90;
 const MAX_PIN_TRIES = 5;
-const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'course_sections', 'results'];
+const LIBRO_TABLES = ['student_events', 'course_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'evaluations', 'course_sections', 'results'];
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
@@ -42,7 +42,7 @@ function constantEq(a: string, b: string): boolean {
 
 function findEvent(ctx: ActionContext, id: string): HeadlessRecord {
   if (!/^cev_[A-Za-z0-9_-]+$/.test(id)) throw validation('eventId inválido', { field: 'eventId' });
-  const ev = (ctx.openBook('DB_LIBRO').sync({ sinceRev: 0, tables: ['course_events'] }).changes.course_events?.upserts ?? []).find((r) => r.id === id);
+  const ev = ctx.openBook('DB_LIBRO').readByIds('course_events', [id]).get(id);
   if (!ev) throw validation('La reunión no existe', { id });
   return ev;
 }

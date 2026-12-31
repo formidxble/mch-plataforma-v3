@@ -45,6 +45,7 @@ import { shortName } from '../../lib/semana';
 import { DateNav, PHead, Pill } from './PHead';
 import { SuspensionEditor } from './SinClases';
 import { BlockEditor, BlockInfo, type BlockDefaults } from './BlockEditor';
+import './horarios.css';
 
 type Tab = 'curso' | 'docente' | 'sabana';
 
@@ -540,11 +541,19 @@ function Sabana({
   const rows = BLOQUES.filter((r) => r.code.startsWith(jor));
   const day = days[dayIdx - 1]!;
   const abs = absent[dayIdx - 1];
-  const byCell = new Map<string, Rec[]>();
-  for (const b of data.blocks) {
-    if (dayNum(b.day) !== dayIdx || b.type !== 'clase' || !b.course_id) continue;
-    for (const c of slotsOf(b.start, b.end)) byCell.set(`${str(b.course_id)}|${c}`, [...(byCell.get(`${str(b.course_id)}|${c}`) ?? []), b]);
-  }
+  const byCell = useMemo(() => {
+    const m = new Map<string, Rec[]>();
+    for (const b of data.blocks) {
+      if (dayNum(b.day) !== dayIdx || b.type !== 'clase' || !b.course_id) continue;
+      for (const c of slotsOf(b.start, b.end)) {
+        const k = `${str(b.course_id)}|${c}`;
+        let list = m.get(k);
+        if (!list) m.set(k, (list = []));
+        list.push(b);
+      }
+    }
+    return m;
+  }, [data.blocks, dayIdx]);
   const dayEvents = useMemo(() => events.filter((e) => !e.deleted_at && str(e.date) === day), [events, day]);
   const eventCountByCourse = useMemo(() => {
     const counts = new Map<string, number>();

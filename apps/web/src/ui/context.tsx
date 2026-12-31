@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { friendlyError, type ApiClient, type Service } from '../lib/api';
 import type { Session, SessionUser } from '../lib/session';
-import type { MutateOp, MutateResultItem, Rec, SyncClient } from '../lib/sync';
+import { OPEN_FRESH_MS, type MutateOp, type MutateResultItem, type Rec, type SyncClient } from '../lib/sync';
 
 export interface BootstrapInfo {
   appName?: string;
@@ -115,11 +115,11 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (maxAgeMs: number) => {
     if (!enabled || !key) return;
     setLoading(true);
     try {
-      await sync.sync(key.split(','), opts.year !== undefined ? { year: opts.year } : {});
+      await sync.sync(key.split(','), { maxAgeMs, ...(opts.year !== undefined ? { year: opts.year } : {}) });
       setError(null);
     } catch (err) {
       setError(friendlyError(err));
@@ -127,18 +127,19 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
       setLoading(false);
     }
   }, [sync, key, opts.year, enabled]);
+  const refresh = useCallback(() => load(0), [load]);
 
   useEffect(() => {
     if (!enabled || !key) return;
     const list = key.split(',');
     void sync.warm(list, opts.year !== undefined ? { year: opts.year } : {});
-    void refresh();
+    void load(OPEN_FRESH_MS);
     return sync.watch(list, {
       ...(opts.year !== undefined ? { year: opts.year } : {}),
       onError: (err) => setError(friendlyError(err)),
       onOk: () => setError(null),
     });
-  }, [refresh, sync, key, opts.year, enabled]);
+  }, [load, sync, key, opts.year, enabled]);
 
   const data = useMemo(() => {
     const out: Record<string, Rec[]> = {};

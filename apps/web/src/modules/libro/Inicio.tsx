@@ -16,11 +16,12 @@ import { displayName } from '../../lib/session';
 import { byId, str, studentName, useApp, useTables } from '../../ui/context';
 import { esTramite, adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
-import { CitaModal } from './areas/entrevistas/Cita';
 import { agruparAcuerdos, RegistroCard } from './RegistroCard';
 import { useLibro } from './RegistroModal';
 import { Badge, Card, Empty, Page, Status, Table, Tabs } from './ui';
 import { Enfermeria } from './Registrar';
+
+const CitaModal = lazy(() => import('./areas/entrevistas/Cita').then((m) => ({ default: m.CitaModal })));
 
 /** Secciones de la ficha de traspaso que la persona tiene pendientes. */
 const AvisoTraspaso = lazy(() => import('./areas/traspaso/AvisoTraspaso'));
@@ -365,10 +366,11 @@ function Agenda({ agenda, who }: { agenda: { upcoming: Rec[]; unclosed: Rec[] };
           <Table head={['Fecha', 'Estudiante', 'Motivo', 'Agendó', '']} rows={rows(agenda.unclosed)} />
         </Card>
       ) : null}
-      {open ? <CitaModal onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <Suspense fallback={null}>
+          <CitaModal onClose={() => setOpen(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
-
-/** Agenda una entrevista (aparece en Alertas y agenda, en Entrevistas y en la ficha del estudiante). */
-export { CitaModal as AgendarEntrevista } from './areas/entrevistas/Cita';

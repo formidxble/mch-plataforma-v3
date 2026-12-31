@@ -226,9 +226,8 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         const toYear = activeToYear(ctx);
         const id = str(ctx.payload.id);
         const book = ctx.openBook('DB_CORE');
-        const changes = book.sync({ sinceRev: 0, tables: ['students', 'courses'] }).changes;
-        const courses = new Map((changes.courses?.upserts ?? []).map((c) => [c.id, c]));
-        const s = (changes.students?.upserts ?? []).find((x) => x.id === id);
+        const courses = new Map((book.sync({ sinceRev: 0, tables: ['courses'] }).changes.courses?.upserts ?? []).map((c) => [c.id, c]));
+        const s = book.readByIds('students', [id]).get(id);
         if (!s) throw validation('El estudiante no existe', { id });
         if (!Number.isInteger(ctx.payload.expectedRev)) throw validation('expectedRev es obligatorio');
         if (ctx.payload.expectedRev !== s.rev) throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: s.rev });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '../../backends/shared/errors';
-import { chunkString, HeadlessBook, type HeadlessRecord, type MutateOp } from '../../backends/shared/sheets_engine';
+import { chunkString, HeadlessBook, RECENT_MAX_BATCHES, RECENT_MAX_ROWS, type HeadlessRecord, type MutateOp } from '../../backends/shared/sheets_engine';
 import { createSimEnv, openBook, type SimEnv } from './simulator';
 
 const ADMIN = { userId: 'usr_admin' };
@@ -252,14 +252,15 @@ describe('delta sync(sinceRev) y CacheService', () => {
   });
 
   it('si no hay historial continuo o expira la caché, conserva todos los cambios', () => {
+    const bulk = RECENT_MAX_ROWS + 1;
     book.mutate([upsert('sev_a', 0)], ADMIN);
-    book.mutate(Array.from({ length: 129 }, (_, i) => upsert('sev_' + i, 0)), ADMIN);
+    book.mutate(Array.from({ length: bulk }, (_, i) => upsert('sev_' + i, 0)), ADMIN);
     book.mutate([upsert('sev_a', 1)], ADMIN);
     for (const cold of [false, true]) {
       if (cold) book.invalidateCache();
       env.sheets.resetCounters();
       const delta = book.sync({ tables: ['student_events'], sinceRev: 1 });
-      expect(delta.changes.student_events?.upserts).toHaveLength(130);
+      expect(delta.changes.student_events?.upserts).toHaveLength(bulk + 1);
       expect(env.sheets.batchGetLog.flat()).toContain("'student_events'");
     }
   });
@@ -286,11 +287,12 @@ describe('delta sync(sinceRev) y CacheService', () => {
     expect(book.sync(req)).toEqual(delta);
   });
 
-  it('no omite cambios anteriores a la ventana de 16 revisiones', () => {
+  it('no omite cambios anteriores a la ventana de revisiones recientes', () => {
     book.mutate([upsert('sev_a', 0)], ADMIN);
-    for (let i = 0; i < 17; i++) book.mutate([upsert('sev_' + i, 0)], ADMIN);
+    const total = RECENT_MAX_BATCHES + 1;
+    for (let i = 0; i < total; i++) book.mutate([upsert('sev_' + i, 0)], ADMIN);
     env.sheets.resetCounters();
-    expect(book.sync({ sinceRev: 1, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(17);
+    expect(book.sync({ sinceRev: 1, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(total);
     expect(env.sheets.batchGetLog).toEqual([["'student_events'"]]);
   });
 
@@ -520,5 +522,130 @@ describe('resiliencia ante cortes de ejecución', () => {
     env.sheets.resetCounters();
     book.mutate([upsert('sev_d', 0)], ADMIN);
     expect(env.sheets.calls.batchGet).toBe(2); // _meta + reconstrucción del índice
+  });
+});
+
+describe('optimizaciones del motor headless', () => {
+  it('cachea tablas maestras y libros readonly por table_rev e invalida al mutar o limpiar caché', () => {
+    const core = new HeadlessBook(env.schema.books.DB_CORE!, env.props.get('DB_CORE_ID') ?? (() => {
+      const id = env.sheets.createSpreadsheet('CORE', [{ title: '_meta', rowCount: 10, columnCount: 3 }]);
+      return id;
+    })(), env, env.schema.engine);
+    // Usamos el libro DB_LIBRO congelado (readonly) para probar caché en libros cerrados.
+    book.mutate([upsert('sev_1', 0, { summary: 'A' })], ADMIN);
+    book.setReadonly(true);
+    env.sheets.resetCounters();
+    expect(book.sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(1);
+    const firstCalls = env.sheets.calls.batchGet;
+    expect(firstCalls).toBeGreaterThanOrEqual(1);
+    env.sheets.resetCounters();
+    expect(book.sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(1);
+    expect(env.sheets.calls.batchGet).toBe(0);
+    book.invalidateCache();
+    env.sheets.resetCounters();
+    expect(book.sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events?.upserts).toHaveLength(1);
+    expect(env.sheets.calls.batchGet).toBeGreaterThanOrEqual(1);
+    book.setReadonly(false);
+    // Tras volver a abrir y mutar, no sirve caché obsoleta.
+    book.mutate([upsert('sev_1', 1, { summary: 'B' })], ADMIN);
+    expect(book.sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events?.upserts[0]?.summary).toBe('B');
+    void core;
+  });
+
+  it('tombstones no ejecutan JSON.parse del payload', () => {
+    book.mutate([upsert('sev_del', 0, { summary: 'borrado' })], ADMIN);
+    book.mutate([{ table: 'student_events', op: 'delete', id: 'sev_del', expectedRev: 1 }], ADMIN);
+    const t = env.schema.books.DB_LIBRO!.tables.student_events!;
+    // Corrompe el JSON de payload_0 de la fila eliminada: si se llamara JSON.parse fallaría.
+    env.sheets.poke(book.spreadsheetId, 'student_events', 2, t.col.payload_0! + 1, '{no-es-json');
+    expect(book.sync({ sinceRev: 0, tables: ['student_events'] }).changes.student_events?.upserts).toEqual([]);
+    expect(book.sync({ sinceRev: 1, tables: ['student_events'] }).changes.student_events?.deletes).toEqual(['sev_del']);
+    expect(book.tombstoneRevs('student_events', ['sev_del']).get('sev_del')).toBe(2);
+  });
+
+  it('preFilter evita JSON.parse en filas descartadas e informa deletes en delta', () => {
+    book.mutate([upsert('sev_1a', 0, { course_id: 'crs_1a' }), upsert('sev_2a', 0, { course_id: 'crs_2a' })], ADMIN);
+    const t = env.schema.books.DB_LIBRO!.tables.student_events!;
+    // Corrompe payload_0 de crs_2a: con preFilter solo para crs_1a no se parsea.
+    env.sheets.poke(book.spreadsheetId, 'student_events', 3, t.col.payload_0! + 1, '{corrupto');
+    const pre = (_tbl: string, col: (c: string) => unknown) => col('course_id') === 'crs_1a';
+    const full = book.sync({ sinceRev: 0, tables: ['student_events'], preFilter: pre });
+    expect(full.changes.student_events?.upserts.map((r) => r.id)).toEqual(['sev_1a']);
+    // Si sev_1a cambia a crs_2a, el delta lo entrega como eliminado.
+    book.mutate([upsert('sev_1a', 1, { course_id: 'crs_2a' })], ADMIN);
+    const delta = book.sync({ sinceRev: 1, tables: ['student_events'], preFilter: pre });
+    expect(delta.changes.student_events).toEqual({ upserts: [], deletes: ['sev_1a'] });
+  });
+
+  it('readByIds() sin índice lee solo la columna id y lo deja listo para lecturas puntuales siguientes', () => {
+    book.mutate([upsert('sev_1', 0), upsert('sev_2', 0)], ADMIN);
+    env.cache.evict((k) => k.includes(':idx'));
+    env.sheets.resetCounters();
+    expect(book.readByIds('student_events', ['sev_2']).get('sev_2')?.id).toBe('sev_2');
+    expect(env.sheets.batchGetLog.flat()).not.toContain("'student_events'");
+    env.sheets.resetCounters();
+    expect(book.readByIds('student_events', ['sev_2']).get('sev_2')?.id).toBe('sev_2');
+    expect(env.sheets.batchGetLog).toEqual([["'student_events'!A1:R1", "'student_events'!A3:R3"]]);
+  });
+
+  it('actualizaciones in-place avanzan mch:idxrev: sin reescribir el mapa mch:idx:', () => {
+    book.mutate([upsert('sev_1', 0), upsert('sev_2', 0)], ADMIN);
+    const idxKey = env.cache.keys().find((k) => k.includes(':idx:') && k.endsWith(':student_events'))!;
+    const beforeHeader = env.cache.get(idxKey);
+    const origPutAll = env.cache.putAll.bind(env.cache);
+    const putAllKeys: string[] = [];
+    env.cache.putAll = (entries, ttl) => {
+      putAllKeys.push(...Object.keys(entries));
+      return origPutAll(entries, ttl);
+    };
+    book.mutate([upsert('sev_1', 1, { summary: 'editado' })], ADMIN);
+    expect(putAllKeys.filter((k) => k.includes(':idx:'))).toEqual([]);
+    expect(env.cache.get(idxKey)).toBe(beforeHeader);
+    const revKey = env.cache.keys().find((k) => k.includes(':idxrev:') && k.endsWith(':student_events'))!;
+    expect(env.cache.get(revKey)).toBe('1:2');
+  });
+
+  it('soft-delete agrupa updated_at, updated_by y deleted_at en 1 rango contiguo (2 ValueRange totales)', () => {
+    book.mutate([upsert('sev_1', 0)], ADMIN);
+    const origUpdate = env.sheets.batchUpdate.bind(env.sheets);
+    const ranges: string[] = [];
+    env.sheets.batchUpdate = (id, data) => {
+      ranges.push(...data.map((d) => d.range));
+      return origUpdate(id, data);
+    };
+    book.mutate([{ table: 'student_events', op: 'delete', id: 'sev_1', expectedRev: 1 }], ADMIN);
+    const tableRanges = ranges.filter((r) => r.startsWith("'student_events'!"));
+    expect(tableRanges).toEqual(["'student_events'!B2:B2", "'student_events'!K2:M2"]);
+  });
+});
+
+describe('caché y lecturas simultáneas (sync no toma el lock)', () => {
+  const rows = (b: HeadlessBook, since = 0) => (b.sync({ sinceRev: since, tables: ['student_events'] }).changes.student_events?.upserts ?? []).map((r) => r.id).sort();
+
+  it('una lectura que coincide con una escritura no deja `_meta` atrasado en la caché', () => {
+    book.mutate([upsert('sev_1', 0)], ADMIN);
+    // El lector parte con la escritura en curso y termina de leer `_meta` cuando ya se publicó la revisión 2.
+    const batchUpdate = env.sheets.batchUpdate.bind(env.sheets);
+    const put = env.cache.put.bind(env.cache);
+    const late: (() => void)[] = [];
+    env.sheets.batchUpdate = (id, data) => {
+      env.cache.put = (k, v, ttl) => void (k.includes('meta') ? late.push(() => put(k, v, ttl)) : put(k, v, ttl));
+      new HeadlessBook(book.book, book.spreadsheetId, env, env.schema.engine).getMeta();
+      env.cache.put = put;
+      return batchUpdate(id, data);
+    };
+    book.mutate([upsert('sev_2', 0)], ADMIN);
+    for (const fn of late) fn();
+    expect(book.getMeta().globalRev).toBe(2);
+    expect(rows(book, 1)).toEqual(['sev_2']);
+  });
+
+  it('un índice atrasado que se guarda tarde no se da por vigente', () => {
+    book.mutate([upsert('sev_1', 0)], ADMIN);
+    const old = new Map(env.cache.keys().filter((k) => k.includes(':idx:')).map((k) => [k, env.cache.get(k)!]));
+    book.mutate([upsert('sev_2', 0)], ADMIN);
+    for (const [k, v] of old) env.cache.put(k, v, 600);
+    expect(book.readByIds('student_events', ['sev_2']).get('sev_2')?.id).toBe('sev_2');
+    expect(() => book.mutate([upsert('sev_2', 0)], ADMIN)).toThrow(ApiError); // no duplica la fila
   });
 });

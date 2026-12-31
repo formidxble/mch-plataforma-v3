@@ -1,28 +1,32 @@
-/** Pantallas de Mantenimiento (planificación del año siguiente), con carga diferida. */
-import { Asignacion } from './Asignacion';
-import { CursosSedes } from './CursosSedes';
-import { Entrega } from './Entrega';
-import { HorarioDocente } from './HorarioDocente';
-import { HorariosCurso } from './HorariosCurso';
-import { NoLectivas } from './NoLectivas';
-import { Ocupacion } from './Ocupacion';
-import { ParametrosFet } from './ParametrosFet';
-import { Pie } from './Pie';
-import { Resumen } from './Resumen';
+/** Pantallas de Mantenimiento (planificación del año siguiente), cada una con carga diferida. */
+import { lazy, Suspense } from 'react';
 import './mantenimiento.css';
+
+const Asignacion = lazy(() => import('./Asignacion').then((m) => ({ default: m.Asignacion })));
+const CursosSedes = lazy(() => import('./CursosSedes').then((m) => ({ default: m.CursosSedes })));
+const Entrega = lazy(() => import('./Entrega').then((m) => ({ default: m.Entrega })));
+const HorarioDocente = lazy(() => import('./HorarioDocente').then((m) => ({ default: m.HorarioDocente })));
+const HorariosCurso = lazy(() => import('./HorariosCurso').then((m) => ({ default: m.HorariosCurso })));
+const NoLectivas = lazy(() => import('./NoLectivas').then((m) => ({ default: m.NoLectivas })));
+const Ocupacion = lazy(() => import('./Ocupacion').then((m) => ({ default: m.Ocupacion })));
+const ParametrosFet = lazy(() => import('./ParametrosFet').then((m) => ({ default: m.ParametrosFet })));
+const Pie = lazy(() => import('./Pie').then((m) => ({ default: m.Pie })));
+const Resumen = lazy(() => import('./Resumen').then((m) => ({ default: m.Resumen })));
 
 export const MANT_SCREENS = ['resumen', 'asignacion', 'pie', 'cursos', 'no-lectivas', 'fet', 'horarios', 'horario-docente', 'ocupacion', 'entrega'] as const;
 
 export default function Mantenimiento({ path }: { path: string }) {
   const screen = path.replace(/^\/mantenimiento\//, '');
-  if (screen === 'asignacion') return <Asignacion />;
-  if (screen === 'pie') return <Pie />;
-  if (screen === 'cursos') return <CursosSedes />;
-  if (screen === 'no-lectivas') return <NoLectivas />;
-  if (screen === 'fet') return <ParametrosFet />;
-  if (screen === 'horarios') return <HorariosCurso />;
-  if (screen === 'ocupacion') return <Ocupacion />;
-  if (screen === 'horario-docente') return <HorarioDocente />;
-  if (screen === 'entrega') return <Entrega />;
-  return <Resumen />;
+  let view;
+  if (screen === 'asignacion') view = <Asignacion />;
+  else if (screen === 'pie') view = <Pie />;
+  else if (screen === 'cursos') view = <CursosSedes />;
+  else if (screen === 'no-lectivas') view = <NoLectivas />;
+  else if (screen === 'fet') view = <ParametrosFet />;
+  else if (screen === 'horarios') view = <HorariosCurso />;
+  else if (screen === 'ocupacion') view = <Ocupacion />;
+  else if (screen === 'horario-docente') view = <HorarioDocente />;
+  else if (screen === 'entrega') view = <Entrega />;
+  else view = <Resumen />;
+  return <Suspense fallback={<p className="muted">Cargando…</p>}>{view}</Suspense>;
 }

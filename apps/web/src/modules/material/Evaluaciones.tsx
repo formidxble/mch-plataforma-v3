@@ -14,10 +14,11 @@ import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextArea, TextInput } from '../../ui/kit';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
+import './evaluaciones.css';
 import { MtField, MtHead, MtTabs, useCopy } from './bancoComun';
 import { OaPicker } from './CurriculoFields';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const ddmm = (d: unknown) => `${str(d).slice(8, 10)}/${str(d).slice(5, 7)}`;

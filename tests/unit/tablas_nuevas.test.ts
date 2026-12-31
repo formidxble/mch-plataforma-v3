@@ -52,6 +52,10 @@ describe('API publicada antes de crear las pestañas', () => {
     expect(bootstrapService(env, 'API_LIBRO')[0]).toMatchObject({ created: false, addedSheets: NUEVAS, drift: [] });
     expect(JSON.stringify(env.sheets.dump(libro, 'student_events'))).toBe(antes);
     expect(api.sync(DOC, 'teacher_records').filas).toEqual([]);
+    // El `_meta` releído reemplaza al anterior en caché: no se vuelve a pedir en cada solicitud.
+    env.sheets.resetCounters();
+    api.sync(DOC, 'teacher_records');
+    expect(env.sheets.calls.batchGet).toBe(1);
     expect(code(api.guardar(DOC, 'teacher_records', 'trc_1', 0, ADH))).toBe('OK');
     expect(api.sync(DOC, 'teacher_records').filas).toHaveLength(1);
     expect(api.post(ADMIN, 'admin.diagnostico')).toMatchObject({ data: { missingTables: {} } });
