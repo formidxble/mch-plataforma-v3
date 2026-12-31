@@ -258,7 +258,7 @@ export function tipoDeEvento(e: Rec): TipoId | null {
 export function etiquetaEvento(e: Rec): { label: string; tono: string } {
   const t = tipoDeEvento(e);
   if (!t) return { label: KINDS[s(e.kind)]?.label ?? s(e.kind), tono: 'mut' };
-  return { label: TIPO[t].label, tono: GRUPO_TONO[TIPO[t].grupo] };
+  return { label: TIPO[t].label, tono: t === 'anotacion_pos' ? 'ok' : GRUPO_TONO[TIPO[t].grupo] };
 }
 
 export const anulado = (e: Rec) => e.status === 'anulado';

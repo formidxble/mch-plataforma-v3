@@ -1685,6 +1685,9 @@
 .mt-row-warn td {
   background: var(--warn-bg);
 }
+.mt-row-warn td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
 
 /* Píldoras de filtro */
 .mt-fpills {

@@ -279,9 +279,14 @@ export function HorarioSheet({ s, t, ...grilla }: { s: Staffing; t: Rec } & Hoja
           <tr>
             <th />
             {DIAS.map((dia) => (
-              <th key={dia}>{dia}</th>
+              <th key={dia}>
+                {dia.slice(0, 3)}
+                <span className="m-dia-resto">{dia.slice(3)}</span>
+              </th>
             ))}
-            <th>Semana</th>
+            <th>
+              Sem<span className="m-dia-resto">ana</span>
+            </th>
           </tr>
         </thead>
         <tbody>

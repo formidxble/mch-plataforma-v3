@@ -211,7 +211,7 @@ export function Pie() {
                           {f.ped && f.asigs.length && Math.abs(falta) > 0.01 ? (
                             <>
                               {' '}
-                              <Chip tone="proto">{falta > 0 ? `faltan ${fmtN(falta)} h` : `sobran ${fmtN(-falta)} h`}</Chip>
+                              <Chip tone={falta > 0 ? 'proto' : 'warn'}>{falta > 0 ? `faltan ${fmtN(falta)} h` : `sobran ${fmtN(-falta)} h`}</Chip>
                             </>
                           ) : null}{' '}
                           <button className="m-icon-btn" aria-label={`Asignar docente PIE en ${f.curso.nombre}`} onClick={() => setAssign(f)}>

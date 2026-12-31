@@ -120,7 +120,7 @@ export function Evaluaciones() {
   const inCalMonth = byCourse.filter((e) => str(e.date).startsWith(calMonth));
   const exceso = excesos(view === 'lista' ? shown : inCalMonth, maximo);
   const casosExceso = [...exceso].map(([k, n]) => ({ curso: k.split('|')[0]!, fecha: k.split('|')[1]!, n })).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const diasExceso = new Set(casosExceso.map((x) => x.fecha));
+  const excede = (e: Rec) => e.tipo !== 'formativa' && exceso.has(`${str(e.course_id)}|${str(e.date)}`);
   const days = byDate(inCalMonth);
   const canEdit = (e: Rec) => editor && (e.author_id === user.id || can(user, 'libro.edit_fichas') || user.role === 'admin');
   const list = shown.slice().sort((a, b) => str(a.date).localeCompare(str(b.date)) || courseName(str(a.course_id)).localeCompare(courseName(str(b.course_id)), 'es'));
@@ -227,7 +227,7 @@ export function Evaluaciones() {
                     </thead>
                     <tbody>
                       {delMes.map((e) => (
-                        <tr key={e.id} className={e.tipo !== 'formativa' && exceso.has(`${str(e.course_id)}|${str(e.date)}`) ? 'mt-row-warn' : ''}>
+                        <tr key={e.id} className={excede(e) ? 'mt-row-warn' : ''}>
                           <td className="tabular">{ddmm(e.date)}</td>
                           <td>{courseName(str(e.course_id))}</td>
                           <td>{subjectName(str(e.asignatura))}</td>
@@ -272,7 +272,7 @@ export function Evaluaciones() {
                       const evs = cell.inMonth ? (days.get(cell.date) ?? []) : [];
                       const bloqueo = cell.inMonth ? motivoBloqueo(ctx, course, cell.date) : '';
                       return (
-                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${diasExceso.has(cell.date) ? 'overloaded' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
+                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
                           <div className="eva-day-head">
                             {editor && cell.inMonth && course ? (
                               <button type="button" className="mt-link eva-num" aria-label={`Agendar el ${formatDate(cell.date)} en ${courseName(course)}`} onClick={() => agendarDia(cell.date)}>{cell.day}</button>
@@ -280,7 +280,7 @@ export function Evaluaciones() {
                           </div>
                           {bloqueo ? <span className="eva-bloqueo">{bloqueo}</span> : null}
                           {evs.map((e) => (
-                            <button key={e.id} className={`eva-chip ${typeTone(e.tipo)}`} onClick={() => setEditing(e)} title={`${typeLabel(e.tipo)}: ${str(e.titulo)}`}>
+                            <button key={e.id} className={`eva-chip ${typeTone(e.tipo)} ${excede(e) ? 'excede' : ''}`} onClick={() => setEditing(e)} title={`${typeLabel(e.tipo)}: ${str(e.titulo)}`}>
                               <strong>{subjectName(str(e.asignatura))}</strong>
                               {course ? null : <span> · {courseName(str(e.course_id))}</span>}
                               <span className="eva-chip-title">{str(e.titulo)}</span>

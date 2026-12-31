@@ -37,6 +37,11 @@
   --line: #e4e9f1;
   --line-strong: #c6d0de;
   --sel: #edf3ff;
+  /* Grupo: el título que gobierna varias filas y el fondo de esas filas. No indica estado. */
+  --grupo: #e9eef7;
+  --grupo-bg: #f5f7fb;
+  /* Rojo para texto pequeño sobre fondo de grupo (el rojo general no alcanza 4,5:1 ahí). */
+  --danger-text: #be123c;
   --gold: #d99a00;
   --radius: 10px;
   --r-ctl: 7px;
@@ -851,14 +856,29 @@ ul.plain {
   text-decoration: none;
 }
 .coverage-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 12px;
   align-items: center;
-  padding: 0.25rem 0;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--grupo-bg);
 }
-.coverage-row select {
-  max-width: 60%;
+.coverage-row .lnk {
+  margin-left: 8px;
+  color: var(--navy);
+  text-decoration: underline;
+}
+.coverage-mat {
+  grid-column: 1 / -1;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.coverage-mat > b {
+  color: var(--muted);
+  font-weight: 600;
 }
 .upload-row {
   margin-top: 0.75rem;
@@ -1085,11 +1105,7 @@ ul.plain {
     grid-template-columns: 1fr;
   }
   .coverage-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .coverage-row select {
-    max-width: none;
+    grid-template-columns: minmax(0, 1fr);
   }
   .row:not(.end) {
     flex-wrap: wrap;
@@ -2498,19 +2514,43 @@ td {
 }
 .cob {
   table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* Cada ausente es un bloque: título y horas sobre el mismo fondo, separado del siguiente. */
+.cob tbody.aus::before {
+  content: '';
+  display: block;
+  height: 6px;
+}
+.cob tr > :first-child {
+  padding-left: 10px;
+}
+.cob .aus .afe td {
+  background: var(--grupo-bg);
+}
+.cob .aus tr:last-child td {
+  border-bottom: 0;
+}
+.cob .error-text {
+  color: var(--danger-text);
+  white-space: nowrap;
 }
 .cob tr > :nth-child(1):not([colspan]) {
-  width: 96px;
+  width: 108px;
+  white-space: nowrap;
 }
 .cob tr > :nth-child(3) {
-  width: 41%;
+  width: 39%;
 }
 .cob tr > :nth-child(4) {
   width: 118px;
 }
 .cob .aus-h th {
-  padding: 7px 0 2px;
-  border-bottom: 1px solid var(--line);
+  padding: 4px 10px;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: var(--grupo);
   color: var(--ink);
 }
 .cob .aus-h .lnk {
@@ -2634,8 +2674,9 @@ td.cob-quien:has(select) {
     display: grid;
     grid-template-columns: 86px minmax(0, 1fr);
     gap: 4px 8px;
-    padding: 8px 0;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--line);
+    background: var(--grupo-bg);
   }
   .cob .afe td {
     width: auto !important;
