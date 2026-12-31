@@ -12,12 +12,14 @@ export function canAny(u: Pick<SessionUser, 'role' | 'perms'>, perms: string[]):
   return perms.some((p) => can(u, p));
 }
 
-/** Aplicaciones de la plataforma (cada una con su menú lateral), en el orden de la barra superior. */
+/** Aplicaciones de la plataforma (cada una con su menú lateral), en el orden del selector. */
 export type AppId = 'actividades' | 'libro' | 'material' | 'admin';
 
 export interface AppDef {
   id: AppId;
   label: string;
+  /** Nombre breve para el selector del menú lateral. */
+  corto?: string;
   subtitle: string;
   /**
    * Acción principal del menú lateral (botón destacado sobre las secciones). El Shell solo emite la
@@ -28,8 +30,8 @@ export interface AppDef {
 
 export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
-  { id: 'libro', label: 'Libro de Clases', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit']) } },
-  { id: 'material', label: 'Clases y Material', subtitle: 'Planificación · Banco' },
+  { id: 'libro', label: 'Libro de Clases', corto: 'Libro', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit']) } },
+  { id: 'material', label: 'Clases y Material', corto: 'Material', subtitle: 'Planificación · Banco' },
   { id: 'admin', label: 'Mantenimiento', subtitle: 'Dotación · sedes · horarios' },
 ];
 
@@ -194,7 +196,7 @@ export function forProfile(items: NavItem[], profile: 'utp' | 'docente'): NavIte
 }
 
 /**
- * Aplicaciones de la barra superior con al menos una sección visible para el usuario. Mantenimiento no va ahí:
+ * Aplicaciones del selector con al menos una sección visible para el usuario. Mantenimiento no va ahí:
  * se abre desde el pie del menú lateral de Actividades.
  */
 export function appsFor(items: NavItem[]): AppDef[] {
@@ -218,9 +220,12 @@ function norm(s: string): string {
 export function searchNav(items: NavItem[], query: string): NavItem[] {
   const words = norm(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return items;
-  return items.filter((i) => {
+  const enNombre = (i: NavItem) => words.every((w) => norm(i.label).includes(w));
+  const hallados = items.filter((i) => {
     const app = APPS.find((a) => a.id === i.app)?.label ?? '';
     const hay = norm(`${i.label} ${app} ${i.section} ${i.keywords ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
+  // Primero las secciones que se llaman así; después las que solo lo mencionan.
+  return [...hallados.filter(enNombre), ...hallados.filter((i) => !enNombre(i))];
 }

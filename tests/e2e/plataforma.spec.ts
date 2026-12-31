@@ -20,14 +20,13 @@ test.describe('ingreso y sesión', () => {
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
-  test('la etiqueta v3 se ve en el ingreso, la barra superior y la pestaña', async ({ page, backend, login }) => {
+  test('la etiqueta v3 se ve en el ingreso, la navegación y la pestaña', async ({ page, backend, login }) => {
     void backend;
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('v3');
     await expect(page).toHaveTitle(/v3/);
     await login('docente');
-    await expect(page.locator('.topbar .version-tag')).toBeVisible();
-    await expect(page.locator('.topbar .version-tag')).toHaveText('v3');
+    await expect(page.locator('.shell .version-tag:visible')).toHaveText('v3');
   });
 
   test.describe('ingreso docente en día hábil', () => {
@@ -41,11 +40,10 @@ test.describe('ingreso y sesión', () => {
       const mobile = await toggle.isVisible();
       if (mobile) await toggle.click();
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-      const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-      // En el teléfono, el menú corto reúne las tres aplicaciones y no hace falta elegir una.
-      if (!mobile) await expect(apps.filter({ hasText: 'Libro de Clases' })).toHaveCount(1);
+      // El menú corto reúne las tres aplicaciones y no hace falta elegir una.
+      await expect(page.getByRole('navigation', { name: 'Aplicaciones' })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Mis cursos', exact: true })).toBeVisible();
-      await expect(apps.filter({ hasText: 'Mantenimiento' })).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Mantenimiento', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
       if (mobile) await nav.getByRole('link', { name: 'Mi día', exact: true }).click();
@@ -58,12 +56,13 @@ test.describe('ingreso y sesión', () => {
     });
   });
 
-  test('barra superior: orden de las aplicaciones, nombre corto y Mantenimiento solo al pie del panel UTP', async ({ page, login, isMobile }) => {
-    test.skip(isMobile, 'En móvil la barra superior no muestra las aplicaciones');
+  test('menú lateral: orden de las aplicaciones, cuenta y Mantenimiento solo al pie del panel UTP', async ({ page, login, isMobile }) => {
+    test.skip(isMobile, 'En móvil las aplicaciones se eligen dentro del menú desplegable');
     await login('admin');
     const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
-    await expect(apps).toHaveText(['Actividades', 'Libro de Clases', 'Clases y Material']);
-    await expect(page.locator('.user-name')).toHaveText('Adela Prueba');
+    await expect(apps).toHaveText(['Actividades', 'Libro', 'Material']);
+    await expect(page.locator('.topbar')).toBeHidden();
+    await expect(page.locator('.side-quien')).toHaveText('Adela PruebaAdministración');
     const mantenimiento = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Mantenimiento', exact: true });
     await expect(mantenimiento).toBeVisible();
     await page.getByRole('button', { name: 'Docente', exact: true }).click();
@@ -72,6 +71,28 @@ test.describe('ingreso y sesión', () => {
     await mantenimiento.click();
     await expect(page.getByRole('link', { name: 'Volver a la plataforma' })).toBeVisible();
     await expect(apps).toHaveCount(3);
+    await page.getByRole('button', { name: 'Contraer panel lateral' }).click();
+    await apps.and(page.getByLabel('Libro de Clases')).click();
+    await expect(page.getByRole('button', { name: 'Nuevo registro' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Expandir panel lateral' }).click();
+    await page.getByRole('button', { name: 'Salir' }).click();
+    await expect(page.locator('.login')).toBeVisible();
+  });
+
+  test('buscar sección: desde el botón y con el teclado, y Enter no la vuelve a abrir', async ({ page, login }) => {
+    await login('utp');
+    const toggle = page.getByRole('button', { name: 'Menú' });
+    if (await toggle.isVisible()) await toggle.click();
+    await page.getByRole('button', { name: 'Buscar sección' }).click();
+    const campo = page.locator('.palette-input');
+    await campo.fill('acuerdos');
+    await campo.press('Enter');
+    await expect(page).toHaveURL(/#\/acuerdos/);
+    await expect(campo).toHaveCount(0);
+    await page.keyboard.press('Control+k');
+    await campo.fill('licencias');
+    await campo.press('Enter');
+    await expect(page).toHaveURL(/#\/licencias/);
   });
 
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {

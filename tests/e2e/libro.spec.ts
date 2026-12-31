@@ -13,7 +13,7 @@ test.describe('libro de clases', () => {
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
       await expect(nav).toContainText('Principal');
       await expect(nav).toContainText('Más herramientas');
-      await expect(page.locator('.libro-foot')).toContainText('Libro de Clases · v3');
+      await expect(page.locator('.side-quien small')).not.toBeEmpty();
       // El botón del menú abre el mismo modal.
       await page.locator('.side-primary').click();
       await expect(page.getByRole('dialog', { name: 'Nuevo registro' })).toBeVisible();

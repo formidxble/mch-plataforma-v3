@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { instalarImpresion } from './imprimirAbierto';
 import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
@@ -45,6 +45,8 @@ const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
 const Admin = lazy(() => import('../modules/admin/Admin'));
 const Mantenimiento = lazy(() => import('../modules/dotacion/Mantenimiento'));
+
+const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administración',
@@ -179,8 +181,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const masAbierto = mas || enMas;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
-  // En el pie del Libro de Clases la dirección y UTP aparecen como «Gestión», igual que en la plataforma anterior.
-  const libroRole = user.role === 'admin' || user.role === 'directivo_utp' ? 'Gestión' : roleLabel;
   const canUtp = can(user, 'core.gestion_edit');
   // Mantenimiento se abre solo desde el panel UTP de Actividades (o desde Actividades, si la persona no tiene ese panel).
   const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
@@ -189,6 +189,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
 
   return (
     <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
+      {/* Solo en el celular (≤ 900 px): en el computador todo esto vive en el menú lateral. */}
       <header className="topbar">
         <button className="icon menu-toggle" aria-label="Menú" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <Menu size={20} aria-hidden="true" />
@@ -198,14 +199,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
           <span className="brand-text">Colegio Marina de Chile</span>
           <VersionTag />
         </a>
-        <nav className="apps" aria-label="Aplicaciones">
-          {apps.map((a) => (
-            <a key={a.id} href={`#${firstOf(a.id)}`} className={a.id === currentApp ? 'app-tab active' : 'app-tab'} aria-current={a.id === currentApp ? 'page' : undefined}>
-              <AppIcon app={a.id} size={14} />
-              <span>{a.label}</span>
-            </a>
-          ))}
-        </nav>
         <div className="top-actions">
           <span className="user-chip" title={roleLabel}>
             <ShieldCheck size={15} aria-hidden="true" />
@@ -219,15 +212,46 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
       </header>
       <div className="frame">
         <nav className={`sidebar side-${shownApp}`} aria-label="Navegación principal">
+          <div className="side-cab">
+            <div className="side-marca">
+              <a href="#/hoy" title="Colegio Marina de Chile">
+                <Brand />
+                <strong>Marina de Chile</strong>
+              </a>
+              <VersionTag />
+              <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <button
+              className="side-buscar"
+              title={`Buscar sección (${ATAJO})`}
+              onClick={() => {
+                setMenuOpen(false);
+                setPalette(true);
+              }}
+            >
+              <Search size={15} aria-hidden="true" />
+              <span>Buscar sección</span>
+              <kbd aria-hidden="true">{ATAJO}</kbd>
+            </button>
+            {apps.length > 1 && !corto ? (
+              <nav className="app-sel" aria-label="Aplicaciones">
+                {apps.map((a) => (
+                  <a key={a.id} href={`#${firstOf(a.id)}`} title={a.label} aria-label={a.label} className={a.id === currentApp ? 'active' : ''} aria-current={a.id === currentApp ? 'page' : undefined}>
+                    <AppIcon app={a.id} size={17} />
+                    <span>{a.corto ?? a.label}</span>
+                  </a>
+                ))}
+              </nav>
+            ) : null}
+          </div>
           <div className="side-head">
             <span className={appDef.id === 'material' || appDef.id === 'libro' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' || appDef.id === 'libro' ? <AppIcon app={appDef.id} size={18} /> : <Brand />}</span>
             <span className="side-title">
               <strong>{appDef.label}</strong>
               <small>{appDef.id === 'actividades' && viewProfile === 'docente' ? 'Portal docente' : appDef.subtitle}</small>
             </span>
-            <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
-              <ChevronLeft size={16} aria-hidden="true" />
-            </button>
           </div>
           <div className="side-body">
             {apps.length > 1 && !corto ? (
@@ -281,18 +305,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 ))}
               </div>
             ))}
-            <div className={shownApp === 'libro' ? 'side-foot libro' : 'side-foot'}>
-              {shownApp === 'libro' ? (
-                <div className="libro-foot" title={`${displayName(user)} · ${libroRole}`}>
-                  <span className="libro-foot-app">
-                    <span className="dot" aria-hidden="true" />
-                    <span className="side-label">Libro de Clases · {APP_VERSION}</span>
-                  </span>
-                  <span className="side-label libro-foot-user">
-                    {displayName(user)} · {libroRole}
-                  </span>
-                </div>
-              ) : null}
+            <div className="side-foot">
               {shownApp === 'actividades' ? (
                 <SyncIndicator showPending={canUtp} />
               ) : (
@@ -322,7 +335,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   ) : null}
                 </>
               )}
-              {(shownApp === 'actividades' && canUtp) || shownApp === 'admin' || shownApp === 'material' ? null : <span className="side-role side-label">{roleLabel}</span>}
               {shownApp === 'actividades' && canUtp ? (
                 <div className="side-profile" role="group" aria-label="Perfil de vista">
                   {(['utp', 'docente'] as const).map((p) => (
@@ -352,6 +364,18 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                 </a>
               ) : null}
             </div>
+          </div>
+          <div className="side-cuenta">
+            <span className="side-avatar" title={`${displayName(user)} · ${roleLabel}`} aria-hidden="true">
+              {`${user.nombres.trim()[0] ?? ''}${user.apellidos.trim()[0] ?? ''}`.toUpperCase()}
+            </span>
+            <span className="side-quien">
+              <strong>{firstLastName(user)}</strong>
+              <small>{roleLabel}</small>
+            </span>
+            <button className="icon side-salir" aria-label="Salir" title="Salir" onClick={() => logout()}>
+              <LogOut size={16} aria-hidden="true" />
+            </button>
           </div>
         </nav>
         <main className="content" id="contenido">
@@ -469,7 +493,11 @@ function Palette({ items, onClose }: { items: NavItem[]; onClose: () => void }) 
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setSel((s) => Math.min(s + 1, results.length - 1));
           else if (e.key === 'ArrowUp') setSel((s) => Math.max(s - 1, 0));
-          else if (e.key === 'Enter') go(results[sel]);
+          else if (e.key === 'Enter') {
+            // Al cerrar, el foco vuelve al botón «Buscar sección»: sin esto, el mismo Enter lo pulsaría de nuevo.
+            e.preventDefault();
+            go(results[sel]);
+          }
         }}
       />
       <ul className="palette-list" role="listbox">
