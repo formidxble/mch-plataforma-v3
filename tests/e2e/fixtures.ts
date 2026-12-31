@@ -169,7 +169,9 @@ export async function goTo(page: Page, seccion: string): Promise<void> {
     const switcher = nav.getByRole('button', { name: app, exact: true });
     if (await switcher.count()) await switcher.click();
   } else {
-    await page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true }).click();
+    // El menú corto del docente no necesita elegir aplicación.
+    const enlace = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true });
+    if (await enlace.count()) await enlace.click();
   }
   label = await abrirMas(page, label);
   await nav.getByRole('link', { name: label, exact: true }).click();

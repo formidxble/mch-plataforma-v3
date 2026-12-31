@@ -84,6 +84,9 @@ describe('navegación por rol', () => {
     expect(searchNav(items, 'licencia').map((i) => i.path)).toContain('/licencias');
     expect(searchNav(items, 'administrativo').map((i) => i.path)).toContain('/permisos-adm');
     expect(searchNav(items, 'bitacora')[0]?.path).toBe('/admin/bitacora');
+    // Primero la sección que se llama así, aunque otra anterior la mencione entre sus palabras clave.
+    expect(searchNav(items, 'acuerdos')[0]?.path).toBe('/acuerdos');
+    expect(searchNav(items, 'enfermeria')[0]?.path).toBe('/libro/enfermeria');
     expect(searchNav(items, 'zzz')).toEqual([]);
   });
 });

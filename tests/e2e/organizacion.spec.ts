@@ -211,7 +211,7 @@ test.describe('perfil docente', () => {
     const toggle = page.getByRole('button', { name: 'Menú' });
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    await expect(nav.locator('.side-title small')).toHaveText('Portal docente');
+    await expect(nav.getByRole('link', { name: 'Mi día', exact: true })).toBeVisible();
     await page.goto('/#/horarios');
     await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
     await expect(page.getByText(/Arrastra una asignatura/)).toHaveCount(0);
@@ -227,11 +227,11 @@ test.describe('perfil docente', () => {
     await login('utp');
     const toggle = page.getByRole('button', { name: 'Menú' });
     if (await toggle.isVisible()) await toggle.click();
-    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).locator('.side-title small')).toHaveText('Operación diaria');
+    await expect(page.getByRole('group', { name: 'Perfil de vista' }).getByRole('button', { name: 'UTP' })).toHaveAttribute('aria-pressed', 'true');
     if (await toggle.isVisible()) await toggle.click();
     await verComoDocente(page);
     if (await toggle.isVisible()) await toggle.click();
-    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).locator('.side-title small')).toHaveText('Portal docente');
+    await expect(page.getByRole('group', { name: 'Perfil de vista' }).getByRole('button', { name: 'Docente' })).toHaveAttribute('aria-pressed', 'true');
     if (await toggle.isVisible()) await toggle.click();
     await expect(page.getByRole('heading', { name: 'Mi día' })).toBeVisible();
     await page.getByLabel('Ver como').selectOption('usr_educ');
