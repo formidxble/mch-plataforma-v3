@@ -23,7 +23,7 @@ test.describe('plan de trabajo UTP', () => {
     await expect(dialog.getByRole('status')).toContainText('3 tareas nuevas');
     await dialog.getByRole('button', { name: 'Cargar', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Por tomar' }).getByRole('button', { name: 'Ensayo 2', exact: true })).toBeVisible();
-    expect(backend.rows('DB_CORE', 'plan_tasks')).toHaveLength(3);
+    await expect.poll(() => backend.rows('DB_CORE', 'plan_tasks').length).toBe(3);
     await page.getByRole('button', { name: 'Cargar plan' }).click();
     await dialog.getByLabel('Archivos del plan').setInputFiles(file);
     await expect(dialog.getByRole('status')).toContainText('0 tareas nuevas · 3 ya están');

@@ -14,10 +14,12 @@ import { descriptor, levelJump, longitudinalLadder, materialsPerOa, NIVEL_LABEL,
 import { buildXlsx } from '../../lib/xlsx';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { CaminoEstandar } from './CaminoEstandar';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import './trayectorias.css';
 
 type Tab = 'camino' | 'malla' | 'mapa' | 'escalera' | 'nivel';
 const SUBJECT_LABEL = (a: string) => (a.startsWith('Historia') ? 'Historia, Geografía y Cs. Sociales' : a);
@@ -40,11 +42,11 @@ export function Trayectorias() {
   const perOa = useMemo(() => materialsPerOa(t.data.materials ?? []), [t.data.materials]);
   const all = useMemo(() => (index ? pruebas(index.cat) : []), [index]);
   const subjects = useMemo(() => [...new Set(all.map((p) => p.asignatura))], [all]);
-  const [tab, setTab] = useState<Tab>('camino');
-  const [subjectSel, setSubject] = useState('Matemática');
+  const [tab, setTab] = useRecordado<Tab>('material/Trayectorias.tab', 'camino');
+  const [subjectSel, setSubject] = useRecordado('material/Trayectorias.subjectSel', 'Matemática');
   const subject = subjects.includes(subjectSel) ? subjectSel : (subjects[0] ?? '');
-  const [goal, setGoal] = useState<{ prueba: string; std: string }>({ prueba: '', std: '' });
-  const [line, setLine] = useState('');
+  const [goal, setGoal] = useRecordado<{ prueba: string; std: string }>('material/Trayectorias.goal', { prueba: '', std: '' });
+  const [line, setLine] = useRecordado('material/Trayectorias.line', '');
   const toMapa = (p: Prueba, s?: CatEstandar) => (setSubject(p.asignatura), setGoal({ prueba: p.id, std: s?.id ?? '' }), setTab('mapa'));
   const toEscalera = (s: CatEstandar) => (setSubject(s.asignatura), setLine(semanticLineOf(s)), setTab('escalera'));
   const downloadExcel = () => {
@@ -133,17 +135,17 @@ function Malla({
   const stds = index.std;
   const columns = useMemo(() => mallaColumns(index.cat, subject, all), [index, subject, all]);
   const tests = useMemo(() => all.filter((p) => p.asignatura === subject), [all, subject]);
-  const [scope, setScope] = useState('');
+  const [scope, setScope] = useRecordado('material/Trayectorias.scope', '');
   const scoped = tests.find((p) => p.id === scope) ?? null;
   const cols = useMemo(() => scopeColumns(columns, scoped), [columns, scoped]);
   const target = scoped ?? tests[0] ?? null;
   const lines = useMemo(() => [...new Set(columns.flatMap((c) => c.oas.map((o) => oaSemanticLine(o, stds, subject))).filter(Boolean))], [columns, stds, subject]);
-  const [line, setLine] = useState('');
-  const [stdId, setStd] = useState('');
-  const [q, setQ] = useState('');
-  const [arrows, setArrows] = useState(true);
-  const [gaps, setGaps] = useState(false);
-  const [pinnedId, setPinnedId] = useState('');
+  const [line, setLine] = useRecordado('material/Trayectorias.line141', '');
+  const [stdId, setStd] = useRecordado('material/Trayectorias.stdId', '');
+  const [q, setQ] = useRecordado('material/Trayectorias.q', '');
+  const [arrows, setArrows] = useRecordado('material/Trayectorias.arrows', true);
+  const [gaps, setGaps] = useRecordado('material/Trayectorias.gaps', false);
+  const [pinnedId, setPinnedId] = useRecordado('material/Trayectorias.pinnedId', '');
   const [hoveredId, setHoveredId] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const mallaRef = useRef<HTMLDivElement>(null);
@@ -669,10 +671,10 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
   const copy = useCopy();
   const tests = all.filter((p) => p.asignatura === subject);
   const prueba = tests.find((p) => p.id === goal.prueba) ?? tests[0]!;
-  const [alcance, setAlcance] = useState<Alcance>('completo');
-  const [eje, setEje] = useState('');
-  const [nivel, setNivel] = useState<'' | NivelMinimo>('');
-  const [gaps, setGaps] = useState(false);
+  const [alcance, setAlcance] = useRecordado<Alcance>('material/Trayectorias.alcance', 'completo');
+  const [eje, setEje] = useRecordado('material/Trayectorias.eje', '');
+  const [nivel, setNivel] = useRecordado<'' | NivelMinimo>('material/Trayectorias.nivel', '');
+  const [gaps, setGaps] = useRecordado('material/Trayectorias.gaps675', false);
   const [pinned, setPinned] = useState<MapSel>(() => ({ kind: 'std', id: goal.std }));
   const [hovered, setHovered] = useState<MapSel | null>(null);
 
@@ -1076,7 +1078,7 @@ function CutBar({ p, index, onSelect }: { p: Prueba; index: CatalogIndex; onSele
 
 function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setLine, onMapa }: Shared & { line: string; setLine: (l: string) => void; onMapa: (p: Prueba, s?: CatEstandar) => void }) {
   const copy = useCopy();
-  const [lente, setLente] = useState<Lente>('adecuado');
+  const [lente, setLente] = useRecordado<Lente>('material/Trayectorias.lente', 'adecuado');
   const [reading, setReading] = useState('');
   const { columns, rows } = useMemo(() => longitudinalLadder(all, subject), [all, subject]);
   const row = rows.find((r) => r.line === line) ?? rows[0];
@@ -1261,8 +1263,8 @@ function SubirNivel({ index, all, perOa, subject, setSubject, subjects, goal, se
   const copy = useCopy();
   const tests = all.filter((p) => p.asignatura === subject);
   const prueba = tests.find((p) => p.id === goal.prueba) ?? tests[0]!;
-  const [salto, setSalto] = useState<Salto>('ele-ade');
-  const [eje, setEje] = useState('');
+  const [salto, setSalto] = useRecordado<Salto>('material/Trayectorias.salto', 'ele-ade');
+  const [eje, setEje] = useRecordado('material/Trayectorias.eje1265', '');
   const res = levelJump(index.cat, prueba, index.oasDeEstandar, salto, perOa);
   const items = res.items.filter((it) => !eje || it.std.eje === eje);
   const ejes = [...new Set(prueba.standards.map((s) => s.eje))];

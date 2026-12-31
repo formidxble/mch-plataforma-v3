@@ -18,7 +18,7 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
-import { EventBubble } from './HoyUtp';
+import { EventBubble } from './EventBubble';
 import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
 import './semana.css';

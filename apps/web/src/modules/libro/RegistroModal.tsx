@@ -5,7 +5,7 @@
  * Lo abren el botón amarillo del menú lateral, «Nuevo registro» de cada página y el «Registro rápido».
  */
 import { Flag, Lock, Paperclip, Plus, Trash2, Users, X } from 'lucide-react';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addDays, todayIso } from '../../lib/dates';
 import { areaLabel } from '../../lib/eventForm';
 import {
@@ -14,12 +14,14 @@ import {
   areasDe,
   coincideEstudiante,
   confidencialidad,
+  EXTERNOS,
   faltantes,
   nombreLista,
   notaAsistencia,
   opsAsistencia,
   opsEditarEvento,
   opsNuevoEvento,
+  RAPIDOS,
   seguimientoEv,
   TIPO,
   tipoDeEvento,
@@ -35,6 +37,7 @@ import { estaActivo } from '../../lib/pasoCurso';
 import { onPrimaryAction } from '../../lib/primaryAction';
 import { displayName } from '../../lib/session';
 import { newId, type Rec } from '../../lib/sync';
+import { onLogout } from '../../lib/vista';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Modal } from '../../ui/kit';
 
@@ -76,17 +79,38 @@ export function LibroProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Lo escrito y no guardado, por persona y contexto. Solo en memoria: se pierde al cerrar sesión o recargar. */
+interface Borrador {
+  tipoId: TipoId;
+  date: string;
+  ids: string[];
+  values: Record<string, string>;
+  acuerdos: AcuerdoBorrador[];
+  sensible: boolean | null;
+  nivel: 'area' | 'restricted';
+  shared: string[];
+  seguimiento: boolean;
+}
+const BORRADORES = new Map<string, Borrador>();
+onLogout(() => BORRADORES.clear());
+
 const GRUPOS = ['Entrevistas', 'Anotaciones', 'Asistencia', 'Salud', 'Convivencia', 'Seguimiento'] as const;
 
 function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onClose }: NuevoOpts & { registro?: Rec; onClose: () => void }) {
   const { user, sync, run, call, toast } = useApp();
   const editando = !!registro;
   const disponibles = useMemo(() => tiposDisponibles(user), [user]);
-  const inicial = (registro ? tipoDeEvento(registro) : null) ?? (tipoInicial && disponibles.some((t) => t.id === tipoInicial) ? tipoInicial : disponibles[0]?.id) ?? 'observacion';
+  // Cada estudiante o curso tiene su borrador: lo escrito sobre uno nunca aparece al abrir otro.
+  const claveBorrador = registro ? `editar:${registro.id}` : `nuevo:${(studentIds ?? []).join('+') || courseId || 'general'}`;
+  const [previo, setPrevio] = useState(() => {
+    const b = BORRADORES.get(claveBorrador);
+    return b && (!tipoInicial || b.tipoId === tipoInicial) ? b : undefined;
+  });
+  const inicial = previo?.tipoId ?? (registro ? tipoDeEvento(registro) : null) ?? (tipoInicial && disponibles.some((t) => t.id === tipoInicial) ? tipoInicial : disponibles[0]?.id) ?? 'observacion';
   const [tipoId, setTipoId] = useState<TipoId>(inicial);
-  const [date, setDate] = useState(str(registro?.date) || todayIso());
-  const [ids, setIds] = useState<string[]>(registro ? [str(registro.student_id)] : (studentIds ?? []));
-  const [values, setValues] = useState<Record<string, string>>(() => (registro ? { ...valoresDe(registro, TIPO[inicial]), falta: str((registro.details as Record<string, unknown> | undefined)?.falta) } : {}));
+  const [date, setDate] = useState(previo?.date ?? (str(registro?.date) || todayIso()));
+  const [ids, setIds] = useState<string[]>(previo?.ids ?? (registro ? [str(registro.student_id)] : (studentIds ?? [])));
+  const [values, setValues] = useState<Record<string, string>>(() => previo?.values ?? (registro ? { ...valoresDe(registro, TIPO[inicial]), falta: str((registro.details as Record<string, unknown> | undefined)?.falta) } : {}));
   const conf0 = useTables(['libro_config']);
   // La falta se elige del reglamento (Configuración → Faltas y plazos). Sin listado, el campo no aparece.
   const t: TipoDef = useMemo(() => {
@@ -96,17 +120,18 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
     if (values.falta && !textos.includes(values.falta)) textos.unshift(values.falta);
     return textos.length ? { ...base, campos: [{ key: 'falta', label: 'Falta del reglamento', type: 'select', target: 'details', options: textos.map((x) => ({ value: x, label: x })) }, ...base.campos] } : base;
   }, [tipoId, conf0.data.libro_config, values.falta]);
-  const [acuerdos, setAcuerdos] = useState<AcuerdoBorrador[]>([]);
-  const [sensible, setSensible] = useState<boolean | null>(registro ? str(registro.confidentiality) !== 'normal' && str(registro.confidentiality) !== '' : null);
-  const [nivel, setNivel] = useState<'area' | 'restricted'>(registro && registro.confidentiality === 'restricted' ? 'restricted' : 'area');
-  const [shared, setShared] = useState<string[]>(Array.isArray(registro?.shared_with) ? (registro.shared_with as string[]) : []);
+  const [acuerdos, setAcuerdos] = useState<AcuerdoBorrador[]>(previo?.acuerdos ?? []);
+  const [sensible, setSensible] = useState<boolean | null>(previo ? previo.sensible : registro ? str(registro.confidentiality) !== 'normal' && str(registro.confidentiality) !== '' : null);
+  const [nivel, setNivel] = useState<'area' | 'restricted'>(previo ? previo.nivel : registro && registro.confidentiality === 'restricted' ? 'restricted' : 'area');
+  const [shared, setShared] = useState<string[]>(previo ? previo.shared : Array.isArray(registro?.shared_with) ? (registro.shared_with as string[]) : []);
   const [areaSel, setArea] = useState(str(registro?.area));
   const [busca, setBusca] = useState('');
   const [cursoMasivo, setCursoMasivo] = useState(courseId ?? '');
-  const [seguimiento, setSeguimiento] = useState(registro ? seguimientoEv(registro) : false);
+  const [seguimiento, setSeguimiento] = useState(previo ? previo.seguimiento : registro ? seguimientoEv(registro) : false);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [errores, setErrores] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [abierto, setAbierto] = useState(sensible === true || shared.length > 0);
 
   const studentsT = useTables(['students']);
   const core = useTables(['courses', 'users']);
@@ -155,12 +180,53 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
     if (ids.length + del.length > max) return window.alert(`El curso supera el máximo de ${max}. Selecciona a los estudiantes individualmente.`);
     setIds((l) => [...l, ...del.map((x) => x.id)]);
   };
+  // Al cerrar sin guardar queda el borrador; se recupera al volver a abrir la ventana para la misma persona.
+  const tocado = useRef(!!previo);
+  const cerrado = useRef(false);
+  const descartar = () => {
+    cerrado.current = true;
+    BORRADORES.delete(claveBorrador);
+  };
+  const primera = useRef(true);
+  useEffect(() => {
+    if (primera.current) {
+      primera.current = false;
+      return;
+    }
+    tocado.current = true;
+  }, [values, acuerdos, sensible, nivel, shared, seguimiento, date]);
+  const hayTexto = Object.values(values).some((v) => v.trim()) || acuerdos.some((a) => a.texto.trim());
+  useEffect(() => {
+    if (cerrado.current || !tocado.current) return;
+    if (hayTexto) BORRADORES.set(claveBorrador, { tipoId, date, ids, values, acuerdos, sensible, nivel, shared, seguimiento });
+    else BORRADORES.delete(claveBorrador);
+  });
+  const vaciar = () => {
+    BORRADORES.delete(claveBorrador);
+    setPrevio(undefined);
+    setValues(registro ? valoresDe(registro, TIPO[inicial]) : {});
+    setAcuerdos([]);
+    setIds(registro ? [str(registro.student_id)] : (studentIds ?? []));
+    setDate(str(registro?.date) || todayIso());
+    setSensible(null);
+    setShared([]);
+    setErrores([]);
+  };
+  const quitar = (x: Rec) => {
+    if (ids.length === 1 && hayTexto && window.confirm(`¿Borrar también lo escrito sobre ${nombreLista(x)}? Si va a elegir a otra persona, lo recomendable es partir con el texto vacío.`)) {
+      setValues({});
+      setAcuerdos([]);
+    }
+    setIds((l) => l.filter((y) => y !== x.id));
+  };
   const setVal = (k: string, v: string) => setValues((x) => ({ ...x, [k]: v }));
 
   const guardar = async () => {
     const faltan = faltantes(t, values);
     if (archivoGrande) faltan.push('archivo');
     setErrores(faltan);
+    if (t.acuerdos) acuerdos.forEach((a, i) => !a.texto.trim() && (a.plazo || EXTERNOS[a.responsableId] || (a.responsableId && a.responsableId !== user.id)) && faltan.push(`acuerdo${i}`));
+    setErrores([...faltan]);
     if (faltan.length || !ids.length || ids.length > max) return;
     const adjunto = !!archivo && conAdjunto;
     const dest = elegidos.map((x) => ({ id: x.id, courseId: str(x.course_id) }));
@@ -170,6 +236,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
       if (t.destino === 'asistencia') {
         ops = opsAsistencia(att.data.attendance ?? [], date, dest, t.st!, notaAsistencia(t, values));
         if (!ops.length) {
+          descartar();
           onClose();
           return;
         }
@@ -180,6 +247,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
       }
       const ok = await run(() => sync.mutate(ops), editando ? 'Registro actualizado.' : dest.length > 1 ? `${dest.length} registros guardados.` : 'Registro guardado.');
       if (!ok) return;
+      descartar();
       if (adjunto && archivo) {
         // Un adjunto por registro (cada estudiante puede estar en otro curso): el archivo va a Drive y la
         // planilla solo guarda su id.
@@ -202,11 +270,38 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
     }
   };
 
+  const frecuentes = RAPIDOS.map((id) => disponibles.find((x) => x.id === id)).filter((x): x is TipoDef => !!x);
+  const plegado = [adjuntosPrevios.length || archivo ? 'con archivo' : '', seguimiento && conSeguimiento ? 'para seguimiento' : ''].filter(Boolean);
+  const audiencia =
+    t.destino !== 'evento'
+      ? 'Lo ve el equipo del curso.'
+      : conf.value === 'restricted'
+        ? `Solo lo verán usted${shared.length ? `, ${shared.map((id) => responsables.get(id) ?? 'una persona elegida').join(', ')}` : ''} y el equipo de protocolos.`
+        : conf.value === 'area'
+          ? `Solo lo verán usted, el área ${areaLabel(area)} y el equipo de protocolos.`
+          : 'Lo verán las personas con acceso a la ficha del estudiante.';
   const err = (k: string) => (errores.includes(k) ? <small className="error-text">{k === 'fecha_termino' ? 'Debe ser posterior al inicio' : k === 'archivo' ? 'El archivo supera los 10 MB' : 'Obligatorio'}</small> : null);
 
   return (
     <Modal title={editando ? `Editar: ${t.label}` : 'Nuevo registro'} onClose={onClose}>
       <div className="reg-form">
+        {previo ? (
+          <p className="reg-borrador" role="status">
+            Se recuperó lo que había escrito y no guardó.
+            <button type="button" className="lnk" onClick={vaciar}>
+              Empezar de nuevo
+            </button>
+          </p>
+        ) : null}
+        {!editando && frecuentes.length > 1 ? (
+          <div className="reg-tipos" role="group" aria-label="Tipos frecuentes">
+            {frecuentes.map((x) => (
+              <button key={x.id} type="button" aria-pressed={x.id === tipoId} onClick={() => cambiarTipo(x.id)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <label className="reg-fld half">
           <span>Tipo</span>
           <select aria-label="Tipo" value={tipoId} disabled={editando} onChange={(e) => cambiarTipo(e.target.value as TipoId)}>
@@ -237,7 +332,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
               <span key={x.id} className="reg-chip">
                 {nombreLista(x)} <small>{courseName.get(str(x.course_id))}</small>
                 {!editando ? (
-                  <button type="button" onClick={() => setIds((l) => l.filter((y) => y !== x.id))} aria-label={`Quitar a ${nombreLista(x)}`}>
+                  <button type="button" onClick={() => quitar(x)} aria-label={`Quitar a ${nombreLista(x)}`}>
                     <X size={13} aria-hidden="true" />
                   </button>
                 ) : null}
@@ -319,12 +414,20 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
                       {personName(u)}
                     </option>
                   ))}
-                  {!responsables.has(a.responsableId) ? <option value={a.responsableId}>{displayName(user)}</option> : null}
+                  <optgroup label="Participantes externos">
+                    {Object.entries(EXTERNOS).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {!responsables.has(a.responsableId) && !EXTERNOS[a.responsableId] ? <option value={a.responsableId}>{displayName(user)}</option> : null}
                 </select>
                 <input type="date" aria-label="Plazo" value={a.plazo} onChange={(e) => setAcuerdos((l) => l.map((x, j) => (j === i ? { ...x, plazo: e.target.value } : x)))} />
                 <button type="button" className="icon" aria-label="Quitar acuerdo" onClick={() => setAcuerdos((l) => l.filter((_, j) => j !== i))}>
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
+                {errores.includes(`acuerdo${i}`) ? <small className="error-text" style={{ gridColumn: '1 / -1' }}>Escriba el acuerdo o quite la fila.</small> : null}
                 <div className="row wrap" style={{ gridColumn: '1 / -1' }}>
                   {[7, 14, 30].map((dias) => <button type="button" key={dias} disabled={!date} className="ghost small" onClick={() => setAcuerdos((prev) => prev.map((x, j) => j === i ? { ...x, plazo: addDays(date, dias) } : x))}>+{dias} días</button>)}
                 </div>
@@ -336,6 +439,12 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
           </div>
         ) : null}
 
+        {t.destino === 'evento' ? (
+          <details className="reg-opciones" open={abierto || errores.includes('archivo')} onToggle={(e) => setAbierto(e.currentTarget.open)}>
+            <summary>
+              Archivo, seguimiento y privacidad
+              <small className="muted">{[...plegado, conf.value === 'normal' ? '' : 'sensible'].filter(Boolean).join(' · ') || 'sin cambios'}</small>
+            </summary>
         {conAdjunto || conSeguimiento ? (
           <div className="reg-fld reg-marcas">
             {conAdjunto ? (
@@ -374,7 +483,6 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
           </div>
         ) : null}
 
-        {t.destino === 'evento' ? (
           <div className="reg-fld">
             <label className="reg-check">
               <input type="checkbox" checked={conf.value !== 'normal'} disabled={conf.locked} onChange={(e) => setSensible(e.target.checked)} />
@@ -429,9 +537,14 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
               </div>
             ) : null}
           </div>
+          </details>
         ) : (
           <p className="muted small reg-full">Se guarda en la asistencia del día de cada estudiante.</p>
         )}
+
+        <p className="reg-audiencia">
+          <Lock size={13} aria-hidden="true" /> {audiencia}
+        </p>
 
         <div className="reg-foot">
           <button type="button" className="ghost" onClick={onClose}>

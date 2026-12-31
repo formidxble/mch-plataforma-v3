@@ -1,11 +1,12 @@
 /** Riesgos del curso: `/libro/riesgos` (todos los cursos), `/curso/<id>/<año>` e `/imprimir/<id|todos>/<año>`. */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { AMBITO, fichaRiesgos, NIVEL, nivelGeneral, resumenRiesgos, riesgosDe, type Ambito } from '../../../../lib/libroRiesgos';
 import { fechaCorta } from '../../../../lib/libroRegistro';
 import { estudiantesDe, filasCurso, filasDe } from '../../../../lib/libroTraspaso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp } from '../../../../ui/context';
-import { PrintDoc } from '../../../gestion/PrintDoc';
+import { PrintDoc } from '../../../../ui/PrintDoc';
+import { useRecordado } from '../../../../ui/recordar';
 import { Badge, Empty, Page, Status } from '../../ui';
 import { useDetalle, useFichas } from '../traspaso/datos';
 import { Leer, RiesgosCurso } from './Curso';
@@ -17,11 +18,11 @@ export default function Riesgos({ path }: { path: string }) {
   const { info } = useApp();
   const [, , , vista = '', id = '', extra = ''] = path.split('/').map(decodeURIComponent);
   const anios = [info.activeYear, ...(info.archivedYears ?? [])];
-  const [elegido, setElegido] = useState(info.activeYear);
+  const [elegido, setElegido] = useRecordado('riesgos.elegido', info.activeYear);
   const year = vista && anios.includes(Number(extra)) ? Number(extra) : elegido;
   const t = useFichas(year);
   const det = useDetalle(year);
-  const [solo, setSolo] = useState('');
+  const [solo, setSolo] = useRecordado('riesgos.solo', '');
   const todas = useMemo(() => filasDe(t.rows, fichaRiesgos(year)), [t.rows, year]);
   const acuerdos = useMemo(() => byId(det.agreements), [det.agreements]);
   const course = t.todos.find((c) => c.id === id);

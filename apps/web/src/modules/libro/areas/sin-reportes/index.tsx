@@ -1,6 +1,6 @@
 /** Cursos sin reportes: estudiantes sin registros o sin entrevistas en un período, y resumen comparado de los cursos. */
 import { FileSpreadsheet } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import { estudiantesDelCurso } from '../../../../lib/libroConsejo';
@@ -9,6 +9,7 @@ import { COLUMNAS, periodos, resumenCursos, sinReportes, type Falta } from '../.
 import { buildXlsx } from '../../../../lib/xlsx';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Page, Status } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import { Anios } from '../reuniones';
 import { useBase } from '../reuniones/datos';
 import { Seg } from '../reuniones/piezas';
@@ -16,14 +17,14 @@ import { Seg } from '../reuniones/piezas';
 export default function SinReportes({ path: _path }: { path: string }) {
   const { info } = useApp();
   const base = useBase();
-  const [year, setYear] = useState(info.activeYear);
+  const [year, setYear] = useRecordado('sin-reportes.year', info.activeYear);
   const t = useTables(['student_events', 'attendance', 'plans', 'course_events'], { year });
-  const [vista, setVista] = useState<'falta' | 'resumen'>('falta');
-  const [falta, setFalta] = useState<Falta>('registros');
+  const [vista, setVista] = useRecordado<'falta' | 'resumen'>('sin-reportes.vista', 'falta');
+  const [falta, setFalta] = useRecordado<Falta>('sin-reportes.falta', 'registros');
   const lista = periodos(year, todayIso());
-  const [pid, setPid] = useState('anio');
+  const [pid, setPid] = useRecordado('sin-reportes.pid', 'anio');
   const p = lista.find((x) => x.id === pid)!.p;
-  const [q, setQ] = useState('');
+  const [q, setQ] = useRecordado('sin-reportes.q', '');
   const cursos = base.courses.filter((c) => c.status !== 'inactivo');
   // Cada estudiante, en el curso que tenía ese año.
   const students = useMemo(() => cursos.flatMap((c) => estudiantesDelCurso(base.students, c.id, year, info.activeYear).map((s) => ({ ...s, course_id: c.id }))), [base.students, base.courses, year, info.activeYear]);

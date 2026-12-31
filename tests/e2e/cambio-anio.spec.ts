@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { copyAudit } from '../unit/simulator';
 import { FOLDERS, type Backend } from './backend';
-import { expect, goTo, test } from './fixtures';
+import { abrirPestana, expect, goTo, test } from './fixtures';
 
 const DOMINGO = Date.UTC(2026, 11, 27, 14, 0, 0); // 11:00 en Chile
 test.use({ simulador: { now: DOMINGO, separate: true } });
@@ -117,7 +117,7 @@ test('ensayo completo: cierre con falla en API_LIBRO, reanudar, 2026 consultable
   await page.goto('/#/estudiantes/stu_1');
   await expect(page.getByText('Sin registros este año.')).toBeVisible();
   await expect(page.getByText('2° Básico A').first()).toBeVisible();
-  await page.getByRole('tab', { name: 'Años anteriores' }).click();
+  await abrirPestana(page, 'Años anteriores');
   await page.getByRole('button', { name: '2026', exact: true }).click();
   await expect(page.getByText('1° Básico A · año 2026, solo para consulta')).toBeVisible();
   await expect(page.getByText('Ayudó a ordenar la biblioteca.')).toBeVisible();
@@ -144,14 +144,14 @@ test('en 2027 se registra en el libro nuevo y el docente solo ve 2026 de los cur
 
   await login('docente');
   await page.goto('/#/estudiantes/stu_3');
-  await page.getByRole('tab', { name: 'Años anteriores' }).click();
+  await abrirPestana(page, 'Años anteriores');
   await page.getByRole('button', { name: '2026', exact: true }).click();
   await expect(page.getByText('Se muestra lo registrado en los cursos que usted tenía asignados en 2026.')).toBeVisible();
   await expect(page.getByText('Expuso muy bien su proyecto.')).toHaveCount(0);
 
   // Asistencia, notas y registros con el año vacío.
   for (const t of ['Asistencia', 'Notas', 'Documentos']) {
-    await page.getByRole('tab', { name: t }).click();
+    await abrirPestana(page, t);
     await expect(page.getByRole('alert')).toHaveCount(0);
   }
   await page.getByRole('main').getByRole('button', { name: 'Nuevo registro' }).click();

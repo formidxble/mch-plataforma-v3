@@ -1,5 +1,5 @@
 /** PIE y planes: editor, aprobación, avance de un responsable, vista por curso, reserva por área y documentos con versiones. */
-import { expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test, todayParts } from './fixtures';
 
 const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 
@@ -60,7 +60,7 @@ test.describe('PIE y planes', () => {
     backend.seed('DB_LIBRO', 'evidences', [{ id: 'ev_pie', scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', confidentiality: 'area', kind: 'informe', title: 'Informe oculto', uploaded_by: 'usr_pie', drive_id: 'x', date: today }]);
     await login('docente');
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Apoyos' }).click();
+    await abrirPestana(page, 'Apoyos');
     await expect(page.getByText('Plan reservado · Equipo PIE')).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Abrir' }).click();
@@ -75,7 +75,7 @@ test.describe('PIE y planes', () => {
     await expect(page.getByText('Plan guardado.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'plans').find((p) => p.id === 'pln_mio')).toMatchObject({ actions: [{ estado: 'en_proceso', bitacora: [{ texto: 'Se inició la lectura guiada.' }] }], evaluation: [{ valores: { usr_docente: 4 } }], author_id: 'usr_pie' });
 
-    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await abrirPestana(page, 'Documentos');
     await expect(page.getByText(/Hay 1 documento reservado de Equipo PIE/)).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
   });
@@ -89,7 +89,7 @@ test.describe('PIE y planes', () => {
     });
     await login('utp');
     await page.goto('/#/estudiantes/stu_2');
-    await page.getByRole('tab', { name: 'Apoyos' }).click();
+    await abrirPestana(page, 'Apoyos');
     await page.getByRole('button', { name: 'Nuevo plan' }).click();
     await page.getByLabel('Tipo de plan').selectOption('dec67');
     await page.getByRole('button', { name: 'Traer notas y asistencia del estudiante' }).click();
@@ -107,7 +107,7 @@ test.describe('PIE y planes', () => {
   test('documentos: subir con tipo y vencimiento, vista previa, versión nueva y eliminar', async ({ page, login, backend }) => {
     await login('pie');
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await abrirPestana(page, 'Documentos');
     await page.getByRole('button', { name: 'Subir documento' }).click();
     const d = page.getByRole('dialog', { name: 'Subir documento' });
     await d.getByLabel(/Archivo/).setInputFiles(PDF('informe.pdf'));

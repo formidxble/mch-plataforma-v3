@@ -2,7 +2,7 @@
  * Lectura de Actividades por fecha: cada día usa el libro de SU año y lo que tiene fecha se suma entre libros
  * (reglas en `lib/anios.ts`). Reemplaza a `useTables` en toda pantalla que mire días, semanas o meses.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { bookPlan, isClosedYear, isDay, isMerged, mergeYears, weekRows, yearOf, yearsFor } from '../lib/anios';
 import { ApiError } from '../lib/api';
 import { mondayOf } from '../lib/dates';
@@ -50,11 +50,12 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
     return { years: y, plan: p, planKey: [...p.keys()].join(',') };
   }, [tablesKey, datesKey, active, archivedKey]);
 
-  const watchEntries = useMemo(() => [...plan.entries()].map(([year, ts]) => ({ year, tables: ts })), [plan]);
-  const tablesVersion = useSyncExternalStore(
-    useCallback((cb) => (enabled ? sync.subscribeBookTables(watchEntries, cb) : () => {}), [sync, enabled, watchEntries]),
-    useCallback(() => (enabled ? sync.getBookTablesVersion(watchEntries) : ''), [sync, enabled, watchEntries]),
+  const otherEntries = useMemo(() => [...plan.entries()].filter(([y]) => y !== active).map(([year, ts]) => ({ year, tables: ts })), [plan, active]);
+  const otherVersion = useSyncExternalStore(
+    useCallback((cb) => (enabled && otherEntries.length ? sync.subscribeBookTables(otherEntries, cb) : () => {}), [sync, enabled, otherEntries]),
+    useCallback(() => (enabled && otherEntries.length ? sync.getBookTablesVersion(otherEntries) : ''), [sync, enabled, otherEntries]),
   );
+  const lastVisLoad = useRef(0);
 
   /** Trae los libros que no son el activo. Los cerrados no cambian: basta una vez por sesión. */
   const loadOthers = useCallback(
@@ -79,7 +80,13 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
   useEffect(() => {
     if (!enabled) return;
     void loadOthers();
-    const onVisible = () => document.visibilityState === 'visible' && void loadOthers();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastVisLoad.current < 15_000) return;
+      lastVisLoad.current = now;
+      void loadOthers();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [enabled, loadOthers]);
@@ -112,9 +119,9 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
       ready: years.every((y) => ['ok', 'none'].includes(status(y))),
       missing: others.filter((y) => status(y) === 'error'),
     };
-    // `tablesVersion` cambia solo cuando cambia alguna tabla suscrita.
+    // `g.data` cambia cuando muta el año activo; `otherVersion` cuando muta algún otro año.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tablesVersion, sync, enabled, active, tablesKey, datesKey, planKey, failed, g.error]);
+  }, [g.data, otherVersion, sync, enabled, active, tablesKey, datesKey, planKey, failed, g.error]);
 
   const { refresh: refreshActive } = g;
   const refresh = useCallback(async () => {

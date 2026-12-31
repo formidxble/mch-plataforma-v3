@@ -8,12 +8,14 @@ import { cicloSummary, coverageRows, privacyCheck } from '../../lib/coberturaOa'
 import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
 import { openPlanificadorWith } from './planTarget';
 import { AportarMaterial, type ContextoAporte } from './AportarMaterial';
-import { useCatalog } from './useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
+import './trayectorias.css';
 
 const CICLOS_COV = ['1° Ciclo', '2° Ciclo', 'Enseñanza Media'];
 const fmtN = (n: number) => n.toLocaleString('es-CL');
@@ -25,7 +27,7 @@ const PAGE = 120;
 export function Cobertura() {
   const { user, info } = useApp();
   const [aporte, setAporte] = useState<ContextoAporte | null>(null);
-  const [vista, setVista] = useState<'material' | 'ensenado'>('material');
+  const [vista, setVista] = useRecordado<'material' | 'ensenado'>('material/Cobertura.vista', 'material');
   const planifica = can(user, 'material.plan_edit');
   const t = useTables(['materials']);
   const { index, error } = useCatalog();
@@ -47,14 +49,14 @@ export function Cobertura() {
     }
     return new Map([...count.entries()].map(([k, c]) => [k, [...c.entries()].sort((a, b) => b[1] - a[1])[0]![0]]));
   }, [materials]);
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [asignatura, setAsignatura] = useState('');
-  const [onlyGaps, setOnlyGaps] = useState(true);
-  const [porBrecha, setPorBrecha] = useState(false);
-  const [unidadAbierta, setUnidadAbierta] = useState('');
-  const [detalle, setDetalle] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [ciclo, setCiclo] = useRecordado('material/Cobertura.ciclo', '');
+  const [curso, setCurso] = useRecordado('material/Cobertura.curso', '');
+  const [asignatura, setAsignatura] = useRecordado('material/Cobertura.asignatura', '');
+  const [onlyGaps, setOnlyGaps] = useRecordado('material/Cobertura.onlyGaps', true);
+  const [porBrecha, setPorBrecha] = useRecordado('material/Cobertura.porBrecha', false);
+  const [unidadAbierta, setUnidadAbierta] = useRecordado('material/Cobertura.unidadAbierta', '');
+  const [detalle, setDetalle] = useRecordado('material/Cobertura.detalle', false);
+  const [limit, setLimit] = useRecordado('material/Cobertura.limit', PAGE);
   const cursos = cat ? cat.cursos.filter((c) => rows.some((r) => r.curso === c.id && (!ciclo || r.ciclo === ciclo))) : [];
   const opciones = [...new Set(rows.filter((r) => (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso)).map((r) => r.asignatura))];
   const filtradas = rows.filter((r) => (!asignatura || asignatura === r.asignatura) && (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso) && (!onlyGaps || r.covered < r.oas.length));

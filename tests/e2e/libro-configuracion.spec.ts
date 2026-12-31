@@ -1,5 +1,5 @@
 /** Plantillas y configuración del Libro: plantillas de cartas, firmantes, normativas y variables. */
-import { expect, test } from './fixtures';
+import { abrirPestana, expect, test } from './fixtures';
 
 test.describe('plantillas y configuración', () => {
   test('firmante por curso, normativa y plantilla propia llegan a la carta', async ({ page, login, backend }) => {
@@ -53,7 +53,7 @@ test.describe('plantillas y configuración', () => {
     await expect(page.getByText('Variables guardadas.')).toBeVisible();
     expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ id: 'lcf_variables', asistencia_minima: 87.5, tipos_documento: [{ label: 'Informe social' }] });
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await abrirPestana(page, 'Documentos');
     await page.getByRole('button', { name: 'Subir documento' }).click();
     await expect(page.getByLabel('Tipo de documento').getByRole('option', { name: 'Informe social' })).toHaveCount(1);
   });

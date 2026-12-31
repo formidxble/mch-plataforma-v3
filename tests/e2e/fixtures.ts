@@ -76,7 +76,7 @@ const APP_OF: Record<string, string> = {
   'Datos y nóminas': 'Actividades',
   'Revisión de datos': 'Actividades',
   Espacios: 'Actividades',
-  'Inicio y pendientes': 'Libro de Clases',
+  'Seguimiento del Libro': 'Libro de Clases',
   Horarios: 'Actividades',
   'Actividades permanentes': 'Actividades',
   'Mi día': 'Actividades',
@@ -168,7 +168,7 @@ export async function goTo(page: Page, seccion: string) {
 }
 
 /** Nombres del menú corto del docente para secciones que en el menú completo se llaman de otra forma. */
-const CORTO: Record<string, string> = { 'Inicio y pendientes': 'Inicio del Libro', Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Todos los ciclos': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
+const CORTO: Record<string, string> = { Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Todos los ciclos': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
 
 /** El menú corto del docente guarda el resto de las secciones en «Más». Devuelve el nombre con que aparece la sección. */
 export async function abrirMas(page: Page, label: string): Promise<string> {
@@ -178,4 +178,13 @@ export async function abrirMas(page: Page, label: string): Promise<string> {
   const corto = CORTO[label] ?? label;
   if ((await mas.getAttribute('aria-expanded')) === 'false' && !(await nav.getByRole('link', { name: corto, exact: true }).count())) await mas.click();
   return corto;
+}
+
+/** Abre una pestaña de la ficha del curso o del estudiante: a la vista o dentro de «Más». */
+export async function abrirPestana(page: Page, nombre: string): Promise<void> {
+  const lista = page.getByRole('tablist', { name: /^Secciones (de la ficha|del curso)$/ });
+  await expect(lista).toBeVisible();
+  const tab = lista.getByRole('tab', { name: nombre, exact: true });
+  if (!(await tab.count())) await lista.getByRole('button', { name: 'Más' }).click();
+  await tab.click();
 }

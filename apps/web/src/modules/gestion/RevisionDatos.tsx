@@ -12,6 +12,7 @@ import { useSelectedDay } from '../../lib/vista';
 import { str, useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
+import { useRecordado } from '../../ui/recordar';
 import { AbsenceEditor } from './Ausencia';
 import { DATOS_TAB_KEY, REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
 import './tramites.css';
@@ -41,13 +42,13 @@ export function RevisionDatos() {
   const r = useFindings();
   const [ignored, setIgnored] = useState(readIgnored);
   const [showIgnored, setShowIgnored] = useState(false);
-  const [sev, setSev] = useState<Severity | null>(null);
+  const [sev, setSev] = useRecordado<Severity | null>('gestion/RevisionDatos.sev', null);
   const [group, setGroup] = useState<Group | null>(() => {
     const g = sessionStorage.getItem(REVIEW_GROUP_KEY);
     sessionStorage.removeItem(REVIEW_GROUP_KEY);
     return GROUPS.includes(g as Group) ? (g as Group) : null;
   });
-  const [limit, setLimit] = useState(60);
+  const [limit, setLimit] = useRecordado('gestion/RevisionDatos.limit', 60);
   const [absence, setAbsence] = useState<Rec | null>(null);
 
   const all = useMemo(() => sortFindings(r.findings), [r.findings]);

@@ -1,7 +1,7 @@
 /** Consejo de promoción (Decreto 67): cálculo, informe, resolución, cierre, acta y propuesta al paso de curso. */
 import type { Page } from '@playwright/test';
 import type { Backend } from './backend';
-import { expect, goTo, test } from './fixtures';
+import { abrirPestana, expect, goTo, test } from './fixtures';
 
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
@@ -68,7 +68,7 @@ test('UTP: de la lista al consejo cerrado, con acta, plan y resolución en la fi
   await sinDesborde(page);
 
   await page.goto('/#/estudiantes/stu_2');
-  await page.getByRole('tab', { name: 'Reuniones y consejo' }).click();
+  await abrirPestana(page, 'Reuniones y consejo');
   await expect(page.getByText('Repite curso')).toBeVisible();
 });
 
@@ -87,7 +87,7 @@ test('UTP marca directamente quién repite, sin consejo, y puede quitarlo', asyn
   await sinDesborde(page);
 
   await page.goto('/#/estudiantes/stu_2');
-  await page.getByRole('tab', { name: 'Reuniones y consejo' }).click();
+  await abrirPestana(page, 'Reuniones y consejo');
   await expect(page.getByText('Repite curso')).toBeVisible();
 
   await page.goto('/#/libro/consejo');

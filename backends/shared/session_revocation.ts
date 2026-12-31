@@ -90,7 +90,8 @@ export function makeMinSessionVer(
       }
       const json = payloadParts.map((col) => String(cell(col[r]))).join('');
       let ver = 0;
-      if (json) {
+      // Evita `JSON.parse()` cuando el usuario ni siquiera tiene `session_ver` en su payload.
+      if (json && json.includes('session_ver')) {
         try {
           const parsed = JSON.parse(json) as Record<string, unknown>;
           const n = Number(parsed.session_ver ?? 0);

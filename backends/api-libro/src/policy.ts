@@ -59,8 +59,8 @@ import { prepareWorkshop, workshopAuthorize, workshopVisible } from './workshop_
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import { roleAreas } from '../../shared/rbac';
-import type { AccessContext } from '../../shared/router';
-import type { HeadlessRecord, MutateOp, RecordFilter } from '../../shared/sheets_engine';
+import type { AccessContext, RouterConfig } from '../../shared/router';
+import type { HeadlessRecord, MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
 
 type Kinds = Record<string, { areas: string[]; defaultConfidentiality?: string; lockConfidentiality?: boolean }>;
 const STUDENT_KINDS = catalog.studentEvents.kinds as Kinds;
@@ -170,6 +170,34 @@ function canReadAgreement(u: SessionClaims, r: Record<string, unknown>, current?
   const event = current?.('student_events').get(eventId);
   return !!event && confidentialAccess(u, event) === 'full';
 }
+
+const PREFILTER_COURSE_TABLES = new Set(['student_events', 'course_events', 'attendance', 'grades', 'evaluations', 'results']);
+
+/** Pre-filtro sobre columnas índice antes de parsear el payload JSON de cada fila. */
+export function libroPreFilter(u: SessionClaims): PreFilter | undefined {
+  if (isAdmin(u) || u.courses.includes('*')) return undefined;
+  return (table, getCol) => {
+    if (!PREFILTER_COURSE_TABLES.has(table)) return true;
+    return inScope(u, str(getCol('course_id')));
+  };
+}
+
+/**
+ * Filtro de `sync` sin releer `student_events` completo cuando llegan `agreements`: usa los registros que ya trae la
+ * misma carga y pide por id solo los que falten (en un delta, o de un curso ajeno que `libroPreFilter` dejó fuera).
+ */
+export const libroSyncFilter: NonNullable<RouterConfig['syncFilter']> = (u, ctx) => {
+  const agreements = ctx.rawByTable.get('agreements');
+  if (!agreements) return libroRecordFilter(u, ctx.current);
+  const events = new Map(ctx.full ? ctx.rawByTable.get('student_events') : undefined);
+  const missing: string[] = [];
+  for (const r of agreements.values()) {
+    const eventId = str(r.event_id);
+    if (eventId && !events.has(eventId) && r.responsible_id !== u.sub && r.scope_type !== 'course' && (isAdmin(u) || inScope(u, courseOf(r)))) missing.push(eventId);
+  }
+  if (missing.length > 0) for (const [id, r] of ctx.currentByIds('student_events', missing)) events.set(id, r);
+  return libroRecordFilter(u, (t) => (t === 'student_events' ? events : ctx.current(t)));
+};
 
 export function libroRecordFilter(u: SessionClaims, current?: AccessContext['current']): RecordFilter {
   return (table, r) => {

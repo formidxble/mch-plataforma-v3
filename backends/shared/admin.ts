@@ -184,6 +184,7 @@ export function adminActions(served: string[], opts: AdminOptions): Record<strin
 function withCloseLock<T>(ctx: ActionContext, year: number, fn: () => T): T {
   const { props, lock, clock } = ctx.deps;
   lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
+    props.refresh?.();
     const running = closingInProgress(props, clock.now());
     if (running) throw new ApiError('RATE_LIMIT', `El cierre de ${running.year} ya está en curso en ${ctx.service}. Espere unos minutos y revise de nuevo.`, { closing: running });
     props.set(CLOSE_LOCK_PROP, `${year}|${clock.now()}`);

@@ -332,6 +332,21 @@ describe('precarga del ingreso', () => {
     await c.sync(['users'], { full: true });
     expect(pedidas).toHaveLength(2);
   });
+  it('queda guardada en el equipo y la copia anterior no la pisa', async () => {
+    const store = new MemoryStore();
+    const fila = (rev: number) => ({ unchanged: false, full: true, rev, changes: { users: { upserts: [{ id: 'usr_d', rev }], deletes: [] } } });
+    const api = { call: async () => ({ data: fila(9) }) } as unknown as ApiClient;
+    const nuevo = () => new SyncClient(api, store, () => 2027, 'usr_d');
+    nuevo().sembrar([{ tables: ['users'], data: fila(3) }]);
+    const c = nuevo();
+    const leyendo = c.warm(['users']);
+    c.sembrar([{ tables: ['users'], data: fila(4) }]);
+    await leyendo;
+    expect(c.select('users')).toMatchObject([{ rev: 4 }]);
+    const otra = nuevo();
+    await otra.warm(['users']);
+    expect(otra.select('users')).toMatchObject([{ rev: 4 }]);
+  });
   it('pasado el plazo se vuelve a pedir', async () => {
     let n = 0;
     const api = { call: async () => (n++, { data: { unchanged: true, full: false, rev: 4, changes: {} } }) } as unknown as ApiClient;

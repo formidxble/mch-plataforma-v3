@@ -14,10 +14,12 @@ import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextArea, TextInput } from '../../ui/kit';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
+import { useRecordado } from '../../ui/recordar';
+import './evaluaciones.css';
 import { MtField, MtHead, MtTabs, useCopy } from './bancoComun';
 import { OaPicker } from './CurriculoFields';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const ddmm = (d: unknown) => `${str(d).slice(8, 10)}/${str(d).slice(5, 7)}`;
@@ -82,9 +84,9 @@ export function Evaluaciones() {
     fechaNueva.current?.focus();
     fechaNueva.current?.scrollIntoView({ block: 'center' });
   };
-  const [view, setView] = useState<'lista' | 'calendario'>('lista');
-  const [month, setMonth] = useState('');
-  const [course, setCourse] = useState('');
+  const [view, setView] = useRecordado<'lista' | 'calendario'>('material/Evaluaciones.view', 'lista');
+  const [month, setMonth] = useRecordado('material/Evaluaciones.month', '');
+  const [course, setCourse] = useRecordado('material/Evaluaciones.course', '');
   const [editing, setEditing] = useState<Rec | null>(null);
 
   const all = t.data.evaluations ?? SIN;

@@ -5,7 +5,7 @@ import { subjectsForCourse } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
 import type { MutateOp, Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
-import { useCatalog } from '../material/useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
 import { Check, Select } from './ui';
 import './apuntes.css';
 

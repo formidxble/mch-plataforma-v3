@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiClient, ApiError, type Service } from '../../apps/web/src/lib/api';
 import { MemoryStore } from '../../apps/web/src/lib/store';
 import { applyMutation, applySync, emptyState, locateTable, newId, sinceRevFor, SyncClient, type Rec, type SyncResponse } from '../../apps/web/src/lib/sync';
+import { buildCatalogIndex } from '../../apps/web/src/lib/useCatalog';
 
 const rec = (id: string, rev: number, extra: Record<string, unknown> = {}): Rec => ({ id, rev, ...extra });
 const res = (rev: number, changes: SyncResponse['changes'], extra: Partial<SyncResponse> = {}): SyncResponse => ({ unchanged: false, full: false, rev, changes, ...extra });
@@ -189,11 +190,11 @@ describe('SyncClient', () => {
 
   it('no reescribe IndexedDB ni notifica tablas cuando `unchanged: true` y el rev coincide', async () => {
     const store = new MemoryStore();
-    let sets = 0;
-    const origSet = store.set.bind(store);
-    store.set = async (k, v) => {
-      sets++;
-      return origSet(k, v);
+    let txs = 0;
+    const origSetMany = store.setMany.bind(store);
+    store.setMany = async (entries) => {
+      txs++;
+      return origSetMany(entries);
     };
     const { api } = fakeApi((_s, b) => {
       const p = b.payload as { sinceRev: number };
@@ -204,10 +205,10 @@ describe('SyncClient', () => {
     let hits = 0;
     sync.subscribeTables(['users'], () => hits++);
     await sync.sync(['users']);
-    expect(sets).toBe(1);
+    expect(txs).toBe(1);
     expect(hits).toBe(1);
     await sync.sync(['users']);
-    expect(sets).toBe(1);
+    expect(txs).toBe(1);
     expect(hits).toBe(1);
   });
 
@@ -320,5 +321,184 @@ describe('SyncClient', () => {
     const firstBatch = calls.filter((c) => c.body.action === 'sync');
     expect(firstBatch).toHaveLength(1);
     expect((firstBatch[0]!.body.payload as { tables: string[] }).tables.sort()).toEqual(['courses', 'users']);
+  });
+
+  it('persiste por tabla en IndexedDB: mutar una tabla no reescribe otras y si no cambian las filas solo anota la revisión', async () => {
+    const store = new MemoryStore();
+    const written: string[][] = [];
+    const origSetMany = store.setMany.bind(store);
+    store.setMany = async (entries) => {
+      written.push(Object.keys(entries).sort());
+      return origSetMany(entries);
+    };
+    const readKeys: string[][] = [];
+    const origGetMany = store.getMany.bind(store);
+    store.getMany = async (keys) => {
+      readKeys.push([...keys].sort());
+      return origGetMany(keys);
+    };
+    let rev = 2;
+    const { api } = fakeApi((_s, b) => {
+      if (b.action === 'mutate') {
+        rev++;
+        return { ok: true, rev, data: { results: [{ table: 'courses', id: 'crs_1', op: 'upsert', status: 'applied', rev, record: rec('crs_1', rev, { name: '1A*' }) }] } };
+      }
+      const p = b.payload as { sinceRev: number; tables: string[] };
+      if (p.sinceRev === 2) return { ok: true, rev: 5, data: { unchanged: true, full: false, rev: 5, changes: {} } };
+      return { ok: true, rev, data: res(rev, { users: { upserts: [rec('usr_1', 1)], deletes: [] }, courses: { upserts: [rec('crs_1', 2, { name: '1A' })], deletes: [] } }, { full: true }) };
+    });
+    const sync = new SyncClient(api, store, () => 2026);
+    await sync.sync(['users', 'courses']);
+    expect(written.at(-1)).toEqual(['sync:DB_CORE:t:courses', 'sync:DB_CORE:t:users']);
+
+    // Mutar solo `courses` no toca `users` y mantiene `===` en `select('users')`.
+    const usersRefBefore = sync.select('users');
+    written.length = 0;
+    await sync.mutate([{ table: 'courses', op: 'upsert', id: 'crs_1', expectedRev: 2, data: { name: '1A*' } }]);
+    expect(written).toEqual([['sync:DB_CORE:t:courses']]);
+    expect(sync.select('users')).toBe(usersRefBefore);
+
+    // Respuesta `unchanged: true` con rev nuevo no reescribe las filas.
+    const sync2 = new SyncClient(api, store, () => 2026);
+    readKeys.length = 0;
+    written.length = 0;
+    await sync2.warm(['users']);
+    expect(readKeys).toEqual([['sync:DB_CORE:r:users', 'sync:DB_CORE:t:users']]);
+    await sync2.sync(['users']);
+    expect(written).toEqual([['sync:DB_CORE:r:users']]);
+    expect(await store.get('sync:DB_CORE:r:users')).toEqual({ base: 2, rev: 5 });
+  });
+
+  describe('la copia local por tabla nunca queda con menos filas de las que dice su revisión', () => {
+    const server = () => {
+      const rows: Record<string, Rec[]> = { users: [rec('usr_1', 1), rec('usr_2', 2)], courses: [rec('crs_1', 1), rec('crs_2', 2)] };
+      const state = { rev: 2, asked: [] as { tables: string[]; sinceRev: number }[] };
+      const { api } = fakeApi((_s, b) => {
+        if (b.action === 'mutate') {
+          const op = (b.payload as { ops: { table: string; id: string }[] }).ops[0]!;
+          state.rev++;
+          const record = rec(op.id, state.rev, { propio: true });
+          rows[op.table] = [...rows[op.table]!.filter((r) => r.id !== op.id), record];
+          return { ok: true, rev: state.rev, data: { results: [{ table: op.table, id: op.id, op: 'upsert', status: 'applied', rev: state.rev, record }] } };
+        }
+        const p = b.payload as { tables: string[]; sinceRev: number };
+        state.asked.push(p);
+        const changes = Object.fromEntries(p.tables.map((t) => [t, { upserts: rows[t]!.filter((r) => r.rev > p.sinceRev), deletes: [] }]).filter(([, c]) => p.sinceRev === 0 || (c as { upserts: Rec[] }).upserts.length > 0));
+        const unchanged = p.sinceRev > 0 && Object.keys(changes).length === 0;
+        return { ok: true, rev: state.rev, data: { unchanged, full: p.sinceRev === 0, rev: state.rev, changes } };
+      });
+      return { api, rows, state };
+    };
+    const ids = (s: SyncClient, t: string) => s.select(t).map((r) => r.id).sort();
+
+    it('`absorb` sobre una tabla que aún no se cargó conserva las filas guardadas', async () => {
+      const { api } = server();
+      const store = new MemoryStore();
+      await new SyncClient(api, store, () => 2026).sync(['users', 'courses']);
+      const s = new SyncClient(api, store, () => 2026);
+      await s.sync(['users']);
+      s.absorb('courses', [rec('crs_9', 3)]);
+      await s.sync(['courses']);
+      expect(ids(s, 'courses')).toEqual(['crs_1', 'crs_2', 'crs_9']);
+      const again = new SyncClient(api, store, () => 2026);
+      await again.sync(['courses']);
+      expect(ids(again, 'courses')).toEqual(['crs_1', 'crs_2', 'crs_9']);
+    });
+
+    it('dos pestañas: un guardado desde la más atrasada no oculta lo que trajo la otra', async () => {
+      const { api, rows, state } = server();
+      const store = new MemoryStore();
+      const a = new SyncClient(api, store, () => 2026);
+      const b = new SyncClient(api, store, () => 2026);
+      await a.sync(['courses']);
+      await b.sync(['courses']);
+      state.rev = 3;
+      rows.courses!.push(rec('crs_3', 3));
+      await a.sync(['courses']); // la pestaña A queda al día; B sigue en la revisión 2
+      await b.mutate([{ table: 'courses', op: 'upsert', id: 'crs_1', expectedRev: 1, data: {} }]);
+      const reload = new SyncClient(api, store, () => 2026);
+      await reload.sync(['courses']);
+      expect(ids(reload, 'courses')).toEqual(['crs_1', 'crs_2', 'crs_3']);
+    });
+
+    it('cargas simultáneas desde la caché antigua (una clave por libro) no se pisan', async () => {
+      const { api, state } = server();
+      const store = new MemoryStore();
+      await store.set('sync:DB_CORE', { rev: { users: 2, courses: 2 }, tables: { users: { usr_1: rec('usr_1', 1), usr_2: rec('usr_2', 2) }, courses: { crs_1: rec('crs_1', 1), crs_2: rec('crs_2', 2) } } });
+      const s = new SyncClient(api, store, () => 2026);
+      await Promise.all([s.warm(['users']), s.warm(['courses'])]);
+      expect([ids(s, 'users'), ids(s, 'courses')]).toEqual([['usr_1', 'usr_2'], ['crs_1', 'crs_2']]);
+      await s.sync(['users', 'courses']);
+      expect(state.asked.map((r) => r.sinceRev)).toEqual([2]);
+    });
+
+    it('una tabla guardada pero todavía sin leer no se da por sincronizada', async () => {
+      const { api } = server();
+      const store = new MemoryStore();
+      await new SyncClient(api, store, () => 2026).sync(['users', 'courses']);
+      const s = new SyncClient(api, store, () => 2026);
+      await s.warm(['users']);
+      expect([s.isSynced('users'), s.isSynced('courses')]).toEqual([true, false]);
+    });
+
+    it('si no se puede leer la caché, pide la tabla completa', async () => {
+      const { api, state } = server();
+      const store = new MemoryStore();
+      await new SyncClient(api, store, () => 2026).sync(['users', 'courses']);
+      const s = new SyncClient(api, store, () => 2026);
+      await s.sync(['users']);
+      store.getMany = async () => { throw new Error('bloqueada'); };
+      store.get = async () => { throw new Error('bloqueada'); };
+      await s.sync(['courses']);
+      expect(ids(s, 'courses')).toEqual(['crs_1', 'crs_2']);
+      expect(state.asked.at(-1)!.sinceRev).toBe(0);
+    });
+
+    it('una pantalla que se abre mientras otra carga la tabla recibe el aviso y no la pide completa', async () => {
+      const { api, state } = server();
+      const store = new MemoryStore();
+      await new SyncClient(api, store, () => 2026).sync(['courses']);
+      const s = new SyncClient(api, store, () => 2026);
+      state.asked.length = 0;
+      let hits = 0;
+      const first = s.sync(['courses']);
+      s.subscribeTables(['courses'], () => hits++);
+      await Promise.all([first, s.warm(['courses']), s.sync(['courses'])]);
+      expect(hits).toBeGreaterThan(0);
+      expect(state.asked.every((r) => r.sinceRev > 0)).toBe(true);
+    });
+  });
+
+  it('`maxAgeMs` pide solo las tablas que no se recibieron hace poco; sin él, siempre consulta', async () => {
+    const asked: string[][] = [];
+    const { api } = fakeApi((_s, b) => {
+      const p = b.payload as { tables: string[] };
+      asked.push(p.tables);
+      return { ok: true, rev: 1, data: res(1, Object.fromEntries(p.tables.map((t) => [t, { upserts: [], deletes: [] }])), { full: true }) };
+    });
+    const sync = new SyncClient(api, new MemoryStore(), () => 2026);
+    await sync.sync(['users'], { maxAgeMs: 30_000 });
+    await sync.sync(['users'], { maxAgeMs: 30_000 });
+    await sync.sync(['users', 'courses'], { maxAgeMs: 30_000 });
+    expect(asked).toEqual([['users'], ['courses']]);
+    await sync.sync(['users']);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('buildCatalogIndex reutiliza el mismo singleton para el mismo catálogo', () => {
+    const cat = {
+      catalog_version: 'test',
+      fuente: 'test',
+      actualizado: '2026',
+      cursos: [{ id: '1b', nombre: '1° Básico', niveles: ['1b'] }],
+      asignaturas: [{ id: 'mat', nombre: 'Matemática' }],
+      unidades: [{ curso: '1b', asignatura: 'mat', unidad: '1', etiqueta: 'Unidad 1' }],
+      oas: [{ id: 'oa_1', codigo: 'OA 1', numero: 1, curso: '1b', asignatura: 'mat', eje: 'Números', descripcion: 'Contar', unidades: ['1'], estandares_simce: [{ id: 'std_1', vinculo: 'directo' as const }] }],
+      estandares_simce: [{ id: 'std_1', codigo: 'E1', documento: 'D1', asignatura: 'mat', curso: '1b', tramo: '1b', eje: 'Números', tema: 'Contar', nivel_minimo: '', puntaje_elemental: '', puntaje_adecuado: '', descriptor_elemental: '', descriptor_adecuado: '', descriptor_sobre_adecuado: '' }],
+    };
+    const idx1 = buildCatalogIndex(cat);
+    const idx2 = buildCatalogIndex(cat);
+    expect(idx1).toBe(idx2);
+    expect(idx1.oasDeEstandar('std_1').map((o) => o.id)).toEqual(['oa_1']);
   });
 });

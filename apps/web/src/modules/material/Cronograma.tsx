@@ -13,9 +13,9 @@ import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
 import { MtField, MtHead, MtTabs } from './bancoComun';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 const SIN: Rec[] = [];
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;

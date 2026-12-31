@@ -12,7 +12,7 @@ import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
-import { useCatalog, type CatalogIndex } from './useCatalog';
+import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 type Tab = 'plan' | 'unidad' | 'documento';
 const fmtN = (n: number) => n.toLocaleString('es-CL');

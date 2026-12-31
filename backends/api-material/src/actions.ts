@@ -53,10 +53,6 @@ function folder(ctx: ActionContext, key: keyof typeof MATERIAL_FOLDERS): string 
   return id;
 }
 
-function readTable(ctx: ActionContext, table: string): Map<string, HeadlessRecord> {
-  return new Map((ctx.openBook('DB_MATERIAL').sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]));
-}
-
 export function materialActions(drive: () => DriveApi): Record<string, ActionDef> {
   const files = fileActions({
     bookKey: 'DB_MATERIAL',
@@ -67,7 +63,7 @@ export function materialActions(drive: () => DriveApi): Record<string, ActionDef
     checkUpload(u, p, ctx) {
       if (!isCurator(u) && !hasPerm(u, 'material.plan_edit')) forbidden();
       if (typeof p.id !== 'string' || !MAT_ID_RE.test(p.id)) throw validation('id inválido (mat_…)', { field: 'id' });
-      if (readTable(ctx, 'materials').has(p.id)) throw validation('El material ya existe', { id: p.id });
+      if (ctx.openBook('DB_MATERIAL').readByIds('materials', [p.id]).has(p.id)) throw validation('El material ya existe', { id: p.id });
       for (const f of SHORT_FIELDS) shortText(p[f], f, f === 'ruta' ? 300 : 120);
       oaList(p.oas);
       shortText(p.extracto, 'extracto', 2000);
@@ -136,7 +132,8 @@ export function materialActions(drive: () => DriveApi): Record<string, ActionDef
         if (destino !== 'banco' && destino !== 'archivo' && destino !== 'cuarentena') throw validation('destino inválido', { field: 'destino' });
         const reason = shortText(ctx.payload.reason, 'reason', 300);
 
-        const mat = readTable(ctx, 'materials').get(id);
+        const book = ctx.openBook('DB_MATERIAL');
+        const mat = book.readByIds('materials', [id]).get(id);
         if (!mat) throw validation('El material no existe', { id });
         if (mat.rev !== expectedRev) throw new ApiError('CONFLICT', 'El material cambió; sincronice e intente de nuevo.', { id, currentRev: mat.rev });
         // Sacar de cuarentena es exclusivo del administrador con `material.quarantine_admin`.
@@ -147,7 +144,8 @@ export function materialActions(drive: () => DriveApi): Record<string, ActionDef
         const now = ctx.deps.clock.now();
         const target = folder(ctx, destino);
         const qrnId = `qrn_${id.slice(4)}`;
-        const qrn = readTable(ctx, 'pii_quarantine').get(qrnId);
+        const needsQuarantine = destino === 'cuarentena' || mat.status === 'cuarentena';
+        const qrn = needsQuarantine ? book.readByIds('pii_quarantine', [qrnId]).get(qrnId) : undefined;
         const ops: MutateOp[] = [{ table: 'materials', op: 'upsert', id, expectedRev: mat.rev, data: { ...mat, status: STATUS_BY_DESTINO[destino], folder_id: target } }];
         if (destino === 'cuarentena') {
           ops.push({ table: 'pii_quarantine', op: 'upsert', id: qrnId, expectedRev: qrn?.rev ?? 0, data: { drive_id: mat.drive_id, material_id: id, status: 'pendiente', reason, detected_at: now, reported_by: u.sub, reviewed_by: null } });

@@ -79,13 +79,13 @@ export const NAV: NavItem[] = [
   { path: '/datos', label: 'Datos y nóminas', app: 'actividades', section: 'Administración', icon: 'datos', keywords: 'personal funcionarios cursos espacios matriz fija semanas lectivas configuración conexión cumpleaños horario', profile: 'utp', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
   { path: '/revision-datos', label: 'Revisión de datos', app: 'actividades', section: 'Administración', icon: 'revdatos', keywords: 'errores datos por completar revisar calidad modo secreto', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
   // Perfil docente (portal docente de la plataforma publicada).
-  { path: '/inicio-docente', label: 'Inicio y pendientes', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'pendientes acuerdos libro de clases', profile: 'docente', visible: all },
+  { path: '/inicio-docente', label: 'Mi jornada', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'inicio pendientes acuerdos libro de clases', profile: 'docente', visible: all },
   { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Mi trabajo', icon: 'hoy', keywords: 'mi horario hoy', profile: 'docente', visible: all },
   { path: '/mi-semana', label: 'Mi semana', app: 'actividades', section: 'Mi trabajo', icon: 'semana', keywords: 'mi horario semanal actividades', profile: 'docente', visible: all },
   { path: '/noticias', label: 'Noticias', app: 'actividades', section: 'Mi trabajo', icon: 'noticias', keywords: 'muro avisos internos comunicados personal', profile: 'docente', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']) },
   { path: '/pedir-espacio', label: 'Pedir espacio', app: 'actividades', section: 'Trámites', icon: 'pedir', keywords: 'reservar sala laboratorio gimnasio biblioteca', profile: 'docente', visible: all },
   { path: '/permisos', label: 'Permisos administrativos', app: 'actividades', section: 'Trámites', icon: 'permisos-docente', keywords: 'día administrativo solicitar permiso material reemplazo', profile: 'docente', visible: all },
-  { path: '/libro', label: 'Inicio y pendientes', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
+  { path: '/libro', label: 'Seguimiento del Libro', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Principal', icon: 'cursos', keywords: 'curso ficha estudiantes inasistencias atrasos paneo reuniones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
   { path: '/estudiantes', label: 'Estudiantes', app: 'libro', section: 'Principal', icon: 'estudiantes', keywords: 'estudiante ficha buscar run matrícula apoderado', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
@@ -179,8 +179,7 @@ export function menuCorto(u: Pick<SessionUser, 'role'>, items: NavItem[]): MenuC
   if (u.role !== 'docente') return null;
   const visibles = items.filter((i) => !i.hidden && i.app !== 'admin');
   const principal = CORTO.filter((c) => visibles.some((i) => i.path === c.path));
-  // Actividades y el Libro tienen cada uno su «Inicio y pendientes»: aquí se ven juntos.
-  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path)).map((i) => (i.path === '/libro' ? { ...i, label: 'Inicio del Libro' } : i));
+  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path));
   return { principal, mas: APPS.map((a): [string, NavItem[]] => [a.label, resto.filter((i) => i.app === a.id)]).filter(([, l]) => l.length > 0) };
 }
 

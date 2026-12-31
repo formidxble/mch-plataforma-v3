@@ -81,7 +81,7 @@ declare const LockService: {
 };
 
 declare const PropertiesService: {
-  getScriptProperties(): { getProperty(key: string): string | null; setProperty(key: string, value: string): unknown };
+  getScriptProperties(): { getProperty(key: string): string | null; getProperties(): Record<string, string>; setProperty(key: string, value: string): unknown };
 };
 
 declare const Utilities: {

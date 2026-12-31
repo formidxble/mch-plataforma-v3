@@ -14,7 +14,8 @@ import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
+import './copias.css';
 import { MtField, MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { usePlan } from './usePlan';
 

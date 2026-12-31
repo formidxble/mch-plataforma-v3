@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { abrirPestana, expect, test } from './fixtures';
 
 test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los cursos', async ({ page, backend, login }) => {
   backend.seed('DB_LIBRO', 'grades', [{ id: 'grd_1', student_id: 'stu_1', course_id: 'crs_1a', period: 'S1', promedio_general: '3,2', asignaturas: [{ nombre: 'Lenguaje', final: '3,2' }] }]);
@@ -19,9 +19,9 @@ test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los 
 
   // La misma información está en la ficha del curso.
   await page.evaluate(() => void (window.location.hash = '/cursos/crs_1a'));
-  await page.getByRole('tab', { name: 'Riesgos' }).click();
+  await abrirPestana(page, 'Riesgos');
   await expect(page.getByText('Curso con apoyo en lectura.')).toBeVisible();
-  await page.getByRole('tab', { name: 'Traspaso' }).click();
+  await abrirPestana(page, 'Traspaso');
   await expect(page.getByText('0 de 22 secciones listas')).toBeVisible();
 
   await page.evaluate(() => void (window.location.hash = '/libro/riesgos'));

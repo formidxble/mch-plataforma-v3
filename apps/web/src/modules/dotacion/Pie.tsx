@@ -14,6 +14,7 @@ import { leerXlsx } from '../../lib/xlsxLeer';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
+import { useRecordado } from '../../ui/recordar';
 import { TeacherEditor } from './editors';
 import { Chip, MantPage, MTabs, Note, Stat } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
@@ -27,8 +28,8 @@ const TABS = [
 export function Pie() {
   const s = useStaffing();
   const { plan, assignments } = s;
-  const [tab, setTab] = useState('cursos');
-  const [diferencias, setDiferencias] = useState(false);
+  const [tab, setTab] = useRecordado('dotacion/Pie.tab', 'cursos');
+  const [diferencias, setDiferencias] = useRecordado('dotacion/Pie.diferencias', false);
   const [newPie, setNewPie] = useState(false);
   const [editTeacher, setEditTeacher] = useState<Rec | null>(null);
   const [assign, setAssign] = useState<PieRow | null>(null);

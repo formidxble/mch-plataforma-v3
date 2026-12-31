@@ -32,6 +32,7 @@ import { newId, type Rec } from '../../../../lib/sync';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Empty, Modal, Page, Status, TextInput } from '../../../../ui/kit';
 import { match, navigate } from '../../../../ui/router';
+import { useRecordado } from '../../../../ui/recordar';
 import { Acta, CasosActa } from './Acta';
 import { useContenido, type Contenido } from './contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from './datos';
@@ -65,7 +66,7 @@ function Lista() {
   const base = useBase();
   const [year, setYear] = useState(info.activeYear);
   const libro = useTables(can(user, 'libro.view_fichas') ? ['course_events', 'agreements'] : ['course_events'], { year });
-  const [f, setF] = useState<FiltroLista>({ courseId: '', estado: 'todas', kind: '' });
+  const [f, setF] = useRecordado<FiltroLista>('reuniones.f', { courseId: '', estado: 'todas', kind: '' });
   const [nueva, setNueva] = useState(false);
   const events = libro.data.course_events ?? [];
   const list = filtrar(events, f);

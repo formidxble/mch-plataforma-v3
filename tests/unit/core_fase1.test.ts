@@ -319,4 +319,22 @@ describe('cambio de año: libro activo y libro cerrado', () => {
     const res = router().handleGet({ action: 'public.webFeed' }) as ApiSuccess;
     expect((res.data as { events: { id: string }[] }).events.map((e) => e.id)).toEqual(['cal_a', 'cal_c']);
   });
+
+  it('coverage.candidates agrupa lecturas por libro y leave.resolve usa lectura puntual', () => {
+    seed('DB_GESTION', 'schedule_blocks', [{ id: 'blk_1', user_id: 'usr_aus', day: 1, start: '08:00', end: '09:00', course_id: 'crs_1a' }]);
+    seed('DB_GESTION', 'leave_requests', [{ id: 'req_1', user_id: 'usr_aus', status: 'pendiente', date_from: '2026-03-02', date_to: '2026-03-02', kind: 'permiso' }]);
+    const gBook = new HeadlessBook(env.schema.books.DB_GESTION!, env.props.get('DB_GESTION_2026_ID')!, env, env.schema.engine);
+    const reqRev = gBook.readByIds('leave_requests', ['req_1']).get('req_1')!.rev;
+    env.sheets.resetCounters();
+    expect(names('2026-03-02')).toBeDefined();
+    // Debe leer ['variables','users'] juntos y ['schedule_blocks','absences'] juntos (no 1 batchGet por tabla).
+    const groupedCore = env.sheets.batchGetLog.some((r) => r.includes("'variables'") && r.includes("'users'"));
+    const groupedGestion = env.sheets.batchGetLog.some((r) => r.includes("'schedule_blocks'") && r.includes("'absences'"));
+    expect(groupedCore).toBe(true);
+    expect(groupedGestion).toBe(true);
+
+    env.sheets.resetCounters();
+    expect(code(post(UTP, 'leave.resolve', { id: 'req_1', expectedRev: reqRev, decision: 'rechazada' }))).toBe('OK');
+    expect(env.sheets.batchGetLog.flat().includes("'leave_requests'")).toBe(false);
+  });
 });

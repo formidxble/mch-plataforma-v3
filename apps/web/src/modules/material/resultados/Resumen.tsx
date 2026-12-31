@@ -1,7 +1,7 @@
 import { compareCursos } from '../../../lib/historialPlan';
 import { fmtNum, fmtPct, logroTono, UMBRAL_CRITICO, type PrioridadOa, type ImportReport } from '../../../lib/informesMaterial';
 import { resumenOa } from '../../../lib/resultadosVista';
-import type { CatalogIndex } from '../useCatalog';
+import type { CatalogIndex } from '../../../lib/useCatalog';
 
 export function Cifras({ datos }: { datos: [string, string][] }) {
   return (

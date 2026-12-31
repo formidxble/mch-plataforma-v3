@@ -5,7 +5,7 @@ import { diaVigente, leerInformes, materialPorOa, prioridades, simceVigente } fr
 import { ordenarDia } from '../../lib/resultadosVista';
 import { compareCursos } from '../../lib/historialPlan';
 import { MtHead, MtTabs } from './bancoComun';
-import { useCatalog } from './useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
 import { Panorama, Simce } from './resultados/Simce';
 import { Dia, Detalle, Prioridades } from './resultados/Dia';
 import { Mapa, Importacion } from './resultados/Resumen';

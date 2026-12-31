@@ -26,7 +26,9 @@ import type { Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 import { Empty, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { PrintDoc } from '../gestion/PrintDoc';
+import { PrintDoc } from '../../ui/PrintDoc';
+import { useRecordado } from '../../ui/recordar';
+import './dotacion.css';
 import { rememberTeacher } from './cargaParts';
 import { AssignmentEditor, Dot, TeacherEditor } from './editors';
 import { MantPage, teacherOptions } from './parts';
@@ -38,10 +40,10 @@ const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is str
 export default function Dotacion() {
   const s = useStaffing();
   const { anio, courses, tbl, teachers, assignments, usersById } = s;
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<BoardFilter>('');
-  const [sort, setSort] = useState<BoardSort>('apellido');
-  const [dir, setDir] = useState<1 | -1>(1);
+  const [q, setQ] = useRecordado('dotacion/Dotacion.q', '');
+  const [filter, setFilter] = useRecordado<BoardFilter>('dotacion/Dotacion.filter', '');
+  const [sort, setSort] = useRecordado<BoardSort>('dotacion/Dotacion.sort', 'apellido');
+  const [dir, setDir] = useRecordado<1 | -1>('dotacion/Dotacion.dir', 1);
   const [pop, setPop] = useState<{ id: string; x: number; y: number } | null>(null);
   const [editTeacher, setEditTeacher] = useState<Rec | 'new' | null>(null);
   const [editAssignment, setEditAssignment] = useState<{ rec: Rec | null; docente_id: string } | null>(null);

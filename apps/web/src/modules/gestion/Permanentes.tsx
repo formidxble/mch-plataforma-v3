@@ -16,7 +16,9 @@ import { newId, type Rec } from '../../lib/sync';
 import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { PHead, Pill } from './PHead';
+import './horarios.css';
 
 const ppm = 1.25;
 const hh = (n: number) => String(n).padStart(2, '0');
@@ -34,8 +36,8 @@ export function Permanentes() {
       return false;
     }
   });
-  const [cat, setCat] = useState('');
-  const [onlyActive, setOnlyActive] = useState(false);
+  const [cat, setCat] = useRecordado('gestion/Permanentes.cat', '');
+  const [onlyActive, setOnlyActive] = useRecordado('gestion/Permanentes.onlyActive', false);
   const [editing, setEditing] = useState<Rec | { day: number; category: string } | null>(null);
   const today = todayIso();
   const spaces = byId(core.data.spaces ?? []);

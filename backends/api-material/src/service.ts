@@ -3,9 +3,9 @@ import { adminActions } from '../../shared/admin';
 import { aiActions } from '../../shared/ai_mail';
 import type { DriveApi, HttpClient } from '../../shared/types';
 import { materialActions } from './actions';
-import { materialAuthorize, materialPrepareOps, materialRecordFilter } from './policy';
+import { materialAuthorize, materialPreFilter, materialPrepareOps, materialRecordFilter } from './policy';
 
-export const MATERIAL_VERSION = '0.7.0';
+export const MATERIAL_VERSION = '0.7.1';
 
 export function materialService(io: { drive: () => DriveApi; http: () => HttpClient }) {
   const servedBooks = ['DB_MATERIAL'];
@@ -13,6 +13,7 @@ export function materialService(io: { drive: () => DriveApi; http: () => HttpCli
   return {
     servedBooks,
     authorize: materialAuthorize,
+    preFilter: materialPreFilter,
     recordFilter: materialRecordFilter,
     prepareOps: materialPrepareOps,
     actions: {

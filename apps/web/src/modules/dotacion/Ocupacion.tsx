@@ -1,10 +1,11 @@
 /** Ocupación de espacios: qué curso usa cada sala o recinto, por día y bloque, según los horarios por curso. */
 import { LayoutGrid } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { DIAS_CORTOS } from '../../lib/horarioDocente';
 import { ocupacion, resumenEspacios } from '../../lib/horariosCurso';
 import { roomTypeLabel } from '../../lib/mantenimiento';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { WeekGrid } from './cargaParts';
 import { Chip, MantPage, PanelTitle } from './parts';
 import { useStaffing } from './useStaffing';
@@ -12,8 +13,8 @@ import { useStaffing } from './useStaffing';
 export function Ocupacion() {
   const s = useStaffing();
   const { plan, units, sessions, codes } = s;
-  const [pick, setPick] = useState('');
-  const [sedeFilter, setSedeFilter] = useState('');
+  const [pick, setPick] = useRecordado('dotacion/Ocupacion.pick', '');
+  const [sedeFilter, setSedeFilter] = useRecordado('dotacion/Ocupacion.sedeFilter', '');
   const todas = useMemo(() => resumenEspacios({ plan, units, sessions, codes }), [plan, units, sessions, codes]);
   const multiSede = plan.sedes.length > 1;
   const filas = useMemo(() => (multiSede && sedeFilter ? todas.filter((f) => f.espacio.sede === sedeFilter) : todas), [todas, multiSede, sedeFilter]);

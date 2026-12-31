@@ -169,6 +169,8 @@ export interface AgreementDraft {
   due_date: string;
   responsible_name: string;
   responsible_id?: string;
+  /** Participante sin cuenta en la plataforma: se guarda su nombre y no entra a ninguna bandeja. */
+  external?: boolean;
 }
 
 export function validAgreements(list: AgreementDraft[]): AgreementDraft[] {

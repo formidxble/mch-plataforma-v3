@@ -527,3 +527,14 @@
   letter-spacing: 0;
   color: var(--ink);
 }
+
+.lista-filas .dc-acuerdo { grid-template-columns: 26px minmax(0, 1.6fr) minmax(0, 1fr) auto; }
+.lista-filas .dc-bloque { grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+.hg-d a { display: flex; gap: 8px; align-items: baseline; color: inherit; text-decoration: none; }
+.hg-d a:hover b { text-decoration: underline; }
+@media (max-width: 640px) {
+  .lista-filas .dc-acuerdo { grid-template-columns: 26px minmax(0, 1fr); }
+  .lista-filas .dc-acuerdo > :nth-child(n + 3) { grid-column: 2; }
+  .lista-filas .dc-bloque { grid-template-columns: 96px minmax(0, 1fr); }
+  .lista-filas .dc-bloque > :nth-child(n + 3) { grid-column: 2; }
+}

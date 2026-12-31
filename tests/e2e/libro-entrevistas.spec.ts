@@ -212,7 +212,7 @@ test('entrevista reservada: se pide acceso y quien la registró lo concede', asy
   backend.seed('DB_LIBRO', 'student_events', [entrevista('sev_r', { confidentiality: 'restricted', summary: 'Relato privado de la familia' })]);
   await login('utp');
   await page.goto('/#/estudiantes/stu_1');
-  await page.getByRole('tab', { name: 'Entrevistas' }).click();
+  await abrirPestana(page, 'Entrevistas');
   await expect(page.getByText('Entrevista reservada')).toBeVisible();
   await expect(page.getByText('Relato privado')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pedir acceso' }).click();

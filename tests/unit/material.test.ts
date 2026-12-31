@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MATERIAL_FOLDERS, materialActions } from '../../backends/api-material/src/actions';
-import { materialAuthorize, materialPrepareOps, materialRecordFilter } from '../../backends/api-material/src/policy';
+import { materialAuthorize, materialPreFilter, materialPrepareOps, materialRecordFilter } from '../../backends/api-material/src/policy';
 import { adminActions } from '../../backends/shared/admin';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
@@ -31,6 +31,7 @@ function router() {
     servedBooks: ['DB_MATERIAL'],
     deps: { ...env },
     authorize: materialAuthorize,
+    preFilter: materialPreFilter,
     recordFilter: materialRecordFilter,
     prepareOps: materialPrepareOps,
     actions: {
@@ -310,5 +311,20 @@ describe('API_MATERIAL · revisión de material por docente', () => {
     const rec = rows(UTP, 'material_reviews')[0]!;
     expect(code(post(ADMIN, 'mutate', op({ ...rec, severity: 'critico', findings: [{ titulo: 'otro' }], follow_up: 'conversado', follow_note: 'Conversado en reunión de ciclo' }, rec.rev)))).toBe('OK');
     expect(rows(UTP, 'material_reviews')[0]).toMatchObject({ severity: 'limpio', findings: [], follow_up: 'conversado', follow_note: 'Conversado en reunión de ciclo', follow_by: 'usr_admin', reviewer_id: 'usr_utp' });
+  });
+});
+
+describe('API_MATERIAL · lecturas puntuales', () => {
+  it('mutate y files.relocate hacia banco no escanean materials completo ni pii_quarantine', () => {
+    const up = post(DOC, 'files.upload', { id: 'mat_p1', name: 'guia.pdf', mimeType: 'application/pdf', dataBase64: b64(16), curso: '1b' });
+    expect(code(up)).toBe('OK');
+    const mat = rows(UTP, 'materials').find((m) => m.id === 'mat_p1')!;
+    const book = new HeadlessBook(env.schema.books.DB_MATERIAL!, env.props.get('DB_MATERIAL_ID')!, env, env.schema.engine);
+    book.readByIds('materials', ['mat_p1']);
+    env.sheets.resetCounters();
+    expect(code(post(UTP, 'files.relocate', { id: 'mat_p1', expectedRev: mat.rev, destino: 'banco' }))).toBe('OK');
+    const flat = env.sheets.batchGetLog.flat();
+    expect(flat.some((r) => r === "'materials'")).toBe(false);
+    expect(flat.some((r) => r.startsWith("'pii_quarantine'"))).toBe(false);
   });
 });

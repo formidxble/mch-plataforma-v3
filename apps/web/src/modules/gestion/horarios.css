@@ -1,151 +1,5 @@
 /* Actividades → Organización académica (Horarios, Actividades permanentes, Espacios) y perfil docente.
-   Estética de la plataforma publicada; todo bajo `.org` para no chocar con otras pantallas. */
-
-.org {
-  --o-blue: #2f62c4;
-  --o-pink: #e11d48;
-  --o-green: #15803d;
-  --o-mut: var(--muted);
-}
-
-/* ---------- encabezado ---------- */
-.org .phead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 7px 2px 16px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--line);
-}
-.org .phead h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 650;
-  line-height: 1.15;
-  color: var(--ink);
-  letter-spacing: -0.025em;
-}
-.org .phead .sub {
-  margin: 3px 0 0;
-  font-size: 14px;
-  color: var(--o-mut);
-}
-.org .pacts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.org .datenav {
-  display: inline-flex;
-  align-items: center;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  overflow: hidden;
-}
-.org .datenav button {
-  min-height: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  box-shadow: none;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.org .datenav button:hover:not(:disabled) {
-  background: var(--soft);
-  border: 0;
-}
-.org .datenav .dn-ib {
-  width: 32px;
-  padding: 0;
-}
-.org .datenav .dn-pill,
-.org .datenav .dn-pill:hover:not(:disabled) {
-  padding: 0 12px;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-}
-
-/* ---------- píldoras ---------- */
-.org .vbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.org .pills {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.org .vbar > .pills {
-  margin: 0;
-}
-.org .pills.scroll {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-.org .pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: none;
-}
-.org .pill:hover:not(:disabled) {
-  background: #e9ebef;
-  border-color: var(--line);
-}
-.org .pill.on,
-.org .pill.on:hover:not(:disabled) {
-  background: var(--sel);
-  border-color: var(--navy);
-  color: var(--navy);
-}
-.org .pill i {
-  font-style: normal;
-  font-size: 11px;
-  background: rgba(0, 0, 0, 0.08);
-  border-radius: 99px;
-  padding: 1px 7px;
-  min-width: 20px;
-  text-align: center;
-}
-.org .pill.on i {
-  background: none;
-}
-.org .pill .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--bd, var(--o-mut));
-}
-.org .sep {
-  width: 1px;
-  align-self: stretch;
-  background: var(--line);
-  margin: 4px 6px;
-  flex: none;
-}
+   `.org`, `.phead`, `.datenav` y `.pill` viven en `phead.css`. Todo bajo `.org` para no chocar con otras pantallas. */
 
 /* ---------- tarjetas de datos ---------- */
 .org .card.nopad {
@@ -304,9 +158,6 @@
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
-}
-.org button.hb.blue:hover:not(:disabled) {
-  background: var(--sel);
 }
 .org button.hb:hover:not(:disabled) {
   filter: brightness(0.97);
@@ -962,4 +813,12 @@ button.mgb:hover:not(:disabled) {
 .org button.btn.dark:hover:not(:disabled) {
   background: var(--navy-3);
   border-color: var(--navy-3);
+}
+.tabla-lista .fin {
+  text-align: right;
+  white-space: nowrap;
+  padding-right: 0;
+}
+.org button.hb.blue:hover:not(:disabled) {
+  background: var(--sel);
 }

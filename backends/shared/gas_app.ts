@@ -17,6 +17,8 @@ export interface GasAppConfig {
   version: string;
   servedBooks: string[];
   authorize?: RouterConfig['authorize'];
+  preFilter?: RouterConfig['preFilter'];
+  syncFilter?: RouterConfig['syncFilter'];
   recordFilter?: RouterConfig['recordFilter'];
   actions?: RouterConfig['actions'];
   getActions?: RouterConfig['getActions'];
@@ -45,6 +47,8 @@ export function createGasApp(cfg: GasAppConfig) {
       deps,
       minSessionVer: makeMinSessionVer(deps, schema),
       ...(cfg.authorize ? { authorize: cfg.authorize } : {}),
+      ...(cfg.preFilter ? { preFilter: cfg.preFilter } : {}),
+      ...(cfg.syncFilter ? { syncFilter: cfg.syncFilter } : {}),
       ...(cfg.recordFilter ? { recordFilter: cfg.recordFilter } : {}),
       ...(cfg.actions ? { actions: cfg.actions } : {}),
       ...(cfg.getActions ? { getActions: cfg.getActions } : {}),

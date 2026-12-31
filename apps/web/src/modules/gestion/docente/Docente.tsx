@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
-import { blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
+import { blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, dayNum, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
 import { isOpen } from '../../../lib/libroDiario';
 import { etiquetaEvento, fechaCorta, opAcuerdo, registros30 } from '../../../lib/libroRegistro';
 import { can, canAny } from '../../../lib/nav';
@@ -26,185 +26,174 @@ import { workdays } from '../common';
 import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, setVerComo, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import { MiDia } from './MiDia';
 import './docente.css';
+import '../horarios.css';
 
 export { MiDia, setVerComo, useMe };
 
 // ---------- inicio y pendientes ----------
 
+const FALTA_PLAZO = 14;
+
+/** Mi jornada: lo de hoy, lo que vence pronto en el Libro y los trámites en curso. El detalle de cada cosa vive en su origen. */
 export function InicioDocente() {
   const { user, sync, queue } = useApp();
   const { me } = useMe();
-  const core = useTables(['users', 'courses']);
+  const today = todayIso();
+  const d = useDocenteData([today]);
   const canLibro = canAny(user, ['libro.view_fichas']);
-  const libro = useTables(['agreements', 'student_events', 'attendance'], { enabled: canLibro });
+  const libro = useTables(['agreements'], { enabled: canLibro });
   const studentsT = useTables(['students'], { enabled: canLibro });
   const students = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
-  const courses = useMemo(() => byId(core.data.courses ?? []), [core.data.courses]);
-  const today = todayIso();
-  const agreements = libro.data.agreements ?? [];
-  const events = libro.data.student_events ?? [];
-  const pending = agreements
+  const courses = useMemo(() => byId(d.courses), [d.courses]);
+  const spaces = useMemo(() => byId(d.spaces), [d.spaces]);
+  const mios = (libro.data.agreements ?? [])
     .filter((a) => isOpen(a) && a.kind !== 'entrevista' && str(a.responsible_id) === me)
     .sort((a, b) => (str(a.due_date) || '9999').localeCompare(str(b.due_date) || '9999'));
-  const late = pending.filter((a) => str(a.due_date) && str(a.due_date) < today).length;
-  const r30 = useMemo(() => registros30(events, libro.data.attendance ?? [], today), [events, libro.data.attendance, today]);
-  const latestEvents = useMemo(
-    () =>
-      events
-        .filter((e) => str(e.author_id) === me && e.status !== 'anulado')
-        .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
-        .slice(0, 8),
-    [events, me],
-  );
+  const limite = addDays(today, FALTA_PLAZO);
+  const porVencer = mios.filter((a) => str(a.due_date) && str(a.due_date) <= limite);
+  const visibles = porVencer.length ? porVencer.slice(0, 8) : mios.slice(0, 5);
+  const late = porVencer.filter((a) => str(a.due_date) < today).length;
   const canComplete = (a: Rec) => str(a.responsible_id) === user.id || can(user, 'libro.edit_fichas');
   const markDone = (a: Rec) => {
     const latest = sync.get('agreements', a.id) ?? a;
-    void queue([opAcuerdo(latest, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' });
+    const deshacer = () => {
+      const ahora = sync.get('agreements', a.id);
+      if (ahora?.status === 'cumplido') void queue([opAcuerdo(ahora, 'pendiente', user.id, Date.now())], { okText: 'Acuerdo reabierto.' });
+    };
+    void queue([opAcuerdo(latest, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.', deshacer });
   };
+
+  const wd = isoWeekday(today);
+  const bloques = d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && b.type !== 'colacion' && dayNum(b.day) === wd).sort((a, b) => toMin(a.start) - toMin(b.start));
+  const clases = bloques.filter((b) => b.type === 'clase');
+  const reservas = d.bookings.filter((r) => r.user_id === me && str(r.date) >= today).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
+  const permisos = d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= today)).sort((a, b) => str(a.date_from).localeCompare(str(b.date_from)));
 
   return (
     <section className="page org docente">
-      <PHead
-        title="Inicio y pendientes"
-        sub="Libro de Clases · acuerdos y registros recientes"
-        actions={
-          <a className="btn dark sm" href="#/libro">
-            <BookOpen size={15} aria-hidden="true" /> Abrir Libro de Clases
-          </a>
-        }
-      />
-      <VerComo users={core.data.users ?? []} />
-      {canLibro ? (
-        <>
-          <Status loading={libro.loading || studentsT.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
-          <div className="dc-kpis">
-            <div className="card dc-kpi">
-              <span>Pendientes</span>
-              <strong>{pending.length}</strong>
-              {late ? <small className="dc-late">{late} con plazo vencido</small> : <small className="muted">Acuerdos a tu cargo</small>}
-            </div>
-            <div className="card dc-kpi">
-              <span>Registros (30 días)</span>
-              <strong>{r30.total}</strong>
-              <small className="muted">
-                {r30.atrasos} atraso · {r30.inasistencias} inasistencia · {r30.negativas} anotación negativa
-              </small>
-            </div>
-          </div>
-          <div className="dc-grid">
-            <div className="card g-card">
-              <div className="g-ch">
-                <h3>
-                  <CalendarClock size={16} aria-hidden="true" /> Acuerdos pendientes
-                </h3>
-                <span className={pending.length ? 'tag amber' : 'tag green'}>{pending.length}</span>
-              </div>
-              {pending.length ? (
-                <ul className="dc-tray-list">
-                  {pending.slice(0, 12).map((a) => {
-                    const st = a.scope_type === 'student' ? students.get(str(a.scope_id)) : undefined;
-                    const course = a.scope_type === 'course' ? courses.get(str(a.scope_id)) : undefined;
-                    const isLate = !!str(a.due_date) && str(a.due_date) < today;
-                    return (
-                      <li key={a.id} className={isLate ? 'dc-tray-it is-venc' : 'dc-tray-it'}>
-                        <div className="dc-tray-row">
-                          {canComplete(a) ? (
-                            <button
-                              type="button"
-                              className="dc-check-btn"
-                              aria-label="Marcar como cumplido"
-                              title="Marcar como cumplido"
-                              onClick={() => markDone(a)}
-                            >
-                              <Circle size={18} aria-hidden="true" />
-                            </button>
-                          ) : null}
-                          <div className="dc-tray-body">
-                            <div>{str(a.text)}</div>
-                            <small className="muted">
-                              {st ? (
-                                <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{studentName(st) || 'Estudiante'}</a>
-                              ) : course ? (
-                                str(course.name)
-                              ) : a.scope_type === 'student' ? (
-                                'Estudiante'
-                              ) : (
-                                'Curso'
-                              )}
-                              {a.due_date ? <span className={isLate ? 'dc-late-inline' : ''}> · plazo {dayMonth(str(a.due_date))}</span> : ''}
-                            </small>
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="muted sm">No tienes acuerdos pendientes.</p>
-              )}
-            </div>
-            <div className="col">
-              <div className="card g-card">
-                <div className="g-ch">
-                  <h3>
-                    <CircleCheck size={16} aria-hidden="true" /> Sus últimos registros
-                  </h3>
-                </div>
-                {latestEvents.length ? (
-                  <ul className="dc-tray-list">
-                    {latestEvents.map((e) => {
-                      const tag = etiquetaEvento(e);
-                      const st = students.get(str(e.student_id));
-                      const course = courses.get(str(e.course_id) || str(st?.course_id));
-                      return (
-                        <li key={e.id} className="dc-tray-it">
-                          <div className="dc-ev-head">
-                            <span className="tag blue">{tag.label}</span>
-                            <small className="muted">{fechaCorta(e.date)}</small>
-                          </div>
-                          {st ? (
-                            <div className="dc-ev-who">
-                              <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{studentName(st) || 'Estudiante'}</a>
-                              {course ? <small className="muted"> · {str(course.name)}</small> : null}
-                            </div>
-                          ) : null}
-                          {str(e.summary) ? <small className="muted dc-ev-sum">{str(e.summary)}</small> : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="muted sm">Aún no hay registros recientes.</p>
-                )}
-              </div>
-              <div className="card g-card">
-                <div className="g-ch">
-                  <h3>Accesos rápidos</h3>
-                </div>
-                <div className="row wrap">
-                  <a className="btn sm" href="#/hoy">
-                    Mi día
-                  </a>
-                  <a className="btn sm" href="#/pedir-espacio">
-                    <MapPin size={15} aria-hidden="true" /> Pedir espacio
-                  </a>
-                  <a className="btn sm dark" href="#/cursos">
-                    <BookOpen size={15} aria-hidden="true" /> Cursos
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="card empty-card">
-          <h2>Pendientes de Libro de Clases</h2>
-          <p>Los acuerdos y registros de tus cursos están en Libro de Clases.</p>
-          <a className="btn dark" href="#/libro">
-            Ir a Libro de Clases
-          </a>
+      <PHead title="Mi jornada" sub={longDate(today)} />
+      <VerComo users={d.users} />
+      <Status loading={d.loading || libro.loading} error={d.error ?? libro.error ?? studentsT.error} onRetry={() => (d.refresh(), void libro.refresh())} />
+      <div className="con-lado">
+        <div>
+          <section className="seccion">
+            <header className="seccion-h">
+              <h2>
+                Por vencer en el Libro{' '}
+                <span className="ch-meta">
+                  {porVencer.length}
+                  {late ? ` · ${late} con plazo vencido` : ''}
+                </span>
+              </h2>
+              <a href="#/libro">Seguimiento del Libro</a>
+            </header>
+            {!canLibro ? (
+              <p className="muted sm">Los acuerdos de tus cursos están en el Libro de Clases.</p>
+            ) : visibles.length ? (
+              <ul className="lista-filas">
+                {visibles.map((a) => {
+                  const st = a.scope_type === 'student' ? students.get(str(a.scope_id)) : undefined;
+                  const course = a.scope_type === 'course' ? courses.get(str(a.scope_id)) : undefined;
+                  const vencido = !!str(a.due_date) && str(a.due_date) < today;
+                  return (
+                    <li key={a.id} className="dc-acuerdo">
+                      {canComplete(a) ? (
+                        <button type="button" className="dc-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => markDone(a)}>
+                          <Circle size={18} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <span>{str(a.text)}</span>
+                      <span>
+                        {st ? <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{studentName(st) || 'Estudiante'}</a> : course ? <a href={`#/cursos/${encodeURIComponent(course.id)}?ver=acuerdos`}>{str(course.name)}</a> : 'Estudiante'}
+                      </span>
+                      <span className={vencido ? 'num dc-late-inline' : 'num'}>{a.due_date ? `${vencido ? 'Venció el' : 'Plazo'} ${dayMonth(str(a.due_date))}` : 'Sin plazo'}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="muted sm">No tienes acuerdos pendientes.</p>
+            )}
+            {mios.length > visibles.length ? (
+              <a href="#/acuerdos">Ver los {mios.length} acuerdos a tu cargo</a>
+            ) : null}
+          </section>
+          <section className="seccion">
+            <header className="seccion-h">
+              <h2>
+                Hoy{' '}
+                <span className="ch-meta">
+                  {clases.length} {clases.length === 1 ? 'clase' : 'clases'}
+                </span>
+              </h2>
+              <a href="#/hoy">Mi día</a>
+            </header>
+            {bloques.length ? (
+              <ul className="lista-filas">
+                {bloques.map((b) => (
+                  <li key={b.id} className="dc-bloque">
+                    <span className="num">
+                      {str(b.start)}–{str(b.end)}
+                    </span>
+                    <b>{str(courses.get(str(b.course_id))?.name) || blockKind(b.type).label}</b>
+                    <span>{str(b.subject) || str(b.detail)}</span>
+                    <span>{str(spaces.get(spaceOfBlock(b, courses))?.name)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted sm">Sin bloques en tu horario de hoy.</p>
+            )}
+          </section>
         </div>
-      )}
+        <aside>
+          <section className="seccion">
+            <header className="seccion-h">
+              <h2>Mis espacios</h2>
+              <a href="#/pedir-espacio">Pedir</a>
+            </header>
+            {reservas.length ? (
+              <ul className="agenda">
+                {reservas.slice(0, 5).map((r) => (
+                  <li key={r.id}>
+                    <time>{dayMonth(str(r.date))}</time>
+                    <div>
+                      {str(spaces.get(str(r.space_id))?.name)}
+                      <small>
+                        {str(r.start)}–{str(r.end)}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted sm">Sin reservas próximas.</p>
+            )}
+          </section>
+          <section className="seccion">
+            <header className="seccion-h">
+              <h2>Mis permisos</h2>
+              <a href="#/permisos">Solicitar</a>
+            </header>
+            {permisos.length ? (
+              <ul className="agenda">
+                {permisos.slice(0, 5).map((r) => (
+                  <li key={r.id}>
+                    <time>{dayMonth(str(r.date_from))}</time>
+                    <div>
+                      {KIND_LABEL[str(r.kind)] ?? 'Permiso'} <StatusTag r={r} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted sm">Sin permisos en curso.</p>
+            )}
+          </section>
+        </aside>
+      </div>
     </section>
   );
 }
@@ -249,8 +238,10 @@ export function MiSemana() {
               <div className="hg-c" />
               {days.map((f, i) => (
                 <div key={f} className={f === today ? 'hg-d today' : 'hg-d'} role="columnheader">
-                  <b>{DIAS[i + 1]}</b>
-                  <span>{dayMonth(f)}</span>
+                  <a href="#/hoy" data-volver={`dia-${f}`} title={`Abrir el ${DIAS[i + 1]!.toLowerCase()} ${dayMonth(f)}`} onClick={() => setDate(f)}>
+                    <b>{DIAS[i + 1]}</b>
+                    <span>{dayMonth(f)}</span>
+                  </a>
                 </div>
               ))}
               {rows.map((r) => (

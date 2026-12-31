@@ -248,7 +248,7 @@ test.describe('libro de uso diario', () => {
       { id: 'sev_isl', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'enfermeria', kind: 'atencion', author_id: 'usr_enf', confidentiality: 'normal', status: 'registrado', flags: { seguro_escolar: true }, details: { motivo: 'Golpe en la rodilla', intervencion: 'Hielo y reposo', hora_accidente: '10:15', lugar_accidente: 'Patio central', tipo_accidente: 'escolar', circunstancias: 'Tropezó jugando' } },
     ]);
     await login('enf');
-    await goTo(page, 'Inicio y pendientes');
+    await goTo(page, 'Seguimiento del Libro');
     await expect(page.getByRole('heading', { name: 'Enfermería' })).toBeVisible();
     await expect(page.getByText('Golpe en la rodilla')).toBeVisible();
     await page.getByLabel('Buscar estudiante para la atención').fill('bruno');

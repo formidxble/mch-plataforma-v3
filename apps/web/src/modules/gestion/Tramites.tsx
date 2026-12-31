@@ -36,6 +36,7 @@ import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
 import './tramites.css';
@@ -238,8 +239,8 @@ export function PermisosAdm() {
   const admin = c.absences.filter((a) => ADMIN_KINDS.includes(str(a.kind)));
   const upcoming = currentAndUpcoming(c.current, c.today, ADMIN_KINDS);
   const summary = adminDaysByUser(c.absences, c.year, c.nameOf, c.staff);
-  const [todos, setTodos] = useState(false);
-  const [busqueda, setBusqueda] = useState('');
+  const [todos, setTodos] = useRecordado('gestion/Tramites.todos', false);
+  const [busqueda, setBusqueda] = useRecordado('gestion/Tramites.busqueda', '');
   const filas = summary.rows.filter((r) => busqueda.trim()
     ? r.name.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
     : todos || summary.rows.length <= 40 || r.total > 0);
@@ -333,8 +334,8 @@ export function Licencias() {
   const month = ofMonth(c.absences, c.ym, [LICENSE_KIND]).sort((a, b) => from(a).localeCompare(from(b)) || c.order(a).localeCompare(c.order(b), 'es'));
   const upcoming = currentAndUpcoming(c.current.filter(visible), c.today, null);
   const summary = licenseDaysByUser(c.absences, c.year, c.nameOf, c.staff);
-  const [todos, setTodos] = useState(false);
-  const [busqueda, setBusqueda] = useState('');
+  const [todos, setTodos] = useRecordado('gestion/Tramites.todos335', false);
+  const [busqueda, setBusqueda] = useRecordado('gestion/Tramites.busqueda336', '');
   const filas = summary.rows.filter((r) => busqueda.trim()
     ? r.name.toLocaleLowerCase('es').includes(busqueda.trim().toLocaleLowerCase('es'))
     : todos || summary.rows.length <= 40 || r.count > 0);

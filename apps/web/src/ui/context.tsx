@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { friendlyError, type ApiClient, type Service } from '../lib/api';
 import type { Session, SessionUser } from '../lib/session';
-import type { MutateOp, MutateResultItem, Rec, SyncClient } from '../lib/sync';
+import { OPEN_FRESH_MS, type MutateOp, type MutateResultItem, type Rec, type SyncClient } from '../lib/sync';
 
 export interface BootstrapInfo {
   appName?: string;
@@ -16,6 +16,8 @@ export interface Toast {
   id: number;
   kind: 'ok' | 'error' | 'info';
   text: string;
+  /** Acción del aviso («Deshacer»). */
+  accion?: { label: string; hacer: () => void };
 }
 
 export interface AppCtx {
@@ -25,11 +27,11 @@ export interface AppCtx {
   user: SessionUser;
   info: BootstrapInfo;
   logout: (reason?: string) => void;
-  toast: (text: string, kind?: Toast['kind']) => void;
+  toast: (text: string, kind?: Toast['kind'], accion?: Toast['accion']) => void;
   /** Ejecuta una acción mostrando el error amigable si falla. Devuelve `undefined` en error. */
   run: <T>(fn: () => Promise<T>, okText?: string) => Promise<T | undefined>;
   /** Mutación optimista (0 ms percibidos) con rollback y toast si falla o hay conflicto `409`. */
-  queue: (ops: MutateOp[], opts?: { year?: number; okText?: string; delayMs?: number }) => Promise<MutateResultItem[] | undefined>;
+  queue: (ops: MutateOp[], opts?: { year?: number; okText?: string; delayMs?: number; deshacer?: () => void }) => Promise<MutateResultItem[] | undefined>;
   /**
    * Guarda desde un formulario que se cierra en el acto. Si el servidor lo rechaza, el contenido no se pierde: queda un
    * aviso con «Guardar mi versión» y «Descartar».
@@ -53,13 +55,14 @@ export function useApp(): AppCtx {
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seq = useRef(0);
-  const push = useCallback((text: string, kind: Toast['kind'] = 'info') => {
+  const push = useCallback((text: string, kind: Toast['kind'] = 'info', accion?: Toast['accion']) => {
     const id = ++seq.current;
     // El mismo aviso no se apila: reemplaza al anterior.
-    setToasts((t) => [...t.filter((x) => x.text !== text || x.kind !== kind).slice(-3), { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 4000);
+    setToasts((t) => [...t.filter((x) => x.text !== text || x.kind !== kind).slice(-3), { id, kind, text, ...(accion ? { accion } : {}) }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), accion ? 10_000 : kind === 'error' ? 8000 : 4000);
   }, []);
-  return { toasts, push };
+  const quitar = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  return { toasts, push, quitar };
 }
 
 export function makeRun(toast: AppCtx['toast']): AppCtx['run'] {
@@ -115,11 +118,11 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (maxAgeMs: number) => {
     if (!enabled || !key) return;
     setLoading(true);
     try {
-      await sync.sync(key.split(','), opts.year !== undefined ? { year: opts.year } : {});
+      await sync.sync(key.split(','), { maxAgeMs, ...(opts.year !== undefined ? { year: opts.year } : {}) });
       setError(null);
     } catch (err) {
       setError(friendlyError(err));
@@ -127,18 +130,19 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
       setLoading(false);
     }
   }, [sync, key, opts.year, enabled]);
+  const refresh = useCallback(() => load(0), [load]);
 
   useEffect(() => {
     if (!enabled || !key) return;
     const list = key.split(',');
     void sync.warm(list, opts.year !== undefined ? { year: opts.year } : {});
-    void refresh();
+    void load(OPEN_FRESH_MS);
     return sync.watch(list, {
       ...(opts.year !== undefined ? { year: opts.year } : {}),
       onError: (err) => setError(friendlyError(err)),
       onOk: () => setError(null),
     });
-  }, [refresh, sync, key, opts.year, enabled]);
+  }, [load, sync, key, opts.year, enabled]);
 
   const data = useMemo(() => {
     const out: Record<string, Rec[]> = {};

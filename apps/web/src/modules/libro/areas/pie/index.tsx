@@ -10,6 +10,7 @@ import type { Rec } from '../../../../lib/sync';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Modal, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
+import { useRecordado } from '../../../../ui/recordar';
 import { ElegirEstudiantes, Membrete, Pestanas, SelectCurso, useBase, useImprimir, type Base } from '../cartas/comun';
 import Documentos from './Documentos';
 import { datosTitular, EditorPlan, type TitularPlan } from './EditorPlan';
@@ -53,8 +54,8 @@ export default function Pie({ path }: { path: string }) {
 
 function PorCurso({ base, plans, evidences, events, abrir }: { base: Base; plans: Rec[]; evidences: Rec[]; events: Rec[]; abrir: (a: Abierto) => void }) {
   const { user, sync, run } = useApp();
-  const [curso, setCurso] = useState('');
-  const [pendientes, setPendientes] = useState(false);
+  const [curso, setCurso] = useRecordado('pie.curso', '');
+  const [pendientes, setPendientes] = useRecordado('pie.pendientes', false);
   const [docs, setDocs] = useState<Rec | null>(null);
   const [nodo, imprimir] = useImprimir();
   const hoy = todayIso();
@@ -240,10 +241,10 @@ function PorCurso({ base, plans, evidences, events, abrir }: { base: Base; plans
 }
 
 function TodosLosPlanes({ base, plans, abrir }: { base: Base; plans: Rec[]; abrir: (a: Abierto) => void }) {
-  const [curso, setCurso] = useState('');
-  const [tipo, setTipo] = useState('');
-  const [estado, setEstado] = useState('abiertos');
-  const [q, setQ] = useState('');
+  const [curso, setCurso] = useRecordado('pie.curso242', '');
+  const [tipo, setTipo] = useRecordado('pie.tipo', '');
+  const [estado, setEstado] = useRecordado('pie.estado', 'abiertos');
+  const [q, setQ] = useRecordado('pie.q', '');
   const [nodo, imprimir] = useImprimir();
   const hoy = todayIso();
   const dias = variablesDe(base.config).dias_aviso;

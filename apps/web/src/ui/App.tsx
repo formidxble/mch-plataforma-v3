@@ -5,7 +5,7 @@ import type { KvStore } from '../lib/store';
 import { SyncClient, type MutateOp, type Precarga } from '../lib/sync';
 import { resetVista } from '../lib/vista';
 import { ErrorBoundary } from './ErrorBoundary';
-import { AppProvider, makeRun, useToasts, type AppCtx, type BootstrapInfo } from './context';
+import { AppProvider, makeRun, useToasts, type AppCtx, type BootstrapInfo, type Toast } from './context';
 import { Login } from './Login';
 
 const cargarShell = () => import('./Shell');
@@ -74,7 +74,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   const [info, setInfo] = useState<BootstrapInfo | null>(initialBootstrapInfo);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { toasts, push } = useToasts();
+  const { toasts, push, quitar } = useToasts();
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const syncRef = useRef<SyncClient | null>(null);
@@ -277,7 +277,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
                 })
                 .then(
                   (res) => {
-                    if (opts?.okText && res.some((r) => r.status === 'applied')) push(opts.okText, 'ok');
+                    if (opts?.okText && res.some((r) => r.status === 'applied')) push(opts.okText, 'ok', opts.deshacer ? { label: 'Deshacer', hacer: opts.deshacer } : undefined);
                     return res;
                   },
                   () => undefined,
@@ -301,7 +301,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
     return (
       <>
         <Login info={info} error={loginError} busy={busy} onCredential={onCredential} />
-        <Toasts toasts={toasts} />
+        <Toasts toasts={toasts} quitar={quitar} />
       </>
     );
   }
@@ -331,7 +331,7 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
           Guardando sus últimos cambios antes de salir…
         </div>
       ) : null}
-      <Toasts toasts={toasts} />
+      <Toasts toasts={toasts} quitar={quitar} />
     </AppProvider>
   );
 }
@@ -380,12 +380,23 @@ function StalledBar({ sync }: { sync: SyncClient }) {
   );
 }
 
-function Toasts({ toasts }: { toasts: { id: number; kind: string; text: string }[] }) {
+function Toasts({ toasts, quitar }: { toasts: Toast[]; quitar: (id: number) => void }) {
   return (
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>
           {t.text}
+          {t.accion ? (
+            <button
+              type="button"
+              onClick={() => {
+                quitar(t.id);
+                t.accion!.hacer();
+              }}
+            >
+              {t.accion.label}
+            </button>
+          ) : null}
         </div>
       ))}
     </div>

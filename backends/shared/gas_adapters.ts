@@ -87,7 +87,21 @@ export function gasLock(): LockProvider {
 
 export function gasProps(): PropertyStore {
   const p = PropertiesService.getScriptProperties();
-  return { get: (k) => p.getProperty(k), set: (k, v) => void p.setProperty(k, v) };
+  let cache: Record<string, string> | null = null;
+  const all = () => (cache ??= p.getProperties() ?? {});
+  return {
+    get: (k) => {
+      const map = all();
+      return Object.prototype.hasOwnProperty.call(map, k) ? map[k]! : null;
+    },
+    set: (k, v) => {
+      p.setProperty(k, v);
+      if (cache) cache[k] = v;
+    },
+    refresh: () => {
+      cache = null;
+    },
+  };
 }
 
 const DRIVE_FIELDS = 'id,name,mimeType,size,parents,trashed';

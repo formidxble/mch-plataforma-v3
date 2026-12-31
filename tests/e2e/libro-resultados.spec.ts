@@ -1,6 +1,6 @@
 /** Resultados: DIA, condiciones, dominio lector y Prebásica (carga, revisión, conclusiones y fichas). */
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
-import { expect, test } from './fixtures';
+import { abrirPestana, expect, test } from './fixtures';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const archivo = (name: string, sheets: Parameters<typeof buildXlsx>[0]) => ({ name, mimeType: XLSX, buffer: Buffer.from(buildXlsx(sheets)) });
@@ -61,7 +61,7 @@ test.describe('resultados del curso', () => {
     expect(await sinDesborde(page)).toBe(true);
 
     await page.goto('/#/estudiantes/stu_2');
-    await page.getByRole('tab', { name: 'Resultados' }).click();
+    await abrirPestana(page, 'Resultados');
     await expect(page.getByRole('region', { name: 'DIA' })).toContainText('1 de 3');
   });
 
@@ -116,7 +116,7 @@ test.describe('resultados del curso', () => {
     expect(r!.filas).toEqual(expect.arrayContaining([expect.objectContaining({ student_id: 'stu_1', valores: expect.objectContaining({ ppm: 35, calidad: 'Lectura silábica' }) })]));
     expect(await sinDesborde(page)).toBe(true);
     await page.goto('/#/cursos/crs_1a');
-    await page.getByRole('tab', { name: 'Resultados' }).click();
+    await abrirPestana(page, 'Resultados');
     await page.getByRole('tab', { name: 'Dominio lector' }).click();
     await expect(page.getByRole('heading', { name: 'Requieren atención (2)' })).toBeVisible();
   });
@@ -155,7 +155,7 @@ test.describe('resultados del curso', () => {
     expect(await sinDesborde(page)).toBe(true);
 
     await page.goto('/#/estudiantes/stu_k1');
-    await page.getByRole('tab', { name: 'Resultados' }).click();
+    await abrirPestana(page, 'Resultados');
     await expect(page.getByRole('region', { name: 'Prebásica' })).toContainText('Comprende relatos');
   });
 

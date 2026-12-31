@@ -11,7 +11,7 @@ import { newId, type Rec } from '../../lib/sync';
 import { str, useApp, useOnce, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { useCatalog } from './useCatalog';
+import { useCatalog } from '../../lib/useCatalog';
 
 const SIN: Rec[] = [];
 

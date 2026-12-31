@@ -2,30 +2,35 @@
  * Administración / Planificación (carga diferida, solo perfiles autorizados — AGENTS.md §2.4):
  * usuarios y permisos y bitácora. Importar planillas y Año, respaldo y plataforma viven en `modules/dotacion`.
  */
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ALL_PERMS, ROLES } from '../../../../../backends/shared/rbac';
 import { declaredHours, fmtHours, parseHours } from '../../lib/gestionDiaria';
 import { formatDateTime } from '../../lib/dates';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Check, Modal, Page, Select, Status, Table, TextInput } from '../../ui/kit';
-// Importar planillas y Año, respaldo y plataforma son pantallas de Mantenimiento (estética de la plataforma anterior).
-import { Importar } from '../dotacion/Importar';
-import { Sistema } from '../dotacion/Sistema';
+import { useRecordado } from '../../ui/recordar';
+
+// Importar planillas y Año, respaldo y plataforma son pantallas de Mantenimiento (carga diferida para no arrastrar mantenimiento.css).
+const Importar = lazy(() => import('../dotacion/Importar').then((m) => ({ default: m.Importar })));
+const Sistema = lazy(() => import('../dotacion/Sistema').then((m) => ({ default: m.Sistema })));
 
 export default function Admin({ path }: { path: string }) {
   if (path === '/admin/usuarios') return <Usuarios />;
-  if (path === '/admin/importar') return <Importar />;
   if (path === '/admin/bitacora') return <Bitacora />;
-  return <Sistema />;
+  return (
+    <Suspense fallback={<p className="muted">Cargando…</p>}>
+      {path === '/admin/importar' ? <Importar /> : <Sistema />}
+    </Suspense>
+  );
 }
 
 const ROLE_LABEL: Record<string, string> = { admin: 'Administración', directivo_utp: 'Directivo / UTP', convivencia: 'Convivencia', pie: 'PIE', docente: 'Docente', asistente_enfermeria: 'Enfermería', paradocente: 'Paradocente / Inspectoría' };
 
 function Usuarios() {
   const t = useTables(['users', 'courses']);
-  const [q, setQ] = useState('');
-  const [limit, setLimit] = useState(40);
+  const [q, setQ] = useRecordado('admin/Admin.q', '');
+  const [limit, setLimit] = useRecordado('admin/Admin.limit', 40);
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
   const courses = byId(t.data.courses ?? []);
   const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

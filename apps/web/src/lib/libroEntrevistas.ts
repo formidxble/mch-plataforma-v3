@@ -242,7 +242,7 @@ export interface EntrevistaInput {
   realizadaPor?: string;
 }
 
-const EXTERNO = { apoderado: 'Apoderado(a)', estudiante: 'Estudiante' } as const;
+export const EXTERNO = { apoderado: 'Apoderado(a)', estudiante: 'Estudiante' } as const;
 
 /** Guarda la entrevista con sus acuerdos, cierra la cita de la que viene y agenda la próxima, todo en un envío. */
 export function opsEntrevista(f: EntrevistaInput, ctx: { cita?: Rec | undefined; responsables: Map<string, string>; userId: string; userName: string; now: number }, makeId: (p: string) => string): MutateOp[] {

@@ -4,7 +4,7 @@
  * ordenables. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
  */
 import { ChevronsUpDown, Eye, Mail, Plus, User } from 'lucide-react';
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { repeatedPairs } from '../../lib/choques';
 import { estamentosOf, fullName, shortName } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
@@ -319,13 +319,15 @@ const BASE_TABLES: [string, string][] = [
   ['space_bookings', 'Reservas de espacios'],
   ['pme_projects', 'Proyectos PME'],
   ['pme_tasks', 'Tareas PME'],
+  ['plan_config', 'Equipo plan UTP'],
+  ['plan_tasks', 'Plan UTP'],
 ];
 
 function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec[]; onPreview: () => void }) {
   const { user, info, sync, logout, toast } = useApp();
   useSyncExternalStore(
-    (cb) => sync.subscribeActivity(cb),
-    () => sync.getActivityVersion(),
+    useCallback((cb: () => void) => sync.subscribeActivity(cb), [sync]),
+    useCallback(() => sync.getActivityVersion(), [sync]),
   );
   const [verComo, setVer] = useState(() => {
     try {
@@ -599,8 +601,8 @@ function Ingresos({ users }: { users: Rec[] }) {
 function HistorialModal({ onClose }: { onClose: () => void }) {
   const { sync } = useApp();
   useSyncExternalStore(
-    (cb) => sync.subscribeActivity(cb),
-    () => sync.getActivityVersion(),
+    useCallback((cb: () => void) => sync.subscribeActivity(cb), [sync]),
+    useCallback(() => sync.getActivityVersion(), [sync]),
   );
   const log = sync.history();
   const pending = sync.pendingRequests();

@@ -11,7 +11,7 @@ import { ApiError, isApiError, validation, type ErrorCode } from './errors';
 import { claimsForYear, isAdmin, verifyJwt, type SessionClaims } from './jwt_auth';
 import { closingInProgress, currentAuditBook, resolveActiveYear, santiagoYear } from './school_year';
 import { bookPropertyKey, findTableBook, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
-import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type RecordFilter } from './sheets_engine';
+import { HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp, type PreFilter, type RecordFilter } from './sheets_engine';
 import type { HmacSha256, PropertyStore } from './types';
 
 export interface ApiSuccess {
@@ -92,9 +92,16 @@ export interface RouterConfig {
    * dentro del lock con los datos vigentes (`current`), o `undefined` si no aplica. `previous` lee el libro anterior.
    */
   lockedCheck?: (ops: MutateOp[], previous: (table: string) => HeadlessRecord[]) => ((current: AccessContext['current']) => void) | undefined;
+  /** Pre-filtro sobre columnas índice antes de `JSON.parse()` en `sync`. */
+  preFilter?: (user: SessionClaims) => PreFilter | undefined;
   /** Filtro de filas por usuario aplicado en `sync` (confidencialidad, alcance de cursos). */
   /** `current`: registros vigentes de otras tablas del mismo libro, por si el acceso a un registro depende de otro. */
-  recordFilter?: (user: SessionClaims, current: AccessContext['current']) => RecordFilter | undefined;
+  recordFilter?: (user: SessionClaims, current: AccessContext['current'], currentByIds?: AccessContext['currentByIds']) => RecordFilter | undefined;
+  /** Como `recordFilter`, pero recibe las tablas activas ya leídas en el mismo `sync` para evitar dobles lecturas. */
+  syncFilter?: (
+    user: SessionClaims,
+    ctx: { full: boolean; rawByTable: Map<string, Map<string, HeadlessRecord>>; current: AccessContext['current']; currentByIds: AccessContext['currentByIds'] },
+  ) => RecordFilter | undefined;
   /**
    * Tablas cuyo acceso depende de otra (p. ej. la ficha de salud, del curso actual del estudiante). Si algo cambió en el
    * libro se entregan completas: una actualización parcial no avisaría que alguien ganó o perdió el acceso.
@@ -273,10 +280,20 @@ export function createRouter(cfg: RouterConfig) {
     const user = scopedUser(session, book, payload.year);
     const reader = currentReader(hb);
     guard(user, { action: 'sync', book, tables: tables as string[], current: reader.current, currentByIds: reader.currentByIds });
-    const filter = cfg.recordFilter?.(user, reader.current);
     let sinceRev = (payload.sinceRev as number | undefined) ?? 0;
     if (sinceRev > 0 && (tables as string[]).some((t) => cfg.fullSyncTables?.includes(t)) && hb.getMeta().globalRev !== sinceRev) sinceRev = 0;
-    const res = hb.sync({ sinceRev, tables: tables as string[], ...(filter ? { filter } : {}) });
+    const preFilter = cfg.preFilter?.(user);
+    const res = hb.sync({
+      sinceRev,
+      tables: tables as string[],
+      ...(preFilter ? { preFilter } : {}),
+      ...(cfg.syncFilter
+        ? { prepareFilter: ({ full, rawByTable }) => cfg.syncFilter!(user, { full, rawByTable, current: reader.current, currentByIds: reader.currentByIds }) }
+        : (() => {
+            const filter = cfg.recordFilter?.(user, reader.current, reader.currentByIds);
+            return filter ? { filter } : {};
+          })()),
+    });
     return { ok: true, rev: res.rev, data: res };
   }
 
