@@ -36,7 +36,7 @@ export function ConfigTraspaso() {
         <h2 className="lib-h2">Plazo de la ficha de traspaso</h2>
         <div className="row wrap">
           <TextInput label="Fecha tope para todos" type="date" value={fecha ?? c.fecha_tope} onChange={setFecha} />
-          <button disabled={fecha === null || fecha === c.fecha_tope} onClick={() => void guardar({ fecha_tope: fecha ?? '' }, 'Plazo guardado.').then((ok) => ok && setFecha(null))}>Guardar plazo</button>
+          <button disabled={fecha === null || fecha === c.fecha_tope} onClick={() => void guardar({ fecha_tope: fecha ?? '' }, 'Plazo guardado.').then((ok) => ok && setFecha(null))}>Guardar plazo del traspaso</button>
         </div>
         <h2 className="lib-h2">Excepciones</h2>
         {c.excepciones.length ? (

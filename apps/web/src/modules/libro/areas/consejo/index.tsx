@@ -1,5 +1,5 @@
 /**
- * Consejo de promoción (Decreto 67/2018, arts. 10 y 11). La lista muestra quién requiere análisis según las notas y la
+ * Resumen de curso y consejo de promoción (Decreto 67/2018, arts. 10 y 11). La lista muestra quién requiere análisis según las notas y la
  * asistencia cargadas; el consejo registra el informe, la decisión fundada y las medidas de cada estudiante. La plataforma
  * calcula y propone: decide el consejo.
  */
@@ -43,7 +43,7 @@ import { buildXlsx } from '../../../../lib/xlsx';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, downloadBase64, Empty, fileToBase64, MAX_UPLOAD_BYTES, Modal, Page, Status } from '../../../../ui/kit';
 import { match, navigate } from '../../../../ui/router';
-import { useRecordado } from '../../../../ui/recordar';
+import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { Anios, MarcarHoy } from '../reuniones';
 import { Acta } from '../reuniones/Acta';
 import { useContenido, type Contenido } from '../reuniones/contenido';
@@ -92,6 +92,10 @@ function Lista() {
   const [year, setYear] = useState(() => (todayIso() < `${info.activeYear}-03-01` && (info.archivedYears ?? []).includes(info.activeYear - 1) ? info.activeYear - 1 : info.activeYear));
   const t = useTables(tablasDe(user), { year });
   const otro = useTables(['course_events'], { enabled: year !== info.activeYear });
+  usePedido((p) => {
+    if (p.get('curso')) recordar('consejo.curso', p.get('curso'));
+  });
+  const [curso, setCurso] = useRecordado('consejo.curso', '');
   const [dias, setDias] = useRecordado('consejo.dias', '');
   const [q, setQ] = useRecordado('consejo.q', '');
   const [solo, setSolo] = useRecordado('consejo.solo', false);
@@ -116,21 +120,22 @@ function Lista() {
   const acordadas = repitenciasAcordadas(eventos, year);
   const marca = vigente && can(user, 'libro.edit_fichas');
   const marcar = useMarcar(year);
+  const repiten = (l: Rec[]) => l.filter((s) => acordadas.has(s.id)).length;
   const total = (f: (r: (typeof filas)[number]['r']) => number) => filas.reduce((n, x) => n + f(x.r), 0);
   const parciales = filas.reduce((n, x) => n + [...x.sit.values()].filter((y) => y.base === 'primer_semestre' || y.base === 'segundo_semestre').length, 0);
   const cargando = t.loading && !(t.data.grades ?? []).length;
   const visibles = filas
     .map((x) => ({ ...x, lista: x.students.filter((s) => ['requiere', 'atencion'].includes(x.sit.get(s.id)!.estado) && coincideEstudiante(s, q)) }))
-    .filter((x) => (!solo && !q.trim()) || x.lista.length);
+    .filter((x) => (!curso || x.course.id === curso) && ((!solo && !q.trim()) || x.lista.length));
   const excel = () => {
     const rows = filas.flatMap((x) => x.students.filter((s) => x.sit.get(s.id)!.motivos.length).map((s) => [str(x.course.name), nombreLista(s), ESTADO_LABEL[x.sit.get(s.id)!.estado], x.sit.get(s.id)!.promedio, x.sit.get(s.id)!.asistencia?.pct ?? '', x.sit.get(s.id)!.motivos.join(' | '), BASE_NOTAS[x.sit.get(s.id)!.base]]));
     const repiten = filas.flatMap((x) => x.students.filter((s) => acordadas.has(s.id)).map((s) => [str(x.course.name), nombreLista(s), acordadas.get(s.id)!.directa ? 'Marcado directamente' : `Consejo del ${formatDate(acordadas.get(s.id)!.date)}`, acordadas.get(s.id)!.texto]));
-    downloadBytes(`consejo-promocion-${year}.xlsx`, buildXlsx([{ name: 'Repiten', rows: [['Curso', 'Estudiante', 'Origen', 'Fundamento'], ...repiten] }, { name: 'Requieren análisis', rows: [['Curso', 'Estudiante', 'Situación', 'Promedio', 'Asistencia %', 'Motivos', 'Notas usadas'], ...rows] }]), XLSX_MIME);
+    downloadBytes(`resumen-de-curso-${year}.xlsx`, buildXlsx([{ name: 'Repiten', rows: [['Curso', 'Estudiante', 'Origen', 'Fundamento'], ...repiten] }, { name: 'Requieren análisis', rows: [['Curso', 'Estudiante', 'Situación', 'Promedio', 'Asistencia %', 'Motivos', 'Notas usadas'], ...rows] }]), XLSX_MIME);
   };
   return (
     <Page
-      title="Consejo de promoción"
-      subtitle="Quién requiere análisis según el Decreto 67"
+      title="Resumen de curso"
+      subtitle="Promedio y asistencia de cada curso, quién requiere análisis según el Decreto 67 y quiénes repiten"
       actions={
         <button className="lib-btn" onClick={excel} disabled={!filas.length}>
           <FileSpreadsheet size={16} aria-hidden="true" /> Descargar Excel
@@ -146,6 +151,14 @@ function Lista() {
           <div className="lib-buscar">
             <input type="search" placeholder="Buscar estudiante" aria-label="Buscar estudiante" style={{ paddingLeft: 12 }} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+          <select aria-label="Curso" value={curso} onChange={(e) => setCurso(e.target.value)}>
+            <option value="">Todos los cursos</option>
+            {cursos.map((c) => (
+              <option key={c.id} value={c.id}>
+                {str(c.name)}
+              </option>
+            ))}
+          </select>
           <Anios year={year} onChange={setYear} />
           <label className="lib-check">
             Días de clases del año
@@ -170,11 +183,14 @@ function Lista() {
         {visibles.map((x) => {
           const suyos = consejos.filter((e) => e.course_id === x.course.id);
           return (
-            <details key={x.course.id} className="lib-card nopad con-curso" open={!!q.trim() || undefined}>
+            <details key={x.course.id} className="lib-card nopad con-curso" open={!!q.trim() || curso === x.course.id || undefined}>
               <summary>
                 <strong>{str(x.course.name)}</strong>
                 {x.r.requieren ? <Badge tone="danger">{plural(x.r.requieren, 'requiere análisis', 'requieren análisis')}</Badge> : <Badge tone="ok">Sin casos</Badge>}
-                <span className="muted small">{plural(x.r.total, 'estudiante', 'estudiantes')}</span>
+                <span className="muted small">
+                  {[plural(x.r.total, 'estudiante', 'estudiantes'), x.r.promedio === null ? '' : `promedio ${fmtNota(x.r.promedio)}`, x.r.asistencia === null ? '' : `asistencia ${fmtPct(x.r.asistencia)}`].filter(Boolean).join(' · ')}
+                </span>
+                {repiten(x.students) ? <Badge tone="danger">{plural(repiten(x.students), 'repite', 'repiten')}</Badge> : null}
                 {suyos.length ? <Badge tone={suyos.every(cerrada) ? 'neutral' : 'info'}>{suyos.every(cerrada) ? 'Consejo cerrado' : 'Consejo abierto'}</Badge> : null}
               </summary>
               <div>
@@ -373,7 +389,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
     >
       <Status loading={false} error={r.error} onRetry={() => void r.refresh()} />
       <p className="reu-migas">
-        <a href="#/libro/consejo">Consejo de promoción</a> · <EstadoReunion e={e} /> <a href={`#/cursos/${encodeURIComponent(str(e.course_id))}`}>Ficha del curso</a>
+        <a href="#/libro/consejo">Resumen de curso</a> · <EstadoReunion e={e} /> <a href={`#/cursos/${encodeURIComponent(str(e.course_id))}`}>Ficha del curso</a>
       </p>
       <AvisoCierre e={e} base={base} archivada={r.archivada} />
       {!cerrada(e) && !permisos.escribe ? <p className="reu-aviso">Puede leerlo. Escriben quienes figuran como participantes.</p> : null}

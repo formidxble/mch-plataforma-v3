@@ -28,7 +28,6 @@ test.describe('organización académica', () => {
     await login('utp');
     await menu(page, 'Horarios');
     await expect(page.getByRole('heading', { name: 'Horarios', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sin clases' })).toBeVisible();
 
     await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
     const grid = page.getByRole('table', { name: 'Horario semanal' });
@@ -190,13 +189,14 @@ test.describe('perfil docente', () => {
       const toggle = page.getByRole('button', { name: 'Menú' });
       if (await toggle.isVisible()) await toggle.click();
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-      // Menú corto: seis entradas y «Más», que guarda el resto.
-      await expect(nav.locator('.nav-group').getByRole('link')).toHaveText(['Mi día', 'Mis cursos', 'Registrar', 'Planificación', 'Material', 'Permisos y espacios']);
+      // Menú corto: cinco entradas y «Más», que guarda el resto.
+      await expect(nav.locator('.nav-group').getByRole('link')).toHaveText(['Mi día', 'Mis cursos', 'Planificación', 'Material', 'Pedir espacio']);
       await nav.getByRole('button', { name: 'Más', exact: true }).click();
-      for (const label of ['Mi semana', 'Pedir espacio', 'Estudiantes', 'Entrevistas', 'Calendario Evaluaciones']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+      for (const label of ['Estudiantes', 'Entrevistas', 'Calendario Evaluaciones']) await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
       await expect(nav.getByRole('link', { name: 'Horarios', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Espacios', exact: true })).toHaveCount(0);
-      await nav.getByRole('link', { name: 'Mi semana', exact: true }).click();
+      await nav.getByRole('link', { name: 'Mi día', exact: true }).click();
+      await page.getByRole('navigation', { name: 'Vistas de Mi día' }).getByRole('link', { name: 'Semana', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Mi semana' })).toBeVisible();
       await expect(page.getByRole('table', { name: 'Mi horario semanal' }).getByText('Lenguaje').first()).toBeVisible();
       await menu(page, 'Mi día');

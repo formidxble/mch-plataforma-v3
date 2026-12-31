@@ -15,7 +15,7 @@ import { byId, personName, str, useApp, useOnce, useTables } from '../../ui/cont
 import { Status } from '../../ui/kit';
 import { PrintDoc } from '../../ui/PrintDoc';
 import { useRecordado } from '../../ui/recordar';
-import { MtField, MtHead, MtTabs, PasosPlan } from './bancoComun';
+import { MtField, MtHead, MtTabs } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 const SIN: Rec[] = [];
@@ -73,10 +73,9 @@ export function Cronograma() {
           </button>
         }
       />
-      <PasosPlan actual="anio" />
       <div className="mt-infobox no-print">
         <Info size={16} aria-hidden="true" />
-        <span>Es la misma unidad del planificador: aquí se marca cuándo va y ahí se escriben sus clases. Úselo si le sirve para organizarse; no genera pendientes.</span>
+        <span>Queda guardado en la plataforma. Es la misma unidad del planificador: aquí se marca cuándo va y en «Unidades» se escriben sus clases. Úselo si le sirve para organizarse; no genera pendientes.</span>
       </div>
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
 

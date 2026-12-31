@@ -13,17 +13,22 @@ import { Card, Empty, Page, Select, Status } from '../../ui';
 import { FormClase } from './FormClase';
 
 export default function Area() {
+  return <Leccionario />;
+}
+
+/** Con `cursoFijo` va dentro de la ficha del curso. */
+export function Leccionario({ cursoFijo }: { cursoFijo?: string }) {
   const { user, info } = useApp();
   const a = useApuntes();
   const ges = useTables(['class_suspensions', 'school_weeks']);
-  const m = useMateria(a);
+  const m = useMateria(a, cursoFijo ? { curso: cursoFijo } : {});
   const hoy = todayIso();
   const enElAnio = hoy.startsWith(String(info.activeYear));
   const [mes, setMes] = useState(enElAnio ? hoy.slice(0, 7) : `${info.activeYear}-12`);
   const [abierta, setAbierta] = useState<{ fecha: string; bloque: string } | null>(null);
   const [otra, setOtra] = useState('');
   const c = useCompartidos(a, 'clases');
-  const ajena = c.elegido;
+  const ajena = cursoFijo ? undefined : c.elegido;
   const k: Clave = ajena
     ? { kind: 'clases', course_id: str(ajena.course_id), asignatura: str(ajena.asignatura), periodo: str(ajena.periodo), author_id: str(ajena.author_id) }
     : { kind: 'clases', course_id: m.curso, asignatura: m.asignatura, periodo: mes, author_id: user.id };
@@ -44,32 +49,28 @@ export default function Area() {
   });
   const oa = (id: string) => a.index?.oa.get(id)?.codigo ?? id;
   const elegida = k.course_id && k.asignatura;
-  return (
-    <Page
-      title="Leccionario"
-      subtitle={ajena ? `${personName(a.users.get(k.author_id))} · ${str(curso?.name)} · ${a.nombre(k.asignatura)}` : 'Qué se hizo en cada clase, para su propio seguimiento'}
-      actions={
-        elegida ? (
-          <button type="button" className="ghost" onClick={() => window.print()}>
-            <Printer size={16} aria-hidden="true" /> Imprimir
-          </button>
-        ) : undefined
-      }
-    >
+  const imprimir = elegida ? (
+    <button type="button" className="ghost" onClick={() => window.print()}>
+      <Printer size={16} aria-hidden="true" /> Imprimir
+    </button>
+  ) : null;
+  const cuerpo = (
+    <>
       <div className="alert info">{LETRERO}</div>
       <Status loading={a.cargando} error={a.error} onRetry={a.refresh} />
       <Card>
         <div className="row wrap filters">
-          <ElegirCompartido a={a} c={c} propio="Mis clases" periodo={monthLabel} />
+          {cursoFijo ? null : <ElegirCompartido a={a} c={c} propio="Mis clases" periodo={monthLabel} />}
           {ajena ? null : (
             <>
-              <ElegirMateria a={a} m={m} />
+              <ElegirMateria a={a} m={m} fijo={!!cursoFijo} />
               <Select label="Mes" value={mes} onChange={setMes} options={Array.from({ length: 10 }, (_, i) => `${info.activeYear}-${String(i + 3).padStart(2, '0')}`).concat(mes < `${info.activeYear}-03` ? [mes] : []).sort().map((x) => ({ value: x, label: monthLabel(x) }))} />
               {elegida ? <Compartir a={a} k={k} /> : null}
+              {cursoFijo ? imprimir : null}
             </>
           )}
         </div>
-        {!elegida ? <Empty>Elija el curso y la asignatura. También puede anotar cada clase desde «Mi día».</Empty> : null}
+        {!elegida ? <Empty>Elija {cursoFijo ? 'la asignatura' : 'el curso y la asignatura'}. También puede anotar cada clase desde «Mi día».</Empty> : null}
         {elegida && !ajena ? (
           <div className="ap-barra">
             <label className="row">
@@ -120,6 +121,12 @@ export default function Area() {
           : null}
       </Card>
       {abierta && curso ? <FormClase curso={curso} fecha={abierta.fecha} bloque={abierta.bloque} asignatura={k.asignatura} onClose={() => setAbierta(null)} /> : null}
+    </>
+  );
+  if (cursoFijo) return cuerpo;
+  return (
+    <Page title="Leccionario" subtitle={ajena ? `${personName(a.users.get(k.author_id))} · ${str(curso?.name)} · ${a.nombre(k.asignatura)}` : 'Qué se hizo en cada clase, para su propio seguimiento'} actions={imprimir}>
+      {cuerpo}
     </Page>
   );
 }

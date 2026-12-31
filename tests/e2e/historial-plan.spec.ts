@@ -1,15 +1,15 @@
-import { expect, goTo, test } from './fixtures';
+import { enVista, expect, goTo, test } from './fixtures';
 
 /** Historial de planificaciones: vista docente (sin «Qué faltó» ni vacías), vista UTP (brechas, detalle, Excel, Usar como base) y móvil 390px. */
 test.describe('historial de planificaciones', () => {
   test('docente ve el historial y cronograma, no ve plantillas vacías ni la pestaña Qué faltó', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Historial de planificaciones');
-    await expect(page.getByRole('heading', { name: 'Historial de planificaciones', level: 1 })).toBeVisible();
+    await enVista(page, 'Años anteriores');
 
-    // El docente ve Planificaciones y Cronograma anual, pero NO «Qué faltó».
+    // El docente ve Planificaciones y Por mes, pero NO «Qué faltó».
     await expect(page.getByRole('tab', { name: 'Planificaciones' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Cronograma anual' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Por mes' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Qué faltó' })).toHaveCount(0);
 
     // Ve las planificaciones no vacías de 2026 y 2025, pero no la plantilla vacía (`plh_demo_mat_u3`).
@@ -25,8 +25,10 @@ test.describe('historial de planificaciones', () => {
     await expect(page.getByRole('button', { name: 'Leemos mensajes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Contamos y ordenamos' })).toHaveCount(0);
 
-    // Pestaña Cronograma anual: muestra el cronograma oficial de Matemática 2026 y el detalle al elegir fila.
-    await page.getByRole('tab', { name: 'Cronograma anual' }).click();
+    // El filtro acompaña al cambiar de pestaña.
+    await page.getByLabel('Año', { exact: true }).selectOption('2026');
+    // Pestaña Por mes: muestra el cronograma oficial de Matemática 2026 y el detalle al elegir fila.
+    await page.getByRole('tab', { name: 'Por mes' }).click();
     await expect(page.locator('tbody .mt-hp-pill.cronograma').first()).toBeVisible();
     await page.getByRole('button', { name: /1° Básico · Matemática/ }).click();
     await expect(page.getByText('Adición y sustracción')).toBeVisible();
@@ -93,9 +95,9 @@ test.describe('historial de planificaciones', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login('utp');
     await goTo(page, 'Historial de planificaciones');
-    await expect(page.getByRole('heading', { name: 'Historial de planificaciones', level: 1 })).toBeVisible();
+    await enVista(page, 'Años anteriores');
 
-    for (const tabName of ['Planificaciones', 'Cronograma anual', 'Qué faltó'] as const) {
+    for (const tabName of ['Planificaciones', 'Por mes', 'Qué faltó'] as const) {
       await page.getByRole('tab', { name: tabName }).click();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `Desborde horizontal en pestaña ${tabName}`).toBeLessThanOrEqual(1);

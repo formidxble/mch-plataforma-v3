@@ -88,7 +88,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       </DayBar>
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g}>
-        Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/licencias">Licencias médicas</a> o <a href="#/permisos-adm">Permisos administrativos</a>: queda guardada en {g.active}.
+        Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/permisos-adm">Ausencias</a>: queda guardada en {g.active}.
       </YearNotice>
       <MuroNoticias />
       {g.ready ? (
@@ -351,10 +351,10 @@ function DayActivities({ date, events, suspensions, users, courses }: { date: st
               const ids = Array.isArray(x.courses) ? (x.courses as string[]) : [];
               const jt = jornadaText(x.jornada);
               return (
-                <a key={x.id} className="chip susp" href="#/sin-clases" title={str(x.reason)}>
+                <span key={x.id} className="chip susp" title={str(x.reason)}>
                   {ids.map((id) => courseShort(str(courses.get(id)?.name) || id)).join(', ')}
                   {jt ? ` · ${jt}` : ''} <small>{str(x.reason)}</small>
-                </a>
+                </span>
               );
             })}
           </div>

@@ -65,31 +65,25 @@ export { expect };
 
 /** Aplicación de la barra superior a la que pertenece cada sección del menú. */
 const APP_OF: Record<string, string> = {
+  Asistencia: 'Libro de Clases',
   Hoy: 'Actividades',
   Semana: 'Actividades',
   Calendario: 'Actividades',
-  'Parte diario': 'Actividades',
-  Coberturas: 'Actividades',
   'Carta Gantt (plan UTP)': 'Actividades',
-  'Permisos administrativos': 'Actividades',
-  'Licencias médicas': 'Actividades',
+  Ausencias: 'Actividades',
   'Datos y nóminas': 'Actividades',
-  'Revisión de datos': 'Actividades',
   Espacios: 'Actividades',
   'Seguimiento del Libro': 'Libro de Clases',
   Horarios: 'Actividades',
   'Actividades permanentes': 'Actividades',
   'Mi día': 'Actividades',
-  'Mi semana': 'Actividades',
   'Pedir espacio': 'Actividades',
   Cursos: 'Libro de Clases',
   Estudiantes: 'Libro de Clases',
-  Registrar: 'Libro de Clases',
-  'Alertas y agenda': 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
   'Casos de convivencia': 'Libro de Clases',
   'Plan de Gestión': 'Libro de Clases',
-  'Mis notas': 'Libro de Clases',
+  'Mis apuntes': 'Libro de Clases',
   Retiros: 'Libro de Clases',
   'Avisos a familias': 'Libro de Clases',
   'Salidas pedagógicas': 'Libro de Clases',
@@ -97,10 +91,7 @@ const APP_OF: Record<string, string> = {
   'Informe al hogar': 'Libro de Clases',
   'Panel directivo': 'Actividades',
   Noticias: 'Actividades',
-  Leccionario: 'Libro de Clases',
-  'Mi planificación': 'Clases y Material',
-  'Cronograma anual': 'Clases y Material',
-  'Historial de planificaciones': 'Clases y Material',
+  Planificación: 'Clases y Material',
   'Calendario Evaluaciones': 'Clases y Material',
   'Enviar material a copiar': 'Clases y Material',
   'Banco docente': 'Clases y Material',
@@ -111,24 +102,39 @@ const APP_OF: Record<string, string> = {
   'Buscador global': 'Clases y Material',
   'Estándares SIMCE': 'Clases y Material',
   'Trayectorias SIMCE': 'Clases y Material',
-  'Resultados DIA y SIMCE': 'Clases y Material',
-  'Cobertura OA y privacidad': 'Clases y Material',
+  'Resultados del colegio': 'Clases y Material',
+  'Cobertura OA': 'Clases y Material',
   'Revisión docente': 'Clases y Material',
-  Reubicaciones: 'Clases y Material',
-  'Usuarios y permisos': 'Mantenimiento',
+  'Aportes y reubicaciones': 'Clases y Material',
+  'Usuarios y accesos': 'Mantenimiento',
   'Importar planillas': 'Mantenimiento',
-  Bitácora: 'Mantenimiento',
   'Año, respaldo y plataforma': 'Mantenimiento',
   'Docentes y carga': 'Mantenimiento',
   'Asignación (SR)': 'Mantenimiento',
   'PIE (decreto 170)': 'Mantenimiento',
   'Cursos, sedes y bloques': 'Mantenimiento',
-  'Actividades no lectivas': 'Mantenimiento',
-  'Parámetros y FET': 'Mantenimiento',
-  'Horarios por curso': 'Mantenimiento',
-  'Horario del docente': 'Mantenimiento',
-  'Ocupación de espacios': 'Mantenimiento',
+  'Reglas del horario': 'Mantenimiento',
+  'Horarios de Mantenimiento': 'Mantenimiento',
   'Entrega de carga': 'Mantenimiento',
+};
+
+/** Secciones que comparten una entrada del menú: entrada y vista. */
+const VISTA_DE: Record<string, [string, string]> = {
+  'Mi semana': ['Mi día', 'Semana'],
+  'Alertas de mis cursos': ['Seguimiento del Libro', 'Alertas de mis cursos'],
+  'Lo que registré': ['Seguimiento del Libro', 'Lo que registré'],
+  'Mis notas': ['Mis apuntes', 'Notas'],
+  Leccionario: ['Mis apuntes', 'Leccionario'],
+  'Mi planificación': ['Planificación', 'Clase'],
+  'Cronograma anual': ['Planificación', 'Año'],
+  'Historial de planificaciones': ['Planificación', 'Años anteriores'],
+  'Horarios por curso': ['Horarios de Mantenimiento', 'Por curso'],
+  'Horario del docente': ['Horarios de Mantenimiento', 'Por docente'],
+  'Ocupación de espacios': ['Horarios de Mantenimiento', 'Por sala'],
+  'Actividades no lectivas': ['Reglas del horario', 'Actividades no lectivas'],
+  'Cierre y paso de curso': ['Año, respaldo y plataforma', 'Cierre y paso de curso'],
+  'Estado de la plataforma': ['Año, respaldo y plataforma', 'Estado de la plataforma'],
+  'Usuarios y permisos': ['Usuarios y accesos', 'Personas y permisos'],
 };
 
 const EN_BANCO = new Set(['1° Ciclo', '2° Ciclo', 'Enseñanza Media', 'Profesores', 'Buscador global']);
@@ -145,7 +151,8 @@ export async function goTo(page: Page, seccion: string): Promise<void> {
     if (seccion === 'Buscador global') return page.getByRole('link', { name: 'Buscar en todo el banco' }).click();
     return page.getByRole('group', { name: 'Ciclo', exact: true }).getByRole('button', { name: new RegExp(`^${seccion}`) }).click();
   }
-  let label = seccion;
+  const [entrada, vista] = VISTA_DE[seccion] ?? [seccion, ''];
+  let label = entrada;
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
   const toggle = page.getByRole('button', { name: 'Menú' });
@@ -173,12 +180,29 @@ export async function goTo(page: Page, seccion: string): Promise<void> {
     const enlace = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link', { name: app, exact: true });
     if (await enlace.count()) await enlace.click();
   }
+  if (label === 'Horarios de Mantenimiento') label = 'Horarios';
   label = await abrirMas(page, label);
   await nav.getByRole('link', { name: label, exact: true }).click();
+  if (vista) await elegirVista(page, vista);
+}
+
+/** Vista de una página que comparte su entrada del menú (selector bajo el título); si es la única, ya está abierta. */
+export async function elegirVista(page: Page, vista: string): Promise<void> {
+  const enlace = page.getByRole('navigation', { name: /^Vistas de / }).getByRole('link', { name: vista, exact: true });
+  // Se espera la vista misma: el selector de la página anterior puede seguir un instante. Quien tiene una sola no ve ninguno.
+  await enlace.waitFor({ timeout: 4000 }).catch(() => undefined);
+  if (!(await enlace.count())) return;
+  await enlace.click();
+  await expect(enlace).toHaveAttribute('aria-current', 'page');
+}
+
+/** Comprueba qué vista está abierta: el título de la página es el del grupo. */
+export async function enVista(page: Page, vista: string): Promise<void> {
+  await expect(page.getByRole('navigation', { name: /^Vistas de / }).getByRole('link', { name: vista, exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 /** Nombres del menú corto del docente para secciones que en el menú completo se llaman de otra forma. */
-const CORTO: Record<string, string> = { Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Banco docente': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
+const CORTO: Record<string, string> = { Cursos: 'Mis cursos', 'Banco docente': 'Material' };
 
 /** El menú corto del docente guarda el resto de las secciones en «Más». Devuelve el nombre con que aparece la sección. */
 export async function abrirMas(page: Page, label: string): Promise<string> {

@@ -69,7 +69,7 @@ test.describe('apuntes del docente', () => {
   test('notas desde la ficha del curso: columna propia con peso y quitarla', async ({ page, login, backend }) => {
     await login('docente');
     await page.goto('/#/cursos/crs_1a');
-    await abrirPestana(page, 'Mis notas');
+    await abrirPestana(page, 'Mis apuntes');
     await page.getByLabel('Asignatura').selectOption('matematica');
     for (const [nombre, peso, nota] of [['Control 1', '1', '70'], ['Trabajo', '2', '40']] as const) {
       await page.getByRole('button', { name: 'Agregar columna' }).click();

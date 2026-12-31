@@ -2,7 +2,7 @@
  * «Docentes y carga» (carga diferida), como en la plataforma anterior: planilla de docentes con SR / SEP / PIE,
  * tabla 65/35, filtros, orden y la ventana de asignaturas de cada docente.
  */
-import { Printer, UserPlus } from 'lucide-react';
+import { Link2, Printer, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   BOARD_FILTERS,
@@ -31,6 +31,7 @@ import { useRecordado } from '../../ui/recordar';
 import './dotacion.css';
 import { rememberTeacher } from './cargaParts';
 import { AssignmentEditor, Dot, TeacherEditor } from './editors';
+import { LinkUsers } from './LinkUsers';
 import { MantPage, teacherOptions } from './parts';
 import { useStaffing } from './useStaffing';
 import './mantenimiento.css';
@@ -44,6 +45,7 @@ export default function Dotacion() {
   const [filter, setFilter] = useRecordado<BoardFilter>('dotacion/Dotacion.filter', '');
   const [sort, setSort] = useRecordado<BoardSort>('dotacion/Dotacion.sort', 'apellido');
   const [dir, setDir] = useRecordado<1 | -1>('dotacion/Dotacion.dir', 1);
+  const [linking, setLinking] = useState(false);
   const [pop, setPop] = useState<{ id: string; x: number; y: number } | null>(null);
   const [editTeacher, setEditTeacher] = useState<Rec | 'new' | null>(null);
   const [editAssignment, setEditAssignment] = useState<{ rec: Rec | null; docente_id: string } | null>(null);
@@ -88,15 +90,6 @@ export default function Dotacion() {
       }
       actions={
         <>
-          {s.years.length > 1 ? (
-            <select className="m-input m-input--auto" aria-label="Año" value={String(anio)} onChange={(e) => s.setYear(Number(e.target.value))}>
-              {s.years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          ) : null}
           <button className="m-btn" onClick={() => window.print()}>
             <Printer size={16} aria-hidden="true" /> Imprimir
           </button>
@@ -120,6 +113,11 @@ export default function Dotacion() {
               </button>
             ))}
           </span>
+          {filter === 'sinCuenta' && rows.some((r) => !r.vacante && !str(r.teacher.user_id)) ? (
+            <button className="m-btn m-btn--sm" onClick={() => setLinking(true)}>
+              <Link2 size={15} aria-hidden="true" /> Vincular cuentas
+            </button>
+          ) : null}
           <span className="m-segs" role="group" aria-label="Orden por nombre">
             {(['apellido', 'nombre'] as const).map((o) => (
               <button key={o} className="m-seg" aria-pressed={sort === o} onClick={() => sortBy(o)}>
@@ -228,6 +226,7 @@ export default function Dotacion() {
           onEditTeacher={() => (setPop(null), setEditTeacher(popRow.teacher))}
         />
       ) : null}
+      {linking ? <LinkUsers onClose={() => setLinking(false)} /> : null}
       {editTeacher ? <TeacherEditor anio={anio} record={editTeacher === 'new' ? null : editTeacher} users={s.users} onClose={() => setEditTeacher(null)} /> : null}
       {editAssignment ? (
         <AssignmentEditor anio={anio} record={editAssignment.rec} preset={{ docente_id: editAssignment.docente_id }} teachers={teacherOptions(s)} courses={s.plan.cursos} subjects={s.plan.asignaturas} spaces={s.plan.espacios} onClose={() => setEditAssignment(null)} />

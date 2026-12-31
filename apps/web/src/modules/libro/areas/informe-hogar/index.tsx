@@ -6,6 +6,7 @@ import { formatDate, todayIso } from '../../../../lib/dates';
 import { editaInforme, escribeInformes, idInforme, leerInforme, opInforme, SEMESTRES, vacio, type Comentario, type Semestre } from '../../../../lib/informesHogar';
 import { anioEscolar, resumen } from '../../../../lib/libroAsistencia';
 import { academicoDe } from '../../../../lib/libroCartas';
+import { esPrebasica } from '../../../../lib/libroPlanillas';
 import { variablesDe } from '../../../../lib/libroConfig';
 import { nombreLegal, nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
@@ -16,7 +17,12 @@ import { LineasFirma, Membrete, Pestanas, SelectCurso, useBase, useImprimir } fr
 
 const coma = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 
-export default function InformeHogar({ path: _path }: { path: string }) {
+export default function Area({ path: _path }: { path: string }) {
+  return <InformeHogar />;
+}
+
+/** Con `cursoFijo` va dentro de la ficha del curso; con `estudiante`, en la del estudiante. */
+export function InformeHogar({ cursoFijo = '', estudiante = '' }: { cursoFijo?: string; estudiante?: string }) {
   const { user, info } = useApp();
   const base = useBase();
   const t = useTables(['student_events', 'grades', 'attendance'], { enabled: can(user, 'libro.view_fichas') });
@@ -26,9 +32,11 @@ export default function InformeHogar({ path: _path }: { path: string }) {
   const [conNotas, setConNotas] = useState(true);
   const [abierto, setAbierto] = useState('');
   const [nodo, imprimir] = useImprimir();
-  const courseId = curso || (base.courses.length === 1 ? base.courses[0]!.id : '');
+  const courseId = cursoFijo || curso || (base.courses.length === 1 ? base.courses[0]!.id : '');
   const course = base.courseById.get(courseId);
-  const students = base.students.filter((s) => s.course_id === courseId);
+  const students = base.students.filter((s) => s.course_id === courseId && (!estudiante || s.id === estudiante));
+  // En Prekínder y Kínder no hay calificaciones: este informe reemplaza al de notas.
+  const parvularia = esPrebasica(course);
   const recs = byId((t.data.student_events ?? []).filter((e) => e.kind === 'informe_hogar'));
   const rec = (s: Rec) => recs.get(idInforme(s.id, p));
   const listos = students.filter((s) => rec(s)?.status === 'listo');
@@ -53,7 +61,7 @@ export default function InformeHogar({ path: _path }: { path: string }) {
           <strong>{nombreLegal(s)}</strong> · {str(course?.name)}
           {mias.length ? ` · Asistencia: ${coma(resumen(mias, anio).real)} %` : ''}
         </p>
-        {conNotas && notas.asignaturas.length ? (
+        {conNotas && !parvularia && notas.asignaturas.length ? (
           <>
             <h2>Calificaciones</h2>
             <table>
@@ -82,24 +90,22 @@ export default function InformeHogar({ path: _path }: { path: string }) {
     );
   };
   const student = base.studentById.get(abierto);
-  return (
-    <Page
-      title="Informe al hogar"
-      subtitle="Un comentario por estudiante y semestre, para entregar a la familia"
-      actions={
+  const imprimirListos = (
         <button className="lib-btn" disabled={!listos.length} onClick={() => imprimir(listos.map(hoja))}>
           <Printer size={15} aria-hidden="true" /> Imprimir los listos ({listos.length})
         </button>
-      }
-    >
+  );
+  const cuerpo = (
+    <>
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => (void t.refresh(), base.refresh())} />
       <section className="lib-card">
         <div className="lib-filtros">
-          <SelectCurso courses={base.courses} value={courseId} onChange={setCurso} todos="Elija un curso" />
+          {cursoFijo ? null : <SelectCurso courses={base.courses} value={courseId} onChange={setCurso} todos="Elija un curso" />}
           <Pestanas label="Semestre" tabs={SEMESTRES} value={p} onChange={(x) => setP(x as Semestre)} />
-          <Check label="Incluir las calificaciones cargadas" checked={conNotas} onChange={setConNotas} />
+          {parvularia ? null : <Check label="Incluir las calificaciones cargadas" checked={conNotas} onChange={setConNotas} />}
+          {cursoFijo && !estudiante ? imprimirListos : null}
         </div>
-        <p className="muted small">Las calificaciones salen de las notas oficiales importadas. «Mis notas» es personal y nunca se incluye.</p>
+        <p className="muted small">{parvularia ? 'En Prekínder y Kínder este informe reemplaza al de notas.' : 'Las calificaciones salen de las notas oficiales importadas. «Mis apuntes» es personal y nunca se incluye.'}</p>
         {!courseId ? <Empty>Elija un curso.</Empty> : students.length === 0 && !base.loading ? <Empty>Sin estudiantes visibles en este curso.</Empty> : null}
         <ul className="ca-lista">
           {students.map((s) => {
@@ -142,6 +148,12 @@ export default function InformeHogar({ path: _path }: { path: string }) {
         />
       ) : null}
       {nodo}
+    </>
+  );
+  if (cursoFijo) return cuerpo;
+  return (
+    <Page title="Informe al hogar" subtitle="Un comentario por estudiante y semestre, para entregar a la familia. En Prekínder y Kínder reemplaza al informe de notas." actions={imprimirListos}>
+      {cuerpo}
     </Page>
   );
 }

@@ -148,3 +148,24 @@ diseño «Cobalto» de ese sitio no se adoptó: se mantiene la apariencia de est
 7. **Planificación y dotación:** edición de horarios, electivos, horas PIE y FET.
 
 Cada bloque va en su propia rama con pruebas, y se publica para que el grupo piloto lo valide antes de seguir.
+
+## 7. Pantallas fusionadas (31-12-2026)
+
+Lo que sigue manda sobre las secciones anteriores cuando nombran una pantalla que ya no existe por separado. Las direcciones antiguas abren la vista que las reemplazó (`apps/web/src/lib/atajos.ts`) y las entradas con varias vistas se definen en `GRUPOS` (`apps/web/src/lib/nav.ts`).
+
+| Antes | Ahora |
+|---|---|
+| Coberturas y Parte diario | «Hoy»: reemplazos en «Por cubrir» y «Generar parte 08:00» |
+| Permisos administrativos y Licencias | «Ausencias»: calendario o días por funcionario |
+| Permisos del docente | «Mi perfil». «Pedir espacio» sigue como entrada propia |
+| Revisión de datos | «Datos y nóminas», vista «Por revisar» |
+| PME anterior | Retirado; se usa la Carta Gantt |
+| Cursos sin clases | Botón en Mantenimiento → Cursos, sedes y bloques |
+| Mis acciones y Panel del Libro | «Seguimiento del Libro»: Por hacer, Lo que registré y Alertas de mis cursos |
+| Registro rápido y lista diaria de asistencia | «Nuevo registro» y la planilla mensual, también dentro de la ficha del curso |
+| Consejo de promoción (página) | «Resumen de curso», en Reuniones. La reunión conserva su nombre legal |
+| Informe de notas en NT1 y NT2 | Informe al hogar |
+| Dotación de un solo año a la vista | Selector «Actual» y «Proyección» en Mantenimiento |
+| Tabla 65/35 y reglas PIE siempre visibles | Botón «Corregir tabla 65/35 y reglas PIE…», solo administración |
+
+Semana y Calendario siguen separadas a propósito. Los feriados aún se cargan en dos lugares (Asistencia y año escolar).

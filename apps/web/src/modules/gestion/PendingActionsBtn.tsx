@@ -89,7 +89,7 @@ export default function PendingActionsBtn() {
     } else if (i.kind === 's') navigate('/permisos-adm');
     else {
       if (i.reviewGroup) sessionStorage.setItem(REVIEW_GROUP_KEY, i.reviewGroup);
-      navigate('/revision-datos');
+      navigate('/datos?ver=revisar');
     }
   };
   const groups = [...new Set(items.map((i) => i.group))];

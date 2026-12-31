@@ -15,11 +15,11 @@ const VISTAS: Record<string, string[]> = {
   configuracion: ['cartas', 'correos', 'metas', 'traspaso', 'firmantes', 'normativas', 'faltas', 'evaluaciones', 'variables'],
   enfermeria: ['atenciones', 'accidentes', 'estadisticas', 'seguro', 'salud'],
   entrevistas: ['registrar', 'cita', 'ficha', 'ficha-en-blanco', 'historial', 'registro', 'jefes', 'firmadas', 'acuerdos', 'solicitudes', 'metas', 'correos'],
-  informes: ['ficha', 'presentaciones'],
+  informes: ['registros', 'ficha', 'presentaciones'],
   pie: ['planes', 'registro'],
   resultados: ['dia', 'lector', 'prebasica', 'condiciones'],
   riesgos: ['curso', 'imprimir'],
-  traspaso: ['mis', 'personas', 'nuevos', 'plazo', 'curso', 'nuevo', 'imprimir'],
+  traspaso: ['mis', 'personas', 'nuevos', 'curso', 'nuevo', 'imprimir'],
 };
 
 describe('enlaces entre áreas del Libro', () => {
@@ -28,6 +28,8 @@ describe('enlaces entre áreas del Libro', () => {
     const rotos: string[] = [];
     let total = 0;
     for (const { f, t } of textos) {
+      // Las direcciones antiguas están ahí a propósito.
+      if (f === 'lib/atajos.ts') continue;
       for (const m of t.matchAll(/["'`#]\/libro\/([a-z-]+)(?:\/([a-z-]+))?(?=["'`/?])/g)) {
         total++;
         const [, area = '', vista] = m;

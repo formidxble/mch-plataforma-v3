@@ -1,4 +1,4 @@
-import { expect, goTo, test } from './fixtures';
+import { enVista, expect, goTo, test } from './fixtures';
 import type { Backend } from './backend';
 
 /** Mejoras de Mantenimiento: casos del resumen, un bloque en tres vistas, copias, excepciones y entrega. Datos ficticios. */
@@ -24,7 +24,7 @@ test('dos choques son dos casos; el bloque se sigue por curso, docente y sala, y
   const dlg = page.getByRole('dialog', { name: 'Orientación' });
   await expect(dlg).toContainText('1° Medio A ya tiene Lenguaje a esa hora.');
   await dlg.getByRole('button', { name: 'Ver Ana María Prueba Ejemplo' }).click();
-  await expect(page.getByRole('heading', { name: 'Horario del docente' })).toBeVisible();
+  await enVista(page, 'Por docente');
   await expect(page.locator('td.is-foco')).toHaveCount(1);
   await expect(page.getByRole('status').filter({ hasText: 'Lunes 08:00–08:45' })).toBeVisible();
   await page.getByRole('button', { name: 'Curso: 1° Medio A' }).click();

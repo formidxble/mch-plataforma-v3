@@ -15,9 +15,11 @@ import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { shortName } from '../../lib/semana';
 import { PHead, Pill } from './PHead';
 import { Alternativas } from './Alternativas';
+import { DataTable } from './DataTable';
 import { SpaceEditor } from './SpaceEditor';
 import './horarios.css';
 
@@ -49,6 +51,7 @@ export function Espacios() {
       /* sin sessionStorage */
     }
   };
+  const [vista, setVista] = useRecordado('gestion/Espacios.vista', 'tarjetas');
   const [ordering, setOrdering] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
@@ -102,7 +105,29 @@ export function Espacios() {
           </Pill>
         ))}
       </div>
-      {ordering && admin ? (
+      {ordering && admin ? null : (
+        <div className="pills" role="group" aria-label="Vista">
+          <Pill on={vista !== 'tabla'} onClick={() => setVista('tarjetas')}>
+            Tarjetas
+          </Pill>
+          <Pill on={vista === 'tabla'} onClick={() => setVista('tabla')}>
+            Tabla
+          </Pill>
+        </div>
+      )}
+      {!(ordering && admin) && vista === 'tabla' ? (
+        <DataTable
+          label="Espacios"
+          rows={list}
+          onOpen={(x) => setOpen(x.id)}
+          cols={[
+            { label: 'Espacio', value: (x) => str(x.name) },
+            { label: 'Ubicación', value: (x) => str(x.ubicacion) },
+            { label: 'Capacidad', value: (x) => (x.capacidad ? String(x.capacidad) : ''), sort: (x) => Number(x.capacidad ?? 0) },
+            { label: 'Encargado/a', value: (x) => shortName(users.get(str(x.encargado_id))) },
+          ]}
+        />
+      ) : ordering && admin ? (
         <div className="card nopad">
           <p className="muted sm esp-ord-ayuda">Usa las flechas para dejar los espacios en el orden del recorrido: por piso, pasillo o ala.</p>
           <ol className="esp-ord">

@@ -38,7 +38,7 @@ test.describe('preparar el año nuevo', () => {
     const seeded = rows(backend, 'school_weeks').length;
     await login('utp');
     await page.goto('./#/preparar-anio');
-    await expect(page.getByRole('tab', { name: 'Preparar año' }).or(page.getByRole('button', { name: 'Preparar año' }))).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Año escolar', selected: true })).toBeVisible();
     const semanas = page.getByRole('region', { name: 'Semanas lectivas' });
     await fechas(page);
     const quitar = semanas.getByRole('checkbox', { name: /fuera de estas fechas/ });

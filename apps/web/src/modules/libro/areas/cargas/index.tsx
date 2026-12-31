@@ -1,6 +1,7 @@
 /** Cargas masivas (`/libro/cargas[/<carga>]`): el catálogo de todas las cargas y las que se hacen aquí mismo. */
 import { ChevronRight, Lock } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Empty, Page } from '../../../../ui/kit';
 import { useRecordado } from '../../../../ui/recordar';
@@ -78,6 +79,11 @@ function Catalogo() {
           <summary>Otras cargas que hacen otros perfiles ({ajenas.length})</summary>
           <div className="lib-card nopad car-filas">{ajenas.map((c) => fila(c, false))}</div>
         </details>
+      ) : null}
+      {can(user, 'core.imports') ? (
+        <p className="muted small">
+          ¿Su archivo ya viene con los campos de la plataforma, o es dotación, horarios, calendario o banco de material? Use <a href="#/admin/importar">Importar planillas</a>, en Mantenimiento.
+        </p>
       ) : null}
     </Page>
   );

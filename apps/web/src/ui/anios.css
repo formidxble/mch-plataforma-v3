@@ -1,7 +1,7 @@
 /* Avisos y controles de Actividades con dos años (ui/books.tsx). */
 .year-note { margin-bottom: 12px; }
 .year-note .lnk { padding: 0; }
-.year-pick { margin-bottom: 8px; }
+.year-pick { display: flex; gap: 6px; margin-bottom: 8px; }
 .year-pick .pill { min-width: 60px; justify-content: center; }
 /* En un día de año cerrado la ficha se lee igual, solo deja de ser un botón. */
 .hoy .aus-h:disabled,

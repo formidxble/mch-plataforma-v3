@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
 import { leerXlsx } from '../../apps/web/src/lib/xlsxLeer';
-import { expect, goTo, test } from './fixtures';
+import { expect, elegirVista, goTo, test } from './fixtures';
 
 /** Mantenimiento (planificación del año siguiente). Los datos base vienen de `seedSchool` (nombres ficticios). */
 const config = (backend: { rows: (b: string, t: string) => Record<string, unknown>[] }) => backend.rows('DB_CORE', 'staffing_config').find((c) => c.id === 'stc_2027') as Record<string, unknown> & {
@@ -11,6 +11,9 @@ const config = (backend: { rows: (b: string, t: string) => Record<string, unknow
   pie: { cursos: Record<string, Record<string, unknown>>; coord: Record<string, unknown> };
 };
 
+/** Botón del año en el selector «Actual / Proyección», presente en todo Mantenimiento. */
+const anioDe = (page: import('@playwright/test').Page, anio: number) => page.getByRole('group', { name: 'Año de trabajo' }).getByRole('button', { name: new RegExp(`^${anio} `) });
+
 test.describe('mantenimiento', () => {
   test('menú plano como la plataforma anterior y resumen del año', async ({ page, login }) => {
     await login('admin');
@@ -18,10 +21,11 @@ test.describe('mantenimiento', () => {
     await expect(page.getByRole('heading', { name: 'Mantenimiento 2027' })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.getByRole('link').allInnerTexts();
-    const own = labels.map((l) => l.trim()).filter((l) => ['Resumen', 'Importar planillas', 'Docentes y carga', 'Asignación (SR)', 'PIE (decreto 170)', 'Cursos, sedes y bloques', 'Año, respaldo y plataforma', 'Usuarios y permisos', 'Bitácora'].includes(l));
-    expect(own).toEqual(['Resumen', 'Importar planillas', 'Docentes y carga', 'Asignación (SR)', 'PIE (decreto 170)', 'Cursos, sedes y bloques', 'Año, respaldo y plataforma', 'Usuarios y permisos', 'Bitácora']);
+    const own = labels.map((l) => l.trim()).filter((l) => ['Resumen', 'Importar planillas', 'Docentes y carga', 'Asignación (SR)', 'PIE (decreto 170)', 'Cursos, sedes y bloques', 'Reglas del horario', 'Horarios', 'Entrega de carga', 'Año, respaldo y plataforma', 'Usuarios y accesos'].includes(l));
+    expect(own).toEqual(['Resumen', 'Importar planillas', 'Docentes y carga', 'Asignación (SR)', 'PIE (decreto 170)', 'Cursos, sedes y bloques', 'Reglas del horario', 'Horarios', 'Entrega de carga', 'Año, respaldo y plataforma', 'Usuarios y accesos']);
     await expect(nav.getByRole('heading', { name: 'Plataforma' })).toBeVisible();
-    await expect(page.getByText('Guardado en la plataforma · 2027')).toBeVisible();
+    await expect(anioDe(page, 2027)).toHaveText('2027 · Proyección');
+    await expect(anioDe(page, 2026)).toHaveText('2026 · Actual');
 
     await expect(page.getByText('Pasos sugeridos')).toBeVisible();
     await expect(page.getByText('1° Medio B: sin profesor/a jefe 2027')).toBeVisible();
@@ -248,8 +252,9 @@ test.describe('mantenimiento', () => {
   test('importar planillas: DOTACIÓN exportada y vuelta a cargar con la carga masiva', async ({ page, login, backend }) => {
     await login('admin');
     await page.goto('./#/admin/importar');
-    await expect(page.getByRole('heading', { name: 'DOTACIÓN 2027' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Trabajar con otro programa de horarios' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cargar un archivo' })).toBeVisible();
+    await expect(page.getByLabel('¿Qué va a cargar?')).toHaveValue('dotacion');
+    await expect(page.getByText('Trabajar con otro programa de horarios')).toBeVisible();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Exportar DOTACIÓN 2027' }).click();
     const file = await download;
@@ -258,7 +263,7 @@ test.describe('mantenimiento', () => {
     expect(json.staffing_teachers!.map((t) => t.id).sort()).toEqual(['stt_ana', 'stt_bruno']);
     json.staffing_teachers!.push({ id: 'stt_nuevo', anio: 2027, nombre: 'Nora Nueva Prueba', horas: { sr_tit: 10 } });
 
-    await page.getByLabel('Elegir DOTACIÓN (JSON, CSV o XLSX)').setInputFiles({ name: 'DOTACION 2027.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
+    await page.locator('input[type=file][aria-label="Elegir archivo"]').setInputFiles({ name: 'DOTACION 2027.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
     const dlg = page.getByRole('dialog', { name: 'Importar DOTACIÓN 2027' });
     await expect(dlg.getByRole('listitem').filter({ hasText: 'DOTACIÓN · docentes' })).toHaveText('DOTACIÓN · docentes: 3 registros leídos');
     await dlg.getByRole('button', { name: /Importar \d+ registros/ }).click();
@@ -267,10 +272,11 @@ test.describe('mantenimiento', () => {
     await dlg.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
 
     // Un .xlsx corrupto muestra un error claro; los archivos antiguos .xls se rechazan pidiendo .xlsx, CSV o JSON.
-    await page.getByLabel('Elegir archivo de horarios').setInputFiles({ name: 'Horarios.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') });
+    await page.getByLabel('¿Qué va a cargar?').selectOption('staffing_sessions');
+    await page.locator('input[type=file][aria-label="Elegir archivo"]').setInputFiles({ name: 'Horarios.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') });
     await expect(page.getByText('El archivo no es un Excel .xlsx válido.', { exact: false })).toBeVisible();
-    await page.getByRole('dialog', { name: 'Importar horarios por curso' }).getByRole('button', { name: 'Cancelar' }).click();
-    await page.getByLabel('Elegir archivo de horarios').setInputFiles({ name: 'Horarios.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('xls') });
+    await page.getByRole('dialog', { name: /^Cargar Horarios/ }).getByRole('button', { name: 'Cancelar' }).click();
+    await page.locator('input[type=file][aria-label="Elegir archivo"]').setInputFiles({ name: 'Horarios.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from('xls') });
     await expect(page.getByText('Solo se admiten archivos .xlsx', { exact: false })).toBeVisible();
   });
 
@@ -279,24 +285,28 @@ test.describe('mantenimiento', () => {
     await page.goto('./#/admin/sistema');
     await expect(page.getByRole('heading', { name: 'Año, respaldo y plataforma' })).toBeVisible();
     await expect(page.getByText('Conectado como admin@example.cl', { exact: false })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Año', exact: true })).toHaveValue('2027');
+    await expect(anioDe(page, 2027)).toHaveAttribute('aria-pressed', 'true');
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar respaldo' }).click();
+    expect((await descarga).suggestedFilename()).toMatch(/^Respaldo Mantenimiento 2027 \d{4}-\d{2}-\d{2}\.json$/);
 
+    // Los datos del establecimiento están en Cursos, sedes y bloques; la tabla y las reglas PIE, tras un botón.
+    await page.goto('./#/mantenimiento/cursos?ver=colegio');
+    await expect(page.getByLabel('Base sin JEC')).toHaveCount(0);
+    await page.getByLabel('Firma de la entrega de carga').fill('Dirección');
+    await page.getByLabel('Firma de la entrega de carga').blur();
+    await expect.poll(() => (config(backend) as unknown as { establecimiento?: Record<string, unknown> }).establecimiento?.firma1).toBe('Dirección');
+    await page.getByRole('button', { name: /^Corregir tabla 65\/35/ }).click();
     const tabla = page.getByLabel('Horas de contrato = máximo de horas pedagógicas de aula (una por línea)');
     await expect(tabla).toHaveValue(/^44 = 38\n43 = 37/);
     await tabla.fill('44 = 37\n30 = 26');
+    page.once('dialog', (d) => void d.accept());
     await page.getByRole('button', { name: 'Guardar tabla' }).click();
     await expect.poll(() => config(backend) as unknown as { tabla6535: Record<string, number> }).toMatchObject({ tabla6535: { 44: 37, 30: 26 } });
 
-    await page.getByLabel('Firma 2 (entrega de carga)').fill('Dirección');
-    await page.getByLabel('Firma 2 (entrega de carga)').blur();
-    await expect.poll(() => (config(backend) as unknown as { establecimiento?: Record<string, unknown> }).establecimiento?.firma2).toBe('Dirección');
     await page.getByLabel('Base sin JEC').fill('8');
     await page.getByLabel('Base sin JEC').blur();
     await expect.poll(() => (config(backend) as unknown as { pie_reglas: Record<string, number> }).pie_reglas.base_sin_jec).toBe(8);
-
-    const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Descargar respaldo' }).click();
-    expect((await download).suggestedFilename()).toMatch(/^Respaldo Mantenimiento 2027 \d{4}-\d{2}-\d{2}\.json$/);
   });
 
   /** Hace fallar (una vez armado) el envío a API_CORE cuyo cuerpo cumpla `match`, sin que llegue al backend. */
@@ -337,11 +347,13 @@ test.describe('mantenimiento', () => {
     expect(config(backend)).toMatchObject({ cursos: [] });
 
     // El año se puede volver a configurar desde cero.
-    await page.getByLabel('Firma 2 (entrega de carga)').fill('Dirección');
-    await page.getByLabel('Firma 2 (entrega de carga)').blur();
-    await expect.poll(() => (config(backend) as unknown as { establecimiento?: Record<string, unknown> }).establecimiento?.firma2).toBe('Dirección');
+    await page.goto('./#/mantenimiento/cursos?ver=colegio');
+    await page.getByLabel('Firma de la entrega de carga').fill('Dirección');
+    await page.getByLabel('Firma de la entrega de carga').blur();
+    await expect.poll(() => (config(backend) as unknown as { establecimiento?: Record<string, unknown> }).establecimiento?.firma1).toBe('Dirección');
+    await page.goto('./#/admin/sistema');
 
-    await page.getByLabel('Restaurar respaldo').setInputFiles({ name: 'respaldo.json', mimeType: 'application/json', buffer: respaldo });
+    await page.locator('input[type=file][aria-label="Restaurar respaldo"]').setInputFiles({ name: 'respaldo.json', mimeType: 'application/json', buffer: respaldo });
     const imp = page.getByRole('dialog', { name: 'Restaurar respaldo de Mantenimiento' });
     // Se ve el origen y el destino, y no se confirma sin respaldar lo vigente (o decirlo).
     await expect(imp).toContainText('Origen: respaldo.json');
@@ -362,8 +374,7 @@ test.describe('mantenimiento', () => {
     backend.seed('DB_CORE', 'staffing_teachers', [{ id: 'stt_2029', anio: 2029, nombre: 'Nora Nueva Prueba', horas: { sr_tit: 10 } }]);
     await login('admin');
     await page.goto('./#/admin/sistema');
-    await page.getByRole('combobox', { name: 'Año', exact: true }).selectOption('2027');
-    await page.getByRole('button', { name: 'Cambiar de año' }).click();
+    await anioDe(page, 2027).click();
     await page.getByRole('button', { name: 'Copiar 2027 como punto de partida de otro año…' }).click();
     const dlg = page.getByRole('dialog', { name: 'Copiar 2027 como punto de partida' });
     await dlg.getByLabel('Año nuevo').fill('2029');
@@ -382,7 +393,7 @@ test.describe('mantenimiento', () => {
     expect([del('staffing_teachers', 2027).length, del('staffing_assignments', 2027).length]).toEqual([2, 3]);
     const ids = new Set(del('staffing_teachers', 2028).map((t) => t.id));
     expect(del('staffing_assignments', 2028).every((a) => ids.has(a.docente_id as string))).toBe(true);
-    await expect(page.getByRole('combobox', { name: 'Año', exact: true })).toHaveValue('2028');
+    await expect(anioDe(page, 2028)).toHaveAttribute('aria-pressed', 'true');
   });
 
   const sesiones = (backend: import('./backend').Backend) => backend.rows('DB_CORE', 'staffing_sessions').map((x) => ({ unidad: x.unidad, dia: x.dia, p: x.p, len: x.len, fijo: x.fijo === true }));
@@ -485,6 +496,7 @@ test.describe('mantenimiento', () => {
     await repartir.fill('');
     await repartir.blur();
     await expect(repartir).toHaveValue('95');
+    await page.getByRole('group', { name: 'Docentes a mostrar' }).getByRole('button', { name: /^Todos/ }).click();
     const dias = page.getByLabel('Días máx. por semana de Ana María Prueba Ejemplo');
     await dias.fill('4');
     await dias.blur();
@@ -500,6 +512,7 @@ test.describe('mantenimiento', () => {
     await expect(page.getByRole('row', { name: /Ana María Prueba Ejemplo/ })).toContainText('Vi 08:00–13:00');
     await expect.poll(ana).toMatchObject({ fet: { dias_max: 4 }, no_disponible: [{ dia: 4, ini: '08:00', fin: '13:00' }] });
 
+    await elegirVista(page, 'Intercambio con FET');
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Exportar a FET (.fet)' }).click();
     const file = await download;
@@ -547,7 +560,7 @@ test('detener la importación espera el segundo lote y deja un registro pendient
   const staffing_teachers = Array.from({ length: 1001 }, (_, i) => ({
     id: 'stt_lote_' + i, anio: 2027, nombre: 'Docente ficticio ' + i, horas: { sr_tit: 10 },
   }));
-  await page.getByLabel('Elegir DOTACIÓN (JSON, CSV o XLSX)').setInputFiles({
+  await page.locator('input[type=file][aria-label="Elegir archivo"]').setInputFiles({
     name: 'carga.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ staffing_teachers })),
   });
   const dlg = page.getByRole('dialog', { name: 'Importar DOTACIÓN 2027' });

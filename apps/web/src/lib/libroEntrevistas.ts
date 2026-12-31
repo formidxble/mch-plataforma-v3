@@ -166,6 +166,11 @@ export function opCancelarCita(a: Rec, motivo: string, by: string, at: number): 
   return editar(a, { status: 'no_cumplido', outcome: { cancelada: true, motivo: motivo.trim() }, history: paso(a, by, at, { to: 'no_cumplido' }) });
 }
 
+/** La entrevista se hizo y su ficha quedó solo en papel: se cierra sin registro en la plataforma. */
+export function opCitaEnPapel(a: Rec, by: string, at: number): MutateOp {
+  return editar(a, { status: 'cumplido', outcome: { en_papel: true }, history: paso(a, by, at, { to: 'cumplido' }) });
+}
+
 /** Vuelve a dejar pendiente una cita cerrada por error (si no originó otra ni un registro). */
 export const puedeReabrirCita = (a: Rec) => !isOpen(a) && !s(a.event_id) && !s(obj(a.outcome).reagendada_a);
 export function opReabrirCita(a: Rec, by: string, at: number): MutateOp {

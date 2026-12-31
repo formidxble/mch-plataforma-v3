@@ -7,11 +7,9 @@ import { useApp } from '../../../../ui/context';
 import { Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { Solicitudes } from './Acceso';
-import { Acuerdos } from './Acuerdos';
 import { Agenda } from './Agenda';
 import { href, ruta, useDatos } from './datos';
 import { FichaEnBlanco, FichaEntrevista, HistorialEstudiante } from './Ficha';
-import { Firmadas } from './Firmadas';
 import { Jefes } from './Jefes';
 import { Registrar } from './Registrar';
 import { Registro } from './Registro';
@@ -42,15 +40,13 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
     { id: '', label: 'Agenda' },
     { id: 'registro', label: 'Registro' },
     { id: 'jefes', label: 'Profesores jefes' },
-    { id: 'firmadas', label: 'Firmadas' },
-    { id: 'acuerdos', label: 'Acuerdos' },
     { id: 'solicitudes', label: pendientes ? `Reservadas (${pendientes})` : 'Reservadas' },
   ];
   const tab = tabs.some((t) => t.id === seccion) ? seccion : '';
   return (
     <Page
       title="Entrevistas"
-      subtitle="Agenda, registro y acuerdos con apoderados y estudiantes"
+      subtitle={<>Agenda, registro y copias firmadas. Los compromisos que salen de ellas están en <a href="#/acuerdos">Acuerdos</a>.</>}
       actions={
         <>
           <a className="button-like ghost" href={href('ficha-en-blanco')}>
@@ -81,8 +77,6 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
       {tab === '' ? <Agenda d={d} /> : null}
       {tab === 'registro' ? <Registro d={d} /> : null}
       {tab === 'jefes' ? <Jefes d={d} courseId={id} /> : null}
-      {tab === 'firmadas' ? <Firmadas d={d} /> : null}
-      {tab === 'acuerdos' ? <Acuerdos d={d} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}
     </Page>
   );

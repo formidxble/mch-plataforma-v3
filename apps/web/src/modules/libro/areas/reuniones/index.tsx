@@ -32,7 +32,7 @@ import { newId, type Rec } from '../../../../lib/sync';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Empty, Modal, Page, Status, TextInput } from '../../../../ui/kit';
 import { match, navigate } from '../../../../ui/router';
-import { useRecordado } from '../../../../ui/recordar';
+import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { Acta, CasosActa } from './Acta';
 import { useContenido, type Contenido } from './contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from './datos';
@@ -66,16 +66,20 @@ function Lista() {
   const base = useBase();
   const [year, setYear] = useState(info.activeYear);
   const libro = useTables(can(user, 'libro.view_fichas') ? ['course_events', 'agreements'] : ['course_events'], { year });
+  const pedido = usePedido((p) => {
+    if (p.get('curso')) recordar('reuniones.f', { courseId: p.get('curso'), estado: 'todas', kind: '' });
+  });
   const [f, setF] = useRecordado<FiltroLista>('reuniones.f', { courseId: '', estado: 'todas', kind: '' });
-  const [nueva, setNueva] = useState(false);
+  const [nueva, setNueva] = useState(() => !!pedido.get('curso'));
+  const consejos = can(user, 'libro.view_fichas');
   const events = libro.data.course_events ?? [];
-  const list = filtrar(events, f);
+  const list = filtrar(events, f, consejos);
   const puede = !!areaParaCrear(user, 'reunion_lineal') && year === info.activeYear;
   const hoy = todayIso();
   return (
     <Page
       title="Reuniones"
-      subtitle="De nivel y de apoderados, por curso"
+      subtitle="De nivel, de apoderados y consejos, por curso"
       actions={
         puede ? (
           <button className="lib-primary" onClick={() => setNueva(true)}>
@@ -100,6 +104,7 @@ function Lista() {
             <option value="">Todos los tipos</option>
             <option value="reunion_lineal">{KIND_LABEL.reunion_lineal}</option>
             <option value="reunion_apoderados">{KIND_LABEL.reunion_apoderados}</option>
+            {consejos ? <option value="consejo_evaluacion">{KIND_LABEL.consejo_evaluacion}</option> : null}
           </select>
           <Seg
             label="Estado"
@@ -144,7 +149,7 @@ function Lista() {
         </ul>
         {list.length === 0 && !libro.loading ? <p className="lib-vacio">No hay reuniones con estos filtros.</p> : null}
       </section>
-      {nueva ? <Programar base={base} events={events} agreements={libro.data.agreements ?? []} courseId={f.courseId} onClose={() => setNueva(false)} /> : null}
+      {nueva && puede && !base.loading ? <Programar base={base} events={events} agreements={libro.data.agreements ?? []} courseId={f.courseId} onClose={() => setNueva(false)} /> : null}
     </Page>
   );
 }

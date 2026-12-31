@@ -1,4 +1,4 @@
-/** Cursos sin clases (salidas, jornadas, cierre de año): se muestran en Hoy, Semana, el parte diario y la hoja semanal. */
+/** Cursos sin clases (salidas, jornadas, cierre de año). Se abre con un botón en Mantenimiento; lo anotado se muestra en Hoy, Semana, el parte diario y la hoja semanal. */
 import { useState } from 'react';
 import { canContinue, isClosedDate } from '../../lib/anios';
 import { formatDate, todayIso } from '../../lib/dates';
@@ -7,9 +7,9 @@ import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
-import { Card, Check, Empty, Modal, Page, Select, Status, Table, TextInput } from '../../ui/kit';
+import { Check, Empty, Modal, Select, Status, Table, TextInput } from '../../ui/kit';
 
-export function SinClases() {
+export function SinClases({ onClose }: { onClose: () => void }) {
   const { user, info, sync } = useApp();
   const today = todayIso();
   const core = useTables(['courses']);
@@ -32,25 +32,29 @@ export function SinClases() {
         ''
       ),
     ]);
+  if (editing) return <SuspensionEditor record={editing === 'new' ? null : editing} courses={core.data.courses ?? []} onClose={() => setEditing(null)} />;
   return (
-    <Page title="Cursos sin clases" subtitle="Salidas pedagógicas, jornadas y cierres por curso" actions={editable ? <button onClick={() => setEditing('new')}>Agregar</button> : undefined}>
+    <Modal title="Cursos sin clases" onClose={onClose} wide>
+      <p className="muted">Salidas pedagógicas, jornadas y cierres por curso. Se muestran en Hoy, Semana, Horarios y el parte diario.</p>
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
-      <Card title="Vigentes y próximos">
-        <Table head={['Fechas', 'Cursos', 'Jornada', 'Motivo', '']} rows={rows(current)} empty={g.ready ? 'No hay cursos sin clases programados.' : 'Cargando…'} />
-      </Card>
+      <Table head={['Fechas', 'Cursos', 'Jornada', 'Motivo', '']} rows={rows(current)} empty={g.ready ? 'No hay cursos sin clases programados.' : 'Cargando…'} />
       {past.length ? (
-        <details className="card">
+        <details>
           <summary>Anteriores ({past.length})</summary>
           <Table head={['Fechas', 'Cursos', 'Jornada', 'Motivo', '']} rows={rows(past)} />
         </details>
       ) : null}
-      {editing ? <SuspensionEditor record={editing === 'new' ? null : editing} courses={core.data.courses ?? []} onClose={() => setEditing(null)} /> : null}
-    </Page>
+      {editable ? (
+        <div className="row end">
+          <button onClick={() => setEditing('new')}>Agregar</button>
+        </div>
+      ) : null}
+    </Modal>
   );
 }
 
-export function SuspensionEditor({ record, courses, onClose }: { record: Rec | null; courses: Rec[]; onClose: () => void }) {
+function SuspensionEditor({ record, courses, onClose }: { record: Rec | null; courses: Rec[]; onClose: () => void }) {
   const { info, commit } = useApp();
   const today = isClosedDate(todayIso(), info.activeYear) ? `${info.activeYear}-01-01` : todayIso();
   const [f, setF] = useState({

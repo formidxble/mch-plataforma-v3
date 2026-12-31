@@ -1,12 +1,15 @@
 /** Piezas comunes del banco docente: datos ya indexados, encabezado de página, diálogo y copiar al portapapeles. */
-import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useTitulo, VistasGrupo } from '../../ui/vistas';
+import { ShieldCheck, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boardText, isPublished, labelsFor, versionIndex, type Labels, type VersionIndex } from '../../lib/bancoCiclos';
 import type { Catalog } from '../../lib/catalog';
 import type { Rec } from '../../lib/sync';
-import { useApp, useTables, type TablesState } from '../../ui/context';
+import { useApp, useTables, type TablesState, personName } from '../../ui/context';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import './material.css';
+
+const Verificador = lazy(() => import('./Verificador').then((m) => ({ default: m.Verificador })));
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 
@@ -70,17 +73,21 @@ export function useCopy(): (text: string, ok: string) => void {
 
 /** Encabezado de página como en Clases y Material (título azul, bajada y acciones a la derecha). */
 export function MtHead({ title, badge, subtitle, actions }: { title: ReactNode; badge?: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  const titulo = useTitulo(title);
   return (
+    <>
     <header className="mt-head">
       <div>
         <h1>
-          {title}
+          {titulo}
           {badge}
         </h1>
         {subtitle ? <p>{subtitle}</p> : null}
       </div>
       {actions ? <div className="mt-head-actions">{actions}</div> : null}
     </header>
+    <VistasGrupo />
+    </>
   );
 }
 
@@ -146,33 +153,42 @@ export function MtPills<T extends string>({ label, value, options, onChange }: {
 }
 
 /** El banco es uno: se mira por curso y unidad (con el ciclo como filtro) o se busca en todo. */
-export function VistasBanco({ actual, onBuscar }: { actual: 'unidad' | 'buscar'; onBuscar?: () => void }) {
+export function VistasBanco({ actual, onCambiar }: { actual: 'unidad' | 'buscar'; /** Antes de pasar a la otra vista: le deja puestos los mismos filtros. */ onCambiar: () => void }) {
   return (
     <nav className="mt-seg mt-vistas no-print" aria-label="Vistas del banco">
-      <a href="#/banco" className={actual === 'unidad' ? 'active' : ''} aria-current={actual === 'unidad' ? 'page' : undefined}>
+      <a href="#/banco" className={actual === 'unidad' ? 'active' : ''} aria-current={actual === 'unidad' ? 'page' : undefined} onClick={actual === 'unidad' ? undefined : onCambiar}>
         Por curso y unidad
       </a>
-      <a href="#/buscador" className={actual === 'buscar' ? 'active' : ''} aria-current={actual === 'buscar' ? 'page' : undefined} onClick={onBuscar}>
+      <a href="#/buscador" className={actual === 'buscar' ? 'active' : ''} aria-current={actual === 'buscar' ? 'page' : undefined} onClick={actual === 'buscar' ? undefined : onCambiar}>
         Buscar en todo el banco
       </a>
     </nav>
   );
 }
 
-/** Tres pasos distintos que antes se confundían; el curso y la asignatura se mantienen entre ellos. */
-export function PasosPlan({ actual }: { actual: 'anio' | 'unidades' | 'clase' }) {
-  const pasos = [
-    ['anio', '/cronograma', 'Programar el año'],
-    ['unidades', '/planificador', 'Unidades guardadas'],
-    ['clase', '/mi-planificacion', 'Preparar clase'],
-  ] as const;
+/** Quienes tienen material publicado, para filtrar por autor. */
+export function useAutores(pub: Rec[]): { autores: Rec[] } {
+  const personal = useTables(['users']);
+  const autores = useMemo(() => {
+    const ids = new Set(pub.map((m) => m.author_id));
+    return (personal.data.users ?? []).filter((u) => ids.has(u.id) && personName(u)).sort((a, b) => personName(a).localeCompare(personName(b), 'es'));
+  }, [pub, personal.data.users]);
+  return { autores };
+}
+
+/** «Revisar un archivo»: la barrera de privacidad antes de subir a Drive o aportar, para cualquiera que use el banco. */
+export function RevisarArchivo() {
+  const [open, setOpen] = useState(false);
   return (
-    <nav className="mt-seg mt-vistas no-print" aria-label="Planificación">
-      {pasos.map(([id, path, label]) => (
-        <a key={id} href={`#${path}`} className={actual === id ? 'active' : ''} aria-current={actual === id ? 'page' : undefined}>
-          {label}
-        </a>
-      ))}
-    </nav>
+    <>
+      <button className="mt-btn sm" title="Busca datos personales o contenido sensible antes de subirlo. La revisión ocurre solo en este navegador." onClick={() => setOpen(true)}>
+        <ShieldCheck size={14} aria-hidden="true" /> Revisar un archivo
+      </button>
+      {open ? (
+        <Suspense fallback={null}>
+          <Verificador onClose={() => setOpen(false)} />
+        </Suspense>
+      ) : null}
+    </>
   );
 }

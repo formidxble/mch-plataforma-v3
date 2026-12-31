@@ -74,7 +74,7 @@ test.describe('PIE y planes', () => {
     await expect(page.getByText('Plan guardado.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'plans').find((p) => p.id === 'pln_mio')).toMatchObject({ actions: [{ estado: 'en_proceso', bitacora: [{ texto: 'Se inició la lectura guiada.' }] }], evaluation: [{ valores: { usr_docente: 4 } }], author_id: 'usr_pie' });
 
-    await abrirPestana(page, 'Documentos');
+    await abrirPestana(page, 'Documentos y trámites');
     await expect(page.getByText(/Hay 1 documento reservado de Equipo PIE/)).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
   });
@@ -106,7 +106,7 @@ test.describe('PIE y planes', () => {
   test('documentos: subir con tipo y vencimiento, vista previa, versión nueva y eliminar', async ({ page, login, backend }) => {
     await login('pie');
     await page.goto('/#/estudiantes/stu_1');
-    await abrirPestana(page, 'Documentos');
+    await abrirPestana(page, 'Documentos y trámites');
     await page.getByRole('button', { name: 'Subir documento' }).click();
     const d = page.getByRole('dialog', { name: 'Subir documento' });
     await d.getByLabel(/Archivo/).setInputFiles(PDF('informe.pdf'));

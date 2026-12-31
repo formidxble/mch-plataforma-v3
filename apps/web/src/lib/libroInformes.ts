@@ -52,6 +52,10 @@ export interface DefInforme {
   filtro?: { label: string; opciones: { id: string; label: string }[] };
   firmas: string[];
   apaisado?: boolean;
+  /** Otra forma de ver el mismo informe: comparte su lugar en la lista con `de`. */
+  vista?: { de: TipoInforme; label: string };
+  /** Se imprime desde su propia pantalla. */
+  enPantalla?: boolean;
 }
 
 export const INFORMES: DefInforme[] = [
@@ -59,11 +63,11 @@ export const INFORMES: DefInforme[] = [
   { id: 'vida', grupo: 'Estudiante', label: 'Hoja de vida o registros', ayuda: 'Los registros del período, en orden de fecha.', alcances: ['estudiante', 'curso', 'ciclo', 'todos'], periodo: true, sensibles: true, nombrar: true, familia: true, firmas: ['profesor_jefe'] },
   { id: 'curso', grupo: 'Curso', label: 'Informe del curso', ayuda: 'Matrícula, asistencia, rendimiento, convivencia, apoyos y resultados, en cifras.', alcances: ['curso', 'ciclo', 'todos'], nombrar: true, firmas: ['profesor_jefe', 'utp'] },
   { id: 'nomina', grupo: 'Curso', label: 'Nómina', ayuda: 'Lista del curso con una columna en blanco para firmar o marcar.', alcances: ['curso', 'ciclo', 'todos'], filtro: { label: 'Columna en blanco', opciones: [{ id: 'firma', label: 'Firma' }, { id: 'marcas', label: 'Cinco columnas para marcar' }, { id: '', label: 'Ninguna' }] }, firmas: [] },
-  { id: 'asistencia', grupo: 'Curso', label: 'Asistencia por estudiante', ayuda: 'Porcentaje real y con justificados del año.', alcances: ['todos', 'ciclo', 'curso'], filtro: { label: 'Qué estudiantes', opciones: [{ id: 'bajo85', label: 'Solo bajo 85 %' }, { id: 'riesgo', label: 'Bajo 85 % o cerca' }, { id: 'rescata', label: 'Llegan con justificados' }, { id: 'todos', label: 'Todos' }] }, firmas: [] },
-  { id: 'asistencia_curso', grupo: 'Curso', label: 'Asistencia resumida por curso', ayuda: 'Una fila por curso: promedio y cuántos están bajo 85 %.', alcances: ['todos', 'ciclo', 'curso'], firmas: [] },
-  { id: 'inasistencias_mes', grupo: 'Curso', label: 'Inasistencias por mes', ayuda: 'Marzo a diciembre, por estudiante.', alcances: ['curso', 'ciclo', 'todos'], firmas: [], apaisado: true },
+  { id: 'asistencia', grupo: 'Curso', label: 'Asistencia', vista: { de: 'asistencia', label: 'Por estudiante' }, ayuda: 'Porcentaje real y con justificados del año.', alcances: ['todos', 'ciclo', 'curso'], filtro: { label: 'Qué estudiantes', opciones: [{ id: 'bajo85', label: 'Solo bajo 85 %' }, { id: 'riesgo', label: 'Bajo 85 % o cerca' }, { id: 'rescata', label: 'Llegan con justificados' }, { id: 'todos', label: 'Todos' }] }, firmas: [] },
+  { id: 'asistencia_curso', grupo: 'Curso', label: 'Asistencia resumida por curso', vista: { de: 'asistencia', label: 'Resumen por curso' }, ayuda: 'Una fila por curso: promedio y cuántos están bajo 85 %.', alcances: ['todos', 'ciclo', 'curso'], firmas: [] },
+  { id: 'inasistencias_mes', grupo: 'Curso', label: 'Inasistencias por mes', vista: { de: 'asistencia', label: 'Inasistencias por mes' }, ayuda: 'Marzo a diciembre, por estudiante.', alcances: ['curso', 'ciclo', 'todos'], firmas: [], apaisado: true },
   { id: 'rendimiento', grupo: 'Curso', label: 'Rendimiento y riesgo de repitencia', ayuda: 'Promedio, asignaturas reprobadas y requisitos de promoción (Decreto 67).', alcances: ['todos', 'ciclo', 'curso'], filtro: { label: 'Qué estudiantes', opciones: [{ id: 'requiere', label: 'Requieren análisis' }, { id: 'rojas', label: 'Con alguna reprobada' }, { id: 'todos', label: 'Todos' }] }, firmas: ['utp'] },
-  { id: 'registros', grupo: 'Curso', label: 'Registros por curso', ayuda: 'Cuánto se ha registrado en cada curso, por tipo.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, firmas: [], apaisado: true },
+  { id: 'registros', grupo: 'Curso', label: 'Registros por curso', enPantalla: true, ayuda: 'Cuánto se ha registrado en cada curso, por tipo.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, firmas: [], apaisado: true },
   { id: 'entrevistas', grupo: 'Seguimiento', label: 'Entrevistas', ayuda: 'Cobertura por curso, quién las hizo y el detalle.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, sensibles: true, nombrar: true, firmas: [] },
   { id: 'acuerdos', grupo: 'Seguimiento', label: 'Acuerdos', ayuda: 'Compromisos con su responsable, plazo y estado.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, sensibles: true, nombrar: true, filtro: { label: 'Estado', opciones: [{ id: 'abiertos', label: 'Abiertos' }, { id: 'vencidos', label: 'Vencidos' }, { id: 'todos', label: 'Todos' }] }, firmas: [] },
   { id: 'planes', grupo: 'Seguimiento', label: 'Planes de apoyo', ayuda: 'Planes vigentes por tipo y su avance.', alcances: ['todos', 'ciclo', 'curso'], sensibles: true, nombrar: true, filtro: { label: 'Estado', opciones: [{ id: 'abiertos', label: 'Vigentes y borradores' }, { id: 'todos', label: 'Todos' }] }, firmas: [] },
@@ -73,6 +77,10 @@ export const INFORMES: DefInforme[] = [
   { id: 'funcionario', grupo: 'Funcionarios', label: 'Historial de un funcionario', ayuda: 'Todo lo que registró en el período, por tipo y fecha.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, sensibles: true, nombrar: true, firmas: ['funcionario', 'direccion'] },
   { id: 'logro', grupo: 'Funcionarios', label: 'Logro de entrevistas y registros', ayuda: 'Avance de la meta de entrevistas y total de registros por funcionario.', alcances: ['todos', 'ciclo', 'curso'], periodo: true, firmas: [] },
 ];
+/** Informes que la persona puede sacar. El historial de un funcionario lo saca UTP; el propio está en «Lo que registré». */
+export const informesDe = (u: { role: string }): DefInforme[] => INFORMES.filter((x) => (x.id !== 'logro' && x.id !== 'funcionario') || veFuncionarios(u));
+/** Los que van en la lista: uno por tema, aunque tenga varias formas de verse. */
+export const enLista = (l: DefInforme[]): DefInforme[] => l.filter((x) => !x.enPantalla && (!x.vista || x.vista.de === x.id));
 export const defInforme = (id: string): DefInforme | undefined => INFORMES.find((x) => x.id === id);
 
 export const PARTES_FICHA = [
@@ -807,7 +815,7 @@ function logro(c: Ctx): Informe {
 
 /* ───────── Entrada única ───────── */
 
-/** Un solo registro, para imprimirlo desde «Mis acciones» si su área no tiene impresión propia. */
+/** Un solo registro, para imprimirlo desde «Lo que registré» si su área no tiene impresión propia. */
 export function informeRegistro(f: Fuentes, e: Rec, emisor: Opciones['emisor']): Informe {
   const reservado = e.restricted === true;
   const sensible = !reservado && nivelReserva('student_events', e, origenDe(f.events, f.courseEvents)) !== 'normal';

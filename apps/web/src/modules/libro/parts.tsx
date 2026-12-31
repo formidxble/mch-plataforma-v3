@@ -1,8 +1,7 @@
-/** Piezas compartidas del Libro: línea de tiempo, acuerdos, evidencias, asistencia y notas. */
-import { useMemo, useState } from 'react';
+/** Piezas compartidas del Libro: línea de tiempo, acuerdos, evidencias y notas. */
+import { useState } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { areaLabel, AREAS, kindLabel, type Scope } from '../../lib/eventForm';
-import { attendanceMonthOps, findAttendance, monthAbsences } from '../../lib/libroDiario';
 import { cerrada, esReunion, rutaReunion } from '../../lib/libroReuniones';
 import { areaDocumentos, documentoData, type Nivel } from '../../lib/libroRegistro';
 import { can } from '../../lib/nav';
@@ -270,90 +269,6 @@ export function Evidencias({ scope, scopeId, courseId, studentId, evidences }: {
           </button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-const ST_CYCLE = ['', 'A', 'T', 'J'];
-const ST_LABEL: Record<string, string> = { '': '·', P: 'P', A: 'A', T: 'T', J: 'J' };
-
-function daysInMonth(month: string): string[] {
-  const [y, m] = month.split('-').map(Number);
-  const n = new Date(Date.UTC(y ?? 1970, m ?? 1, 0)).getUTCDate();
-  const out: string[] = [];
-  for (let d = 1; d <= n; d++) {
-    const wd = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d)).getUTCDay();
-    if (wd !== 0 && wd !== 6) out.push(String(d).padStart(2, '0'));
-  }
-  return out;
-}
-
-/** Asistencia mensual: una fila por estudiante (`att_<stuId>_<YYYYMM>`), A = ausente, T = atraso, J = justificado. */
-export function Asistencia({ courseId, students, attendance }: { courseId: string; students: Rec[]; attendance: Rec[] }) {
-  const { user, sync, run } = useApp();
-  const [month, setMonth] = useState(todayIso().slice(0, 7));
-  const [draft, setDraft] = useState<Record<string, Record<string, string>>>({});
-  const editable = can(user, 'libro.attendance_edit');
-  const days = useMemo(() => daysInMonth(month), [month]);
-  const rec = (stuId: string) => findAttendance(attendance, stuId, month);
-  const st = (stuId: string, d: string) => draft[stuId]?.[d] ?? str(((rec(stuId)?.days as Record<string, { st?: string }> | undefined) ?? {})[d]?.st);
-  const cycle = (stuId: string, d: string) => {
-    const cur = st(stuId, d);
-    const next = cur === 'P' ? 'A' : ST_CYCLE[(ST_CYCLE.indexOf(cur) + 1) % ST_CYCLE.length]!;
-    setDraft((x) => ({ ...x, [stuId]: { ...(x[stuId] ?? {}), [d]: next } }));
-  };
-  const save = async () => {
-    const ops = attendanceMonthOps(attendance, courseId, month, draft);
-    if (ops.length === 0) return;
-    const ok = await run(() => sync.mutate(ops), 'Asistencia guardada.');
-    if (ok) setDraft({});
-  };
-  return (
-    <div>
-      <div className="row wrap">
-        <TextInput label="Mes" type="month" value={month} onChange={(v) => (setMonth(v), setDraft({}))} />
-        {editable ? (
-          <button onClick={save} disabled={Object.keys(draft).length === 0}>
-            Guardar cambios
-          </button>
-        ) : null}
-        <span className="muted small">P = presente · A = ausente · T = atraso · J = justificado{editable ? ' · toque una celda para cambiarla' : ''}</span>
-      </div>
-      <div className="table-wrap">
-        <table className="attendance">
-          <thead>
-            <tr>
-              <th>Estudiante</th>
-              {days.map((d) => (
-                <th key={d}>{d}</th>
-              ))}
-              <th>Aus.</th>
-            </tr>
-          </thead>
-          <tbody>
-            {students.map((s) => (
-              <tr key={s.id}>
-                <td className="name">{`${str(s.apellido_paterno)} ${str(s.nombres)}`.trim()}</td>
-                {days.map((d) => {
-                  const v = st(s.id, d);
-                  return (
-                    <td key={d} className={`st-${v || 'vacio'}`}>
-                      {editable ? (
-                        <button className="cell" onClick={() => cycle(s.id, d)} aria-label={`Día ${d}: ${v || 'sin marcar'}`}>
-                          {ST_LABEL[v] ?? v}
-                        </button>
-                      ) : (
-                        ST_LABEL[v] ?? v
-                      )}
-                    </td>
-                  );
-                })}
-                <td>{monthAbsences(rec(s.id), draft[s.id])}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

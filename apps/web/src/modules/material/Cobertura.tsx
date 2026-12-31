@@ -1,15 +1,14 @@
 /**
- * Cobertura Curricular OA y Preparación de Material, como en la plataforma anterior: avance por ciclo, verificador de
- * privacidad antes de subir un archivo y tabla por curso, asignatura y unidad con los OA cubiertos y las brechas.
+ * Cobertura OA, como en la plataforma anterior: avance por ciclo y tabla por curso, asignatura y unidad con los OA
+ * cubiertos y las brechas. El verificador de privacidad está en el banco («Revisar un archivo»).
  */
-import { ArrowRight, ChevronDown, Copy, FolderOpen, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Copy, FolderOpen } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { cicloSummary, coverageRows, privacyCheck } from '../../lib/coberturaOa';
+import { cicloSummary, coverageRows } from '../../lib/coberturaOa';
 import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
-import { textoDeArchivo } from '../../lib/revisarArchivo';
 import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
@@ -71,9 +70,9 @@ export function Cobertura() {
   const sinMaterial = new Set(shown.flatMap((r) => r.oas.filter((o) => !o.count).map((o) => o.id))).size;
 
   return (
-    <section className="mt-page" aria-label="Cobertura OA y privacidad">
+    <section className="mt-page" aria-label="Cobertura OA">
       {aporte ? <AportarMaterial index={index} inicial={aporte} onClose={() => setAporte(null)} /> : null}
-      <MtHead title="Cobertura Curricular OA y Preparación de Material" subtitle="Identifica rápidamente qué Objetivos de Aprendizaje aún no tienen guías o pruebas, y verifica tu archivo nuevo con la barrera de privacidad antes de subirlo a Drive." />
+      <MtHead title="Cobertura OA" subtitle="Qué Objetivos de Aprendizaje aún no tienen guías o pruebas en el banco." />
       {veApuntes(user, info.activeYear) ? <MtTabs label="Vista de cobertura" value={vista} onChange={setVista} tabs={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {!index ? (
@@ -101,7 +100,6 @@ export function Cobertura() {
               </button>
             ))}
           </div>
-          <Verificador />
           <div className="mt-panel mt-list-panel">
             <div className="mt-panel-head">
               <div className="mt-panel-tools left mt-cov-tools">
@@ -241,75 +239,5 @@ export function Cobertura() {
         </>
       )}
     </section>
-  );
-}
-
-/** Revisa en el navegador el nombre y texto de un archivo antes de subirlo: nada se envía ni se guarda. */
-function Verificador() {
-  const [open, setOpen] = useState(false);
-  const [fileName, setFileName] = useState('');
-  const [text, setText] = useState('');
-  const [fileNotice, setFileNotice] = useState('');
-  const [checked, setChecked] = useState(false);
-  const found = checked ? privacyCheck(text, fileName) : [];
-  const canCheck = Boolean(text.trim() || fileName.trim());
-  const readFile = async (file: File | undefined) => {
-    if (!file) return;
-    setFileName(file.name);
-    const leido = await textoDeArchivo(file);
-    setText(leido ?? '');
-    setFileNotice(leido === null ? `Se revisó el nombre «${file.name}». De un PDF o una imagen no se lee el contenido: pegue además el texto del documento.` : `Se revisó el nombre y el texto de «${file.name}».`);
-    setChecked(true);
-  };
-  return (
-    <div className="mt-panel mt-privacy">
-      <button className="mt-collapsible-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <ShieldCheck size={17} aria-hidden="true" />
-        <strong>Verificador de Privacidad (PII/NEE) antes de subir a Drive</strong>
-        <span className="mt-badge navy">Regla UTP</span>
-        <span className="mt-btn sm push">
-          Verificar archivo <ChevronDown size={13} aria-hidden="true" />
-        </span>
-      </button>
-      {open ? (
-        <div className="mt-privacy-body">
-          <p className="mt-muted">Pegue el texto del documento, escriba su nombre o elija un archivo. La revisión ocurre solo en este navegador: busca RUN, correos, teléfonos, términos clínicos (Conners, anamnesis, psicopedagógica), planes PACI/PAI/PAEC, fichas de observación o retroalimentación de aula y campos de ficha personal.</p>
-          <label className="mt-field">
-            <span className="mt-flabel">Nombre del archivo (opcional)</span>
-            <input type="text" value={fileName} onChange={(e) => (setFileName(e.target.value), setFileNotice(''), setChecked(false))} placeholder="Ej.: Guia_U2_Fracciones_4B.docx" aria-label="Nombre del archivo a verificar" />
-          </label>
-          <textarea rows={5} value={text} onChange={(e) => (setText(e.target.value), setChecked(false))} placeholder="Pegue aquí el texto del documento…" aria-label="Texto a verificar" />
-          {fileNotice ? <p className="mt-muted small" role="status">{fileNotice}</p> : null}
-          <div className="mt-form-actions">
-            <button className="mt-btn primary" onClick={() => setChecked(true)} disabled={!canCheck}>
-              <ShieldCheck size={14} aria-hidden="true" /> Verificar texto y nombre
-            </button>
-            <label className="mt-btn">
-              Elegir archivo
-              <input type="file" accept=".txt,.csv,.md,.docx,.xlsx,.pptx,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
-            </label>
-          </div>
-          {checked ? (
-            found.length === 0 ? (
-              <div className="mt-okbox" role="status">
-                Sin datos personales ni documentos internos detectados. Revise igual el contenido antes de subirlo.
-              </div>
-            ) : (
-              <div className="mt-warnbox column" role="status">
-                <strong>No lo suba todavía: se detectaron posibles datos personales o contenido sensible.</strong>
-                <ul>
-                  {found.map((f) => (
-                    <li key={f.kind}>
-                      {f.label}: {f.count === 1 ? '1 coincidencia' : `${f.count} coincidencias`}
-                    </li>
-                  ))}
-                </ul>
-                <span>Quite o reemplace esos datos (por ejemplo, «Estudiante 1») o cambie el archivo antes de volver a verificar.</span>
-              </div>
-            )
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   );
 }
