@@ -49,7 +49,7 @@ test('Revisión de datos: corrige en el lugar, en el campo que falta, y sigue co
   const curso = backend.rows('DB_CORE', 'courses').find((c) => c.id === 'crs_1a')!;
   backend.seed('DB_CORE', 'courses', [{ ...curso, id: 'crs_x', name: '7° Básico X', ciclo: '' }, { ...curso, id: 'crs_y', name: '8° Básico Y', ciclo: '' }]);
   await login('admin');
-  await goTo(page, 'Revisión de datos');
+  await goTo(page, 'Datos y nóminas');
   await page.getByRole('button', { name: /^Cursos/ }).click();
   const fila = (t: string) => page.locator('.rev-l li').filter({ hasText: t });
   await fila('7° Básico X: sin ciclo').getByRole('button', { name: 'Corregir' }).click();

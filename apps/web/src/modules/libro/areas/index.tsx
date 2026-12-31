@@ -5,6 +5,7 @@
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { can, veApuntes } from '../../../lib/nav';
+import { esPrebasica } from '../../../lib/libroPlanillas';
 import type { SessionUser } from '../../../lib/session';
 import type { Rec } from '../../../lib/sync';
 
@@ -41,13 +42,15 @@ export const areaDe = (path: string): Area | undefined => (path.startsWith('/lib
 export interface Pestana<P> {
   id: string;
   label: string;
-  visible: (u: SessionUser, year: number) => boolean;
+  /** `course`: para las que dependen del nivel. */
+  visible: (u: SessionUser, year: number, course?: Rec) => boolean;
   Component: LazyExoticComponent<ComponentType<P>>;
 }
 
 export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
-  { id: 'notas', label: 'Mis notas', visible: veApuntes, Component: lazy(() => import('./notas/PestanaCurso')) },
-  { id: 'plano', label: 'Plano de sala', visible: veApuntes, Component: lazy(() => import('./plano/PlanoSala')) },
+  { id: 'notas', label: 'Mis apuntes', visible: (u, year) => veApuntes(u, year), Component: lazy(() => import('./notas/PestanaCurso')) },
+  { id: 'informe-hogar', label: 'Informe al hogar', visible: (u, _year, course) => can(u, 'libro.view_fichas') && esPrebasica(course), Component: lazy(() => import('./informe-hogar/PestanaCurso')) },
+  { id: 'plano', label: 'Plano de sala', visible: (u, year) => veApuntes(u, year), Component: lazy(() => import('./plano/PlanoSala')) },
   { id: 'entrevistas', label: 'Entrevistas', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./entrevistas/Jefes')) },
   { id: 'planes', label: 'Planes', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./pie/PlanesCurso')) },
   { id: 'traspaso', label: 'Traspaso', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./traspaso/PestanaTraspaso')) },
@@ -56,8 +59,6 @@ export const PESTANAS_CURSO: Pestana<{ course: Rec; students: Rec[] }>[] = [
 ];
 
 export const PESTANAS_ESTUDIANTE: Pestana<{ student: Rec }>[] = [
-  { id: 'entrevistas', label: 'Entrevistas', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./entrevistas/Ficha')) },
-  { id: 'tramites', label: 'Retiros y certificados', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./PestanaTramites')) },
   { id: 'reuniones', label: 'Reuniones y consejo', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./consejo/PestanaEstudiante')) },
   { id: 'resultados', label: 'Resultados', visible: (u) => can(u, 'libro.view_fichas'), Component: lazy(() => import('./resultados/pestanas').then((m) => ({ default: m.ResultadosEstudiante }))) },
 ];

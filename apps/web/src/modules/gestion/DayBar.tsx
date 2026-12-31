@@ -36,6 +36,7 @@ export function DayBar({ date, onChange, weeks, children }: { date: string; onCh
         </button>
       </div>
       <p className="daybar-line">{dayLine(weeks, date)}</p>
+      <input className="daybar-fecha" type="date" aria-label="Ir a una fecha" title="Ir a una fecha" value={date} onChange={(e) => /^2\d{3}-\d{2}-\d{2}$/.test(e.target.value) && onChange(e.target.value)} />
       {children ? <div className="daybar-acts">{children}</div> : null}
     </div>
   );

@@ -144,8 +144,7 @@ select.ent-falta { border-color: var(--warn); }
 .ent-citas li { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .ent-citas li:first-child { border-top: 0; }
 .ent-opcional > summary { cursor: pointer; padding: 6px 0; font-weight: 600; font-size: 13.5px; }
-.ent-aviso.completo { margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 8px; }
-.ent-aviso:not(.completo) > svg { display: none; }
+.ent-aviso > svg { display: none; }
 @media (max-width: 640px) {
   .ent-citas li { grid-template-columns: minmax(0, 1fr) auto; }
   .ent-citas li > :nth-child(2) { grid-column: 1; }

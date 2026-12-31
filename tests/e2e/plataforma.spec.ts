@@ -3,7 +3,7 @@
  * sobre el simulador del motor headless.
  */
 import { idTokenFor } from './backend';
-import { expect, goTo, test, todayParts } from './fixtures';
+import { enVista, expect, goTo, test, todayParts } from './fixtures';
 
 test.describe('ingreso y sesión', () => {
   test('el menú y Gestión se descargan después de ingresar', async ({ page, backend }) => {
@@ -48,11 +48,11 @@ test.describe('ingreso y sesión', () => {
       await expect(nav.getByRole('link', { name: 'Coberturas' })).toHaveCount(0);
       if (mobile) await nav.getByRole('link', { name: 'Mi día', exact: true }).click();
       const link = page.getByRole('link', { name: 'Ver asistencia' }).first();
-      const fecha = (await link.getAttribute('href'))!.split('fecha=')[1]!;
+      const mes = (await link.getAttribute('href'))!.split('mes=')[1]!;
       await link.click();
       await expect(page.getByLabel('Curso', { exact: true })).toHaveValue('crs_1a');
-      await expect(page.getByLabel('Fecha', { exact: true })).toHaveValue(fecha);
-      await expect(page.getByRole('button', { name: 'Guardar asistencia' })).toHaveCount(0);
+      await expect(page.getByLabel('Mes', { exact: true })).toHaveValue(mes);
+      await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
     });
   });
 
@@ -62,7 +62,7 @@ test.describe('ingreso y sesión', () => {
     const apps = page.getByRole('navigation', { name: 'Aplicaciones' }).getByRole('link');
     await expect(apps).toHaveText(['Actividades', 'Libro', 'Material']);
     await expect(page.locator('.topbar')).toBeHidden();
-    await expect(page.locator('.side-quien')).toHaveText('Adela PruebaAdministración');
+    await expect(page.locator('.side-quien')).toHaveText('Adela PruebaAdministración · Mi perfil');
     const mantenimiento = page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Mantenimiento', exact: true });
     await expect(mantenimiento).toBeVisible();
     await page.getByRole('button', { name: 'Docente', exact: true }).click();
@@ -92,7 +92,7 @@ test.describe('ingreso y sesión', () => {
     await page.keyboard.press('Control+k');
     await campo.fill('licencias');
     await campo.press('Enter');
-    await expect(page).toHaveURL(/#\/licencias/);
+    await expect(page).toHaveURL(/#\/permisos-adm/);
   });
 
   test('cuenta fuera de la nómina: acceso denegado con mensaje claro', async ({ page, backend }) => {
@@ -138,7 +138,7 @@ test.describe('ingreso y sesión', () => {
     await page.keyboard.press('Control+k');
     await page.getByRole('textbox', { name: 'Buscar sección' }).fill('usuarios');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Usuarios y permisos' })).toBeVisible();
+    await enVista(page, 'Personas y permisos');
     await expect(page.getByRole('cell', { name: 'Daniela Prueba' })).toBeVisible();
   });
 });
@@ -188,69 +188,53 @@ test.describe('libro', () => {
 });
 
 test.describe('libro de uso diario', () => {
-  test('UTP toma asistencia del día; suma a las inasistencias migradas y alerta en el panel', async ({ page, login, backend }) => {
-    const { today } = todayParts();
-    const month = today.slice(0, 7);
-    backend.seed('DB_LIBRO', 'attendance', [{ id: `att_${'f'.repeat(32)}_${month.replace('-', '')}`, student_id: 'stu_1', course_id: 'crs_1a', month, days: {}, totals: { ausentes: 3 } }]);
-    await login('utp');
-    await goTo(page, 'Registrar');
-    await page.getByRole('tab', { name: 'Asistencia', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Asistencia del día' })).toBeVisible();
-    await page.getByLabel('Curso').selectOption('crs_1a');
-    await page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true }).click();
-    const fechaLista = page.getByLabel('Fecha', { exact: true });
-    await fechaLista.fill(today.endsWith('-01') ? today.slice(0, 8) + '02' : today.slice(0, 8) + '01');
-    const ausente = page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true });
-    await expect(ausente).not.toBeChecked();
-    await fechaLista.fill(today);
-    await expect(ausente).toBeChecked();
-    await page.getByRole('button', { name: 'Marcar el resto presente' }).click();
-    await page.getByRole('button', { name: 'Guardar asistencia' }).click();
-    await expect(page.getByText('Asistencia guardada.')).toBeVisible();
-    const rows = backend.rows('DB_LIBRO', 'attendance');
-    const day = today.slice(8, 10);
-    expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.student_id === 'stu_1')).toMatchObject({ month, days: { [day]: { st: 'A' } }, totals: { ausentes: 4, registrados: 1 } });
-    expect(rows.find((r) => r.student_id === 'stu_2')).toMatchObject({ month, days: { [day]: { st: 'P' } }, totals: { ausentes: 0, presentes: 1 } });
-    await goTo(page, 'Alertas y agenda');
-    const group = page.locator('.alert-group', { hasText: 'Inasistencias reiteradas este mes' });
-    await expect(group).toContainText('Ana Ficticia Uno');
-    await expect(group.locator('.badge')).toHaveText('4');
+  test.describe('asistencia en día hábil', () => {
+    const today = '2026-05-06';
+    test.use({ momento: { today, activeYear: 2026 } });
+
+    test('UTP marca la asistencia en la planilla del mes; se suma a lo migrado y alerta en el panel', async ({ page, login, backend }) => {
+      backend.seed('DB_LIBRO', 'attendance', [{ id: `att_${'f'.repeat(32)}_202605`, student_id: 'stu_1', course_id: 'crs_1a', month: '2026-05', days: {}, totals: { ausentes: 3 } }]);
+      await login('utp');
+      // La lista del día se retiró: su dirección abre la planilla.
+      await page.goto('/#/registro/asistencia');
+      await expect(page).toHaveURL(/#\/libro\/asistencia/);
+      await page.getByLabel('Curso').selectOption('crs_1a');
+      await page.getByRole('checkbox', { name: /descontarla de ese total/ }).uncheck();
+      await page.getByRole('gridcell', { name: 'Ficticia Uno Ana, 6: sin marca' }).click();
+      await page.getByRole('button', { name: 'Marcar presentes a quienes no tienen marca el 6' }).click();
+      await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await expect(page.getByText('Asistencia guardada (2 cambios).')).toBeVisible();
+      const rows = backend.rows('DB_LIBRO', 'attendance');
+      expect(rows).toHaveLength(2);
+      expect(rows.find((r) => r.student_id === 'stu_1')).toMatchObject({ days: { '06': { st: 'A' } }, totals: { ausentes: 4 } });
+      expect(rows.find((r) => r.student_id === 'stu_2')).toMatchObject({ days: { '06': { st: 'P' } } });
+      await goTo(page, 'Alertas de mis cursos');
+      const group = page.locator('.alert-group', { hasText: 'Inasistencias reiteradas este mes' });
+      await expect(group).toContainText('Ana Ficticia Uno');
+      await expect(group.locator('.badge')).toHaveText('4');
+    });
+
+    test('paradocente marca la asistencia de cualquier curso; el docente solo la consulta', async ({ page, login, backend }) => {
+      await login('para');
+      await goTo(page, 'Asistencia');
+      await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true })).toHaveCount(0);
+      await page.getByLabel('Curso').selectOption('crs_2a');
+      await page.getByRole('radio', { name: 'Atraso' }).click();
+      await page.getByRole('gridcell', { name: 'Ficticia Tres Carla, 6: sin marca' }).click();
+      await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await expect(page.getByText(/^Asistencia guardada/)).toBeVisible();
+      expect(backend.rows('DB_LIBRO', 'attendance')[0]).toMatchObject({ student_id: 'stu_3', days: { '06': { st: 'T' } }, totals: { atrasos: 1 } });
+      await page.getByRole('button', { name: 'Salir' }).click();
+      await login('docente');
+      // La asistencia del curso se consulta en la planilla del mes, sin poder marcarla.
+      await goTo(page, 'Asistencia');
+      await expect(page.getByRole('link', { name: 'Ficticia Uno Ana' })).toBeVisible();
+      await expect(page.getByRole('radiogroup', { name: 'Marca que se pone al hacer clic' })).toHaveCount(0);
+    });
   });
 
-  test('paradocente marca la asistencia de cualquier curso; el docente solo la consulta', async ({ page, login, backend }) => {
-    const { today } = todayParts();
-    await login('para');
-    await goTo(page, 'Registrar');
-    await expect(page.getByRole('heading', { name: 'Asistencia del día' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true })).toHaveCount(0);
-    await page.getByLabel('Curso').selectOption('crs_2a');
-    await page.getByRole('radiogroup', { name: 'Asistencia de Carla Ficticia Tres' }).getByRole('radio', { name: 'Atraso', exact: true }).click();
-    await page.getByRole('button', { name: 'Guardar asistencia' }).click();
-    await expect(page.getByText('Asistencia guardada.')).toBeVisible();
-    expect(backend.rows('DB_LIBRO', 'attendance')[0]).toMatchObject({ student_id: 'stu_3', days: { [today.slice(8, 10)]: { st: 'T' } }, totals: { atrasos: 1 } });
-
-    await page.getByRole('button', { name: 'Salir' }).click();
+  test('docente: entrevista agendada desde la ficha, a la vista en «Próximas»', async ({ page, login, backend }) => {
     await login('docente');
-    await goTo(page, 'Registrar');
-    await page.getByRole('tab', { name: 'Asistencia', exact: true }).click();
-    await expect(page.getByText('Su perfil puede ver la asistencia, pero no marcarla.')).toBeVisible();
-    await expect(page.getByRole('radiogroup', { name: 'Asistencia de Ana Ficticia Uno' }).getByRole('radio', { name: 'Ausente', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Guardar asistencia' })).toHaveCount(0);
-  });
-
-  test('docente: registro rápido para todo el curso y entrevista agendada en la agenda', async ({ page, login, backend }) => {
-    await login('docente');
-    await goTo(page, 'Registrar');
-    await expect(page.getByRole('heading', { name: 'Registro rápido' })).toBeVisible();
-    await page.getByRole('button', { name: 'Seleccionar todos' }).click();
-    await page.getByLabel('Resumen').fill('Trabajo colaborativo destacado en la feria científica.');
-    await page.getByRole('button', { name: 'Registrar para 2 estudiantes' }).click();
-    await expect(page.getByText('2 registros guardados.')).toBeVisible();
-    const saved = backend.rows('DB_LIBRO', 'student_events');
-    expect(saved.map((r) => r.student_id).sort()).toEqual(['stu_1', 'stu_2']);
-    expect(saved[0]).toMatchObject({ kind: 'anotacion', area: 'docente', author_id: 'usr_docente', details: { polaridad: 'positiva', origen: 'registro_rapido' } });
-
     await page.goto('/#/estudiantes/stu_2');
     await page.getByRole('button', { name: 'Agendar entrevista' }).click();
     await page.getByLabel('Hora').fill('15:30');
@@ -258,8 +242,8 @@ test.describe('libro de uso diario', () => {
     await page.getByRole('button', { name: 'Agendar', exact: true }).click();
     await expect(page.getByText('Entrevista agendada.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'agreements')[0]).toMatchObject({ scope_id: 'stu_2', kind: 'entrevista', time: '15:30', status: 'pendiente', responsible_id: 'usr_docente' });
-    await goTo(page, 'Alertas y agenda');
-    await page.getByRole('tab', { name: 'Agenda de entrevistas (1)' }).click();
+    await goTo(page, 'Alertas de mis cursos');
+    await page.getByRole('link', { name: 'Ver las próximas entrevistas (1)' }).click();
     await expect(page.getByText('Revisar compromisos de lectura')).toBeVisible();
   });
 
@@ -269,7 +253,7 @@ test.describe('libro de uso diario', () => {
       { id: 'sev_isl', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'enfermeria', kind: 'atencion', author_id: 'usr_enf', confidentiality: 'normal', status: 'registrado', flags: { seguro_escolar: true }, details: { motivo: 'Golpe en la rodilla', intervencion: 'Hielo y reposo', hora_accidente: '10:15', lugar_accidente: 'Patio central', tipo_accidente: 'escolar', circunstancias: 'Tropezó jugando' } },
     ]);
     await login('enf');
-    await goTo(page, 'Seguimiento del Libro');
+    await page.goto('/#/libro');
     await expect(page.getByRole('heading', { name: 'Enfermería' })).toBeVisible();
     await expect(page.getByText('Golpe en la rodilla')).toBeVisible();
     await page.getByRole('searchbox', { name: 'Estudiante' }).fill('bruno');
@@ -280,10 +264,11 @@ test.describe('libro de uso diario', () => {
     await expect(page.getByLabel('Motivo de consulta')).toHaveCount(0);
     expect(backend.rows('DB_LIBRO', 'student_events').find((r) => r.student_id === 'stu_2')).toMatchObject({ area: 'enfermeria', kind: 'atencion' });
 
-    await page.getByRole('link', { name: 'Seguro escolar' }).click();
-    await expect(page.getByRole('heading', { name: 'Seguro escolar' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Accidentes' }).click();
+    await page.locator('main a[href$="/seguro/sev_isl"]').first().click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/seguro escolar/i);
     await expect(page.getByText('Patio central')).toBeVisible();
-    await expect(page.getByText('En el establecimiento')).toBeVisible();
+    await expect(page.getByText('En el establecimiento', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
   });
 });
@@ -295,17 +280,19 @@ test.describe('gestión', () => {
     const monday = shift(today, 1 - weekday);
     await login('utp');
     await expect(page.locator('.chip.cum')).toHaveText('Ulises Prueba');
-    // «Cursos sin clases» salió del menú (como en la plataforma publicada): se abre por su dirección.
+    // «Cursos sin clases» es un botón de Mantenimiento; su dirección anterior abre la ventana.
     await page.evaluate(() => (location.hash = '#/sin-clases'));
-    await page.getByRole('button', { name: 'Agregar' }).click();
+    await page.getByRole('dialog', { name: 'Cursos sin clases' }).getByRole('button', { name: 'Agregar' }).click();
     await page.getByLabel('Desde').fill(monday);
     await page.getByLabel('Hasta').fill(shift(monday, 6));
-    await page.getByLabel('Jornada').selectOption('tarde');
+    await page.getByLabel('Jornada', { exact: true }).selectOption('tarde');
     await page.getByLabel('Motivo').fill('Jornada de reflexión');
     await page.getByLabel('1° Básico A').check();
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Guardado.')).toBeVisible();
     expect(backend.rows('DB_GESTION', 'class_suspensions')[0]).toMatchObject({ date_from: monday, courses: ['crs_1a'], jornada: 'tarde', reason: 'Jornada de reflexión' });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await goTo(page, 'Hoy');
     await page.getByRole('button', { name: 'Generar parte 08:00' }).click();
@@ -414,7 +401,8 @@ test.describe('gestión', () => {
 
     test('permiso con material por bloque, aprobado con cobertura', async ({ page, login, backend }) => {
       await login('docente');
-      await goTo(page, 'Permisos administrativos');
+      await page.goto('/#/mi-perfil');
+      await page.getByRole('button', { name: 'Solicitar permiso' }).click();
       // Día hábil fijo (lunes): el docente tiene sus dos bloques y las tablas del año ya existen.
       await page.getByLabel('Fecha', { exact: true }).fill('2026-05-04');
       await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
@@ -442,7 +430,7 @@ test.describe('gestión', () => {
       await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
       await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
-      await goTo(page, 'Permisos administrativos');
+      await goTo(page, 'Ausencias');
       await page.getByRole('button', { name: 'Resolver' }).click();
       const selects = page.getByRole('combobox', { name: /Cobertura/ });
       await expect(selects).toHaveCount(2);
@@ -501,7 +489,7 @@ test.describe('material', () => {
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
     await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
-    await goTo(page, 'Reubicaciones');
+    await goTo(page, 'Aportes y reubicaciones');
     await page.getByRole('tab', { name: /Por revisar/ }).click();
     await page.getByRole('button', { name: 'Mover' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
@@ -606,8 +594,8 @@ test.describe('material', () => {
 
   test('cobertura de OA: unidades con y sin material, verificador de privacidad y acceso al banco', async ({ page, login }) => {
     await login('docente');
-    await goTo(page, 'Cobertura OA y privacidad');
-    await expect(page.getByRole('heading', { name: 'Cobertura Curricular OA y Preparación de Material' })).toBeVisible();
+    await goTo(page, 'Cobertura OA');
+    await expect(page.getByRole('heading', { name: 'Cobertura OA', level: 1 })).toBeVisible();
     await expect(page.getByRole('meter', { name: 'Cobertura de 1° Ciclo' })).toBeVisible();
     await page.getByLabel('Curso', { exact: true }).selectOption({ label: '1° Básico' });
     const unidad = page.getByRole('button', { name: /^1° Básico · Matemática · Unidad/ }).first();
@@ -619,16 +607,17 @@ test.describe('material', () => {
     await expect(conMaterial).toHaveText('OA 5 (1)');
     await expect(page.getByRole('button', { name: /^Copiar OA 1 de 1° Básico · Matemática .*\(sin material\)$/ }).first()).toBeVisible();
 
-    await page.getByRole('button', { name: /Verificador de Privacidad/ }).click();
+    await page.locator('tr', { has: conMaterial }).getByRole('button', { name: /^Explorar/ }).click();
+    await expect(page.getByRole('heading', { name: '1° Básico · Matemática' })).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
+
+    // El verificador de privacidad está en el banco, donde se suben los archivos.
+    await page.getByRole('button', { name: 'Revisar un archivo' }).click();
     const run = `${['12', '345', '678'].join('.')}-5`;
     await page.getByLabel('Texto a verificar').fill(`Guía para Paula Prueba, RUN ${run}, con diagnóstico TEA.`);
     await page.getByRole('button', { name: 'Verificar texto' }).click();
     await expect(page.getByText('No lo suba todavía: se detectaron posibles datos personales o contenido sensible.')).toBeVisible();
     await expect(page.getByText('RUN o RUT: 1 coincidencia')).toBeVisible();
-
-    await page.locator('tr', { has: conMaterial }).getByRole('button', { name: /^Explorar/ }).click();
-    await expect(page.getByRole('heading', { name: '1° Básico · Matemática' })).toBeVisible();
-    await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
   });
 });
 
@@ -709,18 +698,18 @@ test.describe('revisión de material por docente', () => {
 });
 
 test.describe('trayectorias SIMCE', () => {
-  test('malla interactiva, mapa de trayectorias con material del banco, escalera y subir de nivel', async ({ page, login }) => {
+  test('malla de todos los cursos y hacia una prueba, con material del banco, escalera y subir de nivel', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Trayectorias SIMCE');
-    await page.getByRole('tab', { name: 'Malla Interactiva' }).click();
-    await expect(page.getByRole('heading', { name: 'Malla Interactiva de Progresión Curricular' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Malla', exact: true }).click();
     const malla = page.getByRole('list', { name: 'Malla curricular' });
     await expect(malla.getByRole('listitem', { name: '4° Básico' }).getByText('SIMCE 4° Básico')).toBeVisible();
     await malla.getByRole('listitem', { name: '3° Básico' }).getByRole('button').first().click();
     await expect(malla.locator('.mt-malla-oa.before').first()).toBeVisible();
     await expect(malla.locator('.mt-malla-oa.after').first()).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Mapa de Trayectorias' }).click();
+    // La misma malla, solo con lo que lleva a una prueba.
+    await page.getByRole('tab', { name: 'Hacia una prueba SIMCE' }).click();
     await page.getByRole('button', { name: /^M4-NUM-01 / }).click();
     const detalle = page.getByRole('region', { name: 'Estándar M4-NUM-01' });
     await expect(detalle.getByRole('heading', { name: 'Representación, comparación, orden y valor posicional' })).toBeVisible();
@@ -735,15 +724,16 @@ test.describe('trayectorias SIMCE', () => {
     await page.getByRole('tab', { name: 'Escalera 2°B → 2°M' }).click();
     await page.getByRole('tab', { name: 'Lectura', exact: true }).click();
     await expect(page.getByRole('article', { name: /^Peldaño 1: SIMCE/ })).toBeVisible();
-    await page.getByRole('article', { name: /^Peldaño 1: SIMCE/ }).getByRole('button', { name: /Mapa/ }).click();
-    await expect(page.getByRole('heading', { name: 'Mapa de Trayectorias hacia cada SIMCE' })).toBeVisible();
+    await page.getByRole('article', { name: /^Peldaño 1: SIMCE/ }).getByRole('button', { name: /Malla/ }).click();
+    await expect(page.getByRole('tab', { name: 'Hacia una prueba SIMCE' })).toHaveAttribute('aria-selected', 'true');
 
-    await page.getByRole('tab', { name: 'Subir de Nivel' }).click();
+    await page.getByRole('tab', { name: 'Subir de nivel' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'estándares describen este salto' })).toBeVisible();
     await page.getByRole('button', { name: /Salto 1 · Nivelación/ }).click();
     await expect(page.getByRole('article').first()).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Mapa de Trayectorias' }).click();
+    await page.getByRole('tab', { name: 'Malla', exact: true }).click();
+    await page.getByRole('tab', { name: 'Hacia una prueba SIMCE' }).click();
     await page.getByRole('tab', { name: 'Matemática', exact: true }).click();
     await page.getByRole('button', { name: /^SIMCE 4° Básico/ }).click();
     await page.getByRole('button', { name: /^M4-NUM-01 / }).click();

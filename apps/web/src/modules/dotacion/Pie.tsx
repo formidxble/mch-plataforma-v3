@@ -265,9 +265,9 @@ export function Pie() {
             </div>
           )}
           <Note>
-            Regla: horas requeridas = {fmtN(plan.pie_reglas.base_jec)} (con JEC) o {fmtN(plan.pie_reglas.base_sin_jec)} (sin JEC) + {fmtN(plan.pie_reglas.por_neep)} por cada NEEP. Profesor PIE por NEET: {fmtN(plan.pie_reglas.neet_jec)} h con JEC, {fmtN(plan.pie_reglas.neet_sin_jec)} h sin JEC. Contrato según la tabla 65/35 (editable en{' '}
-            <button className="m-link" onClick={() => navigate('/admin/sistema')}>
-              "Año, respaldo y plataforma"
+            Regla: horas requeridas = {fmtN(plan.pie_reglas.base_jec)} (con JEC) o {fmtN(plan.pie_reglas.base_sin_jec)} (sin JEC) + {fmtN(plan.pie_reglas.por_neep)} por cada NEEP. Profesor PIE por NEET: {fmtN(plan.pie_reglas.neet_jec)} h con JEC, {fmtN(plan.pie_reglas.neet_sin_jec)} h sin JEC. Contrato según la tabla 65/35 (administración la corrige en{' '}
+            <button className="m-link" onClick={() => navigate('/mantenimiento/cursos')}>
+              "Cursos, sedes y bloques"
             </button>
             ). Lo marcado en amarillo viene distinto de la regla en la planilla importada:{' '}
             {T.overrides ? (

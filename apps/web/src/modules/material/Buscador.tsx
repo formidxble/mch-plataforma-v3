@@ -2,30 +2,22 @@
  * Buscador global del banco: texto libre (tema, OA, encabezado, curso o tipo), curso, asignatura, tipo y más
  * filtros, en tarjetas o tabla, con las versiones agrupadas y páginas. Desde aquí se aporta material nuevo.
  */
-import { ArrowRightLeft, BookmarkCheck, BookmarkPlus, ExternalLink, Eye, LayoutGrid, Layers, List, Search, SlidersHorizontal, Upload } from 'lucide-react';
+import { Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { fileKind } from '../../lib/banco';
-import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
+import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, splitAsig, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
-import { onLogout } from '../../lib/vista';
 import type { Rec } from '../../lib/sync';
-import { useApp } from '../../ui/context';
+import { personName, useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { useRecordado } from '../../ui/recordar';
-import { VistasBanco, MtHead, useBanco } from './bancoComun';
+import { recordar, useRecordado } from '../../ui/recordar';
+import { MtHead, RevisarArchivo, useAutores, useBanco, VistasBanco } from './bancoComun';
 import { CardGrid, Ordenar } from './BancoCiclo';
-import { FileBadge, oaChips, SourceBadge, usePlanToggle } from './MaterialCard';
 import { ReubicarModal } from './ReubicarModal';
 import { AportarMaterial } from './AportarMaterial';
-import { usePlan } from './usePlan';
+import { TablaMaterial, TarjetasOTabla, type VistaMaterial } from './TablaMaterial';
 import { VistaPrevia } from './VistaPrevia';
 
-const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const fmt = (n: number) => n.toLocaleString('es-CL');
-const STATUS_LABEL: Record<string, string> = { pendiente: 'Por revisar', archivado: 'Archivado', cuarentena: 'Cuarentena' };
-
-let vistaBuscador: 'cards' | 'table' = 'table';
-onLogout(() => { vistaBuscador = 'table'; });
 
 export function Buscador() {
   const { user } = useApp();
@@ -33,25 +25,23 @@ export function Buscador() {
   const { pub, labels } = data;
   const curator = can(user, 'material.relocate');
   const canPropose = can(user, 'material.plan_edit') || curator;
-  const plan = usePlan();
-  const togglePlan = usePlanToggle(data);
-  const [view, cambiarVista] = useState<'cards' | 'table'>(vistaBuscador);
-  const setView = (v: 'cards' | 'table') => {
-    vistaBuscador = v;
-    cambiarVista(v);
-  };
+  // La misma preferencia en las dos vistas del banco; mientras no se elige, aquí se parte en tabla.
+  const [elegida, setView] = useRecordado<VistaMaterial | null>('material/Banco.vista', null);
+  const view = elegida ?? 'table';
   const [f, setF] = useRecordado<BoardFilters>('material/Buscador.f', { ...EMPTY_BOARD_FILTERS });
   const [ciclo, setCiclo] = useRecordado('material/Buscador.ciclo', '');
   const [curso, setCurso] = useRecordado('material/Buscador.curso', '');
   const [asig, setAsig] = useRecordado('material/Buscador.asig', '');
   const [unidad, setUnidad] = useRecordado('material/Buscador.unidad', '');
+  const { autores } = useAutores(pub);
+  const [autor, setAutor] = useRecordado('material/Buscador.autor', '');
   const [mine, setMine] = useRecordado('material/Buscador.mine', false);
   const [more, setMore] = useRecordado('material/Buscador.more', false);
   const [page, setPage] = useRecordado('material/Buscador.page', 1);
   const [preview, setPreview] = useState<{ m: Rec; versions: Rec[] } | null>(null);
   const [relocating, setRelocating] = useState<Rec | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [anterior, setAnterior] = useState<{ ciclo: string; curso: string; asig: string; unidad: string; mine: boolean; f: BoardFilters } | null>(null);
+  const [anterior, setAnterior] = useState<{ ciclo: string; curso: string; asig: string; unidad: string; mine: boolean; autor: string; f: BoardFilters } | null>(null);
   const q = useDeferredValue(f.q);
   const pageSize = view === 'cards' ? 24 : 35;
 
@@ -66,7 +56,7 @@ export function Buscador() {
   }, [base]);
   const extTotal = [...origenCounts.entries()].filter(([o]) => isExternal(o)).reduce((a, [, n]) => a + n, 0);
 
-  const scoped = useMemo(() => base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || boardAsigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, ciclo, curso, asig, unidad, data]);
+  const scoped = useMemo(() => base.filter((m) => (!autor || m.author_id === autor) && (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || boardAsigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, autor, ciclo, curso, asig, unidad, data]);
   const filtered = useMemo(() => filterBoard(scoped, { ...f, q }, data.versions, data.text), [scoped, f, q, data]);
   const [orden, setOrden] = useRecordado<OrdenMaterial>('material/Buscador.orden', 'recientes');
   const grouped = useMemo(() => ordenarGrupos(groupForDisplay(filtered, data.versions, data.byId, f.agrupar), orden), [filtered, data, f.agrupar, orden]);
@@ -95,18 +85,20 @@ export function Buscador() {
                 <Upload size={13} aria-hidden="true" /> Aportar material
               </button>
             ) : null}
-            <div className="mt-seg" role="group" aria-label="Vista">
-              <button className={view === 'cards' ? 'active' : ''} onClick={() => reset(() => setView('cards'))} aria-pressed={view === 'cards'}>
-                <LayoutGrid size={14} aria-hidden="true" /> Tarjetas
-              </button>
-              <button className={view === 'table' ? 'active' : ''} onClick={() => reset(() => setView('table'))} aria-pressed={view === 'table'}>
-                <List size={14} aria-hidden="true" /> Tabla
-              </button>
-            </div>
+            <RevisarArchivo />
+            <TarjetasOTabla vista={view} onChange={(v) => reset(() => setView(v))} />
           </>
         }
       />
-      <VistasBanco actual="buscar" />
+      <VistasBanco
+        actual="buscar"
+        onCambiar={() => {
+          recordar('material/Banco..f', { ...EMPTY_BOARD_FILTERS, tipo: f.tipo, origen: f.origen, anio: f.anio, agrupar: f.agrupar, q: f.q });
+          recordar('material/Banco..autor', autor);
+          recordar('material/Banco..mine', mine);
+          if (curso) recordar('material/Banco..sel', { ciclo: '', curso, asig, unidad });
+        }}
+      />
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
       <div className="mt-panel mt-search-panel">
         <div className="mt-search-row">
@@ -181,6 +173,16 @@ export function Buscador() {
               <option value="__CROSS__">Versiones 2025 + 2026</option>
               <option value="__MULTI__">Todos con varias versiones</option>
             </select>
+            {autores.length ? (
+              <select value={autor} onChange={(e) => reset(() => setAutor(e.target.value))} aria-label="Autor del material">
+                <option value="">Autor: Todos</option>
+                {autores.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {personName(u)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <label className="mt-check">
               <input type="checkbox" checked={f.agrupar} onChange={(e) => reset(() => setF((x) => ({ ...x, agrupar: e.target.checked })))} /> Agrupar versiones
             </label>
@@ -198,17 +200,19 @@ export function Buscador() {
             setAsig(anterior.asig);
             setUnidad(anterior.unidad);
             setMine(anterior.mine);
+            setAutor(anterior.autor);
             setF(anterior.f);
             setAnterior(null);
           })}>Volver a los filtros anteriores</button>
-        ) : !items.length && (mine || ciclo || curso || asig || unidad || f.oa || f.tipo || f.origen || f.anio) ? (
+        ) : !items.length && (mine || autor || ciclo || curso || asig || unidad || f.oa || f.tipo || f.origen || f.anio) ? (
           <button className="mt-btn sm" onClick={() => reset(() => {
-            setAnterior({ ciclo, curso, asig, unidad, mine, f });
+            setAnterior({ ciclo, curso, asig, unidad, mine, autor, f });
             setCiclo('');
             setCurso('');
             setAsig('');
             setUnidad('');
             setMine(false);
+            setAutor('');
             setF({ ...EMPTY_BOARD_FILTERS, q: f.q });
           })}>Buscar en todo el banco</button>
         ) : null}
@@ -228,99 +232,7 @@ export function Buscador() {
       {view === 'cards' ? (
         <CardGrid groups={items} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} showCourse />
       ) : (
-        <div className="mt-panel mt-table-wrap">
-          <table className="mt-table mt-tabla-banco">
-            <thead>
-              <tr>
-                <th>Archivo y encabezado</th>
-                <th>Curso / Asignatura</th>
-                <th>Unidad / OA</th>
-                <th>Tipo / Origen / Año</th>
-                <th className="right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(({ primary: m, versions }) => {
-                const links = driveUrls(m);
-                const planned = plan.has(m.id);
-                const info = data.versions.get(m.id);
-                return (
-                  <tr key={m.id}>
-                    <td>
-                      <div className="mt-badges">
-                        <FileBadge m={m} />
-                        <strong className="mt-title sm">{s(m.name)}</strong>
-                        {m.extracto ? (
-                          <span className="mt-muted small mt-1l mt-extracto" title={s(m.extracto).slice(0, 300)}>
-                            {s(m.extracto).slice(0, 160)}
-                          </span>
-                        ) : null}
-                        {versions.length > 1 && info ? (
-                          <span className="mt-badge versions">
-                            <Layers size={11} aria-hidden="true" /> {versions.length} versiones ({info.years.join(' / ')})
-                          </span>
-                        ) : null}
-                        {STATUS_LABEL[s(m.status)] ? <span className="mt-badge warn">{STATUS_LABEL[s(m.status)]}</span> : null}
-                      </div>
-                      {versions.length > 1 ? (
-                        <div className="mt-versions inline">
-                          {versions.map((v) => (
-                            <button key={v.id} className={`mt-vpill ${v.id === m.id ? 'active' : ''}`} onClick={() => setPreview({ m: v, versions })} title={`Abrir vista previa de ${s(v.name)}`}>
-                              {data.versions.get(v.id)?.tag ?? s(v.anio)}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <div className="mt-1l mt-curso-asig" title={`${labels.curso(cursoKey(m))} · ${labels.asig(boardAsigKey(m))}`}>
-                        <strong>{labels.curso(cursoKey(m))}</strong> <span className="mt-muted small">{labels.asig(boardAsigKey(m))}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="mt-chips">
-                        {data.unitOf(m) ? <span className="mt-badge neutral">{data.unitOf(m)}</span> : null}
-                        {oaChips(m, data).map((o) => (
-                          <span key={o.code} className="mt-badge ok mono">
-                            {o.code}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="mt-chips">
-                        <span className="mt-badge navy">{tipoOf(m)}</span>
-                        <SourceBadge m={m} />
-                        <span className="mt-muted small mono">{s(m.anio)}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="mt-row-actions">
-                        <button className="mt-btn sm primary" onClick={() => setPreview({ m, versions })}>
-                          <Eye size={12} aria-hidden="true" /> Ver
-                        </button>
-                        {curator ? (
-                          <button className="mt-btn sm" onClick={() => setRelocating(m)} title="Reubicar o marcar que no corresponde" aria-label={`Reubicar ${s(m.name)}`}>
-                            <ArrowRightLeft size={12} aria-hidden="true" />
-                          </button>
-                        ) : null}
-                        {links ? (
-                          <a className="mt-btn sm" href={links.open} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${s(m.name)} (${fileKind(m) === 'doc' ? 'Docs' : 'Drive'})`}>
-                            <ExternalLink size={12} aria-hidden="true" />
-                          </a>
-                        ) : null}
-                        <button className={`mt-btn sm ${planned ? 'ok' : ''}`} onClick={() => togglePlan(m)} aria-pressed={planned} aria-label={planned ? 'Quitar de Mi planificación' : 'Agregar a Mi planificación'}>
-                          {planned ? <BookmarkCheck size={12} aria-hidden="true" /> : <BookmarkPlus size={12} aria-hidden="true" />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!items.length ? <p className="mt-muted center">No hay material con esos filtros.</p> : null}
-        </div>
+        <TablaMaterial groups={items} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} />
       )}
       {view === 'cards' && !items.length && pub.length ? <div className="mt-panel mt-empty">No hay material con esos filtros.</div> : null}
 
@@ -340,7 +252,7 @@ export function Buscador() {
 
       {preview ? <VistaPrevia material={preview.m} versions={preview.versions} data={data} onClose={() => setPreview(null)} onRelocate={curator ? setRelocating : undefined} /> : null}
       {relocating ? <ReubicarModal material={relocating} data={data} onClose={() => setRelocating(null)} /> : null}
-      {uploading ? <AportarMaterial index={data.index} onClose={() => setUploading(false)} /> : null}
+      {uploading ? <AportarMaterial index={data.index} {...(curso ? { inicial: { curso, asignatura: splitAsig(asig).asignatura, unidad } } : {})} onClose={() => setUploading(false)} /> : null}
     </section>
   );
 }

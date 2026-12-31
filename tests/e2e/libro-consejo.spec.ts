@@ -18,7 +18,7 @@ test('UTP: de la lista al consejo cerrado, con acta, plan y resolución en la fi
   await login('utp');
   await page.goto('/#/libro/consejo');
   await expect(page.getByTestId('consejo-total')).toContainText('1 estudiante requiere análisis: 1 por notas y 0 por asistencia');
-  await page.getByText('1° Básico A', { exact: true }).click();
+  await page.locator('.con-curso > summary', { hasText: '1° Básico A' }).click();
   await expect(page.getByText('2 asignaturas reprobadas y promedio 3,7 (requiere 5,0): Lenguaje 3,5, Matemática 3,8')).toBeVisible();
   await sinDesborde(page);
   // Con menos días de clases, Ana (5 inasistencias) baja del 85 %.
@@ -129,7 +129,7 @@ test.describe('después del cambio de año', () => {
     const token = await page.evaluate(() => Object.values(sessionStorage).map(String).join(' ').match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/)?.[0] ?? '');
     for (const s of ['API_LIBRO', 'API_MATERIAL', 'API_CORE'] as const) expect(backend.handle(s, JSON.stringify({ action: 'admin.closeYear', token, payload: { year: 2026, confirm: 'CERRAR 2026' } }))).toMatchObject({ ok: true });
     await page.reload();
-    await goTo(page, 'Año, respaldo y plataforma');
+    await goTo(page, 'Cierre y paso de curso');
     await expect(page.getByRole('status').filter({ hasText: 'hay 1 estudiante por marcar' })).toContainText('Ficticio Dos Bruno (1° Básico A)');
     await page.getByRole('button', { name: 'Lista de 1° Básico A' }).click();
     const situacion = page.getByLabel(/^Situación de Ficticio Dos/);
@@ -143,7 +143,7 @@ test.describe('después del cambio de año', () => {
     await page.getByLabel('Agregar estudiante que repite').fill('ana');
     await page.getByRole('button', { name: /^Marcar que repite .*Ana/ }).click();
     await expect(page.getByRole('list', { name: 'Estudiantes que repiten' })).toContainText('Ana');
-    await goTo(page, 'Año, respaldo y plataforma');
+    await goTo(page, 'Cierre y paso de curso');
     await expect(page.getByRole('status').filter({ hasText: 'lista de repitentes' })).toContainText('Ana');
 
     // El consejo de 2026 se consulta y se imprime, sin cambios.

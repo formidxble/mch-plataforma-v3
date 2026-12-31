@@ -10,7 +10,7 @@ test.describe('reglas de evaluaciones', () => {
     await login('utp');
     await page.goto('/#/evaluaciones');
     await page.getByRole('link', { name: 'Reglas y días bloqueados' }).click();
-    await expect(page.getByRole('tab', { name: 'Reglas de evaluaciones' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Reglas y variables' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByLabel('Días de anticipación')).toHaveValue('5');
     await page.getByLabel('Máximo de evaluaciones sumativas por día').fill('0');
     await expect(page.getByRole('button', { name: 'Guardar reglas' })).toBeDisabled();

@@ -5,13 +5,13 @@ import { diaVigente, leerInformes, materialPorOa, prioridades, simceVigente } fr
 import { ordenarDia } from '../../lib/resultadosVista';
 import { compareCursos } from '../../lib/historialPlan';
 import { MtHead, MtTabs } from './bancoComun';
+import { VistasResultados } from '../../ui/vistas';
 import { useCatalog } from '../../lib/useCatalog';
 import { Panorama, Simce } from './resultados/Simce';
 import { Dia, Detalle, Prioridades } from './resultados/Dia';
-import { Mapa, Importacion } from './resultados/Resumen';
 import './resultados/resultados.css';
 
-const titulo = 'Resultados DIA y SIMCE';
+const titulo = 'Resultados del colegio';
 export function ResultadosDia() {
   const [intento, reintentar] = useState(0);
   return <Panel key={intento} retry={() => reintentar(intento + 1)} />;
@@ -19,7 +19,6 @@ export function ResultadosDia() {
 
 function Panel({ retry }: { retry: () => void }) {
   const { user } = useApp();
-  const admin = can(user, 'material.relocate');
   const reports = useTables(['material_reports']);
   const banco = useTables(['materials']);
   const { index, error } = useCatalog();
@@ -32,18 +31,14 @@ function Panel({ retry }: { retry: () => void }) {
   const pruebas = simceVigente(informes.simce).sort((a, b) => compareCursos(a.curso, b.curso) || a.asignatura.localeCompare(b.asignatura, 'es'));
   const elegido = dia.find((d) => d.id === detalle);
   const fallo = error || reports.error || banco.error;
-  const tabs = ['Panorama', 'SIMCE', 'DIA', 'Prioridades', 'Mapa', ...(admin ? ['Importación'] : [])];
+  const tabs = ['Panorama', 'SIMCE', 'DIA', 'Prioridades'];
   return (
     <section className="mt-page mt-rs" aria-label={titulo}>
       <MtHead
         title={titulo}
-        subtitle="El DIA es formativo: no se usa para calificar ni para comparar cursos."
+        subtitle="DIA y SIMCE por objetivo, sin nombres de estudiantes. Sale de los informes cargados en el banco de material. El DIA es formativo: no se usa para calificar ni para comparar cursos."
         actions={
-          can(user, 'libro.view_fichas') ? (
-            <a className="mt-btn sm" href="#/libro/resultados/dia" title="Se abren solo los cursos que usted tiene autorizados">
-              Resultados por estudiante en el Libro
-            </a>
-          ) : (
+          can(user, 'libro.view_fichas') ? null : (
             <details className="mt-alcance">
               <summary>Resultados por estudiante: solo cursos autorizados</summary>
               <p>
@@ -53,6 +48,7 @@ function Panel({ retry }: { retry: () => void }) {
           )
         }
       />
+      <VistasResultados actual="colegio" />
       {fallo ? (
         <div role="alert">
           {fallo}{' '}
@@ -65,7 +61,7 @@ function Panel({ retry }: { retry: () => void }) {
       ) : (
         <>
           <MtTabs label="Resultados" value={tab} onChange={setTab} tabs={tabs.map((id) => ({ id, label: id }))} />
-          {!pruebas.length && !dia.length && tab !== 'Importación' ? (
+          {!pruebas.length && !dia.length ? (
             <p>Aún no hay resultados cargados.</p>
           ) : (
             <>
@@ -73,8 +69,6 @@ function Panel({ retry }: { retry: () => void }) {
               {tab === 'SIMCE' && <Simce {...{ index, pruebas, dia, abrir }} informes={informes.simce} />}
               {tab === 'DIA' && <Dia {...{ index, dia, abrir }} />}
               {tab === 'Prioridades' && <Prioridades {...{ index, filas }} />}
-              {tab === 'Mapa' && <Mapa {...{ index, filas }} />}
-              {tab === 'Importación' && admin && <Importacion informe={informes.importacion} />}
               {elegido && <Detalle key={elegido.id} {...{ index, materiales }} d={elegido} cerrar={() => abrir('')} />}
             </>
           )}

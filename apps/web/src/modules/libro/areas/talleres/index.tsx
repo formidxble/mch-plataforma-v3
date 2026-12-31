@@ -34,7 +34,18 @@ export default function Talleres({ path }: { path: string }) {
 
   if (w)
     return (
-      <Page title={str(w.titulo)} subtitle={cuando(m)} actions={<a className="lib-btn" href="#/libro/talleres">Todos los talleres</a>}>
+      <Page title={str(w.titulo)} subtitle={cuando(m)} actions={
+          <>
+            {m && can(user, 'core.gestion_edit') ? (
+              <a className="lib-btn" href={`#/permanentes?abrir=${encodeURIComponent(m.id)}`}>
+                Cambiar horario o sala
+              </a>
+            ) : null}
+            <a className="lib-btn" href="#/libro/talleres">
+              Todos los talleres
+            </a>
+          </>
+        }>
         <Taller key={w.id} w={w} m={m} base={base} gestiona={gestiona} />
       </Page>
     );
@@ -44,7 +55,7 @@ export default function Talleres({ path }: { path: string }) {
   return (
     <Page title="Talleres" subtitle="Inscritos y asistencia por sesión">
       <Status loading={t.loading || ges.loading} error={t.error ?? ges.error} onRetry={() => (void t.refresh(), void ges.refresh())} />
-      {pedido && !t.loading ? <Empty>No se encontró el taller o no es responsable de él.</Empty> : null}
+      {pedido && !t.loading ? <Empty>{gestiona && m ? `«${str(m.title)}» todavía no tiene inscripción: ábrala en la lista.` : 'No se encontró el taller o no es responsable de él.'}</Empty> : null}
       <section className="lib-card">
         {lista.length + huerfanos.length === 0 && !t.loading && !ges.loading ? <Empty>{gestiona ? 'No hay talleres en «Actividades permanentes».' : 'No tiene talleres a su cargo. UTP asigna a los responsables.'}</Empty> : null}
         <ul className="ca-lista">

@@ -116,8 +116,9 @@ test('desde la cita: resumen del estudiante, registro con acuerdos y ficha para 
 test('copias firmadas: varias a la vez, asociadas a una entrevista existente y a una nueva', async ({ page, login, backend }) => {
   backend.seed('DB_LIBRO', 'student_events', [entrevista('sev_a', { confidentiality: 'area' })]);
   await login('docente');
-  await page.goto('/#/libro/entrevistas/firmadas');
+  await page.goto('/#/libro/entrevistas/registro');
   const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
+  await page.getByRole('button', { name: 'Subir copias firmadas' }).click();
   await page.getByLabel(/Archivos \(PDF/).setInputFiles([pdf('uno.pdf'), pdf('dos.pdf')]);
   const uno = page.getByRole('group', { name: 'uno.pdf' });
   await uno.getByLabel('Curso').selectOption('crs_1a');
@@ -152,7 +153,7 @@ test('registro, metas y profesores jefes: suma plataforma y papel cargado desde 
   await page.goto('/#/libro/entrevistas/registro');
   await page.getByLabel('Periodo').selectOption('s1');
   await expect(page.getByRole('row', { name: /Daniela Prueba.*50 %.*1 de 2/ })).toBeVisible();
-  await page.getByLabel('Perfil').selectOption('convivencia');
+  await page.getByLabel('Perfil', { exact: true }).selectOption('convivencia');
   await expect(page.getByRole('row', { name: /Camilo Prueba/ }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Detalle (1)' })).toBeVisible();
 
@@ -179,14 +180,12 @@ test('registro, metas y profesores jefes: suma plataforma y papel cargado desde 
 test('aviso al entrar y acuerdos: no reaparece al cerrarlo; plazo, historial y cumplido', async ({ page, login, backend }) => {
   backend.seed('DB_LIBRO', 'agreements', [acuerdo('agr_v'), acuerdo('agr_s', { text: 'Enviar guías', due_date: mas(HOY, 3) }), acuerdo('agr_x', { text: 'De otra persona', responsible_id: 'usr_utp' })]);
   await login('docente');
-  await page.goto('/#/libro');
+  await page.goto('/#/cursos');
   const aviso = page.getByRole('complementary', { name: 'Por atender' });
   await expect(aviso).toContainText('1 acuerdo vencido');
   await expect(aviso).toContainText('1 acuerdo vence en 7 días');
   await aviso.getByRole('button', { name: 'Cerrar aviso' }).click();
   await expect(aviso).toHaveCount(0);
-  await page.goto('/#/cursos');
-  await expect(page.getByRole('heading', { name: 'Cursos', level: 1 })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Cursos', level: 1 })).toBeVisible();
   await expect(aviso).toHaveCount(0);
@@ -212,9 +211,10 @@ test('entrevista reservada: se pide acceso y quien la registró lo concede', asy
   backend.seed('DB_LIBRO', 'student_events', [entrevista('sev_r', { confidentiality: 'restricted', summary: 'Relato privado de la familia' })]);
   await login('utp');
   await page.goto('/#/estudiantes/stu_1');
-  await abrirPestana(page, 'Entrevistas');
-  await expect(page.getByText('Entrevista reservada')).toBeVisible();
+  await abrirPestana(page, 'Registros (1)');
+  await expect(page.getByText('Registro reservado')).toBeVisible();
   await expect(page.getByText('Relato privado')).toHaveCount(0);
+  await page.locator('.reg-linea > summary').first().click();
   await page.getByRole('button', { name: 'Pedir acceso' }).click();
   await page.getByLabel('Por qué necesita leerla').fill('Preparo la reunión con la familia');
   await page.getByRole('button', { name: 'Enviar' }).click();
@@ -223,7 +223,7 @@ test('entrevista reservada: se pide acceso y quien la registró lo concede', asy
   await page.getByRole('button', { name: 'Salir' }).click();
   await login('docente');
   await page.goto('/#/libro');
-  await page.getByRole('link', { name: '1 solicitud para leer una entrevista reservada' }).click();
+  await page.getByRole('link', { name: 'Solicitud de acceso a un registro suyo' }).click();
   await expect(page.getByText('Motivo: Preparo la reunión con la familia')).toBeVisible();
   await page.getByRole('button', { name: 'Dar acceso' }).click();
   await expect(page.getByText('Acceso concedido.')).toBeVisible();
@@ -248,7 +248,7 @@ test('plantillas de correo con vista previa; las pantallas caben en su ancho', a
   await expect(page.getByText('Plantillas guardadas.')).toBeVisible();
   expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ clave: 'plantillas_correos', plantillas: { citacion: { texto: 'Hola {APODERADO}: le esperamos por {ESTUDIANTE}.' } } });
 
-  for (const r of ['', '/registro', '/jefes', '/jefes/crs_1a', '/firmadas', '/acuerdos', '/solicitudes', '/metas', '/correos', '/registrar/stu_1', '/ficha/sev_a', '/historial/stu_1']) {
+  for (const r of ['', '/registro', '/jefes', '/jefes/crs_1a', '/registro?copia=sin', '/solicitudes', '/metas', '/correos', '/registrar/stu_1', '/ficha/sev_a', '/historial/stu_1']) {
     await page.goto(`/#/libro/entrevistas${r}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText('Actualizando…')).toHaveCount(0);

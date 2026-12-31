@@ -3,8 +3,8 @@
  * espacios), como en la plataforma publicada: vista Lista por día y vista Semanal por hora. UTP crea, edita y
  * elimina (soft-delete) sobre `weekly_matrix` con `expectedRev`.
  */
-import { FileText, LayoutGrid, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { FileText, LayoutGrid, Plus, Table2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { isClosedYear } from '../../lib/anios';
 import { toMin } from '../../lib/cobertura';
 import { todayIso } from '../../lib/dates';
@@ -14,7 +14,8 @@ import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { useRecordado } from '../../ui/recordar';
+import { usePedido, useRecordado } from '../../ui/recordar';
+import { DataTable } from './DataTable';
 import { MatrixEditor } from './MatrixEditor';
 import { PHead, Pill } from './PHead';
 import './horarios.css';
@@ -28,16 +29,18 @@ export function Permanentes() {
   const [year, setYear] = useState(info.activeYear);
   const g = useBooks(['weekly_matrix'], [`${year}-06-15`]);
   const closed = isClosedYear(year, g.active);
-  const [grid, setGrid] = useState(() => {
+  const [vista, setVista] = useState<string>(() => {
     try {
-      return sessionStorage.getItem('mch:mat-vista') === 'grid';
+      return sessionStorage.getItem('mch:mat-vista') ?? 'lista';
     } catch {
-      return false;
+      return 'lista';
     }
   });
   const [cat, setCat] = useRecordado('gestion/Permanentes.cat', '');
   const [onlyActive, setOnlyActive] = useRecordado('gestion/Permanentes.onlyActive', false);
   const [editing, setEditing] = useState<Rec | { day: number; category: string } | null>(null);
+  // Desde la ficha de un taller («Cambiar horario o sala») se abre esa actividad.
+  const [pedida, setPedida] = useState(usePedido(() => undefined).get('abrir') ?? '');
   const today = todayIso();
   const spaces = byId(core.data.spaces ?? []);
   const all = (g.data.weekly_matrix ?? []).filter((m) => !m.deleted_at);
@@ -46,11 +49,17 @@ export function Permanentes() {
   const ms = base.filter((m) => !cat || m.category === cat);
   const canEdit = can(user, 'core.gestion_edit');
   const editable = canEdit && !closed;
+  useEffect(() => {
+    const m = pedida && editable ? all.find((x) => x.id === pedida) : undefined;
+    if (!m) return;
+    setEditing(m);
+    setPedida('');
+  });
   const place = (m: Rec) => [str(spaces.get(str(m.space_id))?.name), str(m.group)].filter(Boolean).join(' · ');
-  const setView = (v: boolean) => {
-    setGrid(v);
+  const setView = (v: 'lista' | 'grid' | 'tabla') => {
+    setVista(v);
     try {
-      sessionStorage.setItem('mch:mat-vista', v ? 'grid' : 'lista');
+      sessionStorage.setItem('mch:mat-vista', v);
     } catch {
       /* sin sessionStorage */
     }
@@ -76,17 +85,20 @@ export function Permanentes() {
       {canEdit && !closed && g.ready && !all.length && (info.archivedYears ?? []).length ? (
         <div className="alert info">
           <span>
-            {year} todavía no tiene actividades permanentes. Se pueden copiar de un año anterior en <a href="#/preparar-anio">Datos y nóminas → Preparar año</a>.
+            {year} todavía no tiene actividades permanentes. Se pueden copiar de un año anterior en <a href="#/datos?ver=anio">Datos y nóminas → Año escolar</a>.
           </span>
         </div>
       ) : null}
       <div className="vbar">
         <div className="pills" role="group" aria-label="Vista">
-          <Pill on={!grid} onClick={() => setView(false)}>
+          <Pill on={vista !== 'grid' && vista !== 'tabla'} onClick={() => setView('lista')}>
             <FileText size={15} aria-hidden="true" /> Lista
           </Pill>
-          <Pill on={grid} onClick={() => setView(true)}>
+          <Pill on={vista === 'grid'} onClick={() => setView('grid')}>
             <LayoutGrid size={15} aria-hidden="true" /> Semanal
+          </Pill>
+          <Pill on={vista === 'tabla'} onClick={() => setView('tabla')}>
+            <Table2 size={15} aria-hidden="true" /> Tabla
           </Pill>
         </div>
       </div>
@@ -108,10 +120,30 @@ export function Permanentes() {
           </>
         ) : null}
       </div>
-      {grid ? <WeekGrid ms={ms} today={today} place={place} open={open} /> : <DayColumns ms={ms} today={today} place={place} open={open} editable={editable} onAdd={(day) => setEditing({ day, category: cat || 'TALLER_ACLE' })} />}
+      {vista === 'tabla' ? <Tabla ms={ms} place={place} onOpen={editable ? setEditing : undefined} /> : vista === 'grid' ? <WeekGrid ms={ms} today={today} place={place} open={open} /> : <DayColumns ms={ms} today={today} place={place} open={open} editable={editable} onAdd={(day) => setEditing({ day, category: cat || 'TALLER_ACLE' })} />}
       {editable ? <p className="muted sm">Toca una actividad para editarla o eliminarla.</p> : null}
       {editing ? <MatrixEditor record={'id' in editing ? editing : null} defaults={'id' in editing ? undefined : editing} spaces={core.data.spaces ?? []} users={core.data.users ?? []} onClose={() => setEditing(null)} /> : null}
     </section>
+  );
+}
+
+const CATEGORIA = new Map<string, string>(MATRIX_CATS.map(([k, n]) => [k, n]));
+
+function Tabla({ ms, place, onOpen }: { ms: Rec[]; place: (m: Rec) => string; onOpen?: (m: Rec) => void }) {
+  return (
+    <DataTable
+      label="Actividades permanentes"
+      rows={ms.slice().sort((a, b) => dayNum(a.day) - dayNum(b.day) || str(a.start).localeCompare(str(b.start)))}
+      onOpen={onOpen}
+      cols={[
+        { label: 'Actividad', value: (m) => str(m.title) },
+        { label: 'Categoría', value: (m) => CATEGORIA.get(str(m.category)) ?? str(m.category) },
+        { label: 'Día', value: (m) => DIAS[dayNum(m.day)] ?? str(m.day), sort: (m) => dayNum(m.day) },
+        { label: 'Inicio', value: (m) => str(m.start) },
+        { label: 'Fin', value: (m) => str(m.end) },
+        { label: 'Lugar y grupo', value: place },
+      ]}
+    />
   );
 }
 

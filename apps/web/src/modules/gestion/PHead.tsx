@@ -1,17 +1,22 @@
 /** Encabezado de página de Organización académica (título azul, bajada y acciones a la derecha) y navegación por fecha. */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTitulo, VistasGrupo } from '../../ui/vistas';
 import './phead.css';
 
 export function PHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+  const titulo = useTitulo(title);
   return (
+    <>
     <header className="phead">
       <div>
-        <h1>{title}</h1>
+        <h1>{titulo}</h1>
         {sub ? <p className="sub">{sub}</p> : null}
       </div>
       {actions ? <div className="pacts">{actions}</div> : null}
     </header>
+    <VistasGrupo />
+    </>
   );
 }
 

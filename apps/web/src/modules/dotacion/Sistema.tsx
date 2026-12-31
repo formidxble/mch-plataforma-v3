@@ -1,17 +1,14 @@
 /**
- * Año, respaldo y plataforma (Mantenimiento): base de la plataforma, año de trabajo, respaldo en archivo, empezar
- * de cero, tabla 65/35 y datos del establecimiento; al final, el estado de los servicios, el cierre del
- * año escolar (`CierreAnio.tsx`) y el paso de curso (`PasoCurso.tsx`).
+ * Año, respaldo y plataforma (Mantenimiento, solo administración), en tres vistas: base y respaldo del año, copiarlo o
+ * empezar de cero; cierre del año escolar (`CierreAnio.tsx`) y paso de curso (`PasoCurso.tsx`); y estado de los servicios.
  */
-import { ArrowLeftRight, Calendar, Cloud, CloudDownload, Copy, Download, Link2, Percent, Save, Server, Settings, Trash2, Upload } from 'lucide-react';
+import { Calendar, Cloud, CloudDownload, Copy, Download, Server, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Service } from '../../lib/api';
 import { chunks } from '../../lib/csv';
-import { exportTables, parseTabla, readImport, tablaText, type ImportPlan } from '../../lib/cargas';
+import { exportTables, readImport, type ImportPlan } from '../../lib/cargas';
 import { formatDateTime } from '../../lib/dates';
-import { DEFAULT_6535, fmtN } from '../../lib/dotacion';
-import { type Establecimiento } from '../../lib/horarioDocente';
-import { aniosConDatos, configVacia, DEFAULT_PIE_REGLAS, planCopiaAnio, type CopiaAnioOpciones, type PieReglas } from '../../lib/mantenimiento';
+import { aniosConDatos, configVacia, planCopiaAnio, type CopiaAnioOpciones } from '../../lib/mantenimiento';
 import { newId, type MutateOp, type Rec, type SyncClient } from '../../lib/sync';
 import { downloadBytes } from '../../lib/descarga';
 import { str, useApp } from '../../ui/context';
@@ -20,9 +17,8 @@ import type { Diag, Diags } from '../../lib/cierre';
 import { enviarLotes, fileName } from './cargaParts';
 import { CierreAnio } from './CierreAnio';
 import { ImportDialog } from './Importar';
-import { MantPage, Note, numOrNull, PanelTitle } from './parts';
+import { MantPage, PanelTitle } from './parts';
 import { PasoCurso } from './PasoCurso';
-import { LinkUsers } from './Resumen';
 import { useStaffing, type Staffing } from './useStaffing';
 import './mantenimiento.css';
 
@@ -41,18 +37,21 @@ const aniosDe = (p: ImportPlan, anio: number) => {
   return out.length ? out : [anio];
 };
 
-export function Sistema() {
+export type VistaSistema = 'sistema' | 'cierre' | 'estado';
+
+/** Tres vistas de la misma entrada: año y respaldo, cierre y paso de curso, y estado de los servicios. */
+export function Sistema({ vista }: { vista: VistaSistema }) {
+  return vista === 'sistema' ? <AnioRespaldo /> : <Servicios vista={vista} />;
+}
+
+function AnioRespaldo() {
   const s = useStaffing();
-  const { user, info, sync, run } = useApp();
-  const [linking, setLinking] = useState(false);
+  const { user, sync, run } = useApp();
   const [lastSync, setLastSync] = useState(() => Date.now());
   const [restore, setRestore] = useState<{ plan: ImportPlan; origen: string } | null>(null);
   const [copying, setCopying] = useState(false);
   const [wiping, setWiping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const yearOptions = [...new Set([...s.years, s.anio, Math.max(info.activeYear, s.anio, ...s.years) + 1])].sort((a, b) => a - b);
-  const [yearPick, setYearPick] = useState(String(s.anio));
-  useEffect(() => setYearPick(String(s.anio)), [s.anio]);
 
   const traer = async () => {
     await s.refresh();
@@ -84,39 +83,12 @@ export function Sistema() {
               <CloudDownload size={16} aria-hidden="true" /> Traer {s.anio} de la plataforma
             </button>
           </div>
-          <div className="m-subbox">
-            <h3 className="m-h3">
-              <Settings size={16} aria-hidden="true" /> Configurar la plataforma desde esta base
-            </h3>
-            <p className="m-p">Vincula cada docente de la dotación con su cuenta de la plataforma, para que su horario y su entrega de carga queden asociados a la persona.</p>
-            <div className="m-actions m-actions--left">
-              <button className="m-btn" onClick={() => setLinking(true)}>
-                <Link2 size={16} aria-hidden="true" /> Vincular IDs con la plataforma
-              </button>
-            </div>
-          </div>
           <p className="m-muted">Última sincronización: {formatDateTime(lastSync)}</p>
         </section>
 
         <section className="m-panel">
-          <PanelTitle icon={<Calendar size={18} aria-hidden="true" />}>Año de trabajo</PanelTitle>
-          <div className="m-toolbar">
-            <label className="m-field">
-              <span className="m-field__label">Año</span>
-              <select className="m-input m-input--auto" value={yearPick} onChange={(e) => setYearPick(e.target.value)}>
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                    {y === s.anio ? ' (actual)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="m-btn" onClick={() => s.setYear(Number(yearPick))}>
-              <ArrowLeftRight size={16} aria-hidden="true" /> Cambiar de año
-            </button>
-          </div>
-          <p className="m-p">Cada año tiene su propia dotación, horarios y entrega de carga.</p>
+          <PanelTitle icon={<Calendar size={18} aria-hidden="true" />}>Crear otro año</PanelTitle>
+          <p className="m-p">Cada año tiene su propia dotación, horarios y entrega de carga. El año que se está viendo se elige arriba.</p>
           <div className="m-actions m-actions--left">
             <button className="m-btn m-btn--sm" onClick={() => setCopying(true)} disabled={!s.teachers.length && !s.cfg}>
               <Copy size={15} aria-hidden="true" /> Copiar {s.anio} como punto de partida de otro año…
@@ -125,7 +97,6 @@ export function Sistema() {
         </section>
       </div>
 
-      <div className="m-grid-2">
         <section className="m-panel">
           <PanelTitle icon={<Download size={18} aria-hidden="true" />}>Respaldo (archivo)</PanelTitle>
           <p className="m-p">El archivo contiene nombres y correos de funcionarios: guárdelo en una carpeta institucional, no lo comparta ni lo suba al repositorio.</p>
@@ -166,124 +137,10 @@ export function Sistema() {
           </div>
         </section>
 
-        <Tabla6535 s={s} />
-      </div>
-
-      <SchoolData s={s} />
-
-      {user.role === 'admin' ? <Servicios /> : null}
-
-      {linking ? <LinkUsers onClose={() => setLinking(false)} /> : null}
       {restore ? <ImportDialog title={`Restaurar respaldo de Mantenimiento`} plan={restore.plan} revive={{ origen: restore.origen, vigentes: (t, anios) => sync.select(t).filter((r) => anios.includes(Number(r.anio))).length, respaldar: async () => !!(await backup(aniosDe(restore.plan, s.anio))) }} onClose={() => setRestore(null)} /> : null}
       {copying ? <CopyYear s={s} onClose={() => setCopying(false)} /> : null}
       {wiping ? <WipeYear s={s} onClose={() => setWiping(false)} /> : null}
     </MantPage>
-  );
-}
-
-function Tabla6535({ s }: { s: Staffing }) {
-  const current = Object.keys(s.plan.tabla6535).length ? s.plan.tabla6535 : DEFAULT_6535;
-  const [txt, setTxt] = useState(() => tablaText(current));
-  const key = JSON.stringify(s.plan.tabla6535);
-  useEffect(() => setTxt(tablaText(Object.keys(s.plan.tabla6535).length ? s.plan.tabla6535 : DEFAULT_6535)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const parsed = parseTabla(txt);
-  return (
-    <section className="m-panel">
-      <PanelTitle icon={<Percent size={18} aria-hidden="true" />}>Tabla 65/35 (hoja "6535")</PanelTitle>
-      <label className="m-field">
-        <span className="m-field__label">Horas de contrato = máximo de horas pedagógicas de aula (una por línea)</span>
-        <textarea className="m-input m-textarea m-textarea--prose m-tabla" rows={8} value={txt} onChange={(e) => setTxt(e.target.value)} spellCheck={false} />
-      </label>
-      {parsed.errors.length ? <p className="m-error">Revise: {parsed.errors.slice(0, 3).join(' · ')}</p> : null}
-      <div className="m-actions m-actions--left m-tight">
-        <button className="m-btn m-btn--sm" disabled={parsed.errors.length > 0 || !Object.keys(parsed.tabla).length} onClick={() => void s.saveConfig((p) => ({ ...p, tabla6535: parsed.tabla }), 'Tabla 65/35 guardada.')}>
-          <Save size={15} aria-hidden="true" /> Guardar tabla
-        </button>
-        <button className="m-btn m-btn--ghost m-btn--sm" onClick={() => void s.saveConfig((p) => ({ ...p, tabla6535: {} }), 'Se usa la tabla original.')}>
-          Volver a la tabla original
-        </button>
-      </div>
-      <Note>Se usa para el máximo de aula de cada docente y, al revés, para las horas de contrato que requiere el PIE.</Note>
-    </section>
-  );
-}
-
-function SchoolData({ s }: { s: Staffing }) {
-  const est = s.est;
-  const saveEst = (patch: Partial<Establecimiento>) => {
-    const next = { ...est, ...patch };
-    if (JSON.stringify(next) === JSON.stringify(est)) return;
-    void s.saveConfigFields(() => ({ establecimiento: next }), 'Datos guardados.');
-  };
-  const saveRegla = (k: keyof PieReglas, v: string) => {
-    const n = numOrNull(v);
-    const value = n === null ? DEFAULT_PIE_REGLAS[k] : n;
-    if (value === s.plan.pie_reglas[k]) return;
-    void s.saveConfig((p) => ({ ...p, pie_reglas: { ...p.pie_reglas, [k]: value } }), 'Datos guardados.');
-  };
-  const text = (k: keyof Establecimiento, label: string) => (
-    <label className="m-field" key={`${k}-${String(est[k])}`}>
-      <span className="m-field__label">{label}</span>
-      <input className="m-input" defaultValue={String(est[k])} onBlur={(e) => saveEst({ [k]: e.target.value.trim() })} />
-    </label>
-  );
-  const number = (k: 'recreo_min' | 'prep_pct', label: string) => (
-    <label className="m-field" key={`${k}-${est[k]}`}>
-      <span className="m-field__label">{label}</span>
-      <input
-        className="m-input"
-        inputMode="decimal"
-        defaultValue={est[k].toLocaleString('es-CL', { maximumFractionDigits: 3 })}
-        onBlur={(e) => {
-          const n = numOrNull(e.target.value);
-          if (n !== null && n >= 0 && n <= (k === 'prep_pct' ? 100 : 15)) saveEst({ [k]: n });
-        }}
-      />
-    </label>
-  );
-  const reglas: [keyof PieReglas, string][] = [
-    ['base_jec', 'Base con JEC'],
-    ['base_sin_jec', 'Base sin JEC'],
-    ['por_neep', 'Horas por NEEP'],
-    ['neet_jec', 'Prof. PIE NEET con JEC'],
-    ['neet_sin_jec', 'Prof. PIE NEET sin JEC'],
-  ];
-  return (
-    <section className="m-panel">
-      <PanelTitle icon={<Settings size={18} aria-hidden="true" />}>Datos del establecimiento y cálculos</PanelTitle>
-      <div className="m-grid-2 m-grid-2--form">
-        {text('nombre', 'Establecimiento')}
-        {text('rbd', 'RBD')}
-        {text('comuna', 'Comuna')}
-        <label className="m-field">
-          <span className="m-field__label">Base para no lectivas (horario del docente)</span>
-          <select className="m-input" value={est.base_no_lectivas} onChange={(e) => saveEst({ base_no_lectivas: e.target.value === 'total' ? 'total' : 'sr' })}>
-            <option value="sr">Horas de contrato SR (como la planilla actual)</option>
-            <option value="total">Total del contrato (SR + SEP + PIE)</option>
-          </select>
-        </label>
-        {number('recreo_min', 'Minutos de recreo por hora de clase')}
-        {number('prep_pct', '% de las no lectivas para preparación')}
-        {text('firma1', 'Firma 1 (entrega de carga)')}
-        {text('firma2', 'Firma 2 (entrega de carga)')}
-      </div>
-      <label className="m-field" key={`texto-${est.texto_entrega}`}>
-        <span className="m-field__label">Texto de la entrega de carga ({'{anio}'} se reemplaza por el año)</span>
-        <textarea className="m-input m-textarea m-textarea--prose" rows={3} defaultValue={est.texto_entrega} onBlur={(e) => saveEst({ texto_entrega: e.target.value.trim() })} />
-      </label>
-      <h3 className="m-h3 m-h3--pie">PIE (decreto 170)</h3>
-      <div className="m-pie-reglas">
-        {reglas.map(([k, label]) => (
-          <label className="m-field" key={`${k}-${s.plan.pie_reglas[k]}`}>
-            <span className="m-field__label">{label}</span>
-            <input className="m-input" inputMode="decimal" defaultValue={fmtN(s.plan.pie_reglas[k])} onBlur={(e) => saveRegla(k, e.target.value)} />
-          </label>
-        ))}
-      </div>
-      <Note>
-        Horario del docente: clases = horas pedagógicas × 45 min; recreo = horas × {est.recreo_min.toLocaleString('es-CL', { maximumFractionDigits: 3 })} min; el resto de la base se divide en preparación ({fmtN(est.prep_pct)} %) y colaboración.
-      </Note>
-    </section>
   );
 }
 
@@ -469,7 +326,7 @@ function WipeYear({ s, onClose }: { s: Staffing; onClose: () => void }) {
 const SERVICES: Service[] = ['API_CORE', 'API_LIBRO', 'API_MATERIAL'];
 
 /** Estado de los servicios, cuota de Drive, respaldos en Drive y cierre del año escolar (solo administración). */
-function Servicios() {
+function Servicios({ vista }: { vista: 'cierre' | 'estado' }) {
   const { call, run } = useApp();
   const [diag, setDiag] = useState<Diags>({});
   const [quota, setQuota] = useState<Record<string, unknown> | null>(null);
@@ -497,7 +354,35 @@ function Servicios() {
     setRespaldos((r) => ({ ...r, [sv]: ok ? `Respaldado ${formatDateTime(Date.now())}` : 'El respaldo falló: reintente antes de seguir' }));
   };
   const pct = quota && typeof quota.ratio === 'number' ? Math.round((quota.ratio as number) * 100) : null;
+  if (vista === 'cierre')
+    return (
+      <MantPage sinAnio title="Cierre y paso de curso" lede="El cierre deja el año solo para consulta y abre el siguiente. Se hace en este orden, después de cotejar con SIGE.">
+        <section className="m-panel">
+          <ol className="m-ol">
+            <li>
+              Respalde los datos: en <a href="#/admin/estado">Estado de la plataforma</a> los de cada servicio y en <a href="#/admin/sistema">Año y respaldo</a> los de la dotación.
+            </li>
+            <li>Cierre el año escolar, aquí abajo.</li>
+            <li>Pase a los estudiantes de curso, aquí abajo.</li>
+            <li>
+              Cargue las semanas y las actividades permanentes del año nuevo en <a href="#/datos?ver=anio">Datos y nóminas → Año escolar</a>.
+            </li>
+            <li>
+              Publique el horario desde <a href="#/mantenimiento/horarios">Horarios por curso</a>, con «Simular y publicar…».
+            </li>
+          </ol>
+          <div className="m-actions m-actions--left">
+            <button className="m-btn m-btn--sm" onClick={() => void check()}>
+              Revisar de nuevo
+            </button>
+          </div>
+          <CierreAnio diags={diag} checkOne={checkOne} />
+          <PasoCurso diags={diag} />
+        </section>
+      </MantPage>
+    );
   return (
+    <MantPage sinAnio title="Estado de la plataforma" lede="Servicios, respaldos en Drive y espacio disponible.">
     <section className="m-panel">
       <PanelTitle
         icon={<Server size={18} aria-hidden="true" />}
@@ -507,7 +392,7 @@ function Servicios() {
           </button>
         }
       >
-        Plataforma: servicios, Drive, cierre del año y paso de curso
+        Servicios y Drive
       </PanelTitle>
       <div className="m-grid-3">
         {SERVICES.map((sv) => {
@@ -569,8 +454,7 @@ function Servicios() {
       ) : (
         <p className="m-muted">Sin datos de cuota.</p>
       )}
-      <CierreAnio diags={diag} checkOne={checkOne} />
-      <PasoCurso diags={diag} />
     </section>
+    </MantPage>
   );
 }

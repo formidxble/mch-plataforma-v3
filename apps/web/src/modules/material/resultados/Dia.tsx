@@ -7,10 +7,12 @@ import { can } from '../../../lib/nav';
 import { downloadBytes, XLSX_MIME } from '../../../lib/descarga';
 import { buildXlsx } from '../../../lib/xlsx';
 import { useApp } from '../../../ui/context';
-import { MtDialog, MtField, MtPills, useCopy } from '../bancoComun';
+import { useRecordado } from '../../../ui/recordar';
+import { MtDialog, MtField, MtPills, MtTabs, useCopy } from '../bancoComun';
 import { openBancoWith } from '../BancoCiclo';
 import { openPlanificadorWith } from '../planTarget';
 import type { CatalogIndex } from '../../../lib/useCatalog';
+import { Mapa } from './Resumen';
 import { Niveles } from './Simce';
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
@@ -72,7 +74,12 @@ function useFiltros(index: CatalogIndex, datos: Pick<DiaReport, 'curso' | 'asign
       <Selector label="Asignatura" value={asig} options={unicos(datos.map((x) => x.asignatura))} change={setAsig} nombre={index.asigName} />
     </>
   );
-  return { campos, aplica };
+  const elegir = (c: string, a: string) => {
+    setCiclo('');
+    setCurso(c);
+    setAsig(a);
+  };
+  return { campos, aplica, elegir };
 }
 
 export function Dia({ index, dia, abrir }: { index: CatalogIndex; dia: DiaReport[]; abrir: (id: string) => void }) {
@@ -311,7 +318,8 @@ function exportar(filas: PrioridadOa[], index: CatalogIndex) {
 }
 
 export function Prioridades({ filas, index }: { filas: PrioridadOa[]; index: CatalogIndex }) {
-  const { campos, aplica } = useFiltros(index, filas);
+  const { campos, aplica, elegir } = useFiltros(index, filas);
+  const [vista, setVista] = useRecordado<'lista' | 'mapa'>('material/Resultados.prioridades', 'lista');
   const [umbral, setUmbral] = useState(String(UMBRAL_CRITICO));
   const [material, setMaterial] = useState('');
   const [estandar, setEstandar] = useState(false);
@@ -324,8 +332,35 @@ export function Prioridades({ filas, index }: { filas: PrioridadOa[]; index: Cat
       (!estandar || x.info.estandares_simce.length) &&
       contiene([x.codigo, x.eje, x.info.descripcion].join(' '), q),
   );
+  const selector = (
+    <MtTabs
+      label="Cómo ver las prioridades"
+      value={vista}
+      onChange={setVista}
+      tabs={[
+        { id: 'lista', label: 'Lista' },
+        { id: 'mapa', label: 'Mapa' },
+      ]}
+    />
+  );
+  if (vista === 'mapa')
+    return (
+      <>
+        {selector}
+        <Mapa
+          index={index}
+          filas={filas}
+          onElegir={(curso, asignatura) => {
+            elegir(curso, asignatura);
+            setUmbral('');
+            setVista('lista');
+          }}
+        />
+      </>
+    );
   return (
     <>
+      {selector}
       <div className="mt-form-grid c4">
         {campos}
         <Selector label="Umbral de logro" value={umbral} options={['40', '50', '60']} change={setUmbral} nombre={(x) => 'Bajo ' + x + ' %'} />

@@ -1,5 +1,5 @@
 /**
- * «Mis acciones»: lo que una persona registró en el Libro (por curso y tipo) y lo que le falta por hacer. Solo reúne lo
+ * «Lo que registré»: lo que una persona registró en el Libro (por curso y tipo) y lo que le falta por hacer. Solo reúne lo
  * que ya calculan las demás áreas. Lo reservado de otras personas llega sin autor, así que nunca aparece aquí.
  */
 import { kindLabel } from './eventForm';
@@ -111,10 +111,10 @@ export function porCurso(list: Accion[], f: FiltroAcciones, cursos: Rec[], nombr
 
 export type GrupoFalta = 'acuerdos' | 'entrevistas' | 'traspaso' | 'firmas' | 'planes';
 export const GRUPOS_FALTA: { id: GrupoFalta; label: string; ruta: string; ver: string }[] = [
-  { id: 'acuerdos', label: 'Acuerdos a mi cargo', ruta: '/libro/entrevistas/acuerdos', ver: 'Ver y cerrar acuerdos' },
+  { id: 'acuerdos', label: 'Acuerdos a mi cargo', ruta: '/acuerdos?de=mios', ver: 'Ver y cerrar acuerdos' },
   { id: 'entrevistas', label: 'Entrevistas y solicitudes', ruta: '/libro/entrevistas', ver: 'Ir a Entrevistas' },
-  { id: 'traspaso', label: 'Secciones de la ficha de traspaso', ruta: '/libro/traspaso', ver: 'Ver mis secciones' },
-  { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/firmadas', ver: 'Copias firmadas de entrevistas' },
+  { id: 'traspaso', label: 'Secciones de la ficha de traspaso', ruta: '/libro/traspaso/mis', ver: 'Ver mis secciones' },
+  { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/registro?copia=sin&de=mias', ver: 'Copias firmadas de entrevistas' },
   { id: 'planes', label: 'Acciones de planes', ruta: '/libro/pie/planes', ver: 'Ver los planes' },
 ];
 export interface Falta {
@@ -137,8 +137,6 @@ export interface FuentesFalta extends F {
   config: Rec[];
   year: number;
   hoy: string;
-  /** Perfil de enfermería: abre el seguro desde su registro. */
-  rapido: boolean;
 }
 
 function traspasoDe(userId: string, f: FuentesFalta): Tarea[] {
@@ -147,24 +145,15 @@ function traspasoDe(userId: string, f: FuentesFalta): Tarea[] {
   return [...tareasDe(userId, f.cursos, filasDe(f.sections, fichaTraspaso(f.year)), c, f.hoy), ...tareasDe(userId, nuevos, filasDe(f.sections, fichaNuevo(f.year + 1)), c, f.hoy)].filter((t) => t.estado !== 'lista');
 }
 
-/** Pendientes del período y con el texto buscado. Lo que no tiene plazo se ve siempre: ningún filtro de fechas lo cubre. */
-export function filtrarFalta(list: Falta[], f: { desde: string; hasta: string; q: string }, nombre: (studentId: string) => string): Falta[] {
-  const palabras = norm(f.q).split(/\s+/).filter(Boolean);
-  return list.filter((x) => {
-    if (x.plazo && (x.plazo < f.desde || x.plazo > f.hasta)) return false;
-    const t = palabras.length ? norm(`${x.texto} ${nombre(x.studentId)}`) : '';
-    return palabras.every((p) => t.includes(p));
-  });
-}
-
 /** Lo vencido primero, luego por plazo. */
 export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
   const out: Falta[] = [];
   const mas = (x: Omit<Falta, 'studentId' | 'courseId' | 'plazo' | 'vencida'> & Partial<Falta>) => out.push({ studentId: '', courseId: '', plazo: '', vencida: false, ...x });
   const de = (r: Rec) => ({ studentId: s(r.student_id) || (r.scope_type === 'student' ? s(r.scope_id) : ''), courseId: cursoDe(r) });
 
-  for (const a of pendientesDe(f.agreements, userId)) mas({ id: a.id, grupo: 'acuerdos', texto: s(a.text) || 'Acuerdo', ...de(a), plazo: s(a.due_date), vencida: s(a.due_date) !== '' && s(a.due_date) < f.hoy, ruta: '/libro/entrevistas/acuerdos' });
+  for (const a of pendientesDe(f.agreements, userId)) mas({ id: a.id, grupo: 'acuerdos', texto: s(a.text) || 'Acuerdo', ...de(a), plazo: s(a.due_date), vencida: s(a.due_date) !== '' && s(a.due_date) < f.hoy, ruta: '/acuerdos?de=mios' });
   for (const a of citasDe(f.agreements, { userId })) if (estadoCita(a, f.hoy) === 'por_cerrar') mas({ id: a.id, grupo: 'entrevistas', texto: 'Entrevista agendada sin cerrar', ...de(a), plazo: s(a.due_date), vencida: true, ruta: `/libro/entrevistas/cita/${encodeURIComponent(a.id)}` });
+  for (const a of citasDe(f.agreements, { userId })) if (estadoCita(a, f.hoy) === 'agendada' && s(a.due_date) === f.hoy) mas({ id: a.id, grupo: 'entrevistas', texto: s(a.time) ? `Entrevista hoy a las ${s(a.time)}` : 'Entrevista hoy', ...de(a), plazo: f.hoy, ruta: `/libro/entrevistas/cita/${encodeURIComponent(a.id)}` });
   for (const x of solicitudesDe(f.events, userId)) if (x.estado === 'pendiente') mas({ id: `${x.ev.id}/${x.userId}`, grupo: 'entrevistas', texto: 'Solicitud de acceso a un registro suyo', ...de(x.ev), ruta: '/libro/entrevistas/solicitudes' });
   for (const t of traspasoDe(userId, f)) {
     const nuevo = s(t.fila.ficha).startsWith('nuevo_');
@@ -181,11 +170,11 @@ export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
       const estado = estadoCarta(e, actas.get(e.id) ?? []);
       if (estado === 'borrador' || estado === 'impresa') mas({ id: e.id, grupo: 'firmas', texto: `${tituloCarta(e)}: ${estado === 'borrador' ? 'en borrador' : 'por firmar'}`, ...de(e), ruta: '/libro/cartas' });
     } else if (t === 'accidente' && estadoSeguro(e, f.evidences) === 'firma_pendiente') {
-      mas({ id: e.id, grupo: 'firmas', texto: 'Declaración de accidente por firmar', ...de(e), ruta: `/${f.rapido ? 'registro' : 'libro'}/enfermeria/seguro/${encodeURIComponent(e.id)}` });
+      mas({ id: e.id, grupo: 'firmas', texto: 'Declaración de accidente por firmar', ...de(e), ruta: `/libro/enfermeria/seguro/${encodeURIComponent(e.id)}` });
     } else if (t === 'entrevista' && entrevistadorDe(e) === userId && !firmadas.has(e.id)) sinCopia++;
   }
   // Son muchas y no todas se firman: van en una sola línea.
-  if (sinCopia) mas({ id: 'sin_copia', grupo: 'firmas', texto: sinCopia === 1 ? '1 entrevista sin copia firmada' : `${sinCopia} entrevistas sin copia firmada`, ruta: '/libro/entrevistas/firmadas' });
+  if (sinCopia) mas({ id: 'sin_copia', grupo: 'firmas', texto: sinCopia === 1 ? '1 entrevista sin copia firmada' : `${sinCopia} entrevistas sin copia firmada`, ruta: '/libro/entrevistas/registro?copia=sin&de=mias' });
 
   // Un plan que escribí y quedó a cargo de otra persona no es tarea mía: sigue solo en el historial.
   const responsable = new Set(mios.plans.filter((p) => !s(p.responsible_id) || p.responsible_id === userId).map((p) => p.id));

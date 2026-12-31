@@ -1,5 +1,5 @@
 /**
- * Confidencialidad de lo que sale del Libro (informes, presentaciones y «Mis acciones»). El servidor ya redacta lo que la
+ * Confidencialidad de lo que sale del Libro (informes, presentaciones y «Lo que registré»). El servidor ya redacta lo que la
  * persona no puede leer (`restricted: true`); aquí se decide qué puede quedar en un documento que otros van a leer.
  *
  * - `reservado`: llegó sin contenido. Nunca se muestra; a lo más se cuenta.

@@ -1,12 +1,11 @@
 /**
  * Lógica del Libro de Clases de uso diario (sin interfaz, para poder probarla):
- * asistencia del día, registro rápido por lista, agenda de entrevistas y alertas del panel.
+ * asistencia del mes, agenda de entrevistas y alertas del panel.
  * El servidor vuelve a validar todo (permisos, alcance de cursos, días y totales de asistencia).
  */
-import { attendanceId, normMonth, storedTotals, type AttStatus } from '../../../../backends/shared/attendance';
+import { normMonth, storedTotals, type AttStatus } from '../../../../backends/shared/attendance';
 import { addDays } from './dates';
-import { can } from './nav';
-import type { MutateOp, Rec } from './sync';
+import type { Rec } from './sync';
 
 export type { AttStatus };
 
@@ -23,48 +22,6 @@ export function dayStatus(rec: Rec | undefined, date: string): AttStatus | '' {
   return (days[date.slice(8, 10)]?.st as AttStatus | undefined) ?? '';
 }
 
-/** Operaciones para guardar las marcas de un día (solo los estudiantes con marca distinta a la guardada). */
-export function attendanceDayOps(list: Rec[], courseId: string, date: string, marks: Record<string, AttStatus>): MutateOp[] {
-  const month = date.slice(0, 7);
-  const day = date.slice(8, 10);
-  const ops: MutateOp[] = [];
-  for (const [studentId, st] of Object.entries(marks)) {
-    const cur = findAttendance(list, studentId, month);
-    if (dayStatus(cur, date) === st) continue;
-    const days = { ...((cur?.days ?? {}) as Record<string, unknown>), [day]: { st } };
-    ops.push({
-      table: 'attendance',
-      op: 'upsert',
-      id: cur?.id ?? attendanceId(studentId, month),
-      expectedRev: cur?.rev ?? 0,
-      data: { ...(cur ?? {}), course_id: s(cur?.course_id) || courseId, student_id: studentId, month, days },
-    });
-  }
-  return ops;
-}
-
-/** Operaciones para guardar cambios de la grilla mensual (`''` borra la marca del día). */
-export function attendanceMonthOps(list: Rec[], courseId: string, month: string, draft: Record<string, Record<string, string>>): MutateOp[] {
-  const m = normMonth(month);
-  const ops: MutateOp[] = [];
-  for (const [studentId, changes] of Object.entries(draft)) {
-    const cur = findAttendance(list, studentId, m);
-    const days = { ...((cur?.days ?? {}) as Record<string, { st: string }>) };
-    for (const [d, v] of Object.entries(changes)) {
-      if (v) days[d] = { ...(days[d] ?? {}), st: v };
-      else delete days[d];
-    }
-    ops.push({
-      table: 'attendance',
-      op: 'upsert',
-      id: cur?.id ?? attendanceId(studentId, m),
-      expectedRev: cur?.rev ?? 0,
-      data: { ...(cur ?? {}), course_id: s(cur?.course_id) || courseId, student_id: studentId, month: m, days },
-    });
-  }
-  return ops;
-}
-
 /** Inasistencias del mes a mostrar: las guardadas por el servidor más el efecto de los cambios sin guardar. */
 export function monthAbsences(rec: Rec | undefined, changes: Record<string, string> = {}): number {
   const days = (rec?.days ?? {}) as Record<string, { st?: string }>;
@@ -72,37 +29,6 @@ export function monthAbsences(rec: Rec | undefined, changes: Record<string, stri
   let n = storedTotals(rec).ausentes;
   for (const [d, v] of Object.entries(changes)) n += aus(v) - aus(days[d]?.st);
   return Math.max(0, n);
-}
-
-export type QuickKind = 'positiva' | 'negativa' | 'observacion';
-
-export const QUICK_KINDS: { id: QuickKind; label: string; kind: 'anotacion' | 'observacion' }[] = [
-  { id: 'positiva', label: 'Anotación positiva', kind: 'anotacion' },
-  { id: 'negativa', label: 'Anotación negativa', kind: 'anotacion' },
-  { id: 'observacion', label: 'Observación', kind: 'observacion' },
-];
-
-/** Un registro por estudiante seleccionado, con el mismo texto (p. ej. una anotación positiva al curso). */
-export function quickEventOps(input: { studentIds: string[]; courseId: string; date: string; area: string; quick: QuickKind; summary: string }, makeId: () => string): MutateOp[] {
-  const def = QUICK_KINDS.find((k) => k.id === input.quick)!;
-  return input.studentIds.map((studentId) => ({
-    table: 'student_events',
-    op: 'upsert' as const,
-    id: makeId(),
-    expectedRev: 0,
-    data: {
-      student_id: studentId,
-      course_id: input.courseId,
-      date: input.date,
-      area: input.area,
-      kind: def.kind,
-      summary: input.summary.trim(),
-      status: 'registrado',
-      confidentiality: 'normal',
-      flags: {},
-      details: def.kind === 'anotacion' ? { polaridad: input.quick, origen: 'registro_rapido' } : { origen: 'registro_rapido' },
-    },
-  }));
 }
 
 const OPEN = new Set(['pendiente', 'en_proceso']);
@@ -182,16 +108,4 @@ export function nursingStats(events: Rec[], today: string): { hoy: number; mes: 
     seguro: inMonth.filter((e) => (e.flags as Record<string, unknown> | undefined)?.seguro_escolar === true).length,
     estudiantes: new Set(inMonth.map((e) => s(e.student_id))).size,
   };
-}
-
-export type RegistrarTab = 'rapido' | 'asistencia' | 'enfermeria';
-
-/** Pestañas de «Registrar» según el perfil (el servidor vuelve a verificar cada permiso). */
-export function registrarTabs(u: { role: string; perms: string[] }): { id: RegistrarTab; label: string }[] {
-  const quick = u.role !== 'admin' && u.perms.includes('libro.quick_only') && !u.perms.includes('libro.view_fichas');
-  const tabs: { id: RegistrarTab; label: string }[] = [];
-  if (!quick && can(u, 'libro.create_events')) tabs.push({ id: 'rapido', label: 'Registro rápido' });
-  if (!quick && (can(u, 'libro.view_fichas') || can(u, 'libro.attendance_edit'))) tabs.push({ id: 'asistencia', label: 'Asistencia' });
-  if (quick || u.role === 'admin' || u.role === 'directivo_utp') tabs.push({ id: 'enfermeria', label: 'Enfermería' });
-  return tabs;
 }

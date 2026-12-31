@@ -1,20 +1,54 @@
 /** Piezas de interfaz de Mantenimiento con la estética de la plataforma anterior (clases `m-*`). */
 import { Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTitulo, VistasGrupo } from '../../ui/vistas';
 import { nameParts } from '../../lib/dotacion';
-import type { Staffing } from './useStaffing';
+import { useApp } from '../../ui/context';
+import { useAnioMant, type Staffing } from './useStaffing';
 import type { TeacherOption } from './editors';
 
-export function MantPage({ title, lede, actions, children }: { title: string; lede?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/** Qué dotación se está viendo: la del año en curso o la que se proyecta para el próximo. Vale para todo Mantenimiento. */
+function SelectorAnio() {
+  const { info } = useApp();
+  const { anio, conDatos, listo, setYear } = useAnioMant();
+  const actual = info.activeYear;
+  const anios = [...new Set([actual, actual + 1, anio, ...conDatos])].sort((a, b) => a - b);
+  const rotulo = (y: number) => (y === actual ? 'Actual' : y > actual ? 'Proyección' : 'Anterior');
+  return (
+    <div className={`m-anio no-print${anio === actual + 1 ? '' : ' m-anio--otro'}`}>
+      <span className="m-segs" role="group" aria-label="Año de trabajo">
+        {anios.map((y) => (
+          <button key={y} type="button" className="m-seg" aria-pressed={y === anio} onClick={() => setYear(y)}>
+            {y} · {rotulo(y)}
+          </button>
+        ))}
+      </span>
+      <span className="m-anio__txt">
+        {listo && !conDatos.includes(anio)
+          ? `Todavía no hay dotación de ${anio}: impórtela, o cópiela desde otro año en «Año, respaldo y plataforma».`
+          : anio === actual
+            ? 'Dotación del año en curso. Lo que cambie aquí no toca la proyección.'
+            : anio > actual
+              ? `Dotación proyectada para ${anio}. No cambia el horario ni la dotación de ${actual}.`
+              : `Dotación de un año anterior.`}
+      </span>
+    </div>
+  );
+}
+
+export function MantPage({ title, lede, actions, sinAnio, children }: { title: string; lede?: ReactNode; actions?: ReactNode; /** La página no trabaja sobre un año de la dotación. */ sinAnio?: boolean; children: ReactNode }) {
+  const titulo = useTitulo(title);
   return (
     <section className="page mant">
       <header className="m-head">
         <div>
-          <h1>{title}</h1>
+          <h1>{titulo}</h1>
           {lede ? <p className="m-lede">{lede}</p> : null}
         </div>
         {actions ? <div className="m-actions">{actions}</div> : null}
       </header>
+      <VistasGrupo />
+      {sinAnio ? null : <SelectorAnio />}
       {children}
     </section>
   );

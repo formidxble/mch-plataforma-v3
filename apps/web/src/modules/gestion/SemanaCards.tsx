@@ -1,7 +1,7 @@
 /** Tarjetas de la Semana (pantalla y PDF carta): actividades, reuniones fijas agrupadas, talleres y cumpleaños. */
 import type { DragEvent, ReactNode } from 'react';
 import { itemText, parseDetail, SECTION_CLASS } from '../../lib/detalle';
-import type { Birthday } from '../../lib/gestionDiaria';
+import { courseNames, jornadaLabel, type Birthday } from '../../lib/gestionDiaria';
 import { meetingShortTitle, routineShortTitle, sectionOf, shortName, withFixedTime, type Block } from '../../lib/semana';
 import type { Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
@@ -191,6 +191,19 @@ export function Legend({ items }: { items: [string, string][] }) {
           {n}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Curso sin clases ese día (se anota en Mantenimiento). */
+export function SinClasesCard({ x, courses }: { x: Rec; courses: Map<string, Rec> }) {
+  return (
+    <div className="ev grp k-nota">
+      <b className="gt">Sin clases ({jornadaLabel(x.jornada).toLowerCase()})</b>
+      <div className="gl">
+        {courseNames(x.courses, courses)}
+        {str(x.reason) ? <span className="lug"> · {str(x.reason)}</span> : null}
+      </div>
     </div>
   );
 }

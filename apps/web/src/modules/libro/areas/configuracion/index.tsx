@@ -16,17 +16,50 @@ import { Normativas } from './Normativas';
 import { PlantillasCartas } from './PlantillasCartas';
 import { Variables } from './Variables';
 
-const PESTANAS: { id: string; label: string; Component: ComponentType<{ base: Base }>; clave?: ClaveConfig }[] = [
-  { id: 'cartas', label: 'Plantillas de cartas', Component: PlantillasCartas },
-  { id: 'correos', label: 'Plantillas de correos', Component: lazy(() => import('../entrevistas/PlantillasCorreos')) },
-  { id: 'metas', label: 'Metas de entrevistas', Component: lazy(() => import('../entrevistas/MetasEntrevistas')) },
-  { id: 'traspaso', label: 'Ficha de traspaso', Component: lazy(() => import('../traspaso/ConfigTraspaso')) },
-  { id: 'firmantes', label: 'Firmantes', Component: Firmantes, clave: 'firmantes' },
-  { id: 'normativas', label: 'Normativas', Component: Normativas },
-  { id: 'faltas', label: 'Faltas y plazos', Component: Faltas, clave: 'faltas' },
-  { id: 'evaluaciones', label: 'Reglas de evaluaciones', Component: Evaluaciones, clave: 'evaluaciones' },
-  { id: 'variables', label: 'Variables del Libro', Component: Variables, clave: 'variables' },
+interface Apartado {
+  id: string;
+  Component: ComponentType<{ base: Base }>;
+  clave?: ClaveConfig;
+}
+/** Cada apartado conserva su dirección anterior (`/libro/configuracion/faltas`), que abre su grupo. */
+const GRUPOS: { id: string; label: string; apartados: Apartado[] }[] = [
+  {
+    id: 'plantillas',
+    label: 'Plantillas',
+    apartados: [
+      { id: 'cartas', Component: PlantillasCartas },
+      { id: 'correos', Component: lazy(() => import('../entrevistas/PlantillasCorreos')) },
+    ],
+  },
+  {
+    id: 'plazos',
+    label: 'Metas y plazos',
+    apartados: [
+      { id: 'metas', Component: lazy(() => import('../entrevistas/MetasEntrevistas')) },
+      { id: 'traspaso', Component: lazy(() => import('../traspaso/ConfigTraspaso')) },
+      { id: 'faltas', Component: Faltas, clave: 'faltas' },
+    ],
+  },
+  {
+    id: 'firmas',
+    label: 'Firmas y normativas',
+    apartados: [
+      { id: 'firmantes', Component: Firmantes, clave: 'firmantes' },
+      { id: 'normativas', Component: Normativas },
+    ],
+  },
+  {
+    id: 'reglas',
+    label: 'Reglas y variables',
+    apartados: [
+      { id: 'evaluaciones', Component: Evaluaciones, clave: 'evaluaciones' },
+      { id: 'variables', Component: Variables, clave: 'variables' },
+    ],
+  },
 ];
+
+/** Un enlace directo a un apartado deja la página en él. */
+const irA = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'start' });
 
 export default function Configuracion({ path }: { path: string }) {
   const { user } = useApp();
@@ -37,15 +70,20 @@ export default function Configuracion({ path }: { path: string }) {
         <Empty>Esta sección es de UTP y administración.</Empty>
       </Page>
     );
-  const p = PESTANAS.find((x) => x.id === path.split('/')[3]) ?? PESTANAS[0]!;
+  const pedido = path.split('/')[3] ?? '';
+  const g = GRUPOS.find((x) => x.id === pedido || x.apartados.some((a) => a.id === pedido)) ?? GRUPOS[0]!;
   return (
     <Page title="Plantillas y configuración" subtitle="Lo que el Libro usa para cartas, firmas, planes y avisos">
       <Status loading={base.loading} error={base.error} onRetry={base.refresh} />
-      <Pestanas label="Secciones de configuración" tabs={PESTANAS} value={p.id} onChange={(id) => navigate(`/libro/configuracion/${id}`)} />
+      <Pestanas label="Secciones de configuración" tabs={GRUPOS} value={g.id} onChange={(id) => navigate(`/libro/configuracion/${id}`)} />
       {/* `clave`: el formulario se vuelve a montar si otra persona guardó, para no pisar su cambio. */}
       {base.configLista ? (
         <Suspense fallback={<p className="muted">Cargando…</p>}>
-          <p.Component key={p.clave ? configDe(base.config, p.clave)?.rev : p.id} base={base} />
+          {g.apartados.map((a) => (
+            <div key={a.id} id={`conf-${a.id}`} className="conf-apartado" ref={a.id === pedido && a !== g.apartados[0] ? irA : undefined}>
+              <a.Component key={a.clave ? configDe(base.config, a.clave)?.rev : a.id} base={base} />
+            </div>
+          ))}
         </Suspense>
       ) : null}
     </Page>

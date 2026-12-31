@@ -5,6 +5,7 @@ import { abierto, numeroDe, proximoPlazo } from '../../../../lib/libroCasos';
 import { useCasos } from './datos';
 import { InsigniaPlazo } from './Plazos';
 import '../cartas/cartas.css';
+import './casos.css';
 
 export default function CasosEnMano() {
   const d = useCasos();

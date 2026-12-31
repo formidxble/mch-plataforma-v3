@@ -26,8 +26,8 @@ export function operacion(d: CoverageData & { requests: Rec[] }, hoy: string): C
   const sinClases = new Set(d.suspensions.filter((x) => absenceOn(x, hoy)).flatMap((x) => (Array.isArray(x.courses) ? (x.courses as string[]) : [])));
   return [
     { label: 'Funcionarios ausentes hoy', valor: r.needing.length + r.withoutClasses.length + r.noAction.length, href: '#/hoy' },
-    { label: 'Clases de hoy sin reemplazo', valor: r.affected - r.covered, href: '#/coberturas', alerta: true },
-    { label: 'Cursos sin clases hoy', valor: sinClases.size, href: '#/sin-clases' },
+    { label: 'Clases de hoy sin reemplazo', valor: r.affected - r.covered, href: '#/hoy', alerta: true },
+    { label: 'Cursos sin clases hoy', valor: sinClases.size, href: '#/hoy' },
     { label: 'Permisos por responder', valor: d.requests.filter((x) => x.status === 'pendiente').length, href: '#/permisos-adm', alerta: true },
   ];
 }
@@ -51,7 +51,7 @@ export function seguimiento(f: { students: Rec[]; events: Rec[]; agreements: Rec
   const con = new Set(f.events.filter((e) => !anulado(e) && !esTramite(e)).map((e) => s(e.student_id)));
   const agenda = interviewAgenda(f.agreements, hoy);
   return [
-    { label: 'Acuerdos vencidos', valor: overdueAgreements(f.agreements, hoy).length, href: '#/acuerdos', alerta: true },
+    { label: 'Acuerdos vencidos', valor: overdueAgreements(f.agreements, hoy).length, href: '#/acuerdos?de=cursos&estado=vencidos', alerta: true },
     { label: 'Entrevistas agendadas sin cerrar', valor: agenda.unclosed.length, href: '#/libro/entrevistas', alerta: true },
     { label: 'Registros en los últimos 30 días', valor: recientes.length, href: '#/libro/panel' },
     { label: 'Estudiantes sin registros este año', valor: f.students.filter((x) => !con.has(x.id)).length, href: '#/libro/sin-reportes' },

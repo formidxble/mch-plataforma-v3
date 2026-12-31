@@ -1,5 +1,5 @@
 /** Datos del año planificado para las pantallas de Mantenimiento (dotación, cursos, PIE, asignación). */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { aniosConDatos, scheduleUnits, configData, planConfig, tablaOf, teacherCodes, type PlanConfig, type Unit } from '../../lib/mantenimiento';
 import { staffCourses, type StaffCourse } from '../../lib/dotacion';
 import { actividadesOf, establecimientoOf, fetOf, sessionsOf, type Actividad, type Establecimiento, type FetReglas, type Sesion } from '../../lib/horarioDocente';
@@ -41,8 +41,30 @@ export interface Staffing {
   commit: (ops: MutateOp[], okText?: string) => void;
 }
 
-/** Año elegido en «Año, respaldo y plataforma» (dura la sesión, como en la plataforma anterior). */
+/** Año de trabajo, elegido arriba en cualquier página de Mantenimiento. Es uno solo para todas y dura la sesión. */
 const YEAR_KEY = 'mch.mant.anio';
+const oyentes = new Set<() => void>();
+const suscribir = (cb: () => void) => {
+  oyentes.add(cb);
+  return () => void oyentes.delete(cb);
+};
+const anioElegido = () => {
+  const v = Number(sessionStorage.getItem(YEAR_KEY));
+  return Number.isInteger(v) && v > 2000 ? v : null;
+};
+const setYear = (y: number) => {
+  sessionStorage.setItem(YEAR_KEY, String(y));
+  for (const f of oyentes) f();
+};
+
+/** Año de trabajo y años con datos, para el selector de arriba. */
+export function useAnioMant(): { anio: number; conDatos: number[]; listo: boolean; setYear: (y: number) => void } {
+  const t = useTables(['staffing_config', 'staffing_teachers', 'staffing_assignments']);
+  const ts = useTables(['staffing_sessions']);
+  const sel = useSyncExternalStore(suscribir, anioElegido);
+  const conDatos = useMemo(() => aniosConDatos(t.data.staffing_config ?? [], t.data.staffing_teachers ?? [], t.data.staffing_assignments ?? [], ts.data.staffing_sessions ?? []), [t.data, ts.data]);
+  return { anio: sel ?? conDatos[0] ?? new Date().getFullYear() + 1, conDatos, listo: !t.loading && !t.error, setYear };
+}
 
 export function useStaffing(): Staffing {
   const { sync, queue, commit } = useApp();
@@ -53,14 +75,7 @@ export function useStaffing(): Staffing {
   const teachersAll = t.data.staffing_teachers ?? [];
   const assignmentsAll = t.data.staffing_assignments ?? [];
   const years = useMemo(() => [...new Set([...configs, ...teachersAll].map((r) => Number(r.anio)).filter(Number.isInteger))].sort((a, b) => b - a), [configs, teachersAll]);
-  const [yearSel, setYearState] = useState<number | null>(() => {
-    const v = Number(sessionStorage.getItem(YEAR_KEY));
-    return Number.isInteger(v) && v > 2000 ? v : null;
-  });
-  const setYear = useCallback((y: number) => {
-    sessionStorage.setItem(YEAR_KEY, String(y));
-    setYearState(y);
-  }, []);
+  const yearSel = useSyncExternalStore(suscribir, anioElegido);
   const sessionsAll = ts.data.staffing_sessions ?? [];
   const yearsWithData = useMemo(() => aniosConDatos(configs, teachersAll, assignmentsAll, sessionsAll), [configs, teachersAll, assignmentsAll, sessionsAll]);
   const anio = yearSel ?? yearsWithData[0] ?? years[0] ?? new Date().getFullYear() + 1;

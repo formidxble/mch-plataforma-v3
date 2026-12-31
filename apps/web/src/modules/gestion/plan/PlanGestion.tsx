@@ -14,6 +14,7 @@ import { Badge, Card, Empty, ExternalLink, Page, Select, Status } from '../../..
 import { LineasFirma, Membrete, useImprimir } from '../../libro/areas/cartas/comun';
 import { Ficha } from './Ficha';
 import './plan.css';
+import '../../libro/libro.css';
 
 const CODIGOS_PLAN = ['36', '50'];
 

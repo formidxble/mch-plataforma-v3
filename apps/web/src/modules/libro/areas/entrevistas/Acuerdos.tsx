@@ -9,7 +9,7 @@ import { can } from '../../../../lib/nav';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Badge, Empty, Page, Status, TextInput } from '../../../../ui/kit';
-import { useRecordado } from '../../../../ui/recordar';
+import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { EnlaceEstudiante, SelectCurso, useDatos, useTextoAcuerdo, type Datos } from './datos';
 
 const TONO: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { pendiente: 'warn', en_proceso: 'info', cumplido: 'ok', no_cumplido: 'danger' };
@@ -18,6 +18,14 @@ const POR_GRUPO = 50;
 export function Acuerdos({ d }: { d: Datos }) {
   const { user } = useApp();
   const hoy = todayIso();
+  // `?de=mios|cursos&estado=vencidos|semana`: así llegan los avisos y las alertas.
+  usePedido((p) => {
+    recordar('entrevistas/Acuerdos.mios', p.get('de') !== 'cursos');
+    recordar('entrevistas/Acuerdos.estado', 'abiertos');
+    recordar('entrevistas/Acuerdos.curso', '');
+    recordar('entrevistas/Acuerdos.q', '');
+    recordar('entrevistas/Acuerdos.plazo', GRUPOS_ACUERDO.some((g) => g.id === p.get('estado')) ? p.get('estado') : '');
+  });
   const [mios, setMios] = useRecordado('entrevistas/Acuerdos.mios', true);
   const [estado, setEstado] = useRecordado('entrevistas/Acuerdos.estado', 'abiertos');
   const [curso, setCurso] = useRecordado('entrevistas/Acuerdos.curso', '');
@@ -37,9 +45,13 @@ export function Acuerdos({ d }: { d: Datos }) {
   return (
     <>
       <div className="lib-filtros filters">
-        <label className="lib-check">
-          <input type="checkbox" checked={mios} onChange={(e) => setMios(e.target.checked)} /> Solo los que están a mi cargo
-        </label>
+        <div className="lib-seg" role="group" aria-label="De quién">
+          {[true, false].map((x) => (
+            <button key={String(x)} type="button" aria-pressed={mios === x} className={mios === x ? 'on' : ''} onClick={() => setMios(x)}>
+              {x ? 'A mi cargo' : 'De mis cursos'}
+            </button>
+          ))}
+        </div>
         <select aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
           <option value="abiertos">Abiertos</option>
           <option value="cumplido">Cumplidos</option>

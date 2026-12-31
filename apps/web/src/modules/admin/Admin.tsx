@@ -18,10 +18,11 @@ const Sistema = lazy(() => import('../dotacion/Sistema').then((m) => ({ default:
 
 export default function Admin({ path }: { path: string }) {
   if (path === '/admin/usuarios') return <Usuarios />;
+  if (path === '/admin/ingresos') return <Ingresos />;
   if (path === '/admin/bitacora') return <Bitacora />;
   return (
     <Suspense fallback={<p className="muted">Cargando…</p>}>
-      {path === '/admin/importar' ? <Importar /> : <Sistema />}
+      {path === '/admin/importar' ? <Importar /> : <Sistema vista={path === '/admin/cierre' ? 'cierre' : path === '/admin/estado' ? 'estado' : 'sistema'} />}
     </Suspense>
   );
 }
@@ -186,8 +187,6 @@ function Bitacora() {
   const [draft, setDraft] = useState({ service: '', action: '', from: '', until: '' });
   const [filters, setFilters] = useState(draft);
   const [year, setYear] = useState<number>();
-  const [access, setAccess] = useState<Record<string, unknown>[] | null>(null);
-  const [tab, setTab] = useState<'log' | 'access'>('log');
   useEffect(() => {
     let active = true;
     const { service, action, from, until } = filters;
@@ -205,22 +204,9 @@ function Bitacora() {
     });
     return () => { active = false; };
   }, [call, run, offset, filters]);
-  useEffect(() => {
-    if (tab === 'access' && access === null) void run(() => call<{ rows: Record<string, unknown>[] }>('API_CORE', 'admin.accessSummary')).then((r) => r && setAccess(r.rows));
-  }, [tab, access, call, run]);
   const ts = (v: unknown) => formatDateTime(typeof v === 'number' ? v : Number(v));
   return (
     <Page title="Bitácora" subtitle="Registro inmutable de ingresos, cambios y accesos (sin contenido de los registros)">
-      <div className="tabs">
-        <button className={tab === 'log' ? 'tab active' : 'tab'} onClick={() => setTab('log')}>
-          Movimientos ({total})
-        </button>
-        <button className={tab === 'access' ? 'tab active' : 'tab'} onClick={() => setTab('access')}>
-          Accesos por persona
-        </button>
-      </div>
-      {tab === 'log' ? (
-        <>
           <form className="row wrap" onSubmit={(e) => { e.preventDefault(); setOffset(0); setFilters({ ...draft }); }}>
             <TextInput label="Desde" type="date" value={draft.from} onChange={(from) => setDraft({ ...draft, from })} />
             <TextInput label="Hasta" type="date" value={draft.until} onChange={(until) => setDraft({ ...draft, until })} />
@@ -238,12 +224,53 @@ function Bitacora() {
               Anteriores
             </button>
           </div>
-        </>
-      ) : access ? (
-        <Table head={['Correo', 'Último ingreso', 'Ingresos', 'Último rechazo', 'Motivo']} rows={access.map((r) => [str(r.email), ts(r.last_login_at), str(r.login_count), ts(r.last_failed_at), str(r.last_failed_reason)])} />
-      ) : (
-        <p className="muted">Cargando…</p>
-      )}
+    </Page>
+  );
+}
+
+/** Último ingreso, cantidad y último rechazo de cada persona. */
+function Ingresos() {
+  const { call } = useApp();
+  const t = useTables(['users']);
+  const [q, setQ] = useRecordado('admin/Ingresos.q', '');
+  const [state, setState] = useState<Record<string, unknown>[] | 'error' | null>(null);
+  const [vez, setVez] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setState(null);
+    call<{ rows: Record<string, unknown>[] }>('API_CORE', 'admin.accessSummary').then(
+      (r) => active && setState(r.rows.slice().sort((a, b) => Number(b.last_login_at) - Number(a.last_login_at))),
+      () => active && setState('error'),
+    );
+    return () => {
+      active = false;
+    };
+  }, [call, vez]);
+  const porCorreo = new Map((t.data.users ?? []).map((u) => [str(u.email).toLowerCase(), u]));
+  const ts = (v: unknown) => (Number(v) > 0 ? formatDateTime(Number(v)) : '—');
+  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filas = Array.isArray(state)
+    ? state.map((r) => ({ r, u: porCorreo.get(str(r.email).toLowerCase()) })).filter(({ r, u }) => norm(`${u ? personName(u) : ''} ${str(r.email)}`).includes(norm(q)))
+    : [];
+  return (
+    <Page
+      title="Ingresos"
+      subtitle="Último ingreso, cantidad y último rechazo de cada persona"
+      actions={
+        <button className="ghost" disabled={state === null} onClick={() => setVez((n) => n + 1)}>
+          Actualizar
+        </button>
+      }
+    >
+      <Status loading={state === null} error={state === 'error' ? 'No se pudo cargar el registro.' : null} onRetry={() => setVez((n) => n + 1)} />
+      <input type="search" placeholder="Buscar por nombre o correo…" aria-label="Buscar persona" value={q} onChange={(e) => setQ(e.target.value)} />
+      {Array.isArray(state) ? (
+        <Table
+          head={['Persona', 'Correo', 'Perfil', 'Último ingreso', 'Ingresos', 'Último rechazo', 'Motivo']}
+          rows={filas.map(({ r, u }) => [u ? personName(u) : '—', str(r.email), u ? (ROLE_LABEL[str(u.role)] ?? str(u.role)) : '—', ts(r.last_login_at), String(Number(r.login_count) || 0), ts(r.last_failed_at), str(r.last_failed_reason)])}
+          empty="Aún no hay ingresos registrados."
+        />
+      ) : null}
     </Page>
   );
 }

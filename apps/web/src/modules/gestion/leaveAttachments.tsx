@@ -6,6 +6,7 @@ import { Download, Paperclip, X } from 'lucide-react';
 import { useState } from 'react';
 import { str, useApp } from '../../ui/context';
 import { downloadBase64 } from '../../ui/kit';
+import './hoy.css';
 
 export interface LeaveAttachment {
   fileId: string;

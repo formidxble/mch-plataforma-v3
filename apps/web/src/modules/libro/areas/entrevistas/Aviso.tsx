@@ -5,7 +5,6 @@ import { todayIso } from '../../../../lib/dates';
 import { avisoEntrada, hayAviso } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
 import { useApp, useTables } from '../../../../ui/context';
-import { recordar } from '../../../../ui/recordar';
 import { BASE, href } from './datos';
 
 const clave = (id: string) => `mch.libro.aviso.${id}`;
@@ -16,14 +15,6 @@ const leido = (id: string) => {
     return false;
   }
 };
-/** Los avisos cuentan lo propio: la lista se abre con esos mismos acuerdos. */
-const verAcuerdos = (plazo: string) => {
-  recordar('entrevistas/Acuerdos.mios', true);
-  recordar('entrevistas/Acuerdos.estado', 'abiertos');
-  recordar('entrevistas/Acuerdos.curso', '');
-  recordar('entrevistas/Acuerdos.q', '');
-  recordar('entrevistas/Acuerdos.plazo', plazo);
-};
 const n = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
 
 export function AvisoLibro({ path }: { path: string }) {
@@ -31,7 +22,8 @@ export function AvisoLibro({ path }: { path: string }) {
   const [cerrado, setCerrado] = useState(() => leido(user.id));
   const enabled = !cerrado && can(user, 'libro.view_fichas');
   const t = useTables(['student_events', 'agreements'], { enabled });
-  if (!enabled || path === '/acuerdos' || path.startsWith(BASE)) return null;
+  // En el inicio todo esto ya está en «Por hacer».
+  if (!enabled || path === '/libro' || path === '/acuerdos' || path.startsWith(BASE)) return null;
   const a = avisoEntrada(t.data.agreements ?? [], t.data.student_events ?? [], user.id, todayIso());
   if (!hayAviso(a)) return null;
   const cerrar = () => {
@@ -42,21 +34,20 @@ export function AvisoLibro({ path }: { path: string }) {
     }
     setCerrado(true);
   };
-  // El recuadro completo va solo en el inicio; en el resto del Libro, una línea con los mismos conteos.
   return (
-    <aside className={path === '/libro' ? 'ent-aviso completo' : 'ent-aviso'} aria-label="Por atender">
+    <aside className="ent-aviso" aria-label="Por atender">
       <Bell size={18} aria-hidden="true" />
       <ul>
         {a.vencidos.length ? (
           <li>
-            <a href={href('acuerdos')} className="error-text" onClick={() => verAcuerdos('vencidos')}>
+            <a href="#/acuerdos?de=mios&estado=vencidos" className="error-text">
               {n(a.vencidos.length, 'acuerdo vencido', 'acuerdos vencidos')}
             </a>
           </li>
         ) : null}
         {a.porVencer.length ? (
           <li>
-            <a href={href('acuerdos')} onClick={() => verAcuerdos('semana')}>{n(a.porVencer.length, 'acuerdo vence', 'acuerdos vencen')} en 7 días</a>
+            <a href="#/acuerdos?de=mios&estado=semana">{n(a.porVencer.length, 'acuerdo vence', 'acuerdos vencen')} en 7 días</a>
           </li>
         ) : null}
         {a.citasHoy.length ? (

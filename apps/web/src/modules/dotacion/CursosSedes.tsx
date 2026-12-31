@@ -1,6 +1,6 @@
 /** Cursos, sedes, espacios y bloques del año planificado (todo en `staffing_config`). */
-import { Clock, Copy, FileText, Plus, Trash2, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { CalendarX, Clock, Copy, FileText, Plus, Trash2, X } from 'lucide-react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import {
   addPeriod,
   BLOCK_OPTIONS,
@@ -18,11 +18,16 @@ import {
   type Espacio,
   type PlanConfig,
 } from '../../lib/mantenimiento';
+import { can } from '../../lib/nav';
 import { str, useApp } from '../../ui/context';
+import { useParametro } from '../../ui/recordar';
 import { Modal, Status } from '../../ui/kit';
 import { assignmentData } from './Asignacion';
+import { Colegio } from './Colegio';
 import { Chip, MantPage, MTabs, Note } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+
+const SinClases = lazy(() => import('../gestion/SinClases').then((m) => ({ default: m.SinClases })));
 
 const TABS = [
   { id: 'cursos', label: 'Cursos' },
@@ -31,15 +36,33 @@ const TABS = [
   { id: 'asignaturas', label: 'Asignaturas' },
   { id: 'jornadas', label: 'Bloques de horas' },
 ];
+/** Nombre, RBD, firma y minutos de recreo: solo administración. */
+const COLEGIO = { id: 'colegio', label: 'Colegio' };
 
 export function CursosSedes() {
   const s = useStaffing();
-  const [tab, setTab] = useState('cursos');
+  const { user } = useApp();
+  const [abrir, setAbrir] = useParametro('abrir', '');
+  const [tab, setTab] = useParametro('ver', 'cursos');
+  const gestiona = can(user, 'core.gestion_edit');
   const [sedeFilter, setSedeFilter] = useState('');
   return (
-    <MantPage title="Cursos, sedes, espacios y bloques" lede="Jornada, sala propia y profesor/a jefe de cada curso; sedes del establecimiento, sus espacios físicos y los bloques horarios de cada jornada.">
+    <MantPage title="Cursos, sedes, espacios y bloques" lede="Jornada, sala propia y profesor/a jefe de cada curso; sedes del establecimiento, sus espacios físicos y los bloques horarios de cada jornada."
+      actions={
+        gestiona ? (
+          <button className="m-btn" onClick={() => setAbrir('sin-clases')}>
+            <CalendarX size={16} aria-hidden="true" /> Cursos sin clases
+          </button>
+        ) : null
+      }
+    >
+      {gestiona && abrir === 'sin-clases' ? (
+        <Suspense fallback={null}>
+          <SinClases onClose={() => setAbrir('')} />
+        </Suspense>
+      ) : null}
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
-      <MTabs tabs={TABS} value={tab} onChange={setTab} label="Sección" />
+      <MTabs tabs={user.role === 'admin' ? [...TABS, COLEGIO] : TABS} value={tab} onChange={setTab} label="Sección" />
       {tab === 'cursos' ? <CursosTab s={s} /> : null}
       {tab === 'sedes' ? (
         <SedesTab
@@ -53,6 +76,7 @@ export function CursosSedes() {
       {tab === 'espacios' ? <EspaciosTab s={s} filter={sedeFilter} setFilter={setSedeFilter} /> : null}
       {tab === 'asignaturas' ? <AsignaturasTab s={s} /> : null}
       {tab === 'jornadas' ? <JornadasTab s={s} /> : null}
+      {tab === 'colegio' && user.role === 'admin' ? <Colegio s={s} /> : null}
     </MantPage>
   );
 }
@@ -388,7 +412,6 @@ function EspaciosTab({ s, filter, setFilter }: { s: Staffing; filter: string; se
               <th>Tipo</th>
               <th>Ubicación / piso</th>
               <th>Cursos a la vez</th>
-              <th>Reservable</th>
               <th>Cursos asignados</th>
               <th />
             </tr>
@@ -422,9 +445,6 @@ function EspaciosTab({ s, filter, setFilter }: { s: Staffing; filter: string; se
                 </td>
                 <td className="w-num">
                   <NumCell label={`Cursos a la vez en ${e.nombre}`} value={e.capacidad} min={1} max={10} onSave={(v) => setSpace(e.id, { capacidad: v })} />
-                </td>
-                <td className="t-center">
-                  <input type="checkbox" aria-label={`${e.nombre} reservable`} checked={e.reservable} onChange={(ev) => void setSpace(e.id, { reservable: ev.target.checked })} />
                 </td>
                 <td className="small">
                   {plan.cursos

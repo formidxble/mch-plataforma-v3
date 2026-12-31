@@ -1,7 +1,6 @@
 /** Planificador de unidades y editor de clases (carga diferida dentro de Clases y Material). */
 import { useMemo, useState } from 'react';
 import { useRecordado } from '../../ui/recordar';
-import { PasosPlan } from './bancoComun';
 import { anonymize } from '../../lib/anonymize';
 import { displayName, lessonOptions } from '../../lib/banco';
 import { mesesDe, MESES_CLASES, sesionesDe } from '../../lib/cronograma';
@@ -44,16 +43,10 @@ export function Planificador() {
     <Page
       title="Planificador de unidades"
       actions={
-        <>
-          <a className="button-like ghost" href="#/cronograma">
-            Cronograma anual
-          </a>
-          {can(user, 'material.plan_edit') ? <button onClick={() => navigate(`/planificador/${newId('upl_')}`)}>Nueva unidad</button> : null}
-        </>
+        can(user, 'material.plan_edit') ? <button onClick={() => navigate(`/planificador/${newId('upl_')}`)}>Nueva unidad</button> : null
       }
     >
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
-      <PasosPlan actual="unidades" />
       <div className="row wrap">
         <Select
           label="Curso y asignatura"
