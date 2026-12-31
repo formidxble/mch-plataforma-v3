@@ -76,7 +76,7 @@ export function Faltas({ base }: { base: Base }) {
       </div>
       <div className="ca-barra fin">
         <button type="button" className="lib-primary" disabled={PLAZOS.some((p) => mal(p.k))} onClick={() => void guardar(lista, { investigacion_meses: num('investigacion_meses'), suspension_dias: num('suspension_dias') }, 'Plazos guardados.')}>
-          Guardar plazos
+          Guardar plazos de los casos
         </button>
       </div>
       {edita ? <Editor falta={edita} onClose={() => setEdita(null)} onSave={(x) => guardar([...lista.filter((y) => y.id !== x.id), x], vigentes, 'Falta guardada.')} /> : null}

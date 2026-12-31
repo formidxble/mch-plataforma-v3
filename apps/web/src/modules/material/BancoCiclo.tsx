@@ -3,7 +3,7 @@
  * Ciclo · Curso · Asignatura con conteos y % de OA, selector visual, pestañas de unidad, búsqueda, filtros,
  * panel de OA MINEDUC con estándares SIMCE y tarjetas de material.
  */
-import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, X } from 'lucide-react';
+import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, Upload, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { recordar, useRecordado } from '../../ui/recordar';
 import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, ORDENES, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type OrdenMaterial, type Selection } from '../../lib/bancoCiclos';
@@ -12,11 +12,12 @@ import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { AportarMaterial } from './AportarMaterial';
-import { personName, useApp, useTables } from '../../ui/context';
+import { personName, useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { MtHead, MtPills, useBanco, VistasBanco, useCopy, type BancoData } from './bancoComun';
+import { MtHead, MtPills, RevisarArchivo, useAutores, useBanco, useCopy, VistasBanco, type BancoData } from './bancoComun';
 import { MaterialCard } from './MaterialCard';
+import { TablaMaterial, TarjetasOTabla, type VistaMaterial } from './TablaMaterial';
 import { ReubicarModal } from './ReubicarModal';
 import { VistaPrevia } from './VistaPrevia';
 
@@ -39,13 +40,13 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const { pub, labels, cat, index } = data;
   const clave = `material/Banco.${cicloRuta}`;
   const [autor, setAutor] = useRecordado(`${clave}.autor`, '');
-  const personal = useTables(['users']);
-  const autores = useMemo(() => {
-    const ids = new Set(pub.map((m) => m.author_id));
-    return (personal.data.users ?? []).filter((u) => ids.has(u.id) && personName(u)).sort((a, b) => personName(a).localeCompare(personName(b), 'es'));
-  }, [pub, personal.data.users]);
+  const { autores } = useAutores(pub);
+  const [mine, setMine] = useRecordado(`${clave}.mine`, false);
+  const [elegida, setVista] = useRecordado<VistaMaterial | null>('material/Banco.vista', null);
+  const vista = elegida ?? 'cards';
   const [aportando, setAportando] = useState(false);
   const curator = can(user, 'material.relocate');
+  const puedeAportar = curator || can(user, 'material.plan_edit');
   const copy = useCopy();
   // Lo pedido desde otra página manda sobre lo recordado de la última visita.
   useState(() => {
@@ -56,6 +57,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     recordar(`${clave}.f`, { ...EMPTY_BOARD_FILTERS, oa: p.oa ?? '' });
     recordar(`${clave}.shown`, PAGE);
     recordar(`${clave}.autor`, '');
+    recordar(`${clave}.mine`, false);
   });
   const [sel, setSel] = useRecordado<Selection>(`${clave}.sel`, { ciclo: cicloRuta, curso: '', asig: '', unidad: '' });
   const [f, setF] = useRecordado<BoardFilters>(`${clave}.f`, { ...EMPTY_BOARD_FILTERS });
@@ -88,7 +90,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     setSel((x) => ({ ...x, asig: (u && split.find((o) => unitInAsig(u, o.key))?.key) || split[0]!.key }));
   }, [subjects, sel.asig, sel.unidad, f.oa, index]);
   const asigBase = splitAsig(sel.asig).asignatura;
-  const subjectMats = useMemo(() => pub.filter((m) => (!autor || m.author_id === autor) && (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && boardAsigKey(m) === sel.asig), [pub, ciclo, sel.curso, sel.asig, autor]);
+  const subjectMats = useMemo(() => (mine ? data.all.filter((m) => m.author_id === user.id) : pub).filter((m) => (!autor || m.author_id === autor) && (!ciclo || cicloOf(m) === ciclo) && cursoKey(m) === sel.curso && boardAsigKey(m) === sel.asig), [pub, data.all, mine, user.id, ciclo, sel.curso, sel.asig, autor]);
   const tabs = useMemo(() => unitTabs(cat, sel.curso, sel.asig, subjectMats), [cat, sel.curso, sel.asig, subjectMats]);
   const unitCounts = useMemo(() => {
     const out = new Map<string, number>();
@@ -130,7 +132,11 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     return best ? `https://drive.google.com/drive/folders/${best}` : '';
   }, [inUnit]);
 
-  const resetFilters = () => setF((x) => ({ ...EMPTY_BOARD_FILTERS, q: x.q }));
+  const resetFilters = () => {
+    setF((x) => ({ ...EMPTY_BOARD_FILTERS, q: x.q }));
+    setAutor('');
+    setMine(false);
+  };
   const pickCiclo = (c: string) => {
     if (c === cicloRuta) setSel(defaultsForCiclo(pub, c, labels));
     else {
@@ -164,7 +170,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
     setShown(PAGE);
   };
 
-  const nFilters = activeFilterCount(f);
+  const nFilters = activeFilterCount(f) + (autor ? 1 : 0) + (mine ? 1 : 0);
   const oaName = (id: string) => index?.oa.get(id)?.codigo ?? id;
   const stdOf = (oa: CatOa) => oa.estandares_simce.map((e) => index?.std.get(e.id)).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const guia = (oa: CatOa) => {
@@ -186,14 +192,27 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
         title={sel.curso ? `${cursoName} · ${asigName}` : 'Banco docente'}
         subtitle="Explora recursos por unidad junto a los OA MINEDUC y Estándares SIMCE."
         actions={
-          folder ? (
-            <a className="mt-btn sm" href={folder} target="_blank" rel="noopener noreferrer">
-              <FolderOpen size={14} aria-hidden="true" /> Abrir en Drive <ExternalLink size={11} aria-hidden="true" />
-            </a>
-          ) : null
+          <>
+            {folder ? (
+              <a className="mt-btn sm" href={folder} target="_blank" rel="noopener noreferrer">
+                <FolderOpen size={14} aria-hidden="true" /> Abrir en Drive <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            ) : null}
+            {puedeAportar ? (
+              <button className="mt-btn sm" onClick={() => setAportando(true)}>
+                <Upload size={13} aria-hidden="true" /> Aportar material
+              </button>
+            ) : null}
+            <RevisarArchivo />
+            <TarjetasOTabla vista={vista} onChange={setVista} />
+          </>
         }
       />
-      <VistasBanco actual="unidad" onBuscar={() => f.q && recordar('material/Buscador.f', { ...EMPTY_BOARD_FILTERS, q: f.q })} />
+      <VistasBanco actual="unidad" onCambiar={() => {
+          recordar('material/Buscador.f', { ...f, oa: '' });
+          recordar('material/Buscador.autor', autor);
+          recordar('material/Buscador.mine', mine);
+        }} />
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
 
       <div className="mt-selector">
@@ -278,16 +297,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           ))}
         </div>
         <div className="mt-unitbar-tools">
-          {autores.length ? (
-            <select value={autor} aria-label="Autor del material" onChange={(e) => { setAutor(e.target.value); setShown(PAGE); }}>
-              <option value="">Todos los autores</option>
-              {autores.map((u) => <option key={u.id} value={u.id}>{personName(u)}</option>)}
-            </select>
-          ) : null}
-          {sel.curso && asigBase && sel.unidad && (curator || can(user, 'material.plan_edit')) ? (
-            <button className="mt-btn sm" onClick={() => setAportando(true)}>Aportar a esta unidad</button>
-          ) : null}
-          {aportando ? <AportarMaterial index={index} inicial={{ curso: sel.curso, asignatura: asigBase, unidad: sel.unidad }} onClose={() => setAportando(false)} /> : null}
+          {aportando ? <AportarMaterial index={index} {...(sel.curso ? { inicial: { curso: sel.curso, asignatura: asigBase, unidad: sel.unidad } } : {})} onClose={() => setAportando(false)} /> : null}
           <label className="mt-search">
             <Search size={14} aria-hidden="true" />
             <input type="search" placeholder={`Buscar en ${asigName || 'la asignatura'}...`} value={f.q} onChange={(e) => setFilter({ q: e.target.value })} aria-label="Buscar en la asignatura" />
@@ -342,12 +352,26 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
                 <option value="__MULTI__">Con varias versiones</option>
               </select>
             </label>
+            {autores.length ? (
+              <label className="mt-field">
+                <span className="mt-step">Autor</span>
+                <select value={autor} aria-label="Autor del material" onChange={(e) => { setAutor(e.target.value); setShown(PAGE); }}>
+                  <option value="">Todos los autores</option>
+                  {autores.map((u) => <option key={u.id} value={u.id}>{personName(u)}</option>)}
+                </select>
+              </label>
+            ) : null}
             <div className="mt-drawer-end">
+              {puedeAportar ? (
+                <label className="mt-check">
+                  <input type="checkbox" checked={mine} onChange={(e) => { setMine(e.target.checked); setShown(PAGE); }} /> Solo mis aportes
+                </label>
+              ) : null}
               <label className="mt-check">
                 <input type="checkbox" checked={f.agrupar} onChange={(e) => setFilter({ agrupar: e.target.checked })} /> Agrupar versiones
               </label>
               {nFilters || f.oa || f.q ? (
-                <button className="mt-btn sm" onClick={() => setFilter({ ...EMPTY_BOARD_FILTERS })}>
+                <button className="mt-btn sm" onClick={() => { setFilter({ ...EMPTY_BOARD_FILTERS }); setAutor(''); setMine(false); }}>
                   Limpiar
                 </button>
               ) : null}
@@ -356,7 +380,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
         </div>
       ) : null}
 
-      {f.tipo || f.origen || f.anio || f.oa || !f.agrupar ? (
+      {f.tipo || f.origen || f.anio || f.oa || !f.agrupar || autor || mine ? (
         <div className="mt-active-chips">
           {f.oa ? (
             <button className="mt-fchip" onClick={() => setFilter({ oa: '' })}>
@@ -376,6 +400,16 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           {f.anio ? (
             <button className="mt-fchip" onClick={() => setFilter({ anio: '' })}>
               Año: {f.anio === '__CROSS__' ? '2025+2026' : f.anio === '__MULTI__' ? 'Multi-versión' : f.anio} <X size={11} aria-hidden="true" />
+            </button>
+          ) : null}
+          {autor ? (
+            <button className="mt-fchip" onClick={() => setAutor('')}>
+              Autor: {personName(autores.find((u) => u.id === autor))} <X size={11} aria-hidden="true" />
+            </button>
+          ) : null}
+          {mine ? (
+            <button className="mt-fchip" onClick={() => setMine(false)}>
+              Solo mis aportes <X size={11} aria-hidden="true" />
             </button>
           ) : null}
           {!f.agrupar ? (
@@ -530,6 +564,8 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
             onClick={() => {
               pickUnit(sel.curso === 'Transversal' ? 'Transversal' : '');
               setFilter({ ...EMPTY_BOARD_FILTERS });
+              setAutor('');
+              setMine(false);
             }}
           >
             Ver todo el material de {asigName}
@@ -544,7 +580,11 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           </span>
           <Ordenar valor={orden} onChange={setOrden} />
         </div>
+        {vista === 'table' ? (
+          <TablaMaterial groups={groups.slice(0, shown)} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} />
+        ) : (
         <CardGrid groups={groups.slice(0, shown)} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} onClickOa={(id) => setFilter({ oa: f.oa === id ? '' : id })} />
+        )}
         </>
       )}
       {groups.length > shown ? (

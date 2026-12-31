@@ -1,12 +1,13 @@
 /** Resumen de Mantenimiento: indicadores del año planificado, pasos sugeridos, diagnóstico y cargas. */
-import { ChartColumn, CalendarX, CircleAlert, CircleCheck, Circle, Link2, ListChecks, Send, TrendingDown, TrendingUp } from 'lucide-react';
+import { ChartColumn, CalendarX, CircleAlert, CircleCheck, Circle, ListChecks, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { fmtN } from '../../lib/dotacion';
 import { choques, placedByUnit } from '../../lib/horariosCurso';
-import { assignedHours, cronoDeAula, DIAG_LABEL, diagnostics, loadLists, pendingUnits, proposeUserLinks, subjectSummary, suggestedSteps, summarizeCourses, type LoadRow } from '../../lib/mantenimiento';
+import { assignedHours, cronoDeAula, DIAG_LABEL, diagnostics, loadLists, pendingUnits, subjectSummary, suggestedSteps, summarizeCourses, type LoadRow } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
-import { str } from '../../ui/context';
-import { Modal, Status } from '../../ui/kit';
+import { navFor } from '../../lib/nav';
+import { str, useApp } from '../../ui/context';
+import { Status } from '../../ui/kit';
 import { recordar, useRecordado } from '../../ui/recordar';
 import { navigate } from '../../ui/router';
 import { TeacherEditor } from './editors';
@@ -15,14 +16,14 @@ import { abrirVista, celdaDe, horaCelda } from './Bloque';
 import { horarioCtx } from './cargaParts';
 import { useStaffing } from './useStaffing';
 
-type Caso = 'choques' | 'pendientes' | 'sobre';
+type Caso = 'choques' | 'pendientes' | 'sobre' | 'bajo';
 const n0 = (n: number) => n.toLocaleString('es-CL', { maximumFractionDigits: 0 });
 
 export function Resumen() {
   const s = useStaffing();
+  const { user } = useApp();
   const { plan, teachers, assignments, units, tbl } = s;
   const [editTeacher, setEditTeacher] = useState<Rec | null>(null);
-  const [linking, setLinking] = useState(false);
 
   const docs = teachers.filter((t) => t.vacante !== true);
   const vacantes = teachers.length - docs.length;
@@ -33,8 +34,9 @@ export function Resumen() {
   const conflictos = useMemo(() => choques(horarioCtx(s)), [s.plan, units, s.sessions, teachers, s.actividades, s.codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
   const nChoques = conflictos.size;
   const { sobre, bajo } = useMemo(() => loadLists(teachers, assignments, tbl), [teachers, assignments, tbl]);
-  const diag = useMemo(() => diagnostics(plan, teachers, assignments, units, s.usersById), [plan, teachers, assignments, units, s.usersById]);
-  const steps = suggestedSteps(plan, teachers, assignments, units, { ubicadas: placed, choques: nChoques, actividades: s.actividades.length });
+  const diag = useMemo(() => diagnostics(plan, teachers, assignments, units, s.usersById).filter((d) => !d.enCifras), [plan, teachers, assignments, units, s.usersById]);
+  // Cada persona ve solo los pasos que puede abrir.
+  const steps = suggestedSteps(plan, teachers, assignments, units, { ubicadas: placed, choques: nChoques, actividades: s.actividades.length }).filter((st) => navFor(user).some((i) => i.path === st.path));
   const summary = useMemo(() => subjectSummary(assignments, plan, s.teacherById), [assignments, plan, s.teacherById]);
   const enChoque = s.sessions.filter((x) => conflictos.has(x.id)).sort((a, b) => a.dia - b.dia || a.p - b.p);
   const [verSel, setVer] = useRecordado<Caso | null>('dotacion/Resumen.ver', null);
@@ -45,22 +47,13 @@ export function Resumen() {
     <MantPage
       title={`Mantenimiento ${s.anio}`}
       lede="Colegio Marina de Chile v3 · base de datos de dotación, sedes, asignación docente, horarios y entrega de carga (solo administración/UTP)."
-      actions={
-        <>
-          <button className="m-btn" onClick={() => setLinking(true)}>
-            <Link2 size={16} aria-hidden="true" /> Vincular IDs
-          </button>
-          <button className="m-btn m-btn--primary" onClick={() => navigate('/admin/sistema')}>
-            <Send size={16} aria-hidden="true" /> Configurar plataforma…
-          </button>
-        </>
-      }
     >
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
-      <div className="m-stats m-stats--6">
+      <div className="m-stats m-stats--7">
         <Stat value={nChoques} label="choques de horario" activo={ver === 'choques'} alerta={nChoques > 0} onClick={() => setVer('choques')} />
         <Stat value={`${placed}/${n0(required)}`} label="horas ubicadas en horarios" activo={ver === 'pendientes'} alerta={pend.length > 0} onClick={() => setVer('pendientes')} />
         <Stat value={sobre.length} label="docentes sobre el máximo 65/35" activo={ver === 'sobre'} alerta={sobre.length > 0} onClick={() => setVer('sobre')} />
+        <Stat value={bajo.length} label="docentes con horas de aula disponibles" activo={ver === 'bajo'} onClick={() => setVer('bajo')} />
         <Stat
           value={docs.length}
           label={`docentes${vacantes ? ` (+${vacantes} vacantes)` : ''}`}
@@ -135,12 +128,18 @@ export function Resumen() {
               <p className="m-empty">Todas las horas están en el horario.</p>
             )}
           </>
+        ) : ver === 'bajo' ? (
+          <>
+            <PanelTitle icon={<TrendingDown size={18} aria-hidden="true" />}>Con horas de aula disponibles ({bajo.length})</PanelTitle>
+            {bajo.length ? <LoadTable rows={bajo} onOpen={setEditTeacher} /> : <p className="m-empty">No hay docentes con más de 2 h de aula disponibles.</p>}
+          </>
         ) : (
           <>
             <PanelTitle icon={<TrendingUp size={18} aria-hidden="true" />}>Sobre el máximo de aula (65/35) ({sobre.length})</PanelTitle>
             {sobre.length ? <LoadTable rows={sobre} onOpen={setEditTeacher} /> : <p className="m-empty">Ningún docente supera el máximo de horas de aula de su contrato.</p>}
           </>
         )}
+        {ver === 'sobre' || ver === 'bajo' ? <Note>Aquí la carga se compara con el contrato total (SR + SEP + PIE). En «Docentes y carga» se compara solo con las horas SR: por eso las listas pueden no coincidir.</Note> : null}
       </section>
 
       <div className="m-grid-2">
@@ -233,13 +232,7 @@ export function Resumen() {
         )}
       </section>
 
-      <section className="m-panel">
-        <PanelTitle icon={<TrendingDown size={18} aria-hidden="true" />}>Con horas de aula disponibles</PanelTitle>
-        {bajo.length ? <LoadTable rows={bajo} onOpen={setEditTeacher} /> : <p className="m-empty">No hay docentes con más de 2 h de aula disponibles.</p>}
-      </section>
-
       {editTeacher ? <TeacherEditor anio={s.anio} record={editTeacher} users={s.users} onClose={() => setEditTeacher(null)} /> : null}
-      {linking ? <LinkUsers onClose={() => setLinking(false)} /> : null}
     </MantPage>
   );
 }
@@ -276,61 +269,5 @@ function LoadTable({ rows, onOpen }: { rows: LoadRow[]; onOpen: (t: Rec) => void
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** Vincula los docentes de la dotación con su cuenta de la plataforma cuando el nombre calza sin dudas. */
-export function LinkUsers({ onClose }: { onClose: () => void }) {
-  const s = useStaffing();
-  const links = useMemo(() => proposeUserLinks(s.teachers, s.users), [s.teachers, s.users]);
-  const sinCuenta = s.teachers.filter((t) => !str(t.user_id) && t.vacante !== true).length;
-  const apply = async () => {
-    const ops = links.map(({ teacherId, userId }) => {
-      const t = s.teacherById.get(teacherId)!;
-      const { id: _i, rev: _r, updated_at: _u, updated_by: _b, deleted_at: _d, schema_v: _s, ...rest } = t;
-      return { table: 'staffing_teachers', op: 'upsert' as const, id: teacherId, expectedRev: t.rev, data: { ...rest, user_id: userId } };
-    });
-    s.commit(ops, `${links.length} docentes vinculados.`);
-    onClose();
-  };
-  return (
-    <Modal title="Vincular IDs con la plataforma" onClose={onClose} wide>
-      <p>
-        {sinCuenta} docentes de la dotación {s.anio} no tienen cuenta vinculada. Se propone la cuenta cuando su primer nombre y su primer apellido aparecen en el nombre del docente y no calzan con otra persona.
-      </p>
-      {links.length ? (
-        <div className="m-table-wrap">
-          <table className="m-table m-table--dense">
-            <thead>
-              <tr>
-                <th>Docente (dotación)</th>
-                <th>Cuenta de la plataforma</th>
-              </tr>
-            </thead>
-            <tbody>
-              {links.map((l) => {
-                const u = s.usersById.get(l.userId);
-                return (
-                  <tr key={l.teacherId}>
-                    <td>{str(s.teacherById.get(l.teacherId)?.nombre)}</td>
-                    <td>{`${str(u?.nombres)} ${str(u?.apellidos)}`.trim()}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="m-empty">No hay vínculos seguros para proponer. Puede elegir la cuenta en la ficha de cada docente.</p>
-      )}
-      <div className="row end">
-        <button className="ghost" onClick={onClose}>
-          Cancelar
-        </button>
-        <button onClick={() => void apply()} disabled={!links.length}>
-          Vincular {links.length || ''}
-        </button>
-      </div>
-    </Modal>
   );
 }

@@ -109,7 +109,6 @@ const lista = (m: Map<string, string>) => [...m].sort(([a], [b]) => a.localeComp
 function Calendario({ d }: { d: Datos }) {
   const { user, sync, run } = useApp();
   const admin = can(user, 'libro.edit_fichas');
-  const gestion = can(user, 'core.gestion_edit');
   const [edita, setEdita] = useState(false);
   const [f, setF] = useState({ total: '', inicio: '', termino: '' });
   const [fecha, setFecha] = useState('');
@@ -209,9 +208,9 @@ function Calendario({ d }: { d: Datos }) {
       ) : (
         <p className="muted small">Los feriados del colegio los editan dirección y UTP.</p>
       )}
-      {gestion ? (
+      {can(user, 'core.dotacion') ? (
         <p className="small">
-          Un curso sin clases se declara en <a href="#/sin-clases">Cursos sin clases</a>.
+          Los cursos sin clases se declaran en <a href="#/sin-clases">Mantenimiento</a>.
         </p>
       ) : null}
     </Card>

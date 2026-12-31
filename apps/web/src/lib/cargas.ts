@@ -6,27 +6,28 @@ import type { Service } from './api';
 import { toRecords } from './csv';
 import type { Rec } from './sync';
 
-export const IMPORTS: { table: string; label: string; service: Service; prefix: string; year?: boolean }[] = [
-  { table: 'users', label: 'Funcionarios', service: 'API_CORE', prefix: 'usr_' },
-  { table: 'students', label: 'Estudiantes (SIGE)', service: 'API_CORE', prefix: 'stu_' },
-  { table: 'courses', label: 'Cursos', service: 'API_CORE', prefix: 'crs_' },
-  { table: 'spaces', label: 'Espacios', service: 'API_CORE', prefix: 'spc_' },
-  { table: 'school_weeks', label: 'Semanas lectivas', service: 'API_CORE', prefix: 'wk_', year: true },
-  { table: 'calendar_events', label: 'Calendario', service: 'API_CORE', prefix: 'cal_', year: true },
-  { table: 'weekly_matrix', label: 'Actividades permanentes', service: 'API_CORE', prefix: 'mtx_', year: true },
-  { table: 'schedule_blocks', label: 'Horarios (año en curso)', service: 'API_CORE', prefix: 'blk_', year: true },
-  { table: 'staffing_config', label: 'DOTACIÓN · configuración del año', service: 'API_CORE', prefix: 'stc_' },
-  { table: 'staffing_teachers', label: 'DOTACIÓN · docentes', service: 'API_CORE', prefix: 'stt_' },
-  { table: 'staffing_assignments', label: 'DOTACIÓN · asignaciones', service: 'API_CORE', prefix: 'sta_' },
-  { table: 'staffing_sessions', label: 'Horarios por curso (año planificado)', service: 'API_CORE', prefix: 'sts_' },
-  { table: 'grades', label: 'Notas', service: 'API_LIBRO', prefix: 'grd_', year: true },
-  { table: 'attendance', label: 'Asistencia', service: 'API_LIBRO', prefix: 'att_', year: true },
-  { table: 'materials', label: 'Banco de material', service: 'API_MATERIAL', prefix: 'mat_' },
-  { table: 'unit_plannings', label: 'Planificaciones', service: 'API_MATERIAL', prefix: 'upl_' },
-  { table: 'plan_history', label: 'Historial de planificaciones', service: 'API_MATERIAL', prefix: 'plh_' },
-  { table: 'plan_history_detail', label: 'Detalle de planificaciones', service: 'API_MATERIAL', prefix: 'phd_' },
-  { table: 'plan_expectations', label: 'Expectativas de planificación', service: 'API_MATERIAL', prefix: 'pxp_' },
-  { table: 'material_reports', label: 'Resultados SIMCE y DIA (agregados)', service: 'API_MATERIAL', prefix: 'rpt_' },
+export type GrupoCarga = 'Dotación y horarios' | 'Colegio' | 'Libro' | 'Material';
+export const IMPORTS: { table: string; label: string; service: Service; prefix: string; grupo: GrupoCarga; year?: boolean }[] = [
+  { table: 'users', label: 'Funcionarios', service: 'API_CORE', prefix: 'usr_', grupo: 'Colegio' },
+  { table: 'students', label: 'Estudiantes (SIGE)', service: 'API_CORE', prefix: 'stu_', grupo: 'Libro' },
+  { table: 'courses', label: 'Cursos', service: 'API_CORE', prefix: 'crs_', grupo: 'Colegio' },
+  { table: 'spaces', label: 'Espacios', service: 'API_CORE', prefix: 'spc_', grupo: 'Colegio' },
+  { table: 'school_weeks', label: 'Semanas lectivas', service: 'API_CORE', prefix: 'wk_', grupo: 'Colegio', year: true },
+  { table: 'calendar_events', label: 'Calendario', service: 'API_CORE', prefix: 'cal_', grupo: 'Colegio', year: true },
+  { table: 'weekly_matrix', label: 'Actividades permanentes', service: 'API_CORE', prefix: 'mtx_', grupo: 'Colegio', year: true },
+  { table: 'schedule_blocks', label: 'Horarios (año en curso)', service: 'API_CORE', prefix: 'blk_', grupo: 'Dotación y horarios', year: true },
+  { table: 'staffing_config', label: 'DOTACIÓN · configuración del año', service: 'API_CORE', prefix: 'stc_', grupo: 'Dotación y horarios' },
+  { table: 'staffing_teachers', label: 'DOTACIÓN · docentes', service: 'API_CORE', prefix: 'stt_', grupo: 'Dotación y horarios' },
+  { table: 'staffing_assignments', label: 'DOTACIÓN · asignaciones', service: 'API_CORE', prefix: 'sta_', grupo: 'Dotación y horarios' },
+  { table: 'staffing_sessions', label: 'Horarios por curso (año planificado)', service: 'API_CORE', prefix: 'sts_', grupo: 'Dotación y horarios' },
+  { table: 'grades', label: 'Notas', service: 'API_LIBRO', prefix: 'grd_', grupo: 'Libro', year: true },
+  { table: 'attendance', label: 'Asistencia', service: 'API_LIBRO', prefix: 'att_', grupo: 'Libro', year: true },
+  { table: 'materials', label: 'Banco de material', service: 'API_MATERIAL', prefix: 'mat_', grupo: 'Material' },
+  { table: 'unit_plannings', label: 'Planificaciones', service: 'API_MATERIAL', prefix: 'upl_', grupo: 'Material' },
+  { table: 'plan_history', label: 'Historial de planificaciones', service: 'API_MATERIAL', prefix: 'plh_', grupo: 'Material' },
+  { table: 'plan_history_detail', label: 'Detalle de planificaciones', service: 'API_MATERIAL', prefix: 'phd_', grupo: 'Material' },
+  { table: 'plan_expectations', label: 'Expectativas de planificación', service: 'API_MATERIAL', prefix: 'pxp_', grupo: 'Material' },
+  { table: 'material_reports', label: 'Resultados SIMCE y DIA (agregados)', service: 'API_MATERIAL', prefix: 'rpt_', grupo: 'Material' },
 ];
 
 /** Tablas de la DOTACIÓN en el orden en que se cargan (los docentes antes que sus asignaciones). */

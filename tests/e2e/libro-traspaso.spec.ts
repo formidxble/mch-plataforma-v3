@@ -14,14 +14,14 @@ test('UTP fija el plazo, asigna todo y ve el avance de cursos y personas', async
   await login('utp');
   await ir(page, '/libro/traspaso/plazo');
   await page.getByLabel('Fecha tope para todos').fill(`${backend.year}-12-31`);
-  await page.getByRole('button', { name: 'Guardar plazo' }).click();
+  await page.getByRole('button', { name: 'Guardar plazo del traspaso' }).click();
   await expect(page.getByText('Plazo guardado.')).toBeVisible();
   await page.getByLabel('Curso o persona').selectOption({ label: '2° Básico A' });
   await page.getByLabel('Nueva fecha').fill(`${backend.year + 1}-01-08`);
   await page.getByRole('button', { name: 'Agregar excepción' }).click();
   await expect(page.getByText(/hasta el 8 ene/)).toBeVisible();
 
-  await page.getByRole('button', { name: 'Cursos', exact: true }).click();
+  await ir(page, '/libro/traspaso');
   await page.getByRole('button', { name: 'Asignar automáticamente' }).click();
   const modal = page.getByRole('dialog');
   await expect(modal.getByText('2° Básico A, profesor jefe: el curso no tiene profesor jefe registrado')).toBeVisible();
@@ -51,8 +51,9 @@ test('el docente ve al entrar lo que le falta y lo completa en una sola página 
   backend.seed('DB_LIBRO', 'course_sections', [fila(backend, 'tray_ped', { responsible_id: 'usr_docente' }), fila(backend, 'foco_ped', { responsible_id: 'usr_docente' }), fila(backend, 'otros', { colaborador_ids: ['usr_docente'] }, 'crs_2a'), fila(backend, 'pie', { responsible_id: 'usr_pie' })]);
   await login('docente');
   await ir(page, '/libro');
-  await expect(page.getByText('le faltan 3 secciones de 2 cursos')).toBeVisible();
-  await page.getByRole('link', { name: 'Completar ahora' }).click();
+  const faltan = caja(page, 'Secciones de la ficha de traspaso');
+  await expect(faltan.getByRole('listitem')).toHaveCount(3);
+  await faltan.getByRole('link', { name: 'Ver mis secciones' }).click();
 
   const tray = caja(page, 'Trayectoria pedagógica');
   await tray.getByRole('button', { name: 'Marcar como lista' }).click();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accionesDe, faltaDe, filtrarFalta, porCurso, type FuentesFalta } from '../../apps/web/src/lib/libroMisAcciones';
+import { accionesDe, faltaDe, porCurso, type FuentesFalta } from '../../apps/web/src/lib/libroMisAcciones';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 let n = 0;
@@ -9,7 +9,6 @@ const ev = (id: string, d: Record<string, unknown> = {}) => rec(id, { student_id
 const f: FuentesFalta = {
   year: 2026,
   hoy: '2026-06-10',
-  rapido: false,
   config: [],
   cursos: [rec('crs_1a', { name: '1° Básico A', orden: 1 }), rec('crs_2a', { name: '2° Básico A', orden: 2 })],
   events: [
@@ -76,14 +75,6 @@ describe('autoría y responsabilidad', () => {
   });
   it('quien recibe el encargo lo ve entre lo suyo', () => {
     expect(faltaDe('otra', g).map((x) => x.id).sort()).toEqual(['delegado', 'sin_copia']);
-  });
-  it('los filtros de fecha no esconden lo que no tiene plazo', () => {
-    const l = faltaDe('yo', f);
-    const junio = filtrarFalta(l, { desde: '2026-06-01', hasta: '2026-06-31', q: '' }, () => '');
-    expect(junio.map((x) => x.id)).toContain('a2');
-    expect(junio.map((x) => x.id)).not.toContain('a1');
-    expect(junio.map((x) => x.id)).toContain('sin_copia');
-    expect(filtrarFalta(l, { desde: '', hasta: '9999', q: 'mas adelante' }, () => '').map((x) => x.id)).toEqual(['a1']);
   });
 });
 

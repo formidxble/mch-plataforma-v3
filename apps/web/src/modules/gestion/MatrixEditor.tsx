@@ -3,9 +3,11 @@ import { useMemo, useState } from 'react';
 import { toMin } from '../../lib/cobertura';
 import { todayIso } from '../../lib/dates';
 import { buildingsOf, bySpaceOrder, dayNum, DIAS, MATRIX_CATS } from '../../lib/horarios';
+import { can } from '../../lib/nav';
 import { endFrom, shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
+import { idTaller } from '../../lib/talleres';
 import { str, useApp } from '../../ui/context';
 import { Modal, Select, TextInput } from '../../ui/kit';
 import './horarios.css';
@@ -13,7 +15,7 @@ import './horarios.css';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function MatrixEditor({ record, defaults, spaces, users, onClose }: { record: Rec | null; defaults?: { day: number; category: string }; spaces: Rec[]; users: Rec[]; onClose: () => void }) {
-  const { commit } = useApp();
+  const { commit, user } = useApp();
   const [f, setF] = useState({
     title: str(record?.title),
     category: str(record?.category) || defaults?.category || 'TALLER_ACLE',
@@ -193,6 +195,11 @@ export function MatrixEditor({ record, defaults, spaces, users, onClose }: { rec
         <div className="row between">
           {record ? (
             <div className="row wrap">
+              {record.category === 'TALLER_ACLE' && can(user, 'libro.edit_fichas') ? (
+                <a className="btn sm" href={`#/libro/talleres/${encodeURIComponent(idTaller(record.id))}`}>
+                  Inscritos y asistencia
+                </a>
+              ) : null}
               <button className="ghost danger" onClick={remove}>
                 Eliminar
               </button>

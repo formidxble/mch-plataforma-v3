@@ -18,11 +18,14 @@ const CONF_OPTIONS = [
   { value: 'restricted', label: 'Restringido (solo yo, personas elegidas y protocolos)' },
 ];
 
-export function EventForm({ scope, courseId, studentId, students, staff, onSaved }: { scope: Scope; courseId: string; studentId?: string; students: Rec[]; staff: Rec[]; onSaved: () => void }) {
+const SIN_EXCLUIR: string[] = [];
+
+export function EventForm({ scope, courseId, studentId, students, staff, sin = SIN_EXCLUIR, onSaved }: { scope: Scope; courseId: string; studentId?: string; students: Rec[]; staff: Rec[]; /** Tipos que se registran en otra pantalla. */ sin?: string[]; onSaved: () => void }) {
   const { user, sync, run, call, toast } = useApp();
-  const areas = areasFor(user, scope);
+  const tipos = (a: string) => kindsFor(scope, a).filter((k) => !sin.includes(k.id));
+  const areas = areasFor(user, scope).filter((a) => tipos(a).length);
   const [area, setArea] = useState(areas[0] ?? '');
-  const kinds = kindsFor(scope, area);
+  const kinds = tipos(area);
   const [kind, setKind] = useState(kinds[0]?.id ?? '');
   const [date, setDate] = useState(todayIso());
   const [flags, setFlags] = useState<Record<string, boolean>>({});
@@ -41,7 +44,7 @@ export function EventForm({ scope, courseId, studentId, students, staff, onSaved
 
   const changeArea = (a: string) => {
     setArea(a);
-    setKind(kindsFor(scope, a)[0]?.id ?? '');
+    setKind(tipos(a)[0]?.id ?? '');
     setFlags({});
   };
 

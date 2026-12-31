@@ -1,16 +1,14 @@
-/** Copias firmadas: se suben una o varias a la vez y cada una se asocia a mano a un estudiante y su entrevista. */
+/** Subir copias firmadas (desde el Registro): una o varias a la vez, y cada una se asocia a mano a un estudiante y su entrevista. */
 import { FileUp } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { formatDate, todayIso } from '../../../../lib/dates';
-import { entrevistadorDe, firmadaData, firmadasPorEntrevista, opsEntrevista } from '../../../../lib/libroEntrevistas';
+import { todayIso } from '../../../../lib/dates';
+import { firmadaData, firmadasPorEntrevista, opsEntrevista } from '../../../../lib/libroEntrevistas';
 import { anulado, areasDe, fechaCorta, TIPO, type Nivel } from '../../../../lib/libroRegistro';
-import { can } from '../../../../lib/nav';
 import { displayName } from '../../../../lib/session';
 import { newId, type Rec } from '../../../../lib/sync';
 import { personName, str, useApp } from '../../../../ui/context';
-import { downloadBase64, fileToBase64, MAX_UPLOAD_BYTES, Table } from '../../../../ui/kit';
-import { useRecordado } from '../../../../ui/recordar';
-import { EnlaceEstudiante, href, SelectCurso, veTodas, type Datos } from './datos';
+import { fileToBase64, MAX_UPLOAD_BYTES } from '../../../../ui/kit';
+import { SelectCurso, type Datos } from './datos';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const NUEVA = 'nueva';
@@ -27,25 +25,21 @@ interface Pendiente {
   nivel: Nivel;
 }
 
-export function Firmadas({ d }: { d: Datos }) {
+/** `para`: la entrevista a la que corresponde el primer archivo, si se llegó desde su ficha. */
+export function SubirFirmadas({ d, para = '', onClose }: { d: Datos; para?: string; onClose: () => void }) {
   const { user, call, run, sync, toast } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [cola, setCola] = useState<Pendiente[]>([]);
-  const [curso, setCurso] = useRecordado('entrevistas/Firmadas.curso', '');
-  const [ver, setVer] = useRecordado<'sin' | 'con'>('entrevistas/Firmadas.ver', 'sin');
-  const [n, setN] = useRecordado('entrevistas/Firmadas.n', 100);
   const [busy, setBusy] = useState(false);
-  const puede = can(user, 'libro.create_events');
   const area = areasDe(user, TIPO.entrevista)[0] ?? '';
   const copias = firmadasPorEntrevista(d.evidences);
   const entrevistas = d.events.filter((e) => e.kind === 'entrevista' && !anulado(e) && e.restricted !== true).sort((a, b) => str(b.date).localeCompare(str(a.date)));
-  const propias = entrevistas.filter((e) => (veTodas(user) || entrevistadorDe(e) === user.id) && (!curso || e.course_id === curso));
-  const lista = propias.filter((e) => copias.has(e.id) === (ver === 'con'));
+  const destino = entrevistas.find((e) => e.id === para);
 
   const agregar = (files: FileList) => {
     const ok = [...files].filter((f) => f.size <= MAX_UPLOAD_BYTES && /\.(pdf|jpe?g|png)$/i.test(f.name));
     if (ok.length < files.length) toast('Se omitieron archivos: deben ser PDF o imagen de hasta 10 MB.', 'error');
-    setCola((l) => [...l, ...ok.map((file) => ({ key: newId('f_'), file, curso: '', student: '', evento: '', date: todayIso(), quien: user.id, motivo: '', nivel: 'normal' as Nivel }))]);
+    setCola((l) => [...l, ...ok.map((file, i) => ({ key: newId('f_'), file, ...(destino && !l.length && i === 0 ? { curso: str(destino.course_id), student: str(destino.student_id), evento: destino.id } : { curso: '', student: '', evento: '' }), date: todayIso(), quien: user.id, motivo: '', nivel: 'normal' as Nivel }))]);
     if (input.current) input.current.value = '';
   };
   const set = (key: string, v: Partial<Pendiente>) => setCola((l) => l.map((x) => (x.key === key ? { ...x, ...v } : x)));
@@ -83,16 +77,14 @@ export function Firmadas({ d }: { d: Datos }) {
       setBusy(false);
     }
   };
-  const abrir = async (a: Rec) => {
-    const r = await run(() => call<{ name: string; mimeType: string; dataBase64: string }>('API_LIBRO', 'files.get', { id: a.id }));
-    if (r) downloadBase64(r.name, r.mimeType, r.dataBase64);
-  };
-
   return (
-    <>
-      {puede ? (
-        <section className="lib-card ent-sep-b">
-          <h2 className="lib-h2">Subir copias firmadas</h2>
+        <section className="lib-card ent-sep-b no-print">
+          <div className="row between">
+            <h2 className="lib-h2">Subir copias firmadas</h2>
+            <button type="button" className="ghost small" disabled={busy} onClick={onClose}>
+              {cola.length ? 'Descartar y cerrar' : 'Cerrar'}
+            </button>
+          </div>
           <p className="muted small">Cada archivo corresponde a una entrevista. Elija a qué estudiante y entrevista pertenece.</p>
           <label className="ent-archivo">
             <span>Archivos (PDF o imagen, hasta 10 MB)</span>
@@ -159,44 +151,5 @@ export function Firmadas({ d }: { d: Datos }) {
             </div>
           ) : null}
         </section>
-      ) : null}
-      <section className="lib-card">
-        <div className="lib-filtros">
-          <div className="lib-seg" role="group" aria-label="Copias firmadas">
-            {(['sin', 'con'] as const).map((v) => (
-              <button key={v} aria-pressed={ver === v} className={ver === v ? 'on' : ''} onClick={() => setVer(v)}>
-                {v === 'sin' ? 'Sin copia firmada' : 'Con copia firmada'} ({propias.filter((e) => copias.has(e.id) === (v === 'con')).length})
-              </button>
-            ))}
-          </div>
-          <SelectCurso d={d} value={curso} onChange={setCurso} />
-        </div>
-        <Table
-          head={['Fecha', 'Estudiante', 'Entrevistador(a)', 'Motivo', '']}
-          empty={ver === 'sin' ? 'Todas las entrevistas tienen copia firmada.' : 'Aún no hay copias firmadas.'}
-          rows={lista.slice(0, n).map((e) => [
-            formatDate(e.date),
-            <EnlaceEstudiante d={d} id={e.student_id} />,
-            d.persona(entrevistadorDe(e)),
-            str(obj(e.details).motivo),
-            <div className="ent-acciones">
-              {(copias.get(e.id) ?? []).map((a, i, l) => (
-                <button key={a.id} className="ghost small" onClick={() => void abrir(a)}>
-                  Descargar{l.length > 1 ? ` ${i + 1}` : ''}
-                </button>
-              ))}
-              <a className="small" href={href('ficha', e.id)}>
-                Ficha
-              </a>
-            </div>,
-          ])}
-        />
-        {lista.length > n ? (
-          <button className="lib-btn" onClick={() => setN(n + 100)}>
-            Mostrar más
-          </button>
-        ) : null}
-      </section>
-    </>
   );
 }

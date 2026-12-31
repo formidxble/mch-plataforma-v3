@@ -69,10 +69,13 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     seed2026(backend);
     const before = abs(backend, 2026);
     await login('utp');
-    await goTo(page, 'Licencias médicas');
+    await goTo(page, 'Ausencias');
     await page.getByRole('button', { name: 'Mes siguiente' }).click();
     // Del 1 al 8 de enero: 1 licencia, 8 días corridos y 6 hábiles.
+    const vista = page.getByRole('group', { name: 'Vista' });
+    await vista.getByRole('button', { name: 'Días por funcionario' }).click();
     await expect(page.getByRole('row', { name: /^Daniela Prueba 1 8 6/ })).toBeVisible();
+    await vista.getByRole('button', { name: 'Calendario' }).click();
     await page.locator('.cal5-d:not(.out) .lic-chip').first().click();
     const ficha = page.getByRole('dialog', { name: /Daniela Prueba/ });
     await expect(ficha).toContainText('Se registró en 2026, que ya está cerrado');
@@ -81,7 +84,9 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await form.getByLabel('Hasta (vacío = un día)').fill('2027-01-15');
     await form.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Ausencia guardada.')).toBeVisible();
+    await vista.getByRole('button', { name: 'Días por funcionario' }).click();
     await expect(page.getByRole('row', { name: /^Daniela Prueba 1 15 11/ })).toBeVisible();
+    await vista.getByRole('button', { name: 'Calendario' }).click();
     expect(abs(backend, 2027)).toMatchObject([{ id: 'abs_lic', date_to: '2027-01-15', libro_origen: 2026 }]);
 
     await page.locator('.cal5-d:not(.out) .lic-chip').first().click();
@@ -139,7 +144,7 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     backend.seed('DB_GESTION', 'leave_requests', [{ id: 'req_26', user_id: 'usr_pie', status: 'pendiente', kind: 'administrativo', date_from: '2027-03-08', date_to: '2027-03-08', jornada: 'completa', reason: '', block_materials: [] }], 2026);
     const before = backend.rows('DB_GESTION', 'leave_requests', 2026);
     await login('utp');
-    await goTo(page, 'Permisos administrativos');
+    await goTo(page, 'Ausencias');
     await page.getByRole('button', { name: 'Resolver' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
     await expect(page.getByText('Solicitud aprobada.')).toBeVisible();

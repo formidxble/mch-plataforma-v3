@@ -58,6 +58,22 @@ export function useParametro(nombre: string, inicial: string): [string, (v: stri
   return [valor, set];
 }
 
+/**
+ * Filtros pedidos en la dirección (`#/acuerdos?de=cursos`): se dejan puestos antes de dibujar y se quitan de ella, para que
+ * al volver valga lo último que la persona eligió. Va antes de los `useRecordado` que cambia. Devuelve lo pedido.
+ */
+export function usePedido(poner: (q: URLSearchParams) => void): URLSearchParams {
+  const [q] = useState(() => {
+    const pedido = consulta();
+    if ([...pedido].length) poner(pedido);
+    return pedido;
+  });
+  useEffect(() => {
+    if ([...q].length) window.history.replaceState(window.history.state, '', `#${currentPath()}`);
+  }, [q]);
+  return q;
+}
+
 interface Entrada {
   ruta: string;
   scroll: number;

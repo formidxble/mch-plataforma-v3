@@ -20,12 +20,13 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
+import { activeOn } from './common';
 import { MoverActividad } from './MoverActividad';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { nextWorkday, stepWorkday } from './DayBar';
 import { RepetidosModal } from './Repetidos';
 import { CRONO_KEY, readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
-import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
+import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard, SinClasesCard } from './SemanaCards';
 import './semana.css';
 
 export { readChrono, useNames, WEEK_TABLES, workWeek };
@@ -164,12 +165,15 @@ export function Semana() {
   );
   const pickBirthday = canBirthdays ? (u: Rec) => setBday({ user: u }) : undefined;
 
+  const cursos = byId(core.data.courses ?? []);
+  const sinClases = (dia: string) => activeOn(g.data.class_suspensions ?? [], dia).map((x) => <SinClasesCard key={x.id} x={x} courses={cursos} />);
   const cell = (d: WeekDay, i: number, band: Band): ReactNode => {
     let body: ReactNode = null;
     if (band === 'CRONO')
       body = (
         <>
           {d.info.map((e) => card(e, null))}
+          {sinClases(d.date)}
           <BirthdayCard list={d.birthdays} onPick={pickBirthday} />
           {d.chrono.map((b, n) => (
             <BlockCard key={b.kind === 'event' ? b.e.id : `${b.kind}-${n}`} b={b} names={names} render={card} onLine={onLine(d.date)} />
@@ -180,6 +184,7 @@ export function Semana() {
       body = (
         <>
           {d.info.map((e) => card(e, null))}
+          {sinClases(d.date)}
           <BirthdayCard list={d.birthdays} onPick={pickBirthday} />
         </>
       );
@@ -217,7 +222,7 @@ export function Semana() {
   };
 
   const days = model.days;
-  const hasInfo = edit || days.some((d) => d.info.length || d.birthdays.length);
+  const hasInfo = edit || days.some((d) => d.info.length || d.birthdays.length || activeOn(g.data.class_suspensions ?? [], d.date).length);
   const hasRef = days.some((d) => d.ref.length);
   const hasTal = days.some((d) => d.tal.length);
   const dups = edit ? model.duplicates.size : 0;

@@ -25,7 +25,7 @@ function sembrar2026(b: Backend) {
   b.seed('DB_LIBRO', 'attendance', [{ id: 'att_stu_1_202605', student_id: 'stu_1', course_id: 'crs_1a', month: '202605', days: { '04': { st: 'A' }, '05': { st: 'T' } }, totals: { ausentes: 1 } }]);
 }
 async function abrirAnio(page: Page) {
-  await goTo(page, 'Año, respaldo y plataforma');
+  await goTo(page, 'Cierre y paso de curso');
   await expect(page.getByRole('table', { name: 'Estado del cierre por servicio' })).toBeVisible();
 }
 const fila = (page: Page, servicio: string) => page.getByRole('table', { name: 'Estado del cierre por servicio' }).getByRole('row', { name: new RegExp(servicio) });
@@ -150,7 +150,7 @@ test('en 2027 se registra en el libro nuevo y el docente solo ve 2026 de los cur
   await expect(page.getByText('Expuso muy bien su proyecto.')).toHaveCount(0);
 
   // Asistencia, notas y registros con el año vacío.
-  for (const t of ['Asistencia', 'Notas', 'Documentos']) {
+  for (const t of ['Asistencia', 'Notas', 'Documentos y trámites']) {
     await abrirPestana(page, t);
     await expect(page.getByRole('alert')).toHaveCount(0);
   }
@@ -188,11 +188,12 @@ test('avisa si ACTIVE_YEAR no está fijada y no deja cerrar sin carpeta de respa
   props.map.delete('BACKUP_FOLDER_ID');
   await login('admin');
   await abrirAnio(page);
-  await expect(page.getByText('ACTIVE_YEAR sin fijar')).toBeVisible();
   await expect(page.getByTestId('pasos-manuales')).toContainText('En API_LIBRO, agregue la propiedad ACTIVE_YEAR con el valor 2026');
   await expect(page.getByText('Falta la propiedad BACKUP_FOLDER_ID en API_LIBRO')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cerrar año 2026' })).toHaveCount(0);
   props.set('BACKUP_FOLDER_ID', FOLDERS.BACKUP_FOLDER_ID);
   await page.getByRole('button', { name: 'Revisar de nuevo' }).click();
   await expect(page.getByRole('button', { name: 'Cerrar año 2026' })).toBeEnabled();
+  await goTo(page, 'Estado de la plataforma');
+  await expect(page.getByText('ACTIVE_YEAR sin fijar')).toBeVisible();
 });

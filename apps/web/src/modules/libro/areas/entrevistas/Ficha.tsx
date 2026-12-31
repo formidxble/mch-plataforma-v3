@@ -159,7 +159,7 @@ export function FichaEntrevista({ id }: { id: string }) {
             </button>
           ))}
           {!firmadas.length ? (
-            <a className="button-like ghost" href={href('firmadas')}>
+            <a className="button-like ghost" href={`${href('registro')}?copia=sin&para=${encodeURIComponent(e.id)}`}>
               Subir copia firmada
             </a>
           ) : null}
@@ -196,7 +196,7 @@ export function HistorialEstudiante({ studentId }: { studentId: string }) {
   );
 }
 
-export function ListaEntrevistas({ d, studentId, enlaces }: { d: Datos; studentId: string; enlaces?: boolean }) {
+function ListaEntrevistas({ d, studentId }: { d: Datos; studentId: string }) {
   const list = d.events.filter((e) => e.student_id === studentId && e.kind === 'entrevista' && !anulado(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)));
   const visibles = list.filter((e) => e.restricted !== true);
   const reservadas = list.filter((e) => e.restricted === true);
@@ -222,47 +222,12 @@ export function ListaEntrevistas({ d, studentId, enlaces }: { d: Datos; studentI
                 ))}
               </ul>
             ) : null}
-            {enlaces ? (
-              <a className="small" href={href('ficha', e.id)}>
-                Ficha para firmar
-              </a>
-            ) : null}
           </section>
         );
       })}
       {reservadas.length ? (
-        enlaces ? (
-          reservadas.map((e) => (
-            <section key={e.id} className="ent-item">
-              <h3>{fechaCorta(e.date)} · Entrevista reservada</h3>
-              <PedirAcceso e={e} />
-            </section>
-          ))
-        ) : (
           <p className="muted">{reservadas.length === 1 ? 'Hay 1 entrevista reservada más.' : `Hay ${reservadas.length} entrevistas reservadas más.`}</p>
-        )
       ) : null}
     </>
-  );
-}
-
-/** Pestaña «Entrevistas» de la ficha del estudiante. */
-export default function PestanaEstudiante({ student }: { student: Rec }) {
-  const d = useDatos();
-  return (
-    <section className="lib-card">
-      <div className="lib-filtros">
-        <a className="button-like" href={href('registrar', student.id)}>
-          Registrar entrevista
-        </a>
-        <a className="button-like ghost" href={href('historial', student.id)}>
-          Imprimir historial
-        </a>
-        <a className="button-like ghost" href={href('ficha-en-blanco', student.id)}>
-          Ficha en blanco
-        </a>
-      </div>
-      <ListaEntrevistas d={d} studentId={student.id} enlaces />
-    </section>
   );
 }

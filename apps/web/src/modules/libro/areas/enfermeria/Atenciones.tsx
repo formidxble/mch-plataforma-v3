@@ -29,6 +29,11 @@ export function Atenciones({ d }: { d: DatosEnf }) {
   const elegido = visibles.find((e) => e.id === ver);
   return (
     <>
+      {area ? (
+        <Card title="Registrar atención">
+          <FormAtencion d={d} area={area} />
+        </Card>
+      ) : null}
       <div className="stats asis-stats">
         <div className="stat">
           <strong>{hoy}</strong>
@@ -39,6 +44,10 @@ export function Atenciones({ d }: { d: DatosEnf }) {
           <span>Este mes</span>
         </div>
         <div className="stat">
+          <strong>{new Set(mes.map((e) => str(e.student_id))).size}</strong>
+          <span>Estudiantes atendidos este mes</span>
+        </div>
+        <div className="stat">
           <strong>{mes.filter(esAccidente).length}</strong>
           <span>Accidentes este mes</span>
         </div>
@@ -47,21 +56,16 @@ export function Atenciones({ d }: { d: DatosEnf }) {
           <span>Declaraciones firmadas pendientes</span>
         </div>
       </div>
-      {area ? (
-        <Card title="Registrar atención">
-          <FormAtencion d={d} area={area} />
-        </Card>
-      ) : null}
       <Card title={`Atenciones (${lista.length})`}>
         <div className="row wrap filters">
-          <TextInput label="Estudiante" type="search" value={f.q} onChange={(q) => setF((x) => ({ ...x, q }))} />
+          <TextInput label="Buscar en la lista" type="search" value={f.q} onChange={(q) => setF((x) => ({ ...x, q }))} />
           <Select label="Periodo" value={f.dias} onChange={(dias) => setF((x) => ({ ...x, dias }))} options={[{ value: 'hoy', label: 'Hoy' }, { value: '7', label: 'Últimos 7 días' }, { value: '30', label: 'Últimos 30 días' }, { value: '', label: 'Todo el año' }]} />
           <Select label="Curso" value={f.curso} onChange={(curso) => setF((x) => ({ ...x, curso }))} placeholder="Todos" options={d.cursos.map((c) => ({ value: c.id, label: str(c.name) }))} />
           <Select label="Motivo" value={f.motivo} onChange={(motivo) => setF((x) => ({ ...x, motivo }))} placeholder="Todos" options={[...new Set(visibles.map(grupoMotivo))].sort().map((m) => ({ value: m, label: m }))} />
         </div>
         <Table
           empty="Sin atenciones con estos filtros."
-          head={['Fecha', 'Estudiante', 'Motivo', 'Seguro escolar', '']}
+          head={['Fecha', 'Estudiante', 'Motivo', 'Intervención', 'Seguro escolar', '']}
           rows={lista.slice(0, max).map((e) => [
             <span className="asis-nowrap">
               {formatDate(e.date)} <span className="muted small">{horaDe(e)}</span>
@@ -71,6 +75,7 @@ export function Atenciones({ d }: { d: DatosEnf }) {
               <span className="muted small block">{cursoDe(d, e)}</span>
             </span>,
             str((e.details as Record<string, unknown> | undefined)?.motivo) || str(e.summary),
+            intervencionDe(e),
             esAccidente(e) ? <EstadoSeguroBadge e={e} d={d} /> : '',
             <button type="button" className="lib-btn sm" onClick={() => setVer(e.id)}>
               Ver

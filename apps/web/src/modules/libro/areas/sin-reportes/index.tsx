@@ -1,11 +1,12 @@
-/** Cursos sin reportes: estudiantes sin registros o sin entrevistas en un período, y resumen comparado de los cursos. */
-import { FileSpreadsheet } from 'lucide-react';
+/** Registros por curso: estudiantes sin registros o sin entrevistas en un período, y resumen comparado de los cursos. */
+import { FileSpreadsheet, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import { estudiantesDelCurso } from '../../../../lib/libroConsejo';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { COLUMNAS, periodos, resumenCursos, sinReportes, type Falta } from '../../../../lib/libroSinReportes';
+import { can } from '../../../../lib/nav';
 import { buildXlsx } from '../../../../lib/xlsx';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Page, Status } from '../../../../ui/kit';
@@ -15,7 +16,7 @@ import { useBase } from '../reuniones/datos';
 import { Seg } from '../reuniones/piezas';
 
 export default function SinReportes({ path: _path }: { path: string }) {
-  const { info } = useApp();
+  const { info, user } = useApp();
   const base = useBase();
   const [year, setYear] = useRecordado('sin-reportes.year', info.activeYear);
   const t = useTables(['student_events', 'attendance', 'plans', 'course_events'], { year });
@@ -43,7 +44,7 @@ export default function SinReportes({ path: _path }: { path: string }) {
       buildXlsx([
         { name: 'Sin registros', rows: [['Curso', 'Estudiante', 'Último registro', 'Período'], ...filas.flatMap((x) => x.sinRegistros.map((s) => [str(x.course.name), nombreLista(s), x.ultimo.get(s.id) ?? '', nombre]))] },
         { name: 'Sin entrevistas', rows: [['Curso', 'Estudiante', 'Último registro', 'Período'], ...filas.flatMap((x) => x.sinEntrevistas.map((s) => [str(x.course.name), nombreLista(s), x.ultimo.get(s.id) ?? '', nombre]))] },
-        { name: 'Resumen por curso', rows: [['Curso', ...COLUMNAS.map((c) => c.label)], ...resumen.map((r) => [str(r.course.name), ...COLUMNAS.map((c) => r[c.id])])] },
+        { name: 'Registros por curso', rows: [['Curso', ...COLUMNAS.map((c) => c.label)], ...resumen.map((r) => [str(r.course.name), ...COLUMNAS.map((c) => r[c.id])])] },
       ]),
       XLSX_MIME,
     );
@@ -51,20 +52,27 @@ export default function SinReportes({ path: _path }: { path: string }) {
 
   return (
     <Page
-      title="Cursos sin reportes"
+      title="Registros por curso"
       subtitle="Estudiantes que nadie ha registrado o entrevistado, y comparación entre cursos"
       actions={
-        <button className="lib-btn" onClick={excel} disabled={cargando}>
-          <FileSpreadsheet size={16} aria-hidden="true" /> Descargar Excel
-        </button>
+        <>
+          {vista === 'resumen' && can(user, 'libro.reports') ? (
+            <a className="lib-btn" href="#/libro/informes/registros">
+              <Printer size={16} aria-hidden="true" /> Imprimir
+            </a>
+          ) : null}
+          <button className="lib-btn" onClick={excel} disabled={cargando}>
+            <FileSpreadsheet size={16} aria-hidden="true" /> Descargar Excel
+          </button>
+        </>
       }
     >
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => void t.refresh()} />
       <Seg
         label="Vista"
         opciones={[
-          { id: 'falta', label: 'Estudiantes sin reportes' },
-          { id: 'resumen', label: 'Resumen por curso' },
+          { id: 'falta', label: 'Estudiantes sin registros' },
+          { id: 'resumen', label: 'Registros por curso' },
         ]}
         value={vista}
         onChange={setVista}
@@ -132,7 +140,7 @@ export default function SinReportes({ path: _path }: { path: string }) {
         </>
       ) : (
         <section className="lib-card nopad sin-tabla">
-          <table className="lib-t" aria-label="Resumen por curso">
+          <table className="lib-t" aria-label="Registros por curso">
             <thead>
               <tr>
                 <th>Curso</th>

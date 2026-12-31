@@ -10,6 +10,7 @@ import { str, useApp, useTables } from '../../../../ui/context';
 import { OaPicker } from '../../../material/CurriculoFields';
 import { Field, Modal, Status } from '../../ui';
 import { LETRERO, useApuntes, useGuardar } from '../../apuntes';
+import '../../libro.css';
 
 interface Props {
   curso: Rec;

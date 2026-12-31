@@ -1,11 +1,9 @@
 /**
- * Datos y nóminas (Actividades → Administración), como «Configuración» en la plataforma publicada: pestañas
- * «Datos y conexión», Funcionarios, Cursos, Espacios, Matriz fija y Semanas lectivas, con buscador y columnas
- * ordenables. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
+ * Datos y nóminas (Actividades → Administración): lo que hay por revisar, funcionarios, cursos, año escolar y
+ * respaldo. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
  */
-import { ChevronsUpDown, Eye, Mail, Plus, User } from 'lucide-react';
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { repeatedPairs } from '../../lib/choques';
+import { Eye, Mail, Plus } from 'lucide-react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { estamentosOf, shortName } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
@@ -13,25 +11,21 @@ import { useViewProfile } from '../../lib/vista';
 import { buildXlsx, type Sheet, tableRows } from '../../lib/xlsx';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
-import { useRecordado } from '../../ui/recordar';
+import { useParametro } from '../../ui/recordar';
 import { navigate } from '../../ui/router';
-import { setVerComo } from './docente/comun';
+import { DataTable } from './DataTable';
 import { Ficha } from './Personal';
 import { PrepararAnio } from './PrepararAnio';
-import { RepetidosModal } from './Repetidos';
+import { readIgnored, RevisionDatos } from './RevisionDatos';
 import { EditorDato } from './EditorDato';
-import { DATOS_TAB_KEY } from './revisionHooks';
+import { useFindings } from './revisionHooks';
 import './tramites.css';
 
-type Tab = 'datos' | 'funcionarios' | 'cursos' | 'espacios' | 'matriz' | 'semanas' | 'preparar';
-const TAB_LABEL: Record<Tab, string> = { datos: 'Datos y conexión', funcionarios: 'Funcionarios', cursos: 'Cursos', espacios: 'Espacios', matriz: 'Matriz fija', semanas: 'Semanas lectivas', preparar: 'Preparar año' };
+type Tab = 'revisar' | 'funcionarios' | 'cursos' | 'anio' | 'respaldo';
+const TAB_LABEL: Record<Tab, string> = { revisar: 'Por revisar', funcionarios: 'Funcionarios', cursos: 'Cursos', anio: 'Año escolar', respaldo: 'Respaldo y conexión' };
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const EDIFICIOS: Record<string, string> = { ED_MATRIZ: 'Edificio Matriz', ED_CICLO_MENOR: 'Edificio Ciclo Menor y Párvulo' };
-const CATEGORIAS: Record<string, string> = { USO_ESPACIO: 'Usos fijos de espacios', TALLER_ACLE: 'Talleres ACLE', REUNION_FIJA: 'Reuniones fijas', REFORZAMIENTO: 'Reforzamiento' };
 const CICLOS = ['E-Parvularia', 'Primer-Ciclo', 'Segundo-Ciclo', 'E-Media'];
 
-const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** «26 Abr» desde «04-26». */
 const cumple = (v: unknown) => {
   const m = /^(\d{2})-(\d{2})$/.exec(str(v));
@@ -39,95 +33,15 @@ const cumple = (v: unknown) => {
 };
 const byName = (a: Rec, b: Rec) => str(a.apellidos).localeCompare(str(b.apellidos), 'es') || str(a.nombres).localeCompare(str(b.nombres), 'es');
 
-interface Col {
-  label: string;
-  value: (r: Rec) => string;
-  /** Valor para ordenar, si no es el texto. */
-  sort?: (r: Rec) => string | number;
-  render?: (r: Rec) => ReactNode;
-  className?: string;
-}
-
-/** Tabla con buscador y columnas ordenables (clic en el encabezado). */
-function DataTable({ rows, cols, onOpen, extra, label }: { rows: Rec[]; cols: Col[]; onOpen?: (r: Rec) => void; extra?: (shown: Rec[]) => ReactNode; label: string }) {
-  const [q, setQ] = useRecordado(`gestion/Datos.${label}.q`, '');
-  const [sort, setSort] = useRecordado<{ i: number; dir: 1 | -1 } | null>(`gestion/Datos.${label}.orden`, null);
-  const [limit, setLimit] = useState(200);
-  const words = norm(q).split(/\s+/).filter(Boolean);
-  const shown = useMemo(() => {
-    const list = rows.filter((r) => words.every((w) => norm(cols.map((c) => c.value(r)).join(' ')).includes(w)));
-    if (!sort) return list;
-    const c = cols[sort.i]!;
-    const key = c.sort ?? c.value;
-    return list.slice().sort((a, b) => {
-      const x = key(a);
-      const y = key(b);
-      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * sort.dir;
-    });
-  }, [rows, cols, sort, words.join(' ')]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="card g-card dt-card">
-      <div className="dt-bar">
-        <input type="search" placeholder="Buscar…" aria-label={`Buscar en ${label}`} value={q} onChange={(e) => setQ(e.target.value)} />
-        {extra ? extra(shown) : null}
-      </div>
-      <div className="tbl-wrap">
-        <table className="adm-tbl dt">
-          <thead>
-            <tr>
-              {cols.map((c, i) => (
-                <th key={c.label} className={c.className} aria-sort={sort?.i === i ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                  <button className="th-sort" onClick={() => setSort((s) => (s?.i === i ? { i, dir: s.dir === 1 ? -1 : 1 } : { i, dir: 1 }))}>
-                    {c.label} <ChevronsUpDown size={11} aria-hidden="true" />
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, limit).map((r) => (
-              <tr key={r.id} className={onOpen ? 'can' : undefined} onClick={onOpen ? () => onOpen(r) : undefined}>
-                {cols.map((c, i) => (
-                  <td key={c.label} className={c.className}>
-                    {i === 0 && onOpen ? (
-                      <button className="lnk" onClick={(e) => (e.stopPropagation(), onOpen(r))}>
-                        {c.render ? c.render(r) : c.value(r)}
-                      </button>
-                    ) : c.render ? (
-                      c.render(r)
-                    ) : (
-                      c.value(r)
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {shown.length === 0 ? <p className="muted sm dt-empty">Sin registros para esta búsqueda.</p> : null}
-      {shown.length > limit ? (
-        <button className="btn sm dt-more" onClick={() => setLimit((n) => n + 200)}>
-          Mostrar más ({shown.length - limit})
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-/** `inicial`: pestaña que abre la dirección `#/preparar-anio`. */
-export function Datos({ inicial }: { inicial?: Tab }) {
+export function Datos() {
   const { user, info } = useApp();
   const core = useTables(['users', 'courses', 'spaces']);
-  const g = useTables(['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events']);
-  const [tab, setTabState] = useState<Tab>(() => {
-    const t = inicial ?? (sessionStorage.getItem(DATOS_TAB_KEY) as Tab | null);
-    return t && t in TAB_LABEL ? t : 'datos';
-  });
-  const setTab = (t: Tab) => {
-    setTabState(t);
-    sessionStorage.setItem(DATOS_TAB_KEY, t);
-  };
+  const g = useTables(['schedule_blocks', 'school_weeks', 'calendar_events']);
+  const gestion = can(user, 'core.gestion_edit');
+  const r = useFindings(gestion);
+  const tabs = (Object.keys(TAB_LABEL) as Tab[]).filter((t) => gestion || (t !== 'revisar' && t !== 'anio'));
+  const [ver, setTab] = useParametro('ver', tabs[0]!);
+  const tab = tabs.find((t) => t === ver) ?? tabs[0]!;
   const [ficha, setFicha] = useState<Rec | null>(null);
   const [edit, setEdit] = useState<{ table: string; record: Rec | null } | null>(null);
   const [, setProfile] = useViewProfile();
@@ -135,7 +49,6 @@ export function Datos({ inicial }: { inicial?: Tab }) {
   const courses = core.data.courses ?? [];
   const spaces = core.data.spaces ?? [];
   const blocks = g.data.schedule_blocks ?? [];
-  const matrix = g.data.weekly_matrix ?? [];
   const weeks = useMemo(() => (g.data.school_weeks ?? []).slice().sort((a, b) => str(a.inicio).localeCompare(str(b.inicio))), [g.data.school_weeks]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
@@ -155,17 +68,9 @@ export function Datos({ inicial }: { inicial?: Tab }) {
     return (id: string) => [...(m.get(id) ?? [])].sort((a, b) => CICLOS.indexOf(a) - CICLOS.indexOf(b)).join(', ');
   }, [blocks, courseMap]);
 
-  const canTable: Record<string, boolean> = {
-    users: can(user, 'core.users'),
-    courses: can(user, 'core.admin'),
-    spaces: can(user, 'core.admin'),
-    weekly_matrix: can(user, 'core.gestion_edit'),
-    school_weeks: can(user, 'core.gestion_edit'),
-  };
-  const TABLE_OF: Partial<Record<Tab, string>> = { funcionarios: 'users', cursos: 'courses', espacios: 'spaces', matriz: 'weekly_matrix', semanas: 'school_weeks' };
-  const counts: Record<Tab, number | null> = { datos: null, funcionarios: active.length, cursos: courses.length, espacios: spaces.length, matriz: matrix.length, semanas: weeks.length, preparar: null };
-  const tabs = (Object.keys(TAB_LABEL) as Tab[]).filter((t) => t !== 'preparar' || canTable.school_weeks);
-  const table = TABLE_OF[tab];
+  const canTable: Record<string, boolean> = { users: can(user, 'core.users'), courses: can(user, 'core.admin'), school_weeks: gestion };
+  const counts: Partial<Record<Tab, number>> = { revisar: r.findings.filter((f) => !readIgnored().has(f.key)).length, funcionarios: active.length, cursos: courses.length };
+  const table = tab === 'cursos' ? 'courses' : tab === 'anio' ? 'school_weeks' : null;
   const open = (t: string) => (r: Rec) => (canTable[t] ? setEdit({ table: t, record: r }) : undefined);
   const lectivaNum = useMemo(() => {
     const m = new Map<string, number>();
@@ -184,7 +89,10 @@ export function Datos({ inicial }: { inicial?: Tab }) {
       <header className="page-head">
         <div>
           <h1>Datos y nóminas</h1>
-          <p className="muted">{tab === 'datos' ? 'Datos, respaldo y conexión con Google Workspace' : tab === 'preparar' ? `Semanas lectivas y actividades permanentes de ${info.activeYear}` : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}</p>
+          <p className="muted">
+            {tab === 'respaldo' ? 'Respaldo y conexión con Google Workspace' : tab === 'anio' ? `Semanas lectivas y preparación de ${info.activeYear}` : tab === 'revisar' ? 'Errores, dudas y datos por completar' : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}
+            {' · '}Las salas y la matriz fija se editan en <a href="#/espacios">Espacios</a> y <a href="#/permanentes">Actividades permanentes</a>, vista «Tabla».
+          </p>
         </div>
         <div className="row">
           {can(user, 'core.gestion_edit') ? (
@@ -192,13 +100,13 @@ export function Datos({ inicial }: { inicial?: Tab }) {
               <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
             </button>
           ) : null}
-          {table && tab === 'funcionarios' && canTable.users ? (
+          {tab === 'funcionarios' && canTable.users ? (
             <button className="btn dark" onClick={() => navigate('/admin/usuarios')}>
               <Plus size={15} aria-hidden="true" /> Agregar
             </button>
-          ) : table && tab !== 'funcionarios' && canTable[table] ? (
+          ) : table && canTable[table] ? (
             <button className="btn dark" onClick={() => setEdit({ table, record: null })}>
-              <Plus size={15} aria-hidden="true" /> Agregar
+              <Plus size={15} aria-hidden="true" /> {table === 'school_weeks' ? 'Agregar semana' : 'Agregar'}
             </button>
           ) : null}
         </div>
@@ -207,13 +115,14 @@ export function Datos({ inicial }: { inicial?: Tab }) {
         {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={`pill${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
             {TAB_LABEL[t]}
-            {counts[t] !== null ? <span className="cnt">{counts[t]}</span> : null}
+            {counts[t] !== undefined ? <span className="cnt">{counts[t]}</span> : null}
           </button>
         ))}
       </div>
       <Status loading={core.loading || g.loading} error={core.error ?? g.error} onRetry={() => void Promise.all([core.refresh(), g.refresh()])} />
 
-      {tab === 'datos' ? <DatosConexion events={g.data.calendar_events ?? []} users={users} onPreview={preview} /> : null}
+      {tab === 'revisar' ? <RevisionDatos r={r} events={g.data.calendar_events ?? []} /> : null}
+      {tab === 'respaldo' ? <DatosConexion /> : null}
       {tab === 'funcionarios' ? (
         <DataTable
           label="Funcionarios"
@@ -251,34 +160,7 @@ export function Datos({ inicial }: { inicial?: Tab }) {
           ]}
         />
       ) : null}
-      {tab === 'espacios' ? (
-        <DataTable
-          label="Espacios"
-          rows={spaces.slice().sort((a, b) => str(a.name).localeCompare(str(b.name), 'es'))}
-          onOpen={canTable.spaces ? open('spaces') : undefined}
-          cols={[
-            { label: 'Espacio', value: (s) => str(s.name) },
-            { label: 'Edificio', value: (s) => EDIFICIOS[str(s.edificio)] ?? str(s.edificio) },
-            { label: 'Capacidad', value: (s) => (s.capacidad ? String(s.capacidad) : ''), sort: (s) => Number(s.capacidad ?? 0) },
-            { label: 'Encargado/a', value: (s) => nameOf(s.encargado_id) },
-          ]}
-        />
-      ) : null}
-      {tab === 'matriz' ? (
-        <DataTable
-          label="Matriz fija"
-          rows={matrix.slice().sort((a, b) => Number(a.day ?? 0) - Number(b.day ?? 0) || str(a.start).localeCompare(str(b.start)))}
-          onOpen={canTable.weekly_matrix ? open('weekly_matrix') : undefined}
-          cols={[
-            { label: 'Actividad', value: (m) => str(m.title) },
-            { label: 'Categoría', value: (m) => CATEGORIAS[str(m.category)] ?? str(m.category) },
-            { label: 'Día', value: (m) => DIAS[Number(m.day)] ?? str(m.day), sort: (m) => Number(m.day ?? 0) },
-            { label: 'Inicio', value: (m) => str(m.start) },
-            { label: 'Fin', value: (m) => str(m.end) },
-          ]}
-        />
-      ) : null}
-      {tab === 'semanas' ? (
+      {tab === 'anio' ? (
         <DataTable
           label="Semanas lectivas"
           rows={weeks}
@@ -293,7 +175,7 @@ export function Datos({ inicial }: { inicial?: Tab }) {
           ]}
         />
       ) : null}
-      {tab === 'preparar' && canTable.school_weeks ? <PrepararAnio /> : null}
+      {tab === 'anio' ? <PrepararAnio /> : null}
       {ficha ? <Ficha u={ficha} blocks={blocks} courses={courseMap} seeHours={canTable.users!} onClose={() => setFicha(null)} /> : null}
       {edit ? <EditorDato table={edit.table} record={edit.record} users={active} spaces={spaces} onClose={() => setEdit(null)} /> : null}
     </section>
@@ -321,27 +203,17 @@ const BASE_TABLES: [string, string][] = [
   ['plan_tasks', 'Plan UTP'],
 ];
 
-function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec[]; onPreview: () => void }) {
+function DatosConexion() {
   const { user, info, sync, logout, toast } = useApp();
   useSyncExternalStore(
     useCallback((cb: () => void) => sync.subscribeActivity(cb), [sync]),
     useCallback(() => sync.getActivityVersion(), [sync]),
   );
-  const [verComo, setVer] = useState(() => {
-    try {
-      return sessionStorage.getItem('mch:ver-como') ?? '';
-    } catch {
-      return '';
-    }
-  });
-  const [repetidos, setRepetidos] = useState(false);
   const [historial, setHistorial] = useState(false);
   const [busy, setBusy] = useState('');
   const pending = sync.pendingRequests();
   const last = sync.lastSyncAt();
-  const pairs = useMemo(() => repeatedPairs(events), [events]);
   const imports = can(user, 'core.imports');
-  const people = users.filter((u) => u.status !== 'inactive').sort(byName);
   const groups = [
     ['users', 'courses', 'spaces'],
     ['schedule_blocks', 'weekly_matrix', 'school_weeks', 'calendar_events', 'absences'],
@@ -398,36 +270,6 @@ function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec
     <div className="cfg-grid">
       <div className="card g-card">
         <div className="g-ch">
-          <h3>
-            <User size={16} aria-hidden="true" /> Vista docente
-          </h3>
-        </div>
-        <p className="muted sm">
-          Lo que ve cada docente al entrar con su correo: <b>Mi día</b>, <b>Mi semana</b>, <b>Pedir espacio</b> y <b>Permisos</b>. Elige a una persona para verla como ella.
-        </p>
-        <label className="cfg-fld">
-          <span>Ver como</span>
-          <select
-            value={verComo}
-            onChange={(e) => {
-              setVer(e.target.value);
-              setVerComo(e.target.value);
-            }}
-          >
-            <option value="">Mi propia ficha</option>
-            {people.map((u) => (
-              <option key={u.id} value={u.id}>
-                {shortName(u)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn dark wide" onClick={onPreview}>
-          <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
-        </button>
-      </div>
-      <div className="card g-card">
-        <div className="g-ch">
           <h3>Base de datos unificada</h3>
         </div>
         <p className="muted sm">
@@ -438,49 +280,12 @@ function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec
         </button>
         {imports ? (
           <button className="btn wide" onClick={() => navigate('/admin/importar')}>
-            Actualizar / agregar a la base
+            Importar planillas
           </button>
         ) : null}
         <p className="muted sm">
-          Agrega las filas nuevas y actualiza las que tienen el mismo id. <b>No borra nada</b>: lo que ya está en la plataforma y no viene en el archivo se conserva.
+          Importar agrega las filas nuevas y actualiza las que tienen el mismo id, también desde las planillas antiguas del colegio. <b>No borra nada</b>.{can(user, 'core.audit') ? <> Quién ha entrado y cuándo está en <a href="#/admin/ingresos">Ingresos</a>.</> : null}
         </p>
-      </div>
-      <div className="card g-card">
-        <div className="g-ch">
-          <h3>Agregar desde archivos originales</h3>
-        </div>
-        <p className="muted sm">
-          Opcional. Para incorporar datos desde las planillas antiguas del colegio: base de horarios, Calendario Anual o Semanal, o los listados de docentes y asistentes del Mineduc (.csv) para los cumpleaños. El formato se revisa antes de cargar y nada se duplica.
-        </p>
-        {imports ? (
-          <button className="btn wide" onClick={() => navigate('/admin/importar')}>
-            <Plus size={15} aria-hidden="true" /> Elegir archivo original
-          </button>
-        ) : (
-          <p className="muted sm">Las cargas las hace la administración en Mantenimiento → Importar planillas.</p>
-        )}
-      </div>
-      <div className="card g-card">
-        <div className="g-ch">
-          <h3>Limpieza del calendario</h3>
-        </div>
-        <p className="muted sm">
-          {pairs.length ? (
-            <>
-              <b>
-                {pairs.length} evento{pairs.length === 1 ? '' : 's'}
-              </b>{' '}
-              aparece{pairs.length === 1 ? '' : 'n'} dos veces el mismo día: como hito del mensual y como actividad de la semana.
-            </>
-          ) : (
-            'La semana no repite ningún hito del mensual.'
-          )}
-        </p>
-        {can(user, 'core.gestion_edit') ? (
-          <button className="btn wide" onClick={() => (pairs.length ? setRepetidos(true) : toast('La semana no repite ningún hito del mensual.', 'ok'))}>
-            Revisar y unir repetidos
-          </button>
-        ) : null}
       </div>
       <div className="card g-card">
         <div className="g-ch">
@@ -510,87 +315,7 @@ function DatosConexion({ events, users, onPreview }: { events: Rec[]; users: Rec
           </button>
         </div>
       </div>
-      <div className="card g-card">
-        <div className="g-ch">
-          <h3>Roles</h3>
-        </div>
-        <p className="muted sm">
-          <b>admin</b>: todo, incluida la configuración y las cargas. <b>directivo/UTP</b>: eventos, ausencias, reemplazos y planificación. <b>docente</b>: su día, su semana y sus solicitudes. Los permisos se administran en Mantenimiento → <b>Usuarios y permisos</b>.
-        </p>
-      </div>
-      {can(user, 'core.audit') ? <Ingresos users={users} /> : null}
-      {repetidos ? <RepetidosModal pairs={pairs} onClose={() => setRepetidos(false)} /> : null}
       {historial ? <HistorialModal onClose={() => setHistorial(false)} /> : null}
-    </div>
-  );
-}
-
-interface Access {
-  user_id?: unknown;
-  email?: unknown;
-  last_login_at?: unknown;
-  login_count?: unknown;
-}
-
-/** «Ingresos a la plataforma»: el último ingreso de cada persona, dentro de la misma tarjeta. */
-function Ingresos({ users }: { users: Rec[] }) {
-  const { call } = useApp();
-  const [state, setState] = useState<'idle' | 'loading' | 'error' | Access[]>('idle');
-  const load = async () => {
-    setState('loading');
-    try {
-      const r = await call<{ rows: Access[] }>('API_CORE', 'admin.accessSummary');
-      setState(r.rows.filter((x) => Number(x.last_login_at) > 0).sort((a, b) => Number(b.last_login_at) - Number(a.last_login_at)));
-    } catch {
-      setState('error');
-    }
-  };
-  const byEmail = new Map(users.map((u) => [str(u.email).toLowerCase(), u]));
-  const list = Array.isArray(state) ? state : null;
-  return (
-    <div className="card g-card cfg-wide">
-      <div className="g-ch">
-        <h3>Ingresos a la plataforma</h3>
-      </div>
-      <p className="muted sm">
-        Muestra cuándo entró cada persona por última vez y cuántas veces lo ha hecho. Solo la administración lo ve; el detalle completo está en la <a href="#/admin/bitacora">Bitácora</a>.
-      </p>
-      <div>
-        <button className="btn" disabled={state === 'loading'} onClick={() => void load()}>
-          {state === 'loading' ? 'Cargando…' : list ? 'Actualizar' : 'Ver últimos ingresos'}
-        </button>
-      </div>
-      {state === 'error' ? <p className="muted sm">No se pudo cargar el registro.</p> : null}
-      {list && !list.length ? <p className="muted sm">Aún no hay ingresos registrados.</p> : null}
-      {list?.length ? (
-        <div className="tbl-wrap ing-tbl">
-          <table className="adm-tbl">
-            <thead>
-              <tr>
-                <th>Último ingreso</th>
-                <th>Persona</th>
-                <th>Cuenta</th>
-                <th>Rol</th>
-                <th className="num">Ingresos</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((x) => {
-                const u = byEmail.get(str(x.email).toLowerCase());
-                return (
-                  <tr key={str(x.email)}>
-                    <td>{new Date(Number(x.last_login_at)).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}</td>
-                    <td>{(u && shortName(u)) || '—'}</td>
-                    <td>{str(x.email)}</td>
-                    <td>{str(u?.role) || '—'}</td>
-                    <td className="num">{Number(x.login_count) || 0}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
     </div>
   );
 }

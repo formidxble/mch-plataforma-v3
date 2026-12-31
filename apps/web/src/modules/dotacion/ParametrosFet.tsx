@@ -57,7 +57,8 @@ function Regla({ label, hint, value, vacio = null, min, max, onSave }: { label: 
   );
 }
 
-export function ParametrosFet() {
+/** `archivo`: la vista «Intercambio con FET»; si no, las reglas y las condiciones por docente. */
+export function ParametrosFet({ archivo = false }: { archivo?: boolean }) {
   const s = useStaffing();
   const { fet, plan, units } = s;
   const [exportado, setExportado] = useState(() => {
@@ -114,7 +115,7 @@ export function ParametrosFet() {
           </ul>
         </div>
       ) : null}
-      <div className="m-grid-2">
+      {archivo ? null : (
         <section className="m-panel">
           <PanelTitle icon={<SlidersHorizontal size={18} aria-hidden="true" />}>Reglas generales</PanelTitle>
           <Regla label="Horas libres (ventanas) por semana, máximo por docente" hint="Bloques de 45 min sin clase entre clases. Vacío = sin límite. Los recreos no cuentan. Solo para FET." value={fet.ventanas} min={0} max={40} onSave={(n) => save({ ventanas: n })} />
@@ -129,6 +130,8 @@ export function ParametrosFet() {
           </label>
           <Note>Además, siempre: sin choques de curso ni docente; jornadas y bloques sin clases de cada curso; actividades no lectivas y «no disponible» de cada docente; bloques dobles sin cruzar recreos; bloques fijados se respetan. Con varias sedes, se exporta tiempo mínimo de traslado y los docentes de doble turno quedan exentos del máximo global de ventanas.</Note>
         </section>
+      )}
+      {archivo ? (
         <section className="m-panel">
           <PanelTitle icon={<Workflow size={18} aria-hidden="true" />}>Intercambio con FET</PanelTitle>
           <div className="m-actions m-actions--left">
@@ -148,7 +151,7 @@ export function ParametrosFet() {
             <li>
               Presione <strong>Exportar a FET</strong> y abra el archivo en FET (Archivo → Abrir).
             </li>
-            <li>En FET: Horarios → Generar nuevo. Si no encuentra solución, baje la importancia o afloje reglas aquí y exporte de nuevo.</li>
+            <li>En FET: Horarios → Generar nuevo. Si no encuentra solución, baje la importancia o afloje las reglas (en «Reglas y excepciones») y exporte de nuevo.</li>
             <li>
               FET guarda el resultado en la carpeta <code>fet-results/timetables/…</code>. Importe aquí el archivo <code>…_data_and_timetable.fet</code> o <code>…_activities.xml</code>.
             </li>
@@ -159,7 +162,7 @@ export function ParametrosFet() {
             Grilla para FET: {grid.n} tramos de {grid.tramo} min por día ({fmtMin(grid.ini)} a {fmtMin(grid.fin)}). En FET cada clase de 45 min aparece como {Math.round(45 / grid.tramo)} tramos seguidos.
           </p>
         </section>
-      </div>
+      ) : (
       <section className="m-panel">
         <PanelTitle icon={<UserCog size={18} aria-hidden="true" />}>Condiciones por docente</PanelTitle>
         <div className="m-toolbar">
@@ -198,6 +201,7 @@ export function ParametrosFet() {
           {visibles.length ? null : <p className="m-empty">{list.length ? 'Todos siguen la regla general. Elija «Todos» para ajustar a una persona.' : 'Aún no hay docentes este año.'}</p>}
         </div>
       </section>
+      )}
       {edit ? <TeacherEditor anio={s.anio} record={edit} users={s.users} title="Editar docente" onClose={() => setEdit(null)} /> : null}
       {result ? <ResultadoFet s={s} result={result} onClose={() => setResult(null)} /> : null}
     </MantPage>

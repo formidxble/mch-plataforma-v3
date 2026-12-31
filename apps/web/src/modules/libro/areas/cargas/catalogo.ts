@@ -17,7 +17,7 @@ export interface Carga {
 
 const fichas = (u: SessionUser) => canAny(u, ['core.imports', 'libro.edit_fichas']);
 const resultados = (u: SessionUser) => can(u, 'libro.view_fichas') && can(u, 'libro.course_events');
-const seguimiento = (u: SessionUser) => can(u, 'libro.view_fichas') && can(u, 'libro.student_events');
+const seguimiento = (u: SessionUser) => can(u, 'libro.view_fichas') && can(u, 'libro.create_events');
 const ADMIN = 'Administración o quien tenga «Importar datos»';
 
 export const CARGAS: Carga[] = [
@@ -37,7 +37,7 @@ export const CARGAS: Carga[] = [
   { id: 'accidentes', grupo: 'Documentos firmados', titulo: 'Declaraciones de accidente escolar', sirve: 'Guarda la declaración firmada junto a la atención que le corresponde.', archivo: 'PDF o foto de cada declaración.', queda: 'Enfermería', quien: 'Quienes registran en Enfermería', puede: seguimiento, ruta: '/libro/enfermeria', boton: 'Ir a Enfermería' },
   { id: 'funcionarios', grupo: 'Colegio', titulo: 'Funcionarios', sirve: 'Corrige correos, nombres y cargos, y crea el acceso de quienes faltan. No cambia el perfil de nadie.', archivo: 'Excel o CSV con nombre y correo institucional.', queda: 'Usuarios y permisos', quien: 'Quien administra usuarios', puede: (u) => can(u, 'core.users'), ruta: '/libro/cargas/funcionarios', boton: 'Cargar funcionarios' },
   { id: 'exportar', grupo: 'Colegio', titulo: 'Exportar nómina y asistencia', sirve: 'Descarga los datos en CSV o Excel para trabajarlos o subirlos al SIGE.', archivo: 'Ninguno.', queda: 'En su computador', quien: 'UTP y Administración', puede: fichas, ruta: '/libro/cargas/exportar', boton: 'Exportar' },
-  { id: 'respaldo', grupo: 'Colegio', titulo: 'Respaldo completo', sirve: 'Crea o descarga una copia de todos los datos.', archivo: 'Ninguno.', queda: 'Mantenimiento', quien: 'Administración', puede: (u) => u.role === 'admin', ruta: '/admin/sistema', boton: 'Ir a Mantenimiento' },
+  { id: 'respaldo', grupo: 'Colegio', titulo: 'Respaldo completo', sirve: 'Crea o descarga una copia de todos los datos.', archivo: 'Ninguno.', queda: 'Mantenimiento', quien: 'Administración', puede: (u) => u.role === 'admin', ruta: '/admin/estado', boton: 'Ir a Mantenimiento' },
 ];
 
 /** «Tengo este archivo»: del archivo a la carga que le corresponde. */

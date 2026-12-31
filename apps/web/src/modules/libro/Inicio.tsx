@@ -1,42 +1,30 @@
 /**
- * Inicio del Libro de Clases («Seguimiento del Libro»): lo que está a mi cargo, lo que registré (también lo que quedó
- * a cargo de otras personas) y los cursos donde faltan registros.
- * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
+ * Inicio del Libro de Clases, «Por hacer»: lo que está a mi cargo, lo que quedó a cargo de otras personas y los cursos
+ * donde faltan registros. «Alertas de mis cursos» conserva los indicadores y las alertas preventivas.
  */
 import { Adhesivas } from '../../ui/Adhesivas';
 import { MuroNoticias } from '../gestion/Noticias';
-import { CalendarClock, CircleCheck, Circle, ClipboardPlus } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { CalendarClock, Circle, ClipboardPlus } from 'lucide-react';
+import { lazy, Suspense, useMemo } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
 import { absenceAlerts, dueSoon, interviewAgenda, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
 import { estaActivo } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
-import { displayName } from '../../lib/session';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { esTramite, adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
 import { sinReportes } from '../../lib/libroSinReportes';
-import { useParametro } from '../../ui/recordar';
 import { agruparAcuerdos } from './RegistroCard';
-import { RegistroLinea } from './RegistroLinea';
 import { useLibro } from './RegistroModal';
-import { Badge, Card, Empty, Page, Status, Table, Tabs } from './ui';
-import { Enfermeria } from './Registrar';
+import { Badge, Card, Empty, Page, Status } from './ui';
 
-const CitaModal = lazy(() => import('./areas/entrevistas/Cita').then((m) => ({ default: m.CitaModal })));
 
-/** Secciones de la ficha de traspaso que la persona tiene pendientes. */
-const AvisoTraspaso = lazy(() => import('./areas/traspaso/AvisoTraspaso'));
+/** Entrevistas, secciones del traspaso, firmas y acciones de planes que faltan. */
+const Pendientes = lazy(() => import('./areas/mis-acciones/Pendientes'));
 const CasosEnMano = lazy(() => import('./areas/casos/EnMano'));
 
 export function Inicio() {
-  const { user } = useApp();
-  if (user.role !== 'admin' && user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas')) return <Enfermeria />;
-  return <Hola />;
-}
-
-function Hola() {
   const { user, info, sync, queue } = useApp();
   const { nuevo, puede } = useLibro();
   const libro = useTables(['student_events', 'agreements', 'attendance', 'evidences']);
@@ -67,7 +55,6 @@ function Hola() {
     const activos = (studentsT.data.students ?? []).filter(estaActivo);
     return sinReportes(cursos, activos, events, { desde: `${info.activeYear}-01-01`, hasta: `${info.activeYear}-12-31` }).filter((x) => x.sinRegistros.length);
   }, [core.data.courses, studentsT.data.students, events, user, info.activeYear]);
-  const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
   const n = user.courses.filter((c) => c !== '*').length;
   const alcance = user.courses.includes('*') ? 'todos los cursos' : n === 1 ? '1 curso' : `${n} cursos`;
   const cumplir = (a: Rec) => {
@@ -85,8 +72,8 @@ function Hola() {
 
   return (
     <Page
-      title={`Hola, ${firstName}`}
-      subtitle={`Seguimiento del Libro · ${PERFIL[user.role] ?? user.role} · ${alcance}`}
+      title="Seguimiento del Libro"
+      subtitle={`${PERFIL[user.role] ?? user.role} · ${alcance}`}
       actions={
         puede ? (
           <button className="lib-primary" onClick={() => nuevo()}>
@@ -97,7 +84,6 @@ function Hola() {
     >
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
       <Suspense fallback={null}>
-        <AvisoTraspaso />
         <CasosEnMano />
       </Suspense>
       <MuroNoticias />
@@ -143,7 +129,7 @@ function Hola() {
               ))}
             </ul>
           )}
-          {pendientes.length > 12 && can(user, 'libro.view_fichas') ? <a href="#/acuerdos">Ver los {pendientes.length} acuerdos a mi cargo</a> : null}
+          {pendientes.length > 12 && can(user, 'libro.view_fichas') ? <a href="#/acuerdos?de=mios">Ver los {pendientes.length} acuerdos a mi cargo</a> : null}
           {faltan.length ? (
             <>
               <h2 className="lib-ch lib-falta">Faltan registros ({faltan.length === 1 ? '1 curso' : `${faltan.length} cursos`})</h2>
@@ -163,49 +149,42 @@ function Hola() {
             </>
           ) : null}
         </section>
-        <section className="lib-card">
-          <h2 className="lib-ch">
-            <CircleCheck size={18} aria-hidden="true" /> Registré
-          </h2>
-          {mios.length === 0 ? (
-            <p className="muted">Aún no ha registrado nada.</p>
-          ) : (
-            <div className="reg-lineas dos">
-              {mios.slice(0, 8).map((e) => (
-                <RegistroLinea key={e.id} e={e} ctx={ctx} anio={String(info.activeYear)} conEstudiante />
-              ))}
-            </div>
-          )}
-          {mios.length > 8 ? <a href="#/libro/mis-acciones">Ver todo lo que he registrado</a> : null}
-          {delegados.length ? (
-            <>
-              <h2 className="lib-ch lib-falta">Acuerdos que registré a cargo de otras personas ({delegados.length})</h2>
-              <ul className="lib-pend">
-                {delegados.slice(0, 8).map((a) => (
-                  <li key={a.id}>
-                    <span>
-                      {str(a.text)}
-                      <small className="muted">
-                        {de(a)} · {personName(ctx.users.get(str(a.responsible_id))) || str(a.responsible_name) || 'Sin responsable'}
-                        {plazo(a)}
-                      </small>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-        </section>
+        <div>
+          <Suspense fallback={null}>
+            <Pendientes sinAcuerdos />
+          </Suspense>
+          <section className="lib-card">
+            {delegados.length ? (
+              <>
+                <h2 className="lib-ch">Acuerdos que registré a cargo de otras personas ({delegados.length})</h2>
+                <ul className="lib-pend">
+                  {delegados.slice(0, 8).map((a) => (
+                    <li key={a.id}>
+                      <span>
+                        {str(a.text)}
+                        <small className="muted">
+                          {de(a)} · {personName(ctx.users.get(str(a.responsible_id))) || str(a.responsible_name) || 'Sin responsable'}
+                          {plazo(a)}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            <p>
+              <a href="#/libro/mis-acciones">Ver todo lo que he registrado</a>
+            </p>
+          </section>
+        </div>
         <Adhesivas />
       </div>
     </Page>
   );
 }
 
-/** Panel con indicadores, alertas preventivas y la agenda de entrevistas (función propia de la plataforma nueva). */
+/** Indicadores y alertas preventivas de los cursos. Las entrevistas se cierran en su propia agenda. */
 export function Alertas() {
-  const { user } = useApp();
-  const [tab, setTab] = useParametro('ver', 'panel');
   const libro = useTables(['student_events', 'agreements', 'attendance']);
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
@@ -233,24 +212,9 @@ export function Alertas() {
     );
   };
   const donde = (a: Rec) => (a.scope_type === 'student' ? who(str(a.scope_id), 'registros') : <a href={`#/cursos/${encodeURIComponent(str(a.scope_id))}?ver=acuerdos`}>{str(courses.get(str(a.scope_id))?.name)}</a>);
-  const mine = events
-    .filter((e) => e.author_id === user.id)
-    .sort((a, b) => str(b.date).localeCompare(str(a.date)))
-    .slice(0, 8);
-
   return (
-    <Page title="Alertas y agenda" subtitle={`${longDate(today)} · Indicadores, alertas preventivas y entrevistas agendadas de sus cursos`}>
+    <Page title="Alertas de mis cursos" subtitle={`${longDate(today)} · Indicadores y alertas preventivas de sus cursos`}>
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
-      <Tabs
-        tabs={[
-          { id: 'panel', label: 'Panel principal' },
-          { id: 'agenda', label: `Agenda de entrevistas (${agenda.upcoming.length})` },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-      {tab === 'panel' ? (
-        <>
           <div className="stats">
             <div className="stat">
               <strong>{(studentsT.data.students ?? []).filter(estaActivo).length}</strong>
@@ -304,7 +268,7 @@ export function Alertas() {
                     ))}
                   </ul>
                   {overdue.length > 8 ? (
-                    <button className="link" data-volver="acuerdos-vencidos" onClick={() => navigate('/acuerdos')}>
+                    <button className="link" data-volver="acuerdos-vencidos" onClick={() => navigate('/acuerdos?de=cursos&estado=vencidos')}>
                       Ver los {overdue.length} acuerdos vencidos
                     </button>
                   ) : null}
@@ -352,74 +316,11 @@ export function Alertas() {
                   </li>
                 ))}
               </ul>
+              <p>
+                <a href="#/libro/entrevistas?vista=proximas">Ver las próximas entrevistas ({agenda.upcoming.length})</a>
+              </p>
             </Card>
           </div>
-          <Card title="Mis registros recientes">
-            <Table
-              head={['Fecha', 'Estudiante', 'Registro']}
-              empty="Aún no tiene registros."
-              rows={mine.map((e) => [formatDate(e.date), who(str(e.student_id)), <span>{str(e.summary) || str((e.details as Record<string, unknown> | undefined)?.motivo) || str(e.kind)}</span>])}
-            />
-          </Card>
-        </>
-      ) : (
-        <Agenda agenda={agenda} who={who} />
-      )}
     </Page>
-  );
-}
-
-function Agenda({ agenda, who }: { agenda: { upcoming: Rec[]; unclosed: Rec[] }; who: (id: string) => ReactNode }) {
-  const { user, queue } = useApp();
-  const [open, setOpen] = useState(false);
-  const close = (a: Rec, status: 'cumplido' | 'no_cumplido') =>
-    queue(
-      [{ table: 'agreements', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...a, status, history: [...(Array.isArray(a.history) ? a.history : []), { at: Date.now(), by: user.id, from: a.status, to: status }] } }],
-      { okText: status === 'cumplido' ? 'Entrevista marcada como realizada.' : 'Entrevista marcada como no realizada.' },
-    );
-  const rows = (list: Rec[]) =>
-    list.map((a) => [
-      <span>
-        {formatDate(a.due_date)} <strong>{str(a.time)}</strong>
-      </span>,
-      who(str(a.scope_id)),
-      <span>
-        {str(a.motivo) || str(a.text)}
-        {a.with ? <span className="muted small block">Con: {str(a.with)}</span> : null}
-      </span>,
-      str(a.responsible_name),
-      <div className="row">
-        <a className="button-like ghost small" href={`#/libro/entrevistas/cita/${encodeURIComponent(a.id)}`}>
-          Registrar
-        </a>
-        <button className="ghost small" onClick={() => void close(a, 'cumplido')}>
-          Realizada
-        </button>
-        <button className="ghost small" onClick={() => void close(a, 'no_cumplido')}>
-          No asistió
-        </button>
-      </div>,
-    ]);
-  return (
-    <>
-      {can(user, 'libro.create_events') ? (
-        <div className="row">
-          <button onClick={() => setOpen(true)}>Agendar entrevista</button>
-        </div>
-      ) : null}
-      <Card title="Próximas entrevistas">
-        <Table head={['Fecha', 'Estudiante', 'Motivo', 'Agendó', '']} empty="No hay entrevistas agendadas." rows={rows(agenda.upcoming)} />
-      </Card>
-      {agenda.unclosed.length ? (
-        <Card title="Entrevistas pasadas sin cerrar">
-          <Table head={['Fecha', 'Estudiante', 'Motivo', 'Agendó', '']} rows={rows(agenda.unclosed)} />
-        </Card>
-      ) : null}
-      {open ? (
-        <Suspense fallback={null}>
-          <CitaModal onClose={() => setOpen(false)} />
-        </Suspense>
-      ) : null}
-    </>
   );
 }

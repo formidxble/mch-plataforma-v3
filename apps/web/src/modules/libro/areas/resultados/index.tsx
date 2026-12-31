@@ -10,6 +10,7 @@ import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Empty, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
+import { VistasResultados } from '../../../../ui/vistas';
 import '../../libro.css';
 import { Cambio, Conclusiones, Eliminar, Informe, Kpis, Logro, Seg, useDatos, type Datos } from './comun';
 import { DetalleCondiciones, DetalleDia, DetalleLector } from './Dia';
@@ -72,8 +73,8 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
   }
   return (
     <Page
-      title={tipo === 'dia' ? 'Resultados DIA' : t.largo}
-      subtitle={`Resumen de todos sus cursos · ${year}`}
+      title="Resultados de mis cursos"
+      subtitle={`${tipo === 'dia' ? 'DIA' : t.largo}, por curso y estudiante · ${year}. Salen de las planillas que carga el colegio.`}
       actions={
         <>
           {elegirYear}
@@ -85,6 +86,7 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
         </>
       }
     >
+      <VistasResultados actual="cursos" />
       {comun}
       <Seg label="Tipo de resultado" tabs={TIPOS} value={tipo} onChange={(x) => navigate(`/libro/resultados/${x}`)} />
       <Resumen d={d} tipo={tipo} asignatura={asignatura} setAsignatura={setAsignatura} />

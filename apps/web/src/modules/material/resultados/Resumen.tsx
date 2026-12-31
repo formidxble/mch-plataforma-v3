@@ -16,7 +16,8 @@ export function Cifras({ datos }: { datos: [string, string][] }) {
   );
 }
 
-export function Mapa({ index, filas }: { index: CatalogIndex; filas: PrioridadOa[] }) {
+/** `onElegir`: abre la lista filtrada por ese curso y asignatura. */
+export function Mapa({ index, filas, onElegir }: { index: CatalogIndex; filas: PrioridadOa[]; onElegir: (curso: string, asignatura: string) => void }) {
   const cursos = [...new Set(filas.map((x) => x.curso))].sort(compareCursos);
   const asigs = [...new Set(filas.map((x) => x.asignatura))].sort((a, b) => index.asigName(a).localeCompare(index.asigName(b), 'es'));
   if (!filas.length) return <p>No hay OA medidos en el catálogo.</p>;
@@ -47,7 +48,9 @@ export function Mapa({ index, filas }: { index: CatalogIndex; filas: PrioridadOa
                         '—'
                       ) : (
                         <>
-                          <strong className={'mt-rs-' + logroTono(r.promedio)}>{fmtPct(r.promedio)}</strong>
+                          <button type="button" className="link" aria-label={`Ver OA de ${index.cursoName(c)}, ${index.asigName(a)}`} onClick={() => onElegir(c, a)}>
+                            <strong className={'mt-rs-' + logroTono(r.promedio)}>{fmtPct(r.promedio)}</strong>
+                          </button>
                           <div>
                             OA críticos · {r.criticos} de {grupo.length}
                           </div>

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   absenceAlerts,
-  attendanceDayOps,
-  attendanceMonthOps,
   dayStatus,
   dueSoon,
   findAttendance,
@@ -12,11 +10,8 @@ import {
   negativeStreaks,
   nursingStats,
   overdueAgreements,
-  quickEventOps,
-  registrarTabs,
 } from '../../apps/web/src/lib/libroDiario';
 import type { Rec } from '../../apps/web/src/lib/sync';
-import { effectivePerms, type Role } from '../../backends/shared/rbac';
 
 const rec = (id: string, extra: Record<string, unknown>): Rec => ({ id, rev: 3, ...extra });
 const hex = 'a'.repeat(32);
@@ -32,17 +27,7 @@ describe('asistencia del día', () => {
     expect(dayStatus(daily, '2026-03-10')).toBe('');
   });
 
-  it('solo envía las marcas que cambian, sobre el registro existente y sin totales del cliente', () => {
-    const ops = attendanceDayOps([migrated, daily], 'crs_1a', '2026-03-09', { stu_1: 'A', stu_2: 'P', stu_3: 'T' });
-    expect(ops.map((o) => o.id)).toEqual([migrated.id, 'att_stu_3_202603']);
-    expect(ops[0]).toMatchObject({ expectedRev: 3, data: { month: '2026-03', days: { '09': { st: 'A' } } } });
-    expect(ops[1]).toMatchObject({ expectedRev: 0, data: { student_id: 'stu_3', course_id: 'crs_1a', month: '2026-03' } });
-  });
-
-  it('la grilla mensual borra marcas con vacío y muestra las inasistencias guardadas más los cambios', () => {
-    const ops = attendanceMonthOps([daily], 'crs_1a', '2026-03', { stu_2: { '09': '', '10': 'J' } });
-    expect(ops[0]!.data).toMatchObject({ month: '2026-03', days: { '10': { st: 'J' } } });
-    expect((ops[0]!.data!.days as Record<string, unknown>)['09']).toBeUndefined();
+  it('muestra las inasistencias guardadas más los cambios sin guardar', () => {
     expect(monthAbsences(migrated)).toBe(5);
     expect(monthAbsences(migrated, { '12': 'A', '13': 'T' })).toBe(6);
     expect(monthAbsences(rec('x', { days: { '02': { st: 'A' } }, totals: { ausentes: 1 } }), { '02': '' })).toBe(0);
@@ -51,27 +36,6 @@ describe('asistencia del día', () => {
   it('alerta de inasistencias usa los totales del servidor (incluidos los migrados)', () => {
     const alerts = absenceAlerts([migrated, daily, rec('att_x', { student_id: 'stu_9', month: '2026-02', totals: { ausentes: 9 } })], '2026-03');
     expect(alerts).toEqual([{ studentId: 'stu_1', ausentes: 5, justificados: 0 }]);
-  });
-});
-
-describe('registro rápido por lista', () => {
-  it('crea un registro por estudiante con la misma anotación y su polaridad', () => {
-    let n = 0;
-    const ops = quickEventOps({ studentIds: ['stu_1', 'stu_2'], courseId: 'crs_1a', date: '2026-03-09', area: 'docente', quick: 'positiva', summary: '  Excelente trabajo  ' }, () => `sev_${++n}`);
-    expect(ops).toHaveLength(2);
-    expect(ops.map((o) => o.id)).toEqual(['sev_1', 'sev_2']);
-    expect(ops[1]!.data).toMatchObject({ student_id: 'stu_2', kind: 'anotacion', summary: 'Excelente trabajo', confidentiality: 'normal', details: { polaridad: 'positiva', origen: 'registro_rapido' } });
-    const obs = quickEventOps({ studentIds: ['stu_1'], courseId: 'crs_1a', date: '2026-03-09', area: 'docente', quick: 'observacion', summary: 'x' }, () => 'sev_x');
-    expect(obs[0]!.data).toMatchObject({ kind: 'observacion', details: { origen: 'registro_rapido' } });
-  });
-
-  it('pestañas de Registrar según el perfil', () => {
-    const u = (role: Role, extra: string[] = []) => ({ role, perms: effectivePerms(role, extra, []) });
-    expect(registrarTabs(u('docente')).map((t) => t.id)).toEqual(['rapido', 'asistencia']);
-    expect(registrarTabs(u('directivo_utp')).map((t) => t.id)).toEqual(['rapido', 'asistencia', 'enfermeria']);
-    expect(registrarTabs(u('asistente_enfermeria')).map((t) => t.id)).toEqual(['enfermeria']);
-    expect(registrarTabs(u('paradocente')).map((t) => t.id)).toEqual(['asistencia']);
-    expect(registrarTabs(u('convivencia')).map((t) => t.id)).toEqual(['rapido', 'asistencia']);
   });
 });
 

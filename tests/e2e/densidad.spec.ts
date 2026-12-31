@@ -31,10 +31,11 @@ test('filas a la vista sin desplazarse en las pantallas de consulta', async ({ p
     await page.goto('/#' + ruta);
     await expect.poll(() => visibles(page, sel), { message: ruta }).toBeGreaterThanOrEqual(min);
   }
-  await page.goto('/#/registro/asistencia');
+  // La planilla del mes reemplaza a la lista del día.
+  await page.goto('/#/libro/asistencia');
   await expect.poll(() => page.getByLabel('Curso', { exact: true }).locator('option').count()).toBeGreaterThanOrEqual(30);
   await page.getByLabel('Curso', { exact: true }).selectOption('crs_7ba');
-  await expect.poll(() => visibles(page, '.att-list li')).toBe(32);
+  await expect.poll(() => visibles(page, '.asis-grid tbody tr')).toBeGreaterThanOrEqual(12);
 });
 
 test('Línea marina con colegio completo y coberturas agrupadas por profesor', async ({ page }) => {
@@ -56,7 +57,7 @@ test('Línea marina con colegio completo y coberturas agrupadas por profesor', a
   await expect.poll(() => titulares.count()).toBeGreaterThan(1);
   const nombres = await titulares.allTextContents();
   expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b, 'es')));
-  for (const [ruta, selector] of [['/hoy', '.aus-h'], ['/semana', '.semana .ev'], ['/registro/asistencia', '.att-list li'], ['/cobertura', '.mt-cov-grupo']] as const) {
+  for (const [ruta, selector] of [['/hoy', '.aus-h'], ['/semana', '.semana .ev'], ['/libro/asistencia', '.asis-grid tbody tr'], ['/cobertura', '.mt-cov-grupo']] as const) {
     await page.goto('/#' + ruta);
     if (ruta.includes('asistencia')) {
       const curso = page.getByLabel('Curso', { exact: true });

@@ -1,23 +1,21 @@
 /**
- * Perfil docente de Actividades (portal docente de la plataforma publicada): inicio y pendientes, mi semana,
+ * Perfil docente de Actividades (portal docente de la plataforma publicada): mi semana,
  * pedir espacio y solicitar permiso con material y adjuntos para los reemplazos.
  * `MiDia` y el estado compartido viven en `./MiDia.tsx` y `./comun.tsx` para evitar importaciones estáticas.
  */
-import { BookOpen, CalendarClock, Check, Circle, CircleCheck, MapPin, Paperclip } from 'lucide-react';
+import { Check, MapPin, Paperclip } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
-import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, dayNum, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
-import { isOpen } from '../../../lib/libroDiario';
-import { etiquetaEvento, fechaCorta, opAcuerdo, registros30 } from '../../../lib/libroRegistro';
-import { can, canAny } from '../../../lib/nav';
+import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
 import { useSelectedDay } from '../../../lib/vista';
+import { useParametro } from '../../../ui/recordar';
 import { YearNotice } from '../../../ui/books';
-import { byId, str, studentName, useApp, useOnce, useTables } from '../../../ui/context';
+import { byId, personName, str, useApp, useOnce } from '../../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Status } from '../../../ui/kit';
 import { stepWorkday } from '../DayBar';
 import { allRequestAttachments, AttachmentChips, formatBytes, type LeaveAttachment } from '../leaveAttachments';
@@ -30,174 +28,6 @@ import './docente.css';
 import '../horarios.css';
 
 export { MiDia, setVerComo, useMe };
-
-// ---------- inicio y pendientes ----------
-
-const FALTA_PLAZO = 14;
-
-/** Mi jornada: lo de hoy, lo que vence pronto en el Libro y los trámites en curso. El detalle de cada cosa vive en su origen. */
-export function InicioDocente() {
-  const { user, sync, queue } = useApp();
-  const { me } = useMe();
-  const today = todayIso();
-  const d = useDocenteData([today]);
-  const canLibro = canAny(user, ['libro.view_fichas']);
-  const libro = useTables(['agreements'], { enabled: canLibro });
-  const studentsT = useTables(['students'], { enabled: canLibro });
-  const students = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
-  const courses = useMemo(() => byId(d.courses), [d.courses]);
-  const spaces = useMemo(() => byId(d.spaces), [d.spaces]);
-  const mios = (libro.data.agreements ?? [])
-    .filter((a) => isOpen(a) && a.kind !== 'entrevista' && str(a.responsible_id) === me)
-    .sort((a, b) => (str(a.due_date) || '9999').localeCompare(str(b.due_date) || '9999'));
-  const limite = addDays(today, FALTA_PLAZO);
-  const porVencer = mios.filter((a) => str(a.due_date) && str(a.due_date) <= limite);
-  const visibles = porVencer.length ? porVencer.slice(0, 8) : mios.slice(0, 5);
-  const late = porVencer.filter((a) => str(a.due_date) < today).length;
-  const canComplete = (a: Rec) => str(a.responsible_id) === user.id || can(user, 'libro.edit_fichas');
-  const markDone = (a: Rec) => {
-    const latest = sync.get('agreements', a.id) ?? a;
-    const deshacer = () => {
-      const ahora = sync.get('agreements', a.id);
-      if (ahora?.status === 'cumplido') void queue([opAcuerdo(ahora, 'pendiente', user.id, Date.now())], { okText: 'Acuerdo reabierto.' });
-    };
-    void queue([opAcuerdo(latest, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.', deshacer });
-  };
-
-  const wd = isoWeekday(today);
-  const bloques = d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && b.type !== 'colacion' && dayNum(b.day) === wd).sort((a, b) => toMin(a.start) - toMin(b.start));
-  const clases = bloques.filter((b) => b.type === 'clase');
-  const reservas = d.bookings.filter((r) => r.user_id === me && str(r.date) >= today).sort((a, b) => `${str(a.date)}${str(a.start)}`.localeCompare(`${str(b.date)}${str(b.start)}`));
-  const permisos = d.requests.filter((r) => r.user_id === me && (r.status === 'pendiente' || str(r.date_from) >= today)).sort((a, b) => str(a.date_from).localeCompare(str(b.date_from)));
-
-  return (
-    <section className="page org docente">
-      <PHead title="Mi jornada" sub={longDate(today)} />
-      <VerComo users={d.users} />
-      <Status loading={d.loading || libro.loading} error={d.error ?? libro.error ?? studentsT.error} onRetry={() => (d.refresh(), void libro.refresh())} />
-      <div className="con-lado">
-        <div>
-          <section className="seccion">
-            <header className="seccion-h">
-              <h2>
-                Por vencer en el Libro{' '}
-                <span className="ch-meta">
-                  {porVencer.length}
-                  {late ? ` · ${late} con plazo vencido` : ''}
-                </span>
-              </h2>
-              <a href="#/libro">Seguimiento del Libro</a>
-            </header>
-            {!canLibro ? (
-              <p className="muted sm">Los acuerdos de tus cursos están en el Libro de Clases.</p>
-            ) : visibles.length ? (
-              <ul className="lista-filas">
-                {visibles.map((a) => {
-                  const st = a.scope_type === 'student' ? students.get(str(a.scope_id)) : undefined;
-                  const course = a.scope_type === 'course' ? courses.get(str(a.scope_id)) : undefined;
-                  const vencido = !!str(a.due_date) && str(a.due_date) < today;
-                  return (
-                    <li key={a.id} className="dc-acuerdo">
-                      {canComplete(a) ? (
-                        <button type="button" className="dc-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => markDone(a)}>
-                          <Circle size={18} aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                      <span>{str(a.text)}</span>
-                      <span>
-                        {st ? <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{studentName(st) || 'Estudiante'}</a> : course ? <a href={`#/cursos/${encodeURIComponent(course.id)}?ver=acuerdos`}>{str(course.name)}</a> : 'Estudiante'}
-                      </span>
-                      <span className={vencido ? 'num dc-late-inline' : 'num'}>{a.due_date ? `${vencido ? 'Venció el' : 'Plazo'} ${dayMonth(str(a.due_date))}` : 'Sin plazo'}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="muted sm">No tienes acuerdos pendientes.</p>
-            )}
-            {mios.length > visibles.length ? (
-              <a href="#/acuerdos">Ver los {mios.length} acuerdos a tu cargo</a>
-            ) : null}
-          </section>
-          <section className="seccion">
-            <header className="seccion-h">
-              <h2>
-                Hoy{' '}
-                <span className="ch-meta">
-                  {clases.length} {clases.length === 1 ? 'clase' : 'clases'}
-                </span>
-              </h2>
-              <a href="#/hoy">Mi día</a>
-            </header>
-            {bloques.length ? (
-              <ul className="lista-filas">
-                {bloques.map((b) => (
-                  <li key={b.id} className="dc-bloque">
-                    <span className="num">
-                      {str(b.start)}–{str(b.end)}
-                    </span>
-                    <b>{str(courses.get(str(b.course_id))?.name) || blockKind(b.type).label}</b>
-                    <span>{str(b.subject) || str(b.detail)}</span>
-                    <span>{str(spaces.get(spaceOfBlock(b, courses))?.name)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted sm">Sin bloques en tu horario de hoy.</p>
-            )}
-          </section>
-        </div>
-        <aside>
-          <section className="seccion">
-            <header className="seccion-h">
-              <h2>Mis espacios</h2>
-              <a href="#/pedir-espacio">Pedir</a>
-            </header>
-            {reservas.length ? (
-              <ul className="agenda">
-                {reservas.slice(0, 5).map((r) => (
-                  <li key={r.id}>
-                    <time>{dayMonth(str(r.date))}</time>
-                    <div>
-                      {str(spaces.get(str(r.space_id))?.name)}
-                      <small>
-                        {str(r.start)}–{str(r.end)}
-                      </small>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted sm">Sin reservas próximas.</p>
-            )}
-          </section>
-          <section className="seccion">
-            <header className="seccion-h">
-              <h2>Mis permisos</h2>
-              <a href="#/permisos">Solicitar</a>
-            </header>
-            {permisos.length ? (
-              <ul className="agenda">
-                {permisos.slice(0, 5).map((r) => (
-                  <li key={r.id}>
-                    <time>{dayMonth(str(r.date_from))}</time>
-                    <div>
-                      {KIND_LABEL[str(r.kind)] ?? 'Permiso'} <StatusTag r={r} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted sm">Sin permisos en curso.</p>
-            )}
-          </section>
-        </aside>
-      </div>
-    </section>
-  );
-}
 
 // ---------- mi semana ----------
 
@@ -408,7 +238,6 @@ export function PedirEspacio() {
 
   return (
     <section className="page org docente">
-      <PermisosYEspacios actual="/pedir-espacio" />
       <PHead
         title="Pedir espacio"
         sub="Elige el día, el espacio y los bloques que necesitas"
@@ -601,6 +430,7 @@ const conMaterial = (m: MatEntry | undefined) => !!(m && (m.t.trim() || m.l.trim
 const mismoMaterial = (a: MatEntry, b: MatEntry) => a.t.trim() === b.t.trim() && a.l.trim() === b.l.trim() && a.atts.map((x) => x.fileId).join() === b.atts.map((x) => x.fileId).join();
 
 export function PermisoDocente() {
+  const [solicitar, setSolicitar] = useParametro('solicitar', '');
   const { user, sync, run, call, toast, queue } = useApp();
   const { me } = useMe();
   const today = todayIso();
@@ -609,6 +439,9 @@ export function PermisoDocente() {
   const d = useDocenteData([today, f.date, f.to].filter(isDay));
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
+  const persona = d.users.find((u) => u.id === me);
+  const jefatura = d.courses.filter((c) => str(c.profesor_jefe_id) === me).map((c) => str(c.name));
+  const cursos = myCourses(d.blocks, d.courses, me).map((c) => str(courses.get(c)?.name)).filter(Boolean);
   const [mat, setMat] = useState<Record<string, MatEntry>>({});
   const [comun, setComun] = useState<MatEntry>(EMPTY_MAT);
   const [uploads, setUploads] = useState<ReadonlySet<string>>(new Set());
@@ -696,6 +529,7 @@ export function PermisoDocente() {
       setF({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
       setMat({});
       setComun(EMPTY_MAT);
+      setSolicitar('');
       window.scrollTo(0, 0);
     }
   };
@@ -727,13 +561,62 @@ export function PermisoDocente() {
 
   return (
     <section className="page org docente">
-      <PermisosYEspacios actual="/permisos" />
-      <PHead title="Solicitar permiso" sub={`Días administrativos y otros permisos${used ? ` · has usado ${String(used).replace('.', ',')} día${used === 1 ? '' : 's'} administrativo${used === 1 ? '' : 's'} en ${year}` : ''}`} />
+      <PHead title="Mi perfil" sub={[persona ? personName(persona) : '', me === user.id ? user.email : str(persona?.email)].filter(Boolean).join(' · ')} />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
       <VerComo users={d.users} />
+      {jefatura.length || cursos.length ? (
+        <p className="muted sm">{[jefatura.length ? `Jefatura de ${jefatura.join(', ')}` : '', cursos.length ? `Clases en ${cursos.join(', ')}` : ''].filter(Boolean).join(' · ')}</p>
+      ) : null}
+      <div className="card g-card">
+        <div className="g-ch">
+          <h3>Mis permisos</h3>
+          {solicitar ? null : (
+            <button type="button" className="btn dark" onClick={() => setSolicitar('1')}>
+              Solicitar permiso
+            </button>
+          )}
+        </div>
+        {used ? (
+          <p className="muted sm">
+            Has usado {String(used).replace('.', ',')} día{used === 1 ? '' : 's'} administrativo{used === 1 ? '' : 's'} en {year}.
+          </p>
+        ) : null}
+        {mine.length ? (
+          mine.map((r) => {
+            const n = Array.isArray(r.block_materials) ? r.block_materials.length : 0;
+            const atts = allRequestAttachments(r);
+            const reqYear = Number(str(r.date_from).slice(0, 4)) || undefined;
+            const extra: ReactNode[] = [r.reason ? str(r.reason) : '', n ? `material para ${n} bloque${n > 1 ? 's' : ''}` : '', r.resolution ? `UTP: ${str(r.resolution)}` : ''].filter(Boolean);
+            return (
+              <div key={r.id} className="md-it">
+                <b>{periodText(r)}</b>
+                <div>
+                  <strong>{KIND_LABEL[str(r.kind)] ?? str(r.kind)}</strong>
+                  {extra.length ? <small>{extra.join(' · ')}</small> : null}
+                  <AttachmentChips items={atts} year={reqYear} />
+                </div>
+                <StatusTag r={r} />
+                {r.status === 'pendiente' ? (
+                  <button className="btn sm" onClick={() => withdraw(r)}>
+                    Retirar
+                  </button>
+                ) : null}
+              </div>
+            );
+          })
+        ) : (
+          <p className="muted sm">Aún no has enviado solicitudes.</p>
+        )}
+      </div>
+      {solicitar ? (
       <div className="card g-card sp-form">
-        <h3>Nueva solicitud</h3>
+        <div className="g-ch">
+          <h3>Nueva solicitud</h3>
+          <button type="button" className="btn ghost sm" onClick={() => setSolicitar('')}>
+            Cerrar
+          </button>
+        </div>
         <div className="sp-grid">
           <label className="fld">
             <span>Tipo</span>
@@ -838,51 +721,7 @@ export function PermisoDocente() {
           <Check size={15} aria-hidden="true" /> {sending ? 'Enviando…' : 'Enviar solicitud a UTP'}
         </button>
       </div>
-      <div className="card g-card">
-        <h3>Mis solicitudes</h3>
-        {mine.length ? (
-          mine.map((r) => {
-            const n = Array.isArray(r.block_materials) ? r.block_materials.length : 0;
-            const atts = allRequestAttachments(r);
-            const reqYear = Number(str(r.date_from).slice(0, 4)) || undefined;
-            const extra: ReactNode[] = [r.reason ? str(r.reason) : '', n ? `material para ${n} bloque${n > 1 ? 's' : ''}` : '', r.resolution ? `UTP: ${str(r.resolution)}` : ''].filter(Boolean);
-            return (
-              <div key={r.id} className="md-it">
-                <b>{periodText(r)}</b>
-                <div>
-                  <strong>{KIND_LABEL[str(r.kind)] ?? str(r.kind)}</strong>
-                  {extra.length ? <small>{extra.join(' · ')}</small> : null}
-                  <AttachmentChips items={atts} year={reqYear} />
-                </div>
-                <StatusTag r={r} />
-                {r.status === 'pendiente' ? (
-                  <button className="btn sm" onClick={() => withdraw(r)}>
-                    Retirar
-                  </button>
-                ) : null}
-              </div>
-            );
-          })
-        ) : (
-          <p className="muted sm">Aún no has enviado solicitudes.</p>
-        )}
-      </div>
+      ) : null}
     </section>
-  );
-}
-
-/** El menú corto del docente tiene una sola entrada para ambos trámites. */
-function PermisosYEspacios({ actual }: { actual: string }) {
-  return (
-    <nav className="dc-tramites" aria-label="Permisos y espacios">
-      {[
-        ['/permisos', 'Permiso'],
-        ['/pedir-espacio', 'Espacio'],
-      ].map(([path, label]) => (
-        <a key={path} className={path === actual ? 'btn dark' : 'btn ghost'} href={`#${path}`} aria-current={path === actual ? 'page' : undefined}>
-          {label}
-        </a>
-      ))}
-    </nav>
   );
 }

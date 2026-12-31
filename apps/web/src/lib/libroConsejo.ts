@@ -392,10 +392,18 @@ export interface ResumenCurso {
   ambos: number;
   atencion: number;
   sinDatos: number;
+  promedio: number | null;
+  asistencia: number | null;
 }
+
+/** Promedio con un decimal de quienes tienen el dato. */
+const media = (l: (number | null | undefined)[]): number | null => {
+  const v = l.filter((x): x is number => typeof x === 'number');
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+};
 
 export function resumenCurso(course: Rec, students: Rec[], sit: Map<string, Situacion>): ResumenCurso {
   const l = students.map((x) => sit.get(x.id)!).filter(Boolean);
   const n = (f: (x: Situacion) => boolean) => l.filter(f).length;
-  return { course, total: students.length, requieren: n((x) => x.estado === 'requiere'), porNotas: n((x) => x.porNotas), porAsistencia: n((x) => x.porAsistencia), ambos: n((x) => x.porNotas && x.porAsistencia), atencion: n((x) => x.estado === 'atencion'), sinDatos: n((x) => x.estado === 'sin_datos') };
+  return { course, total: students.length, requieren: n((x) => x.estado === 'requiere'), porNotas: n((x) => x.porNotas), porAsistencia: n((x) => x.porAsistencia), ambos: n((x) => x.porNotas && x.porAsistencia), atencion: n((x) => x.estado === 'atencion'), sinDatos: n((x) => x.estado === 'sin_datos'), promedio: media(l.map((x) => x.promedio)), asistencia: media(l.map((x) => x.asistencia?.pct ?? null)) };
 }

@@ -477,7 +477,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
                   <input type="checkbox" checked={seguimiento} onChange={(e) => setSeguimiento(e.target.checked)} />
                   <Flag size={14} aria-hidden="true" /> Marcar para seguimiento
                 </label>
-                <small className="muted">Queda destacado en «Alertas y agenda» para el seguimiento del equipo de convivencia escolar.</small>
+                <small className="muted">Queda destacado en «Alertas de mis cursos» para el seguimiento del equipo de convivencia escolar.</small>
               </>
             ) : null}
           </div>

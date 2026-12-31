@@ -1,11 +1,11 @@
 import { test, expect, goTo } from './fixtures';
 
-const menu = 'Resultados DIA y SIMCE';
+const menu = 'Resultados del colegio';
 test('Docente revisa SIMCE, abre DIA y filtra las preguntas', async ({ page, login }) => {
   await login('docente');
   await goTo(page, menu);
   await expect(page.getByRole('tab', { name: 'Importación' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Resultados por estudiante en el Libro' })).toHaveAttribute('href', '#/libro/resultados/dia');
+  await expect(page.getByRole('link', { name: 'De mis cursos, por estudiante' })).toHaveAttribute('href', '#/libro/resultados');
   await expect(page.getByText('12,5 %', { exact: true })).toBeVisible();
   const meta = page.getByRole('slider');
   await meta.press('ArrowRight');
@@ -29,15 +29,13 @@ test('Docente revisa SIMCE, abre DIA y filtra las preguntas', async ({ page, log
   await expect(page.getByRole('button', { name: 'Ver detalle' })).toHaveCount(1);
 });
 
-test('UTP consulta importación, mapa, prioridades ponderadas y Excel', async ({ page, login }) => {
+test('UTP consulta mapa, prioridades ponderadas y Excel', async ({ page, login }) => {
   await login('utp');
   await goTo(page, menu);
-  await page.getByRole('tab', { name: 'Importación' }).click();
-  await expect(page.getByText(/falta un dato/)).toBeVisible();
-  await expect(page.getByRole('cell', { name: '80' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Prioridades' }).click();
   await page.getByRole('tab', { name: 'Mapa' }).click();
   await expect(page.getByText('OA críticos · 2 de 3')).toBeVisible();
-  await page.getByRole('tab', { name: 'Prioridades' }).click();
+  await page.getByRole('tab', { name: 'Lista' }).click();
   await expect(page.locator('.mt-rs-prioridad strong')).toHaveText(['35 %', '45 %']);
   await page.getByLabel('Umbral de logro').selectOption('');
   await expect(page.locator('.mt-rs-prioridad strong')).toHaveText(['35 %', '45 %', '72 %']);
@@ -48,13 +46,18 @@ test('UTP consulta importación, mapa, prioridades ponderadas y Excel', async ({
   expect((await download).suggestedFilename()).toBe('prioridades-dia.xlsx');
   await page.getByRole('button', { name: 'Planificar este OA' }).click();
   await expect(page).toHaveURL(/#\/planificador\/upl_/);
+  // El informe de importación está con el resto de la gestión del banco.
+  await goTo(page, 'Aportes y reubicaciones');
+  await page.getByRole('tab', { name: 'Importación' }).click();
+  await expect(page.getByText(/falta un dato/)).toBeVisible();
+  await expect(page.getByRole('cell', { name: '80' })).toBeVisible();
 });
 
-test('Las seis pestañas y el detalle caben en 390 px', async ({ page, login }) => {
+test('Las pestañas y el detalle caben en 390 px', async ({ page, login }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await login('utp');
   await goTo(page, menu);
-  for (const name of ['Panorama', 'SIMCE', 'Prioridades', 'Mapa', 'Importación', 'DIA']) {
+  for (const name of ['Panorama', 'SIMCE', 'Prioridades', 'Mapa', 'DIA']) {
     await page.getByRole('tab', { name, exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(390);
   }

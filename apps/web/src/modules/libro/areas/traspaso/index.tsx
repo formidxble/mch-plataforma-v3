@@ -1,14 +1,14 @@
 /**
- * Ficha de traspaso: `/libro/traspaso` (cursos), `/mis`, `/personas`, `/nuevos`, `/plazo`, `/curso/<id>/<año>`,
+ * Ficha de traspaso: `/libro/traspaso` (cursos), `/mis`, `/personas`, `/nuevos`, `/curso/<id>/<año>`,
  * `/nuevo/<id>/<año>` e `/imprimir/<id|todos>/<ficha>`.
  */
 import { useMemo, useState } from 'react';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { estudiantesDe, fichaTraspaso, filasCurso } from '../../../../lib/libroTraspaso';
+import { can } from '../../../../lib/nav';
 import { str, useApp } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
 import { Empty, Page, Status } from '../../ui';
-import { ConfigTraspaso } from './ConfigTraspaso';
 import { Cursos, Personas } from './Cursos';
 import { useDetalle, useFichas, type Fichas } from './datos';
 import { Ficha } from './Ficha';
@@ -68,7 +68,6 @@ function Vista({ t, vista, id, extra, anios, setAnio }: { t: Fichas; vista: stri
     { id: 'mis', label: `Mis secciones${t.mias.some((x) => x.estado !== 'lista') ? ` (${t.mias.filter((x) => x.estado !== 'lista').length})` : ''}` },
     ...(t.utp ? [{ id: 'personas', label: 'Personas' }] : []),
     ...(verNuevos ? [{ id: 'nuevos', label: `Curso nuevo ${t.year + 1}` }] : []),
-    ...(t.utp ? [{ id: 'plazo', label: 'Plazo y guías' }] : []),
   ];
   const actual = tabs.some((x) => x.id === vista) ? vista : '';
   return (
@@ -90,6 +89,11 @@ function Vista({ t, vista, id, extra, anios, setAnio }: { t: Fichas; vista: stri
             {x.label}
           </button>
         ))}
+        {can(user, 'libro.edit_fichas') ? (
+          <span className="ent-conf">
+            <a href="#/libro/configuracion/traspaso">Editar plazo y guías</a>
+          </span>
+        ) : null}
       </div>
       {actual === '' ? (
         <>
@@ -101,7 +105,6 @@ function Vista({ t, vista, id, extra, anios, setAnio }: { t: Fichas; vista: stri
       {actual === 'mis' ? t.mias.length || !t.loading ? <MisSecciones key={t.mias.length ? 'm' : 'v'} t={t} det={det} /> : <p className="muted">Cargando…</p> : null}
       {actual === 'personas' ? <Personas t={t} /> : null}
       {actual === 'nuevos' ? <Nuevos t={t} det={det} /> : null}
-      {actual === 'plazo' ? <ConfigTraspaso /> : null}
     </Page>
   );
 }

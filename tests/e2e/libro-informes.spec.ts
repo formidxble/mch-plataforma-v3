@@ -63,15 +63,16 @@ test('Las presentaciones se recorren con el teclado', async ({ page, login, back
   await expect(p).toBeHidden();
 });
 
-test('Mis acciones: lo que falta, lo registrado, y abrir, editar e imprimir', async ({ page, login, backend }) => {
+test('Inicio y «Lo que registré»: lo que falta, lo registrado, y abrir, editar e imprimir', async ({ page, login, backend }) => {
   sembrar(backend);
   await login('docente');
-  await page.goto('/#/libro/mis-acciones');
-  await expect(page.getByRole('region', { name: 'Acuerdos a mi cargo' })).toContainText('Enviar guía de lectura');
+  // Lo pendiente está en el inicio; lo ya hecho, en «Lo que registré».
+  await page.goto('/#/libro');
+  await expect(page.locator('.lib-pend').first()).toContainText('Enviar guía de lectura');
   await expect(page.getByRole('region', { name: 'Firmas' })).toContainText('Compromiso de prueba: por firmar');
   await expect(page.getByText('Participa con entusiasmo')).toHaveCount(0);
-  await page.getByRole('button', { name: /^Registré/ }).click();
-  await expect(page.getByRole('region', { name: 'Acuerdos a mi cargo' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Ver todo lo que he registrado' }).click();
+  await expect(page.getByRole('region', { name: 'Firmas' })).toHaveCount(0);
   const item = page.getByRole('listitem').filter({ hasText: 'Participa con entusiasmo' }).first();
   await expect(item).toContainText('Ficticia Uno Ana');
   await expect(page.getByText('Texto sensible de prueba')).toHaveCount(0);
@@ -87,18 +88,16 @@ test('Mis acciones: lo que falta, lo registrado, y abrir, editar e imprimir', as
   await item.getByRole('button', { name: 'Imprimir' }).click();
   await expect(page.locator('.print-doc')).toContainText('Participa con entusiasmo');
   await cabe(page);
-  await page.getByRole('button', { name: 'Volver' }).click();
+  await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await page.getByRole('button', { name: 'Imprimir mi historial' }).click();
   await expect(page.locator('.print-doc')).toContainText('Historial del funcionario');
   await expect(page.locator('.print-doc')).toContainText('Daniela Prueba');
 });
 
-test('Sin permiso de informes, la pantalla lo dice y ofrece Mis acciones; enfermería la usa sin errores', async ({ page, login, backend }) => {
+test('Sin permiso de informes, la pantalla lo dice y ofrece «Lo que registré»; enfermería la usa sin errores', async ({ page, login, backend }) => {
   sembrar(backend);
   await login('enf');
   await page.goto('/#/libro/mis-acciones');
-  await expect(page.getByText('No tiene nada pendiente en el Libro.')).toBeVisible();
-  await page.getByRole('button', { name: /^Registré/ }).click();
   await expect(page.getByText('Aún no ha registrado nada en este año.')).toBeVisible();
   await expect(page.locator('.print-doc, [role=alert]')).toHaveCount(0);
   await page.goto('/#/libro/informes');

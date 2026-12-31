@@ -31,7 +31,7 @@ export function PasoCurso({ diags }: { diags: Diags }) {
         <Editor toYear={toYear} />
       ) : (
         <p className="m-muted">
-          {closed && info.activeYear !== toYear ? `Recargue la plataforma en ${toYear} para hacer el paso de curso.` : plan.started ? `Complete primero el cierre de ${plan.year}.` : `Se habilita después de cerrar el año ${toYear}: cada estudiante pasa al curso siguiente, repite, egresa o se retira. Desde ya puede marcar a quienes repiten en Libro de Clases → Consejo de promoción.`}
+          {closed && info.activeYear !== toYear ? `Recargue la plataforma en ${toYear} para hacer el paso de curso.` : plan.started ? `Complete primero el cierre de ${plan.year}.` : `Se habilita después de cerrar el año ${toYear}: cada estudiante pasa al curso siguiente, repite, egresa o se retira. Desde ya puede marcar a quienes repiten en Libro de Clases → Reuniones → Resumen de curso.`}
         </p>
       )}
     </>

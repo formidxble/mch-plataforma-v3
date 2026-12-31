@@ -21,7 +21,8 @@ export function ElegirCursos({ courses, alcance, ciclo, curso, onCiclo, onCurso 
 }
 
 /** ¿El perfil tiene en su menú el área de esta ruta? Así no se ofrecen enlaces que no podría abrir. */
-export function puedeAbrir(u: SessionUser, ruta: string): boolean {
+export function puedeAbrir(u: SessionUser, direccion: string): boolean {
+  const ruta = direccion.split('?')[0]!;
   if (ruta.startsWith('/estudiantes/') || ruta.startsWith('/cursos/')) return true;
   return navFor(u).some((i) => i.path !== '/libro' && (ruta === i.path || ruta.startsWith(`${i.path}/`)));
 }

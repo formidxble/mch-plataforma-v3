@@ -73,7 +73,7 @@ test.describe('casos de convivencia', () => {
       await page.getByRole('button', { name: 'Salir' }).click();
       await login(quien);
       await page.goto('/#/libro');
-      await expect(page.getByRole('heading', { name: /^Hola/ })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Seguimiento del Libro' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Casos de convivencia' })).toHaveCount(0);
       await page.goto('/#/libro/casos/cas_2027_0001');
       await expect(page.getByText('Este caso no existe o usted no tiene acceso.')).toBeVisible();
@@ -100,6 +100,8 @@ test.describe('casos de convivencia', () => {
     await dlg.getByRole('button', { name: /Ficticia Uno/ }).click();
     await dlg.getByLabel('Detalle').fill('Detalle inventado');
     await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await page.goto('/#/estudiantes/stu_1?ver=registros');
     await page.locator('.reg-linea > summary').first().click();
     await expect(page.getByText('Grave · Falta dos')).toBeVisible();
   });

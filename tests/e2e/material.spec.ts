@@ -8,31 +8,27 @@ test.describe('clases y material: paridad', () => {
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a > span:not(.nav-badge)').allTextContents();
     expect(labels).toEqual([
-      'Mi planificación',
-      'Cronograma anual',
-      'Historial de planificaciones',
+      'Planificación',
       'Calendario Evaluaciones',
       'Enviar material a copiar',
       'Banco docente',
       'Estándares SIMCE',
       'Trayectorias SIMCE',
-      'Resultados DIA y SIMCE',
-      'Cobertura OA y privacidad',
+      'Resultados del colegio',
+      'Cobertura OA',
       'Revisión docente',
-      'Reubicaciones',
+      'Aportes y reubicaciones',
     ]);
     const badge = (label: string) => nav.getByRole('link', { name: label, exact: true }).locator('.nav-badge');
     await expect(badge('Banco docente')).toHaveText('2');
-    await expect(badge('Resultados DIA y SIMCE')).toHaveCount(0);
-    await expect(nav.getByText('2 recursos · 0 PII')).toBeAttached();
+    await expect(badge('Resultados del colegio')).toHaveCount(0);
   });
 
   test('el docente no ve Reubicar ni las secciones de gestión UTP', async ({ page, login }) => {
     await login('docente');
     await goTo(page, '1° Ciclo');
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
-    await expect(nav.getByRole('link', { name: 'Reubicaciones', exact: true })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Revisión docente', exact: true })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Aportes y reubicaciones', exact: true })).toHaveCount(0);
     await page.getByLabel('Elegir curso').selectOption('1b');
     await page.getByLabel('Elegir asignatura').selectOption('matematica');
     await page.getByRole('group', { name: 'Unidades' }).getByRole('button', { name: /^Todas/ }).click();
@@ -57,11 +53,13 @@ test.describe('clases y material: paridad', () => {
     await unidades.getByRole('button', { name: /^Unidad 2/ }).click();
     await expect(guia).toBeVisible();
     const autor = page.getByLabel('Autor del material');
+    await page.getByRole('button', { name: /^Filtros/ }).click();
     await autor.selectOption('usr_utp');
     await expect(guia).toBeVisible();
     await autor.selectOption('');
+    await page.getByRole('button', { name: /^Filtros/ }).click();
     await expect(page.getByLabel('Elegir asignatura')).toHaveValue('matematica');
-    await page.getByRole('button', { name: 'Aportar a esta unidad' }).click();
+    await page.getByRole('button', { name: 'Aportar material' }).click();
     const aporte = page.getByRole('dialog', { name: 'Aportar material' });
     await expect(aporte.getByLabel('Unidad', { exact: true })).toHaveValue('2');
     await aporte.getByRole('button', { name: 'Cerrar' }).click();
@@ -98,8 +96,8 @@ test.describe('clases y material: paridad', () => {
     expect(moved).toMatchObject({ unidad: '1', curso: '1b', asignatura: 'matematica' });
     expect((moved.relocation_log as { action: string; by: string; reason: string }[])[0]).toMatchObject({ action: 'reubicar', by: 'usr_utp', reason: 'El encabezado corresponde a la unidad 1', reported_by: 'Docente de 1° Básico' });
 
-    await goTo(page, 'Reubicaciones');
-    await expect(page.getByRole('heading', { name: 'Reubicaciones y Correcciones Curriculares (1)' })).toBeVisible();
+    await goTo(page, 'Aportes y reubicaciones');
+    await expect(page.getByRole('tab', { name: 'Correcciones (1)', selected: true })).toBeVisible();
     const fila = page.getByRole('row', { name: /Guía de fracciones/ });
     await expect(fila.getByText('El encabezado corresponde a la unidad 1')).toBeVisible();
     await expect(fila.getByText('Reportado por: Docente de 1° Básico')).toBeVisible();
@@ -111,7 +109,7 @@ test.describe('clases y material: paridad', () => {
   test('vista previa con OA vinculados y Mi planificación con su ficha', async ({ page, login }) => {
     await login('docente');
     await goTo(page, 'Mi planificación');
-    await expect(page.getByRole('heading', { name: 'Mi Planificación de Clase' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Mi planificación de clase' })).toBeVisible();
     await expect(page.getByText('Tu bandeja de planificación está vacía')).toBeVisible();
     await page.getByRole('button', { name: 'Explorar Banco Docente' }).click();
     await expect(page.getByRole('heading', { name: /·/ })).toBeVisible();
@@ -139,8 +137,8 @@ test.describe('clases y material: paridad', () => {
     await goTo(page, 'Profesores');
     // Sin material de formación docente en los datos de prueba: estado vacío del tablero.
     await expect(page.getByRole('heading', { name: 'Banco docente', level: 1 })).toBeVisible();
-    await goTo(page, 'Resultados DIA y SIMCE');
-    await expect(page.getByRole('heading', { name: /Resultados DIA/ })).toBeVisible();
+    await goTo(page, 'Resultados del colegio');
+    await expect(page.getByRole('heading', { name: 'Resultados del colegio' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Panorama' })).toHaveAttribute('aria-selected', 'true');
     await goTo(page, 'Buscador global');
     await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');

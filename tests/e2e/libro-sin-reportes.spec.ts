@@ -12,8 +12,8 @@ test('UTP ve quién no tiene registros ni entrevistas y compara los cursos', asy
   await expect(page.getByRole('link', { name: 'Ficticio Dos Bruno' })).toBeVisible();
   await page.getByRole('tab', { name: 'Sin entrevista' }).click();
   await expect(page.getByTestId('sin-total')).toContainText('2 de 3 estudiantes no tienen entrevistas');
-  await page.getByRole('tab', { name: 'Resumen por curso' }).click();
-  await expect(page.getByRole('table', { name: 'Resumen por curso' }).getByRole('row', { name: /2° Básico A/ })).toContainText('1');
+  await page.getByRole('tab', { name: 'Registros por curso' }).click();
+  await expect(page.getByRole('table', { name: 'Registros por curso' }).getByRole('row', { name: /2° Básico A/ })).toContainText('1');
   await expect(page.getByText('Contenido reservado')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar Excel' }).click()]);

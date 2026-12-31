@@ -11,6 +11,9 @@ import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, esTramit
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
 import { ownFields } from '../../lib/horarios';
 import { can } from '../../lib/nav';
+import { aplicaDecreto } from '../../lib/libroConsejo';
+import { esPrebasica } from '../../lib/libroPlanillas';
+import { areaParaCrear } from '../../lib/libroReuniones';
 import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
@@ -20,17 +23,20 @@ import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
 import { EventForm } from './EventForm';
 import { Historial } from './Historial';
 import { Alertas, Inicio } from './Inicio';
-import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts';
+import { AgreementsList, Evidencias, Notas, Timeline } from './parts';
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { RegistroLinea } from './RegistroLinea';
 import { LibroProvider, useLibro } from './RegistroModal';
-import { Registrar } from './Registrar';
 import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
 import './libro.css';
 
 const AvisoLibro = lazy(() => import('./areas/entrevistas/Aviso').then((m) => ({ default: m.AvisoLibro })));
 const AgendarEntrevista = lazy(() => import('./areas/entrevistas/Cita').then((m) => ({ default: m.CitaModal })));
-const PorcentajeAsistencia = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
+const AsistenciaCurso = lazy(() => import('./areas/asistencia/PestanaCurso'));
+const AsistenciaEstudiante = lazy(() => import('./areas/asistencia/PestanaEstudiante'));
+const Autorizados = lazy(() => import('./areas/retiros').then((m) => ({ default: m.Autorizados })));
+const InformeEstudiante = lazy(() => import('./areas/informe-hogar/PestanaCurso').then((m) => ({ default: m.PestanaEstudiante })));
+const Tramites = lazy(() => import('./areas/Tramites'));
 const Acuerdos = lazy(() => import('./areas/entrevistas/Acuerdos'));
 const Planes = lazy(() => import('./areas/pie/PlanesEstudiante'));
 const Documentos = lazy(() => import('./areas/pie/Documentos'));
@@ -57,12 +63,18 @@ export default function Libro({ path }: { path: string }) {
   );
 }
 
+/** Quien solo registra atenciones no tiene seguimiento: su inicio es Enfermería. */
+function AEnfermeria() {
+  useEffect(() => window.location.replace('#/libro/enfermeria'), []);
+  return null;
+}
+
 function Vista({ path }: { path: string }) {
+  const { user } = useApp();
   const course = match('/cursos/:id', path);
   const student = match('/estudiantes/:id', path);
-  if (path === '/libro') return <Inicio />;
+  if (path === '/libro') return user.role !== 'admin' && user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas') ? <AEnfermeria /> : <Inicio />;
   if (path === '/libro/panel') return <Alertas />;
-  if (path === '/registro' || path.startsWith('/registro/')) return <Registrar path={path} />;
   if (course) return <Curso id={course.id!} />;
   if (student) return <Estudiante id={student.id!} />;
   if (path === '/estudiantes') return <Estudiantes />;
@@ -254,10 +266,10 @@ function Curso({ id }: { id: string }) {
     ...(tables.includes('attendance') && fichas ? [{ id: 'asistencia', label: 'Asistencia' }] : []),
     ...(tables.includes('course_events') ? [{ id: 'paneo', label: 'Paneo y reuniones' }] : []),
     ...(tables.includes('agreements') ? [{ id: 'acuerdos', label: 'Acuerdos' }] : []),
-    ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos y DIA' }] : []),
-    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear)).map(({ id: t, label }) => ({ id: t, label })),
+    ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos' }] : []),
+    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear, course)).map(({ id: t, label }) => ({ id: t, label })),
   ];
-  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user, info.activeYear))?.Component;
+  const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user, info.activeYear, course))?.Component;
 
   const empezar = (m: 'A' | 'T') => {
     setTab('resumen');
@@ -304,7 +316,7 @@ function Curso({ id }: { id: string }) {
           grupos={[
             ['Seguimiento', ['paneo', 'entrevistas', 'planes', 'riesgos']],
             ['Trabajo de sala', ['notas', 'plano', 'traspaso']],
-            ['Documentos', ['documentos', 'resultados']],
+            ['Documentos', ['informe-hogar', 'documentos', 'resultados']],
           ]}
           value={tab}
           onChange={setTab}
@@ -385,7 +397,11 @@ function Curso({ id }: { id: string }) {
           </section>
         </div>
       ) : null}
-      {tab === 'asistencia' ? <Asistencia courseId={id} students={students} attendance={libro.data.attendance ?? []} /> : null}
+      {tab === 'asistencia' ? (
+        <Suspense fallback={<p className="muted">Cargando…</p>}>
+          <AsistenciaCurso courseId={id} />
+        </Suspense>
+      ) : null}
       {Extra && course ? (
         <Suspense fallback={<p className="muted">Cargando…</p>}>
           <Extra course={course} students={students} />
@@ -396,10 +412,25 @@ function Curso({ id }: { id: string }) {
           {can(user, 'libro.course_events') ? (
             adding ? (
               <Card title="Nuevo registro de curso" actions={<button className="ghost" onClick={() => setAdding(false)}>Cerrar</button>}>
-                <EventForm scope="course" courseId={id} students={students} staff={core.data.users ?? []} onSaved={() => setAdding(false)} />
+                <EventForm scope="course" courseId={id} students={students} staff={core.data.users ?? []} sin={CON_PANTALLA} onSaved={() => setAdding(false)} />
               </Card>
             ) : (
-              <button onClick={() => setAdding(true)}>Nuevo registro de curso</button>
+              <div className="row wrap">
+                <button onClick={() => setAdding(true)}>Nuevo registro de curso</button>
+                {areaParaCrear(user, 'reunion_lineal') ? (
+                  <a className="lib-btn" href={`#/libro/reuniones?curso=${encodeURIComponent(id)}`}>
+                    Programar reunión
+                  </a>
+                ) : null}
+                {fichas && areaParaCrear(user, 'consejo_evaluacion') && aplicaDecreto(course) ? (
+                  <a className="lib-btn" href={`#/libro/consejo?curso=${encodeURIComponent(id)}`}>
+                    Iniciar consejo
+                  </a>
+                ) : null}
+                <a className="lib-btn" href={`#/libro/traspaso/curso/${encodeURIComponent(id)}/${info.activeYear}`}>
+                  Ir al traspaso
+                </a>
+              </div>
             )
           ) : null}
           <Timeline scope="course" events={courseEvents} users={users} />
@@ -410,6 +441,9 @@ function Curso({ id }: { id: string }) {
     </Page>
   );
 }
+
+/** El consejo y el cierre del traspaso se escriben en su propia pantalla. */
+const CON_PANTALLA = ['consejo_evaluacion', 'cierre_traspaso'];
 
 const PAGINA = 120;
 const SITUACION: Record<string, string> = { retirado: 'Retirado', egresado: 'Egresado' };
@@ -479,18 +513,21 @@ function Estudiantes() {
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
+/** Pestañas que se unieron a otra: los enlaces guardados siguen abriendo. */
+const ANTIGUAS: Record<string, string> = { entrevistas: 'registros', tramites: 'documentos' };
+
 function Estudiante({ id }: { id: string }) {
   const { user, info, queue } = useApp();
   const tables = visibleTables(user);
   const [ver, setTab] = useParametro('ver', 'resumen');
-  const tab = ['resumen', 'registros', 'apoyos', 'documentos', 'asistencia', 'notas', 'ficha', 'historial', ...PESTANAS_ESTUDIANTE.map((p) => p.id)].includes(ver) ? ver : 'resumen';
+  const tab = ['resumen', 'registros', 'apoyos', 'documentos', 'asistencia', 'notas', 'ficha', 'historial', ...PESTANAS_ESTUDIANTE.map((p) => p.id)].includes(ver) ? ver : (ANTIGUAS[ver] ?? 'resumen');
   const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);
   const libro = useTables(baseTables, { enabled: baseTables.length > 0 });
   const gradesT = useTables(['grades'], { enabled: tab === 'notas' && tables.includes('grades') });
   const plansT = useTables(['plans'], { enabled: tab === 'apoyos' && tables.includes('plans') });
-  const [filtro, setFiltro] = useState<'todos' | TipoId>('todos');
+  const [filtro, setFiltro] = useState<'todos' | TipoId>(ver === 'entrevistas' ? 'entrevista' : 'todos');
   const [verAnulados, setVerAnulados] = useState(false);
   const [agendar, setAgendar] = useState(false);
   const s = useMemo(() => byId(studentsT.data.students ?? []).get(id), [studentsT.data.students, id]);
@@ -498,6 +535,7 @@ function Estudiante({ id }: { id: string }) {
   const coursesMap = useMemo(() => byId(core.data.courses ?? []), [core.data.courses]);
   const course = coursesMap.get(str(s?.course_id));
   const quick = !tables.includes('agreements');
+  const fichas = can(user, 'libro.view_fichas');
   const studentAgreements = useMemo(() => (libro.data.agreements ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [libro.data.agreements, id]);
   const studentGrades = useMemo(() => (gradesT.data.grades ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [gradesT.data.grades, id]);
   const studentPlans = useMemo(() => (plansT.data.plans ?? []).filter((r) => r.student_id === id || (r.scope_type === 'student' && r.scope_id === id)), [plansT.data.plans, id]);
@@ -510,7 +548,8 @@ function Estudiante({ id }: { id: string }) {
     [libro.data.student_events, id],
   );
   const vigentes = useMemo(() => eventos.filter((e) => !anulado(e)), [eventos]);
-  const tiposPresentes = useMemo(() => [...new Set(vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t))], [vigentes]);
+  // «Entrevistas» va siempre: ahí también se registran y se imprimen.
+  const tiposPresentes = useMemo(() => [...new Set([...(fichas ? (['entrevista'] as TipoId[]) : []), ...vigentes.map((e) => tipoDeEvento(e)).filter((t): t is TipoId => !!t)])], [vigentes, fichas]);
   const listaRegistros = useMemo(() => (verAnulados ? eventos : vigentes).filter((e) => filtro === 'todos' || tipoDeEvento(e) === filtro), [verAnulados, eventos, vigentes, filtro]);
   // Una sola pasada para conteo y tono (evita O(K×N) al renderizar resumen).
   const conteo = useMemo(() => {
@@ -534,11 +573,11 @@ function Estudiante({ id }: { id: string }) {
     { id: 'resumen', label: 'Resumen' },
     { id: 'registros', label: `Registros (${vigentes.length})` },
     ...(!quick ? [{ id: 'apoyos', label: 'Apoyos' }] : []),
-    { id: 'documentos', label: 'Documentos' },
+    { id: 'documentos', label: fichas ? 'Documentos y trámites' : 'Documentos' },
     ...(!quick
       ? [
           { id: 'asistencia', label: 'Asistencia' },
-          { id: 'notas', label: 'Notas' },
+          { id: 'notas', label: esPrebasica(course) ? 'Informe al hogar' : 'Notas' },
           { id: 'ficha', label: 'Ficha' },
         ]
       : []),
@@ -624,8 +663,8 @@ function Estudiante({ id }: { id: string }) {
         tabs={tabs}
         frecuentes={['resumen', 'registros', 'asistencia', 'notas']}
         grupos={[
-          ['Seguimiento', ['apoyos', 'entrevistas', 'reuniones', 'resultados']],
-          ['Datos y documentos', ['ficha', 'documentos', 'tramites', 'historial']],
+          ['Seguimiento', ['apoyos', 'reuniones', 'resultados']],
+          ['Datos y documentos', ['ficha', 'documentos', 'historial']],
         ]}
         value={tab}
         onChange={setTab}
@@ -690,6 +729,21 @@ function Estudiante({ id }: { id: string }) {
               <input type="checkbox" checked={verAnulados} onChange={(e) => setVerAnulados(e.target.checked)} /> Ver anulados
             </label>
           </div>
+          {filtro === 'entrevista' && fichas ? (
+            <div className="lib-filtros">
+              {can(user, 'libro.create_events') ? (
+                <a className="lib-btn" href={`#/libro/entrevistas/registrar/${encodeURIComponent(id)}`}>
+                  Registrar entrevista
+                </a>
+              ) : null}
+              <a className="lib-btn" href={`#/libro/entrevistas/historial/${encodeURIComponent(id)}`}>
+                Imprimir historial
+              </a>
+              <a className="lib-btn" href={`#/libro/entrevistas/ficha-en-blanco/${encodeURIComponent(id)}`}>
+                Ficha en blanco
+              </a>
+            </div>
+          ) : null}
           {listaRegistros.length === 0 ? <p className="lib-vacio">Sin registros.</p> : null}
           <div className="reg-lineas">
             {listaRegistros.map((e) => (
@@ -739,6 +793,7 @@ function Estudiante({ id }: { id: string }) {
       ) : null}
 
       {tab === 'documentos' ? (
+        <>
         <section className="lib-card">
           <div className="lib-docs-head">
             <FileText size={22} aria-hidden="true" className="muted" />
@@ -748,18 +803,39 @@ function Estudiante({ id }: { id: string }) {
             <Documentos studentId={id} courseId={str(s?.course_id)} evidences={libro.data.evidences ?? []} />
           </Suspense>
         </section>
-      ) : null}
-      {tab === 'asistencia' && s ? (
-        <>
-          <Suspense fallback={<p className="muted">Cargando…</p>}>
-            <PorcentajeAsistencia student={s} />
+        {fichas && s ? (
+          <Suspense fallback={null}>
+            <Tramites student={s} />
           </Suspense>
-          <Asistencia courseId={str(s.course_id)} students={[s]} attendance={libro.data.attendance ?? []} />
+        ) : null}
         </>
       ) : null}
-      {tab === 'notas' ? <Notas grades={studentGrades} /> : null}
+      {tab === 'asistencia' && s ? (
+        <Suspense fallback={<p className="muted">Cargando…</p>}>
+          <AsistenciaEstudiante student={s} />
+        </Suspense>
+      ) : null}
+      {tab === 'notas' && s && esPrebasica(course) ? (
+        <Suspense fallback={<p className="muted">Cargando…</p>}>
+          <InformeEstudiante student={s} />
+        </Suspense>
+      ) : tab === 'notas' ? (
+        <Notas grades={studentGrades} />
+      ) : null}
       {tab === 'historial' && s ? <Historial s={s} users={users} courses={coursesMap} /> : null}
-      {tab === 'ficha' && s ? <FichaMatricula s={s} courses={coursesMap} /> : null}
+      {tab === 'ficha' && s ? (
+        <>
+          <FichaMatricula s={s} courses={coursesMap} />
+          {fichas ? (
+            <section className="lib-card">
+              <h2 className="lib-h2">Autorizados a retirar</h2>
+              <Suspense fallback={<p className="muted">Cargando…</p>}>
+                <Autorizados student={s} />
+              </Suspense>
+            </section>
+          ) : null}
+        </>
+      ) : null}
       {Extra && s ? (
         <Suspense fallback={<p className="muted">Cargando…</p>}>
           <Extra student={s} />

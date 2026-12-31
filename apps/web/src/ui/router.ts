@@ -1,4 +1,15 @@
 import { useEffect, useState } from 'react';
+import { atajo } from '../lib/atajos';
+
+/** Se registra antes que cualquier otro oyente: los demás ya leen la dirección vigente. */
+function resolverAtajo(): void {
+  const nueva = atajo(window.location.hash.replace(/^#/, ''));
+  if (nueva) window.history.replaceState(window.history.state, '', `#${nueva}`);
+}
+if (typeof window !== 'undefined') {
+  resolverAtajo();
+  window.addEventListener('hashchange', resolverAtajo);
+}
 
 /** Rutas con `#/…` (GitHub Pages no reescribe rutas del servidor). */
 export function currentPath(): string {

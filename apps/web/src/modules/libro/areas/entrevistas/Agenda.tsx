@@ -3,14 +3,14 @@ import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { isOpen } from '../../../../lib/libroDiario';
-import { avisosDia, citadores, citasDe, ESTADO_CITA, estadoCita, fechaAnterior, opReabrirCita, plantillaPara, puedeReabrirCita, valoresCorreo } from '../../../../lib/libroEntrevistas';
+import { avisosDia, citadores, citasDe, ESTADO_CITA, estadoCita, fechaAnterior, opCitaEnPapel, opReabrirCita, plantillaPara, puedeReabrirCita, valoresCorreo } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
 import { MONTHS, monthGrid } from '../../../../lib/semana';
 import { displayName } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Badge } from '../../../../ui/kit';
-import { useRecordado } from '../../../../ui/recordar';
+import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { CerrarCitaModal, CitaModal, useCalendario } from './Cita';
 import { CorreoModal } from './Correo';
 import { EnlaceEstudiante, href, SelectCurso, type Datos } from './datos';
@@ -34,9 +34,14 @@ export function AccionesCita({ a, d }: { a: Rec; d: Datos }) {
             Registrar entrevista
           </a>
           {str(a.due_date) <= todayIso() ? (
-            <button className="ghost small" onClick={() => setAccion('no_asistio')}>
-              No asistió
-            </button>
+            <>
+              <button className="ghost small" title="Se hizo y la ficha firmada quedó en papel" onClick={() => void queue([opCitaEnPapel(a, user.id, Date.now())], { okText: 'Entrevista cerrada como realizada. La ficha queda en papel.' })}>
+                Realizada (ficha en papel)
+              </button>
+              <button className="ghost small" onClick={() => setAccion('no_asistio')}>
+                No asistió
+              </button>
+            </>
           ) : null}
           <button className="ghost small" onClick={() => setAccion('cambiar')}>
             Cambiar
@@ -92,6 +97,7 @@ export function CitaCard({ a, d, conFecha }: { a: Rec; d: Datos; conFecha?: bool
       <p className="muted small">
         {[str(a.with) ? `Con ${str(a.with)}` : '', citadores(a).map((id) => d.persona(id) || (id === a.responsible_id ? str(a.responsible_name) : '')).filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
       </p>
+      {o.en_papel === true ? <p className="small">La ficha quedó en papel.</p> : null}
       {o.motivo ? <p className="small">Motivo: {str(o.motivo)}</p> : null}
       {nueva ? <p className="small">Reagendada para el {longDate(str(nueva.due_date)).toLowerCase()}, {str(nueva.time)}.</p> : null}
       <AccionesCita a={a} d={d} />
@@ -99,12 +105,23 @@ export function CitaCard({ a, d, conFecha }: { a: Rec; d: Datos; conFecha?: bool
   );
 }
 
+type Vista = 'mes' | 'dia' | 'proximas';
+const VISTAS: { id: Vista; label: string }[] = [
+  { id: 'mes', label: 'Mes' },
+  { id: 'dia', label: 'Día' },
+  { id: 'proximas', label: 'Próximas' },
+];
+const DIAS_PROXIMAS = 30;
+
 export function Agenda({ d }: { d: Datos }) {
   const { user } = useApp();
   const cal = useCalendario();
   const hoy = todayIso();
   const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', hoy);
-  const [vista, setVista] = useRecordado<'mes' | 'dia'>('entrevistas/Agenda.vista', 'mes');
+  usePedido((p) => {
+    if (VISTAS.some((v) => v.id === p.get('vista'))) recordar('entrevistas/Agenda.vista', p.get('vista'));
+  });
+  const [vista, setVista] = useRecordado<Vista>('entrevistas/Agenda.vista', 'mes');
   const [quien, setQuien] = useRecordado('entrevistas/Agenda.quien', 'todas');
   const [curso, setCurso] = useRecordado('entrevistas/Agenda.curso', '');
   const [agendar, setAgendar] = useState(false);
@@ -112,6 +129,7 @@ export function Agenda({ d }: { d: Datos }) {
   const citas = citasDe(d.agreements, { userId: quien === 'todas' ? '' : quien, courseId: curso });
   const delDia = (x: string) => citas.filter((a) => a.due_date === x);
   const porCerrar = citas.filter((a) => estadoCita(a, hoy) === 'por_cerrar');
+  const proximas = citas.filter((a) => estadoCita(a, hoy) === 'agendada' && str(a.due_date) <= addDays(hoy, DIAS_PROXIMAS));
   const mover = (n: number) => {
     if (vista === 'dia') return setDia(addDays(dia, n));
     const [y, m] = mes.split('-').map(Number);
@@ -125,6 +143,9 @@ export function Agenda({ d }: { d: Datos }) {
   return (
     <>
       <div className="ent-barra-sup">
+        {vista === 'proximas' ? (
+          <h2 className="ent-titulo">Próximos {DIAS_PROXIMAS} días</h2>
+        ) : (
         <div className="row">
           <button className="ghost step" aria-label={vista === 'mes' ? 'Mes anterior' : 'Día anterior'} onClick={() => mover(-1)}>
             <ChevronLeft size={16} aria-hidden="true" />
@@ -139,10 +160,11 @@ export function Agenda({ d }: { d: Datos }) {
             </button>
           ) : null}
         </div>
+        )}
         <div className="lib-seg" role="group" aria-label="Vista">
-          {(['mes', 'dia'] as const).map((v) => (
-            <button key={v} aria-pressed={vista === v} className={vista === v ? 'on' : ''} onClick={() => setVista(v)}>
-              {v === 'mes' ? 'Mes' : 'Día'}
+          {VISTAS.map((v) => (
+            <button key={v.id} aria-pressed={vista === v.id} className={vista === v.id ? 'on' : ''} onClick={() => setVista(v.id)}>
+              {v.label}
             </button>
           ))}
         </div>
@@ -197,6 +219,19 @@ export function Agenda({ d }: { d: Datos }) {
             })}
           </div>
         ) : null}
+        {vista === 'proximas' ? (
+          <section className="lib-card" aria-label="Próximas entrevistas">
+            {proximas.length ? (
+              <ul className="ent-lista">
+                {proximas.map((a) => (
+                  <CitaCard key={a.id} a={a} d={d} conFecha />
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">No hay entrevistas agendadas.</p>
+            )}
+          </section>
+        ) : (
         <section className="lib-card" aria-label="Entrevistas del día">
           {vista === 'mes' ? <h2 className="lib-h2">{longDate(dia)}</h2> : null}
           {avisosDia(dia, cal).map((a, i) => (
@@ -215,11 +250,12 @@ export function Agenda({ d }: { d: Datos }) {
             <p className="muted">Sin entrevistas este día.</p>
           )}
         </section>
+        )}
       </div>
       {porCerrar.length ? (
         <section className="lib-card ent-sep">
           <h2 className="lib-h2">Pasadas sin cerrar ({porCerrar.length})</h2>
-          <p className="muted small">Registre la entrevista o indique que no asistió.</p>
+          <p className="muted small">Registre la entrevista, ciérrela si la ficha quedó en papel o indique que no asistió.</p>
           <ul className="ent-lista">
             {porCerrar.map((a) => (
               <CitaCard key={a.id} a={a} d={d} conFecha />
@@ -229,7 +265,7 @@ export function Agenda({ d }: { d: Datos }) {
       ) : null}
       {can(user, 'core.gestion_edit') ? (
         <p className="muted small ent-sep">
-          Los feriados y los cursos sin clases se editan en Actividades: <a href="#/calendario">Calendario</a> y <a href="#/sin-clases">Cursos sin clases</a>.
+          Los feriados se editan en el <a href="#/calendario">Calendario</a> de Actividades{can(user, 'core.dotacion') ? <> y los <a href="#/sin-clases">cursos sin clases</a>, en Mantenimiento</> : null}.
         </p>
       ) : null}
       {agendar ? <CitaModal fecha={dia >= hoy ? dia : hoy} onClose={() => setAgendar(false)} /> : null}
