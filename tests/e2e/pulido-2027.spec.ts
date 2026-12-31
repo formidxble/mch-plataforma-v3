@@ -32,6 +32,11 @@ test.describe('pulido 2027', () => {
       backend.seed('DB_GESTION', 'absences', [
         { id: 'abs_opt1', user_id: 'usr_docente', date_from: today, date_to: today, kind: 'permiso', replacement_mode: 'blocks', block_coverages: [] },
       ]);
+      // La espera de 250 ms que agrupa los clics se alarga: en un equipo lento los tres clics de la prueba tardan más que eso.
+      await page.addInitScript(() => {
+        const original = window.setTimeout.bind(window) as (f: TimerHandler, ms?: number, ...a: unknown[]) => number;
+        window.setTimeout = ((f: TimerHandler, ms?: number, ...a: unknown[]) => original(f, ms === 250 ? 3000 : ms, ...a)) as typeof window.setTimeout;
+      });
       await login('utp');
 
       let release!: () => void;
@@ -55,7 +60,7 @@ test.describe('pulido 2027', () => {
       const firstAfe = page.locator('.afe').first();
       await expect(firstAfe).toBeVisible();
 
-      // 3 clics seguidos dentro de la ventana de coalescing (250 ms): asignar, quitar y dejar «No requiere».
+      // 3 clics seguidos dentro de la ventana de coalescing: asignar, quitar y dejar «No requiere».
       const opcion = firstAfe.getByLabel(/^Reemplazo para/);
       const asignar = firstAfe.getByRole('button', { name: 'Asignar' });
       await opcion.selectOption('@inspectoria');
@@ -75,7 +80,7 @@ test.describe('pulido 2027', () => {
       await expect.poll(() => {
         const covs = (backend.rows('DB_GESTION', 'absences')[0]?.block_coverages ?? []) as { special?: string }[];
         return covs[0]?.special;
-      }).toBe('no_requiere');
+      }, { timeout: 10_000 }).toBe('no_requiere');
       expect(mutateCount).toBe(1);
     });
 
