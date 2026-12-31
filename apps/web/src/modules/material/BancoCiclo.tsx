@@ -5,6 +5,7 @@
  */
 import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { recordar, useRecordado } from '../../ui/recordar';
 import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, ORDENES, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type OrdenMaterial, type Selection } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
 import { saveCurriculoTarget } from '../../lib/estandares';
@@ -14,7 +15,7 @@ import { AportarMaterial } from './AportarMaterial';
 import { personName, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { MtHead, useBanco, useCopy, type BancoData } from './bancoComun';
+import { MtHead, MtPills, useBanco, VistasBanco, useCopy, type BancoData } from './bancoComun';
 import { MaterialCard } from './MaterialCard';
 import { ReubicarModal } from './ReubicarModal';
 import { VistaPrevia } from './VistaPrevia';
@@ -36,7 +37,8 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const { user } = useApp();
   const data = useBanco();
   const { pub, labels, cat, index } = data;
-  const [autor, setAutor] = useState('');
+  const clave = `material/Banco.${cicloRuta}`;
+  const [autor, setAutor] = useRecordado(`${clave}.autor`, '');
   const personal = useTables(['users']);
   const autores = useMemo(() => {
     const ids = new Set(pub.map((m) => m.author_id));
@@ -45,18 +47,23 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const [aportando, setAportando] = useState(false);
   const curator = can(user, 'material.relocate');
   const copy = useCopy();
-  const [init] = useState(() => {
+  // Lo pedido desde otra página manda sobre lo recordado de la última visita.
+  useState(() => {
     const p = pending;
     pending = null;
-    return p;
+    if (!p) return;
+    if (p.curso) recordar(`${clave}.sel`, { ciclo: cicloRuta, curso: p.curso, asig: p.asig ?? '', unidad: p.unidad ?? '' });
+    recordar(`${clave}.f`, { ...EMPTY_BOARD_FILTERS, oa: p.oa ?? '' });
+    recordar(`${clave}.shown`, PAGE);
+    recordar(`${clave}.autor`, '');
   });
-  const [sel, setSel] = useState<Selection>(() => (init?.curso ? { ciclo: cicloRuta, curso: init.curso, asig: init.asig ?? '', unidad: init.unidad ?? '' } : { ciclo: cicloRuta, curso: '', asig: '', unidad: '' }));
-  const [f, setF] = useState<BoardFilters>(() => ({ ...EMPTY_BOARD_FILTERS, oa: init?.oa ?? '' }));
+  const [sel, setSel] = useRecordado<Selection>(`${clave}.sel`, { ciclo: cicloRuta, curso: '', asig: '', unidad: '' });
+  const [f, setF] = useRecordado<BoardFilters>(`${clave}.f`, { ...EMPTY_BOARD_FILTERS });
   const [visual, setVisual] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useRecordado(`${clave}.filtros`, false);
   const [oaOpen, setOaOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useRecordado(`${clave}.shown`, PAGE);
   const [preview, setPreview] = useState<{ m: Rec; versions: Rec[] } | null>(null);
   const [relocating, setRelocating] = useState<Rec | null>(null);
   const q = useDeferredValue(f.q);
@@ -90,7 +97,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   }, [subjectMats]);
   const inUnit = useMemo(() => (sel.unidad ? subjectMats.filter((m) => unitKey(m) === sel.unidad) : subjectMats), [subjectMats, sel.unidad]);
   const visible = useMemo(() => filterBoard(inUnit, { ...f, q }, data.versions, data.text), [inUnit, f, q, data]);
-  const [orden, setOrden] = useState<OrdenMaterial>('recientes');
+  const [orden, setOrden] = useRecordado<OrdenMaterial>('material/Banco.orden', 'recientes');
   const groups = useMemo(() => ordenarGrupos(groupForDisplay(visible, data.versions, data.byId, f.agrupar), orden), [visible, data, f.agrupar, orden]);
   const tipos = useMemo(() => [...new Set(inUnit.map(tipoOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
   const origenes = useMemo(() => [...new Set(inUnit.map(origenOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
@@ -126,7 +133,14 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const resetFilters = () => setF((x) => ({ ...EMPTY_BOARD_FILTERS, q: x.q }));
   const pickCiclo = (c: string) => {
     if (c === cicloRuta) setSel(defaultsForCiclo(pub, c, labels));
-    else navigate(cicloPath(c));
+    else {
+      // Quitar el ciclo amplía el banco sin perder el curso, la unidad ni lo buscado.
+      if (!c) {
+        recordar('material/Banco..sel', { ...sel, ciclo: '' });
+        recordar('material/Banco..f', f);
+      }
+      return navigate(cicloPath(c));
+    }
     setF({ ...EMPTY_BOARD_FILTERS });
     setShown(PAGE);
   };
@@ -179,21 +193,12 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
           ) : null
         }
       />
+      <VistasBanco actual="unidad" onBuscar={() => f.q && recordar('material/Buscador.f', { ...EMPTY_BOARD_FILTERS, q: f.q })} />
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
 
       <div className="mt-selector">
+        <MtPills label="Ciclo" value={ciclo} onChange={pickCiclo} options={[{ value: '', label: `Todos los ciclos (${fmt(pub.length)})` }, ...CICLOS.map((c) => ({ value: c.id as string, label: `${c.id} (${fmt(counts.get(c.id) ?? 0)})` }))]} />
         <div className="mt-selector-row">
-          <label className="mt-cfield">
-            <span className="mt-clabel">Ciclo</span>
-            <select className="w-ciclo" aria-label="Filtrar por ciclo" value={ciclo} onChange={(e) => pickCiclo(e.target.value)}>
-              <option value="">Todos ({fmt(pub.length)})</option>
-              {CICLOS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.id} ({fmt(counts.get(c.id) ?? 0)})
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="mt-cfield">
             <span className="mt-clabel">Curso</span>
             <select className="w-curso" aria-label="Elegir curso" value={sel.curso} onChange={(e) => pickCurso(e.target.value)}>
@@ -228,22 +233,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
         {visual ? (
           <div className="mt-visual">
             <div>
-              <div className="mt-step">1. Ciclo</div>
-              <div className="mt-pills">
-                <button className={`mt-cycle ${!ciclo ? 'active' : ''}`} onClick={() => pickCiclo('')} aria-pressed={!ciclo}>
-                  <span>Todos</span>
-                  <span className="tabular dim">{fmt(pub.length)}</span>
-                </button>
-                {CICLOS.map((c) => (
-                  <button key={c.id} className={`mt-cycle ${ciclo === c.id ? 'active' : ''}`} onClick={() => pickCiclo(c.id)} aria-pressed={ciclo === c.id}>
-                    <span>{c.id}</span>
-                    <span className="tabular dim">{fmt(counts.get(c.id) ?? 0)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <div className="mt-step">2. Curso o Electivo</div>
+              <div className="mt-step">1. Curso o Electivo</div>
               <div className="mt-pills">
                 {courses.map((c) => (
                   <button key={c.key} className={`mt-course ${sel.curso === c.key ? 'active' : ''}`} onClick={() => pickCurso(c.key)} aria-pressed={sel.curso === c.key}>
@@ -255,7 +245,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
             </div>
             <div>
               <div className="mt-step">
-                3. Asignatura
+                2. Asignatura
                 {sel.curso === '3m' || sel.curso === '4m' ? <span className="mt-badge navy">Basales FG</span> : null}
                 {sel.curso === 'hc' ? <span className="mt-badge ok">Plan Diferenciado HC</span> : null}
               </div>

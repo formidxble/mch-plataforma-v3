@@ -5,11 +5,12 @@
 import { useState } from 'react';
 import { apoderadoDe, enlaceGmail, enlaceMailto, plantillasDe, PLANTILLAS, PLANTILLA_IDS, rellenar, type PlantillaId } from '../../../../lib/libroEntrevistas';
 import type { Rec } from '../../../../lib/sync';
+import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Modal, Select, TextArea, TextInput } from '../../../../ui/kit';
 
 export function CorreoModal({ student, inicial, valores, config, soloEsta, onClose }: { student: Rec | undefined; inicial: PlantillaId; valores: Record<string, string>; config: Rec[]; soloEsta?: boolean; onClose: () => void }) {
-  const { toast } = useApp();
+  const { user, toast } = useApp();
   const plantillas = plantillasDe(config);
   const [cual, setCual] = useState<PlantillaId>(inicial);
   const [para, setPara] = useState(apoderadoDe(student).correo);
@@ -31,7 +32,10 @@ export function CorreoModal({ student, inicial, valores, config, soloEsta, onClo
         <TextInput label="Para" type="email" value={para} onChange={setPara} {...(apoderadoDe(student).correo ? {} : { hint: 'La ficha no tiene correo del apoderado.' })} />
         <TextInput label="Asunto" value={m.asunto} onChange={(v) => setM((x) => ({ ...x, asunto: v }))} />
         <TextArea label="Mensaje" rows={12} value={m.texto} onChange={(v) => setM((x) => ({ ...x, texto: v }))} />
-        <p className="muted small">Se abre como borrador en su correo. Usted lo revisa y lo envía.</p>
+        <p className="muted small">
+          Se abre como borrador en su correo. Usted lo revisa y lo envía.{' '}
+          {can(user, 'libro.edit_fichas') ? <a href={`#/libro/configuracion/correos?plantilla=${cual}`}>Editar la plantilla</a> : null}
+        </p>
         <div className="row end wrap">
           <button className="ghost" onClick={() => void copiar()}>
             Copiar texto

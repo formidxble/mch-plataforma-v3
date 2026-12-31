@@ -966,9 +966,17 @@ a.lib-primary {
   .reg-linea > summary { grid-template-columns: 48px minmax(0, 1fr); gap: 0 8px; min-height: 44px; padding: 5px 4px; }
   .reg-linea > summary .cuerpo { grid-column: 2; }
   .reg-linea > summary .marcas { display: none; }
-  .lib-seg .mas-menu { right: auto; left: 0; }
+  .lib-seg:has(.mas) { position: relative; }
+  .lib-seg .mas { position: static; }
+  .lib-seg .mas-menu { left: 0; right: 0; }
 }
 
 .lib-resumen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .lib-resumen p { margin: 0; font-size: 14px; }
 .lib-ch.lib-falta { margin-top: 20px; }
+@media (max-width: 640px) {
+  .lib-curso-grid .lib-t th,
+  .lib-curso-grid .lib-t td { padding: 7px 4px; }
+  .lib-curso-grid .lib-t :is(th, td):not(:first-child):not(.nom) { width: 34px; }
+  .lib-curso-grid .lib-t :is(th, td):first-child { padding-left: 10px; }
+}

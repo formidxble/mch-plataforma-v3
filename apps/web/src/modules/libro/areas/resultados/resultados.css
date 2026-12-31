@@ -375,3 +375,12 @@ a.lib-btn {
     overflow: visible;
   }
 }
+
+.res-editor tr.revisar > td:first-child {
+  box-shadow: inset 3px 0 0 var(--navy);
+}
+.res-dif {
+  display: block;
+  margin-top: 3px;
+  color: #713f12;
+}

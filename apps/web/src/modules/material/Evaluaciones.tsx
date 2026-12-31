@@ -103,6 +103,12 @@ export function Evaluaciones() {
   const canEdit = (e: Rec) => editor && (e.author_id === user.id || can(user, 'libro.edit_fichas') || user.role === 'admin');
   const list = shown.slice().sort((a, b) => str(a.date).localeCompare(str(b.date)) || courseName(str(a.course_id)).localeCompare(courseName(str(b.course_id)), 'es'));
 
+  // Por mes: queda abierto el vigente (o el próximo con evaluaciones); el resto se despliega.
+  const porMes = [...new Set(list.map((e) => str(e.date).slice(0, 7)))].map((m) => [m, list.filter((e) => str(e.date).startsWith(m))] as const);
+  const mesHoy = today().slice(0, 7);
+  const vigente = porMes.find(([m]) => m >= mesHoy)?.[0] ?? porMes[porMes.length - 1]?.[0] ?? '';
+  const abiertos = new Set([mesHoy, vigente]);
+
   /** Agendadas de aquí en adelante en un día que después se bloqueó. */
   const enBloqueo = useMemo(() => new Map(all.filter((e) => str(e.date) >= ctx.hoy).flatMap((e) => ((m) => (m ? [[e.id, m] as const] : []))(motivoBloqueo(ctx, str(e.course_id), str(e.date))))), [all, ctx]);
   const porRevisar = (view === 'lista' ? shown : inCalMonth).filter((e) => enBloqueo.has(e.id)).length;
@@ -181,44 +187,53 @@ export function Evaluaciones() {
           list.length === 0 ? (
             <p className="mt-muted center">Aún no hay evaluaciones registradas para este filtro.{editor ? ' Usa el formulario superior para agregar la primera.' : ''}</p>
           ) : (
-            <div className="mt-table-wrap">
-              <table className="mt-table">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Curso</th>
-                    <th>Asignatura</th>
-                    <th>Tipo</th>
-                    <th>Título / OA evaluado</th>
-                    <th>Registró</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((e) => (
-                    <tr key={e.id} className={overloaded.has(str(e.date)) ? 'mt-row-warn' : ''}>
-                      <td className="tabular">{ddmm(e.date)}</td>
-                      <td>{courseName(str(e.course_id))}</td>
-                      <td>{subjectName(str(e.asignatura))}</td>
-                      <td>
-                        <span className={`eva-tag ${typeTone(e.tipo)}`}>{typeLabel(e.tipo)}</span>
-                      </td>
-                      <td>
-                        <button className="mt-link" onClick={() => setEditing(e)}>
-                          {str(e.titulo)}
-                        </button>
-                        {enBloqueo.has(e.id) ? (
-                          <span className="mt-eva-bloq block">
-                            <CalendarOff size={12} aria-hidden="true" /> {enBloqueo.get(e.id)}
-                          </span>
-                        ) : null}
-                        {e.notas ? <span className="mt-muted small block">{str(e.notas)}</span> : null}
-                      </td>
-                      <td className="small">{personName(users.get(str(e.author_id))) || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {porMes.map(([m, delMes]) => (
+                <details key={`${m}${course}${month}`} className="mt-eva-mes" data-imprime="" open={!!month || list.length <= 20 || abiertos.has(m)}>
+                  <summary>
+                    <strong>{monthLabel(m)}</strong> <span className="mt-muted">{delMes.length} {delMes.length === 1 ? 'evaluación' : 'evaluaciones'}</span>
+                  </summary>
+                <div className="mt-table-wrap">
+                  <table className="mt-table">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Curso</th>
+                        <th>Asignatura</th>
+                        <th>Tipo</th>
+                        <th>Título / OA evaluado</th>
+                        <th>Registró</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {delMes.map((e) => (
+                        <tr key={e.id} className={overloaded.has(str(e.date)) ? 'mt-row-warn' : ''}>
+                          <td className="tabular">{ddmm(e.date)}</td>
+                          <td>{courseName(str(e.course_id))}</td>
+                          <td>{subjectName(str(e.asignatura))}</td>
+                          <td>
+                            <span className={`eva-tag ${typeTone(e.tipo)}`}>{typeLabel(e.tipo)}</span>
+                          </td>
+                          <td>
+                            <button className="mt-link" onClick={() => setEditing(e)}>
+                              {str(e.titulo)}
+                            </button>
+                            {enBloqueo.has(e.id) ? (
+                              <span className="mt-eva-bloq block">
+                                <CalendarOff size={12} aria-hidden="true" /> {enBloqueo.get(e.id)}
+                              </span>
+                            ) : null}
+                            {e.notas ? <span className="mt-muted small block">{str(e.notas)}</span> : null}
+                          </td>
+                          <td className="small">{personName(users.get(str(e.author_id))) || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                </details>
+              ))}
+            </>
           )
         ) : (
           <div className="mt-eva-cal">

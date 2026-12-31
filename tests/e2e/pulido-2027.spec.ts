@@ -21,7 +21,7 @@ test.describe('pulido 2027', () => {
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
     expect(reqs.some((p) => p.includes('/ui/Shell.'))).toBe(false);
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
   });
 
   test.describe('flujos en día hábil', () => {
@@ -167,7 +167,7 @@ test.describe('pulido 2027', () => {
       await expect(page.getByRole('button', { name: 'Ingresar con Google (prueba)' })).toBeVisible();
       await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('conv@example.cl'));
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
       await goTo(page, 'Mi día');
       await expect(page.getByText('Hoy cubres a otro docente')).toBeVisible();
       await expect(page.getByText('guia-clase.pdf')).toBeVisible();

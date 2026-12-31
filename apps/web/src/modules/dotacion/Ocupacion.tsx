@@ -1,27 +1,37 @@
 /** Ocupación de espacios: qué curso usa cada sala o recinto, por día y bloque, según los horarios por curso. */
 import { LayoutGrid } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { DIAS_CORTOS } from '../../lib/horarioDocente';
-import { ocupacion, resumenEspacios } from '../../lib/horariosCurso';
+import { choques, ocupacion, resumenEspacios } from '../../lib/horariosCurso';
 import { roomTypeLabel } from '../../lib/mantenimiento';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
-import { WeekGrid } from './cargaParts';
+import { BloqueDialog, BloqueReferencia, celdaDe, SALA_KEY, useCelda } from './Bloque';
+import { horarioCtx, WeekGrid } from './cargaParts';
 import { Chip, MantPage, PanelTitle } from './parts';
 import { useStaffing } from './useStaffing';
 
 export function Ocupacion() {
   const s = useStaffing();
   const { plan, units, sessions, codes } = s;
-  const [pick, setPick] = useRecordado('dotacion/Ocupacion.pick', '');
+  const [pick, setPick] = useRecordado(SALA_KEY, '');
   const [sedeFilter, setSedeFilter] = useRecordado('dotacion/Ocupacion.sedeFilter', '');
   const todas = useMemo(() => resumenEspacios({ plan, units, sessions, codes }), [plan, units, sessions, codes]);
   const multiSede = plan.sedes.length > 1;
   const filas = useMemo(() => (multiSede && sedeFilter ? todas.filter((f) => f.espacio.sede === sedeFilter) : todas), [todas, multiSede, sedeFilter]);
   const fila = filas.find((f) => f.espacio.id === pick) ?? filas[0];
   const items = useMemo(() => (fila ? ocupacion(fila.espacio.id, { plan, units, sessions, codes }) : []), [fila, plan, units, sessions, codes]);
+  const [celda, setCelda] = useCelda();
+  const [sesion, setSesion] = useState('');
+  const conflictos = useMemo(() => choques(horarioCtx(s)), [plan, units, sessions, s.teachers, s.actividades, codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bloque = sessions.find((x) => x.id === sesion);
+  const abrir = (id: string) => {
+    const x = sessions.find((y) => y.id === id);
+    if (x) setCelda(celdaDe(s, x));
+    setSesion(id);
+  };
   return (
-    <MantPage title="Ocupación de espacios" lede="Qué curso está en cada sala y recinto, bloque por bloque y por sede. Sirve para detectar salas compartidas entre jornadas.">
+    <MantPage title="Ocupación de espacios" lede="Qué curso está en cada sala y recinto, bloque por bloque y por sede. Abra un bloque para ver quién la ocupa, si queda lugar y la siguiente hora libre.">
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
       {multiSede ? (
         <div className="m-toolbar">
@@ -55,8 +65,9 @@ export function Ocupacion() {
               <Chip>Uso: {fila.total} h pedagógicas por semana</Chip>
             </div>
           </div>
+          <BloqueReferencia s={s} vista="sala" actual={fila.espacio.id} />
           <div className="m-scroll">
-            <WeekGrid items={items} />
+            <WeekGrid items={items} onSesion={abrir} choques={conflictos} foco={celda} />
           </div>
         </section>
       ) : null}
@@ -105,6 +116,7 @@ export function Ocupacion() {
           </table>
         </div>
       </section>
+      {bloque ? <BloqueDialog s={s} x={bloque} motivo={conflictos.get(bloque.id)} vista="sala" onClose={() => setSesion('')} /> : null}
     </MantPage>
   );
 }

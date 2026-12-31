@@ -96,6 +96,7 @@ function reponer(e: Entrada): void {
     if (currentPath() !== e.ruta) return;
     const alto = document.documentElement.scrollHeight - window.innerHeight;
     const el = e.salida ? document.querySelector<HTMLElement>(`#contenido ${e.salida}`) : null;
+    if (el) for (let d = el.parentElement?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) (d as HTMLDetailsElement).open = true;
     if ((alto < e.scroll - 4 || (e.salida && !el)) && Date.now() < limite) return void setTimeout(paso, 60);
     window.scrollTo(0, Math.min(e.scroll, Math.max(0, alto)));
     el?.focus({ preventScroll: true });

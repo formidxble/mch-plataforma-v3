@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockConflicts, ownFields, swapPlan } from '../../apps/web/src/lib/horarios';
+import { alternativasDe, blockConflicts, ownFields, swapPlan } from '../../apps/web/src/lib/horarios';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const blk = (id: string, day: number, start: string, end: string): Rec => ({ id, rev: 3, day, start, end, type: 'clase', course_id: 'crs_a', subject: id });
@@ -103,5 +103,24 @@ describe('blockConflicts', () => {
       { blocks: [], matrix: [], users, courses, spaces, absences: [{ id: 'abs_1', rev: 1, user_id: 'usr_a', date_from: '2026-10-12', date_to: '2026-10-12', kind: 'licencia', jornada: 'completa' }], date: '2026-10-12' },
     );
     expect(conflicts).toEqual(['Docente ausente: Ana Prueba (Licencia médica)']);
+  });
+});
+
+describe('alternativasDe (espacio ocupado)', () => {
+  const sala = (id: string, edificio: string, extra: Record<string, unknown> = {}): Rec => ({ id, rev: 1, name: id, edificio, reservable: true, ...extra });
+  const spaces = [sala('spc_lab', 'ED_MATRIZ'), sala('spc_bib', 'ED_MATRIZ'), sala('spc_otro', 'ED_CICLO_MENOR'), sala('spc_ofi', 'ED_MATRIZ', { reservable: false })];
+  const reserva = (space_id: string, start: string, end: string): Rec => ({ id: `res_${space_id}${start}`, rev: 1, space_id, date: '2026-10-14', start, end, user_id: 'usr_x' });
+  const data = (bookings: Rec[]) => ({ blocks: [], courses: [], matrix: [], bookings, events: [], suspensions: [], users: [] }) as unknown as Parameters<typeof alternativasDe>[4];
+
+  it('ofrece salas libres a la misma hora (mismo edificio primero) y horas cercanas en la misma sala', () => {
+    const alt = alternativasDe('spc_lab', '2026-10-14', '09:45', '10:30', data([reserva('spc_lab', '09:45', '10:30')]), spaces);
+    expect(alt.espacios.map((x) => x.id)).toEqual(['spc_bib', 'spc_otro']);
+    expect(alt.horas.map((h) => h.start)).not.toContain('09:45');
+    expect(['08:45', '10:30']).toContain(alt.horas[0]!.start);
+  });
+
+  it('no ofrece salas ocupadas ni no reservables', () => {
+    const alt = alternativasDe('spc_lab', '2026-10-14', '09:45', '10:30', data([reserva('spc_lab', '09:45', '10:30'), reserva('spc_bib', '10:00', '11:00')]), spaces);
+    expect(alt.espacios.map((x) => x.id)).toEqual(['spc_otro']);
   });
 });

@@ -48,7 +48,7 @@ import { Anios, MarcarHoy } from '../reuniones';
 import { Acta } from '../reuniones/Acta';
 import { useContenido, type Contenido } from '../reuniones/contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from '../reuniones/datos';
-import { AccionesReunion, Acuerdos, Asistencia, AvisoCierre, BarraGuardado, BloqueTexto, BorradorIA, CamposReunion, ElegirParticipantes, EstadoReunion, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from '../reuniones/piezas';
+import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, BorradorIA, CamposReunion, ElegirParticipantes, EstadoReunion, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from '../reuniones/piezas';
 import { CasoActa, MarcoActa } from './ActaCasos';
 import { Repitentes, useMarcar } from './Repitentes';
 
@@ -310,6 +310,11 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
   const ids = idsDe(c).sort((a, b) => nombre(a).localeCompare(nombre(b)));
   const casos = ids.map((id) => casoDe(c, id));
   const bloques = BLOQUES.consejo_evaluacion;
+  const falta = (x: Caso) => !x.resolucion || !str(x.texto).trim();
+  const porResolver = casos.filter(falta);
+  // Primero lo que falta decidir; el orden no cambia mientras se escribe.
+  const [primero] = useState(() => new Set(porResolver.map((x) => x.student_id)));
+  const [solo, setSolo] = useState(false);
   if (vista === 'acta')
     return (
       <Acta
@@ -325,6 +330,16 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
           ))}
       />
     );
+  const ordenados = [...ids].sort((a, b) => Number(primero.has(b)) - Number(primero.has(a)));
+  const irA = (id: string) => {
+    setSolo(false);
+    setTimeout(() => {
+      const el = document.getElementById(`bloque-${id}`);
+      if (el instanceof HTMLDetailsElement) el.open = true;
+      el?.scrollIntoView({ block: 'start' });
+      el?.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+    }, 0);
+  };
   const cuenta = (v: Resolucion) => casos.filter((x) => (x.resolucion ?? '') === v).length;
   const faltan = curso.students.filter((s) => curso.sit.get(s.id)!.estado === 'requiere' && !ids.includes(s.id));
   const libres = curso.students.filter((s) => !ids.includes(s.id));
@@ -344,7 +359,8 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
           avisos={() => {
             const p = pendientesDeCierre(casos);
             return {
-              ...(p.sinResolucion.length ? { impide: `Falta la resolución de: ${p.sinResolucion.map(nombre).join('; ')}.` } : {}),
+              resumen: `${plural(casos.length, 'estudiante analizado', 'estudiantes analizados')}: ${plural(cuenta('promueve'), 'se promueve', 'se promueven')} y ${plural(cuenta('repite'), 'repite', 'repiten')}.`,
+              ...(p.sinResolucion.length ? { impide: `Falta la resolución de: ${p.sinResolucion.map(nombre).join('; ')}.`, ir: () => irA(p.sinResolucion[0]!) } : {}),
               avisa: [
                 ...(p.sinFundamento.length ? [`Sin fundamento escrito (el decreto pide una decisión fundada): ${p.sinFundamento.map(nombre).join('; ')}.`] : []),
                 ...(faltan.length ? [`${plural(faltan.length, 'estudiante que requiere análisis no está', 'estudiantes que requieren análisis no están')} en este consejo.`] : []),
@@ -361,6 +377,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
       </p>
       <AvisoCierre e={e} base={base} archivada={r.archivada} />
       {!cerrada(e) && !permisos.escribe ? <p className="reu-aviso">Puede leerlo. Escriben quienes figuran como participantes.</p> : null}
+      {casos.length ? <AvanceSecciones nombre="casos resueltos" c={c} secciones={ordenados.map((id) => ({ id, label: nombre(id), lista: !falta(casoDe(c, id)) }))} /> : null}
       <div className="reu-grid">
         <div className="reu-col">
           <Decreto />
@@ -382,6 +399,11 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
                     <Plus size={14} aria-hidden="true" /> Agregar a {faltan.length} que {faltan.length === 1 ? 'requiere' : 'requieren'} análisis
                   </button>
                 ) : null}
+                {porResolver.length && casos.length > 1 ? (
+                  <label className="lib-check">
+                    <input type="checkbox" checked={solo} onChange={(ev) => setSolo(ev.target.checked)} /> Solo los {porResolver.length} por resolver
+                  </label>
+                ) : null}
                 <select aria-label="Agregar estudiante" value="" style={{ width: 'auto', maxWidth: '100%' }} onChange={(ev) => ev.target.value && agregar([ev.target.value])}>
                   <option value="">Agregar otro estudiante…</option>
                   {libres.map((s) => (
@@ -393,7 +415,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
               </div>
             ) : null}
           </section>
-          {ids.map((id) => (
+          {ordenados.filter((id) => !solo || falta(casoDe(c, id))).map((id) => (
             <CasoCard key={id} id={id} caso={casoDe(c, id)} c={c} e={e} r={r} base={base} curso={curso} plan={planDelConsejo(plans, e.id, id)} abierto={ids.length === 1} />
           ))}
           {!ids.length ? <p className="lib-vacio">Agregue a los estudiantes que se analizarán.</p> : null}
@@ -436,7 +458,7 @@ function CasoCard({ id, caso, c, e, r, base, curso, plan, abierto }: { id: strin
     [`Criterio: ${criterio}`, `Situación: ${(caso.motivos ?? []).join('. ') || 'cumple los requisitos, se analiza por riesgo'}`, `Antecedentes: ${antecedentes.join(', ')}`, `Comparación con el curso:\n${textoBrecha(br)}`, ...CRITERIOS.filter((x) => str(caso[x.id])).map((x) => `${x.label}: ${str(caso[x.id])}`), caso.vision_estudiante ? `Visión del estudiante: ${caso.vision_estudiante}` : '', caso.vision_apoderado ? `Visión del apoderado: ${caso.vision_apoderado}` : ''].filter(Boolean).join('\n');
   const usar = (campo: string, t: string) => c.poner(campo, agregarTexto(c.texto(campo), t));
   return (
-    <details className="lib-card con-caso" open={abierto || undefined} aria-label={nombreLista(s)}>
+    <details id={`bloque-${id}`} className="lib-card con-caso" open={abierto || undefined} aria-label={nombreLista(s)}>
       <summary>
         <strong>{nombreLista(s) || 'Estudiante'}</strong>
         <span className="muted small">

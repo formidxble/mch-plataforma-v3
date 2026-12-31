@@ -10,7 +10,7 @@ import { newId, type MutateOp, type Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { useCatalog } from '../../lib/useCatalog';
-import { AssignmentEditor, type AssignmentPreset } from './editors';
+import { AssignmentEditor, franjaParecida, type AssignmentPreset } from './editors';
 import { Chip, MantPage, Note, teacherOptions } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
 
@@ -279,16 +279,20 @@ function Franjas({ s, onEdit }: { s: Staffing; onEdit: (rec: Rec | null, preset?
   const cursos34 = plan.cursos.filter((c) => /^[34]\s*°?\s*medio/i.test(c.nombre) || /^[34]M/i.test(c.id)).map((c) => c.id);
   const names = groups.map((g) => g.nombre);
 
+  const [nueva, setNueva] = useState<Rec | null>(null);
   const move = async (a: Rec, dest: string) => {
     if (!dest) return;
-    let franja = dest;
-    if (dest === NEW_FRANJA) {
-      const n = window.prompt('Nombre de la nueva franja', `Electivo ${names.length + 1}`);
-      if (!n?.trim()) return;
-      franja = n.trim();
-    }
-    if (dest === NO_FRANJA) franja = '';
+    if (dest === NEW_FRANJA) return setNueva(a);
+    const franja = dest === NO_FRANJA ? '' : dest;
     await s.mutate([{ table: 'staffing_assignments', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...assignmentData(a), franja, horas_franja: franja ? (a.horas_franja ?? null) : null } }], 'Asignación movida.');
+  };
+
+  const sugerida = (() => {
+    for (let k = names.length + 1; ; k++) if (!franjaParecida(`Electivo ${k}`, names) && !names.includes(`Electivo ${k}`)) return `Electivo ${k}`;
+  })();
+  const renombrar = (de: string, n: string) => {
+    const ops: MutateOp[] = s.assignments.filter((a) => a.franja === de).map((a) => ({ table: 'staffing_assignments', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...assignmentData(a), franja: n } }));
+    s.commit(ops, 'Franja renombrada.');
   };
 
   return (
@@ -333,7 +337,8 @@ function Franjas({ s, onEdit }: { s: Staffing; onEdit: (rec: Rec | null, preset?
           </ul>
         </section>
       ) : null}
-      {renaming ? <RenameFranja s={s} name={renaming} onClose={() => setRenaming(null)} /> : null}
+      {renaming ? <NombreFranja title="Renombrar franja" inicial={renaming} existentes={names} onSave={(n) => renombrar(renaming, n)} onClose={() => setRenaming(null)} /> : null}
+      {nueva ? <NombreFranja title="Nueva franja" inicial={sugerida} existentes={names} nueva onSave={(n) => void move(nueva, n)} onClose={() => setNueva(null)} /> : null}
       {distribute ? <DistributeElectives s={s} mode={distribute} onClose={() => setDistribute(null)} /> : null}
       {asistente ? <AsistenteElectivos777 s={s} cursos34={cursos34} onClose={() => setAsistente(false)} /> : null}
     </>
@@ -410,26 +415,36 @@ function FranjaCard({ s, g, others, onRename, onMove, onEdit }: { s: Staffing; g
   );
 }
 
-function RenameFranja({ s, name, onClose }: { s: Staffing; name: string; onClose: () => void }) {
-  const [v, setV] = useState(name);
-  const save = async () => {
-    const n = v.trim();
-    if (!n || n === name) return onClose();
-    const ops: MutateOp[] = s.assignments.filter((a) => a.franja === name).map((a) => ({ table: 'staffing_assignments', op: 'upsert', id: a.id, expectedRev: a.rev, data: { ...assignmentData(a), franja: n } }));
-    s.commit(ops, 'Franja renombrada.');
-    onClose();
-  };
+/** Nombre de una franja (nueva o que se renombra): avisa en el campo si ya existe, para no mezclar dos franjas sin querer. */
+function NombreFranja({ title, inicial, existentes, nueva, onSave, onClose }: { title: string; inicial: string; existentes: string[]; nueva?: boolean; onSave: (n: string) => void; onClose: () => void }) {
+  const [v, setV] = useState(inicial);
+  const n = v.trim();
+  const otras = nueva ? existentes : existentes.filter((x) => x !== inicial);
+  const repetida = otras.includes(n) ? n : franjaParecida(n, otras);
   return (
-    <Modal title="Renombrar franja" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <label className="m-field">
         <span className="m-field__label">Nombre</span>
-        <input className="m-input" value={v} onChange={(e) => setV(e.target.value)} autoFocus />
+        <input className="m-input" value={v} aria-invalid={!!repetida} aria-describedby={repetida ? 'franja-rep' : undefined} onChange={(e) => setV(e.target.value)} autoFocus />
       </label>
+      {repetida ? (
+        <p className="m-error" id="franja-rep">
+          Ya existe la franja «{repetida}». Elija otro nombre{nueva ? ' o mueva la asignación a esa franja' : ''}.
+        </p>
+      ) : null}
       <div className="row end">
         <button className="ghost" onClick={onClose}>
           Cancelar
         </button>
-        <button onClick={() => void save()}>Guardar</button>
+        <button
+          disabled={!n || !!repetida}
+          onClick={() => {
+            if (nueva || n !== inicial) onSave(n);
+            onClose();
+          }}
+        >
+          Guardar
+        </button>
       </div>
     </Modal>
   );

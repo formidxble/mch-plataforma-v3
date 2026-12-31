@@ -14,14 +14,12 @@ import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { PrintDoc } from '../../ui/PrintDoc';
-import { MtField, MtHead, MtTabs } from './bancoComun';
+import { useRecordado } from '../../ui/recordar';
+import { MtField, MtHead, MtTabs, PasosPlan } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
 const SIN: Rec[] = [];
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
-
-/** Último curso y asignatura elegidos, para volver a ellos desde el planificador (solo en memoria). */
-let ultimo = { user: '', curso: '', asignatura: '' };
 
 /** Cursos del catálogo que corresponden a los cursos de la persona (todos, si ve todo el colegio). */
 function cursosDe(index: CatalogIndex, courses: Rec[], mios: string[]) {
@@ -37,10 +35,11 @@ export function Cronograma() {
   const { index, error } = useCatalog();
   const utp = can(user, 'material.relocate');
   const edita = can(user, 'material.plan_edit');
-  const [vista, setVista] = useState<'mio' | 'todos'>(edita ? 'mio' : 'todos');
-  const [anio, setAnio] = useState(() => anioPorDefecto(info.activeYear, todayIso()));
-  const [sel, setSel] = useState(() => (ultimo.user === user.id ? { curso: ultimo.curso, asignatura: ultimo.asignatura } : { curso: '', asignatura: '' }));
-  const [ver, setVer] = useState<Alcance | null>(null);
+  const [vista, setVista] = useRecordado<'mio' | 'todos'>('material/Cronograma.vista', edita ? 'mio' : 'todos');
+  const [anio, setAnio] = useRecordado('material/Cronograma.anio', () => anioPorDefecto(info.activeYear, todayIso()));
+  // El mismo curso y asignatura que en el planificador.
+  const [sel, setSel] = useRecordado('material/plan.sel', { curso: '', asignatura: '' });
+  const [ver, setVer] = useRecordado<Alcance | null>('material/Cronograma.ver', null);
   const [cambios, setCambios] = useState<Record<string, Cambio>>({});
   const planes = t.data.unit_plannings ?? SIN;
   const cursos = index ? cursosDe(index, core.data.courses ?? SIN, user.courses) : [];
@@ -58,9 +57,7 @@ export function Cronograma() {
   };
   const elegir = (p: Partial<typeof sel>) =>
     mover(() => {
-      const next = { curso, asignatura, ...p };
-      ultimo = { user: user.id, ...next };
-      setSel(next);
+      setSel({ curso, asignatura, ...p });
     });
   const users = useMemo(() => byId(core.data.users ?? SIN), [core.data.users]);
   const docente = (id: string) => personName(users.get(id)) || 'Docente';
@@ -76,6 +73,7 @@ export function Cronograma() {
           </button>
         }
       />
+      <PasosPlan actual="anio" />
       <div className="mt-infobox no-print">
         <Info size={16} aria-hidden="true" />
         <span>Es la misma unidad del planificador: aquí se marca cuándo va y ahí se escriben sus clases. Úselo si le sirve para organizarse; no genera pendientes.</span>
@@ -188,6 +186,8 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
       if (await run(() => sync.mutate([{ table: 'unit_plannings', op: 'delete', id: f.rec!.id, expectedRev: f.rec!.rev }]), 'Unidad quitada.')) setCambios(resto);
     });
   };
+  const hoy = todayIso();
+  const mesHoy = Number(hoy.slice(0, 4)) === alcance.anio ? Number(hoy.slice(5, 7)) : 0;
   const titulo = `${index.cursoName(alcance.curso)} · ${index.asigName(alcance.asignatura)}`;
   return (
     <div className="mt-panel mt-list-panel">
@@ -207,7 +207,7 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
               <tr>
                 <th>Unidad</th>
                 {MESES_CLASES.map((m) => (
-                  <th key={m.n} className="mt-cro-mes" abbr={m.largo}>
+                  <th key={m.n} className={`mt-cro-mes ${m.n === mesHoy ? 'hoy' : ''}`} abbr={m.largo}>
                     {m.corto}
                   </th>
                 ))}
@@ -226,7 +226,7 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
                     )}
                     {f.rec ? (
                       <a className="mt-link small block no-print" href={`#/planificador/${encodeURIComponent(f.rec.id)}`} onClick={(e) => sucias.length && !window.confirm('Hay cambios sin guardar en el cronograma. ¿Salir y descartarlos?') && e.preventDefault()}>
-                        Abrir en el planificador
+                        {editable ? 'Abrir en el planificador' : 'Ver en el planificador'}
                       </a>
                     ) : null}
                     {editable && !f.unidad && !f.planificadas ? (
@@ -297,7 +297,7 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
 }
 
 function Lista({ index, planes, anio, docente, onVer }: { index: CatalogIndex; planes: Rec[]; anio: number; docente: (id: string) => string; onVer: (a: Alcance) => void }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useRecordado('material/Cronograma.q', '');
   const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const list = resumenes(planes, anio)
     .map((r) => ({ ...r, nombre: docente(r.author_id), cursoN: index.cursoName(r.curso), asigN: index.asigName(r.asignatura) }))

@@ -101,7 +101,7 @@ export default function SinReportes({ path: _path }: { path: string }) {
             <strong>
               {total} de {matricula} estudiantes
             </strong>{' '}
-            {falta === 'registros' ? 'no tienen registros' : 'no tienen entrevistas'} en el período. Los registros reservados también cuentan.
+            {falta === 'registros' ? 'no tienen registros' : 'no tienen entrevistas'} · {lista.find((x) => x.id === pid)!.label}{pid === 'anio' ? '' : ` de ${year}`} ({formatDate(p.desde)} al {formatDate(p.hasta)}). Los registros reservados también cuentan.
           </p>
           <div className="con-cursos">
             {filas

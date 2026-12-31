@@ -6,7 +6,7 @@ import { kindLabel } from './eventForm';
 import { actasPorCarta, estadoCarta, tituloCarta } from './libroCartas';
 import { tipoDocumento } from './libroDocumentos';
 import { estadoSeguro } from './libroEnfermeria';
-import { citasDe, estadoCita, firmadasPorEntrevista, solicitudesDe } from './libroEntrevistas';
+import { citasDe, entrevistadorDe, estadoCita, firmadasPorEntrevista, solicitudesDe } from './libroEntrevistas';
 import { registrosDe, textoRegistro, type Fuentes } from './libroInformes';
 import { accionVencida, estadoPlan, leerPlan, nombrePlan } from './libroPlanes';
 import { anulado, etiquetaEvento, pendientesDe, sensibleEv, tipoDeEvento } from './libroRegistro';
@@ -38,6 +38,10 @@ export interface Accion {
   studentId: string;
   texto: string;
   sensible: boolean;
+  /** Autoría y responsabilidad van aparte: `mia` la escribí yo; si no, la registró otra persona y está a mi nombre. */
+  mia: boolean;
+  /** A cargo de quién quedó, si no soy yo; '' si es mía o no tiene responsable. */
+  cargoDe: string;
   /** Dónde se abre; '' si se despliega aquí mismo (registros de estudiantes). */
   ruta: string;
   /** Impresión propia de su área; '' si se imprime como registro. */
@@ -54,19 +58,22 @@ const rutaDe = (r: Rec): string => {
 };
 const cursoDe = (r: Rec) => s(r.course_id) || (r.scope_type === 'course' ? s(r.scope_id) : '');
 
+const escribio = (userId: string, r: Rec) => r.author_id === userId || (!s(r.author_id) && r.created_by === userId);
+
 type F = Pick<Fuentes, 'events' | 'courseEvents' | 'plans' | 'evidences'>;
 
 export function accionesDe(userId: string, f: F): Accion[] {
   const r = registrosDe(userId, f);
   const origen = origenDe(f.events, f.courseEvents);
-  const base = { rutaImprimir: '', ruta: '', ev: null };
+  const base = { rutaImprimir: '', ruta: '', ev: null, mia: true, cargoDe: '' };
+  const otro = (id: string) => (id && id !== userId ? id : '');
   return [
     ...r.events.map((e): Accion => {
       const t = tipoDeEvento(e);
       const grupo = GRUPO_EVENTO[t ?? ''] ?? (e.area === 'enfermeria' ? 'enfermeria' : 'otros');
-      return { ...base, id: e.id, grupo, label: etiquetaEvento(e).label, fecha: s(e.date), courseId: s(e.course_id), studentId: s(e.student_id), texto: t === 'carta' ? tituloCarta(e) : textoRegistro(e, 'resumen'), sensible: sensibleEv(e), rutaImprimir: t === 'entrevista' ? `/libro/entrevistas/ficha/${encodeURIComponent(e.id)}` : t === 'carta' ? '/libro/cartas' : '', ev: e };
+      return { ...base, mia: e.author_id === userId, cargoDe: t === 'entrevista' ? otro(entrevistadorDe(e)) : '', id: e.id, grupo, label: etiquetaEvento(e).label, fecha: s(e.date), courseId: s(e.course_id), studentId: s(e.student_id), texto: t === 'carta' ? tituloCarta(e) : textoRegistro(e, 'resumen'), sensible: sensibleEv(e), rutaImprimir: t === 'entrevista' ? `/libro/entrevistas/ficha/${encodeURIComponent(e.id)}` : t === 'carta' ? '/libro/cartas' : '', ev: e };
     }),
-    ...r.plans.map((p): Accion => ({ ...base, id: p.id, grupo: 'planes', label: nombrePlan(p), fecha: s(p.desde) || s(p.date), courseId: cursoDe(p), studentId: p.scope_type === 'course' ? '' : s(p.scope_id), texto: s(p.objective), sensible: nivelReserva('plans', p, origen) !== 'normal', ruta: rutaDe(p) })),
+    ...r.plans.map((p): Accion => ({ ...base, mia: escribio(userId, p), cargoDe: otro(s(p.responsible_id)), id: p.id, grupo: 'planes', label: nombrePlan(p), fecha: s(p.desde) || s(p.date), courseId: cursoDe(p), studentId: p.scope_type === 'course' ? '' : s(p.scope_id), texto: s(p.objective), sensible: nivelReserva('plans', p, origen) !== 'normal', ruta: rutaDe(p) })),
     // Los adjuntos de un registro propio ya se ven al abrirlo.
     ...r.evidences.map((e): Accion => ({ ...base, id: e.id, grupo: 'documentos', label: tipoDocumento(e.kind), fecha: s(e.date), courseId: cursoDe(e), studentId: e.scope_type === 'student' ? s(e.scope_id) : '', texto: s(e.title), sensible: nivelReserva('evidences', e, origen) !== 'normal', ruta: rutaDe(e) })),
     ...r.courseEvents.map((e): Accion => {
@@ -140,6 +147,16 @@ function traspasoDe(userId: string, f: FuentesFalta): Tarea[] {
   return [...tareasDe(userId, f.cursos, filasDe(f.sections, fichaTraspaso(f.year)), c, f.hoy), ...tareasDe(userId, nuevos, filasDe(f.sections, fichaNuevo(f.year + 1)), c, f.hoy)].filter((t) => t.estado !== 'lista');
 }
 
+/** Pendientes del período y con el texto buscado. Lo que no tiene plazo se ve siempre: ningún filtro de fechas lo cubre. */
+export function filtrarFalta(list: Falta[], f: { desde: string; hasta: string; q: string }, nombre: (studentId: string) => string): Falta[] {
+  const palabras = norm(f.q).split(/\s+/).filter(Boolean);
+  return list.filter((x) => {
+    if (x.plazo && (x.plazo < f.desde || x.plazo > f.hasta)) return false;
+    const t = palabras.length ? norm(`${x.texto} ${nombre(x.studentId)}`) : '';
+    return palabras.every((p) => t.includes(p));
+  });
+}
+
 /** Lo vencido primero, luego por plazo. */
 export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
   const out: Falta[] = [];
@@ -165,12 +182,13 @@ export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
       if (estado === 'borrador' || estado === 'impresa') mas({ id: e.id, grupo: 'firmas', texto: `${tituloCarta(e)}: ${estado === 'borrador' ? 'en borrador' : 'por firmar'}`, ...de(e), ruta: '/libro/cartas' });
     } else if (t === 'accidente' && estadoSeguro(e, f.evidences) === 'firma_pendiente') {
       mas({ id: e.id, grupo: 'firmas', texto: 'Declaración de accidente por firmar', ...de(e), ruta: `/${f.rapido ? 'registro' : 'libro'}/enfermeria/seguro/${encodeURIComponent(e.id)}` });
-    } else if (t === 'entrevista' && !firmadas.has(e.id)) sinCopia++;
+    } else if (t === 'entrevista' && entrevistadorDe(e) === userId && !firmadas.has(e.id)) sinCopia++;
   }
   // Son muchas y no todas se firman: van en una sola línea.
   if (sinCopia) mas({ id: 'sin_copia', grupo: 'firmas', texto: sinCopia === 1 ? '1 entrevista sin copia firmada' : `${sinCopia} entrevistas sin copia firmada`, ruta: '/libro/entrevistas/firmadas' });
 
-  const responsable = new Set(mios.plans.map((p) => p.id));
+  // Un plan que escribí y quedó a cargo de otra persona no es tarea mía: sigue solo en el historial.
+  const responsable = new Set(mios.plans.filter((p) => !s(p.responsible_id) || p.responsible_id === userId).map((p) => p.id));
   for (const p of f.plans) {
     if (p.restricted === true || anulado(p) || estadoPlan(p) === 'cerrado') continue;
     const d = leerPlan(p);

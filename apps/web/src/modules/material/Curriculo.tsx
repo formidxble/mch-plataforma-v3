@@ -3,13 +3,14 @@
  * detalle por curso y unidad, y lectura de cada documento oficial de Estándares de Aprendizaje.
  */
 import { Award, BookOpen, CalendarRange, ChevronDown, Copy, Download, FileText, Layers, Printer, Search, Sparkles, Target } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CICLOS } from '../../lib/bancoCiclos';
 import type { CatEstandar, CatOa } from '../../lib/catalog';
 import { annualPlan, annualPlanText, complementaryByEje, complementaryOas, consumeCurriculoTarget, cursoMeta, docShort, documentSummary, filterPlan, insuficienteText, NIVEL_BADGE, NIVEL_FILTROS, nivelMinimo, norm, simceAsignaturas, simceCursos, standardText, tramoOas, unitOas, unitTabs, unitText, VINCULO_CORTO, type NivelMinimo } from '../../lib/estandares';
 import { courseRank, materialsPerOa, pruebas } from '../../lib/trayectorias';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { recordar, useRecordado } from '../../ui/recordar';
 import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
@@ -54,21 +55,24 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
     const asigEffective = matchedAsig || asigsCurso[0]?.id || '';
     const tabsUnidad = target.unidad && asigEffective ? unitTabs(cat, matchedCurso.curso, asigEffective) : [];
     const matchedUnidad = target.unidad && tabsUnidad.some((u) => u.unidad === target.unidad) ? target.unidad : '';
-    return {
+    const pedido = {
       tab: (matchedUnidad ? 'unidad' : 'plan') as Tab,
       ciclo: matchedCurso.ciclo,
       curso: matchedCurso.curso,
       asig: matchedAsig,
       unidad: matchedUnidad,
     };
+    // Lo pedido desde otra página manda sobre lo recordado.
+    for (const k of ['tab', 'ciclo', 'curso', 'asig'] as const) recordar(`material/Curriculo.${k}`, pedido[k]);
+    return pedido;
   });
-  const [tab, setTab] = useState<Tab>(init.tab);
-  const [ciclo, setCiclo] = useState(init.ciclo);
+  const [tab, setTab] = useRecordado<Tab>('material/Curriculo.tab', init.tab);
+  const [ciclo, setCiclo] = useRecordado('material/Curriculo.ciclo', init.ciclo);
   const enCiclo = cursos.filter((c) => c.ciclo === ciclo);
-  const [cursoSel, setCurso] = useState(init.curso);
+  const [cursoSel, setCurso] = useRecordado('material/Curriculo.curso', init.curso);
   const curso = enCiclo.find((c) => c.curso === cursoSel) ?? enCiclo.filter((c) => c.directo).at(-1) ?? enCiclo[0];
   const asigs = curso ? simceAsignaturas(cat, curso.curso) : [];
-  const [asigSel, setAsig] = useState(init.asig);
+  const [asigSel, setAsig] = useRecordado('material/Curriculo.asig', init.asig);
   const asig = asigs.find((a) => a.id === asigSel) ?? asigs.find((a) => a.vinculo === 'directo' && a.id === 'matematica') ?? asigs.find((a) => a.vinculo === 'directo') ?? asigs[0];
   const plan = useMemo(() => (curso && asig ? annualPlan(cat, curso.curso, asig.id, perOa) : null), [cat, curso, asig, perOa]);
   const title = curso && asig ? `${curso.nombre} · ${asig.nombre}` : '';
@@ -225,8 +229,8 @@ function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogInde
   if (!oas.length) return null;
   const unitLabel = (o: CatOa) => (o.unidades.length ? `U${o.unidades.join(', U')}` : '—');
   return (
-    <section className="mt-panel mt-comp-box" aria-label={`OA complementarios de ${scopeLabel}`}>
-      <div className="mt-std-card-head">
+    <details data-imprime="" className="mt-panel mt-comp-box" aria-label={`OA complementarios de ${scopeLabel}`}>
+      <summary className="mt-std-card-head">
         <div>
           <div className="mt-badges">
             <BookOpen size={15} aria-hidden="true" />
@@ -237,7 +241,7 @@ function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogInde
             Aprendizajes oficiales de {scopeLabel} (por ejemplo, ejes no medidos en prueba escrita) que siguen siendo parte obligatoria de la planificación anual.
           </p>
         </div>
-      </div>
+      </summary>
       {grupos.map((g) => (
         <div key={g.eje} className="mt-comp-group">
           <div className="mt-step">
@@ -254,7 +258,7 @@ function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogInde
                   <button className="mt-btn xs" onClick={() => copy(`${index.cursoName(o.curso)} ${o.codigo}: ${o.descripcion}`, 'OA copiado.')} aria-label={`Copiar ${o.codigo}`}>
                     <Copy size={12} aria-hidden="true" /> OA
                   </button>
-                  <button className="mt-btn xs" onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })} aria-label={`Recursos de ${o.codigo}`}>
+                  <button className="mt-btn xs" data-volver={o.id} onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })} aria-label={`Recursos de ${o.codigo}`}>
                     <BookOpen size={12} aria-hidden="true" /> Recursos
                   </button>
                 </span>
@@ -264,7 +268,7 @@ function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogInde
           ))}
         </div>
       ))}
-    </section>
+    </details>
   );
 }
 
@@ -272,10 +276,15 @@ function Complementarios({ index, oas, perOa, scopeLabel }: { index: CatalogInde
 
 function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogIndex; plan: NonNullable<ReturnType<typeof annualPlan>>; title: string; curso: string; asig: string; perOa: Map<string, number> }) {
   const copy = useCopy();
-  const [eje, setEje] = useState('');
-  const [nivel, setNivel] = useState<'' | NivelMinimo>('');
-  const [q, setQ] = useState('');
+  const clave = `material/Curriculo.${curso}.${asig}`;
+  const [eje, setEje] = useRecordado(`${clave}.eje`, '');
+  const [nivel, setNivel] = useRecordado<'' | NivelMinimo>(`${clave}.nivel`, '');
+  const [q, setQ] = useRecordado(`${clave}.q`, '');
+  // Los ejes parten plegados con su conteo; se abre el elegido, lo buscado o todo a pedido.
+  const [abiertos, setAbiertos] = useRecordado<string[]>(`${clave}.abiertos`, []);
   const shown = filterPlan(plan, { eje, nivel, q });
+  const todo = shown.length > 0 && shown.every((e) => abiertos.includes(e.eje));
+  const abierto = (x: string) => !!eje || !!q.trim() || abiertos.includes(x);
   const compOas = useMemo(() => complementaryOas(index.cat, curso, asig), [index.cat, curso, asig]);
   const unitLabel = (o: CatOa) => (o.unidades.length ? `U${o.unidades.join(', U')}` : '—');
   return (
@@ -336,11 +345,27 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
         </label>
       </div>
       {shown.length === 0 ? <p className="mt-muted center">Ningún estándar coincide con los filtros.</p> : null}
+      {shown.length && !eje && !q.trim() ? (
+        <button type="button" className="mt-btn sm no-print mt-abrir-todo" aria-pressed={todo} onClick={() => setAbiertos(todo ? [] : shown.map((e) => e.eje))}>
+          {todo ? 'Plegar todos los ejes' : `Abrir los ${shown.length} ejes`}
+        </button>
+      ) : null}
       {shown.map((e) => (
-        <section key={e.eje} className="mt-eje-section" aria-label={e.eje}>
-          <h2 className="mt-eje-head">
-            <span className="mt-eje-num">{plan.ejes.findIndex((x) => x.eje === e.eje) + 1}</span> {e.eje} <span className="mt-badge neutral">{plural(e.standards.length, 'estándar', 'estándares')}</span>
-          </h2>
+        <details
+          key={e.eje}
+          className="mt-eje-section"
+          data-imprime=""
+          aria-label={e.eje}
+          open={abierto(e.eje)}
+          onToggle={(ev) => {
+            const on = ev.currentTarget.open;
+            if (document.documentElement.dataset.imprimiendo || eje || q.trim()) return;
+            setAbiertos((l) => (on === l.includes(e.eje) ? l : on ? [...l, e.eje] : l.filter((x) => x !== e.eje)));
+          }}
+        >
+          <summary className="mt-eje-head">
+            <span className="mt-eje-num">{plan.ejes.findIndex((x) => x.eje === e.eje) + 1}</span> {e.eje} <span className="mt-badge neutral">{plural(e.standards.length, 'estándar', 'estándares')}</span> <span className="mt-badge neutral">{new Set(e.standards.flatMap((p) => p.oas.map((o) => o.id))).size} OA</span>
+          </summary>
           {e.standards.map((p) => (
             <article key={p.std.id} className="mt-std-card accent" aria-label={`${p.std.codigo} ${p.std.tema}`}>
               <div className="mt-std-card-head">
@@ -374,7 +399,7 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
                         <button className="mt-btn xs" onClick={() => copy(`${index.cursoName(o.curso)} ${o.codigo}: ${o.descripcion}`, 'OA copiado.')} aria-label={`Copiar ${o.codigo}`}>
                           <Copy size={12} aria-hidden="true" /> OA
                         </button>
-                        <button className="mt-btn xs" onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })} aria-label={`Recursos de ${o.codigo}`}>
+                        <button className="mt-btn xs" data-volver={o.id} onClick={() => openBancoWith({ curso: o.curso, asignatura: o.asignatura, oa: o.id })} aria-label={`Recursos de ${o.codigo}`}>
                           <BookOpen size={12} aria-hidden="true" /> Recursos
                         </button>
                       </span>
@@ -385,7 +410,7 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
               </div>
             </article>
           ))}
-        </section>
+        </details>
       ))}
       <Complementarios index={index} oas={compOas} perOa={perOa} scopeLabel={title} />
     </>
@@ -397,7 +422,10 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
 function PorUnidad({ index, curso, asig, initialUnidad, title, plan, perOa }: { index: CatalogIndex; curso: string; asig: string; initialUnidad?: string; title: string; plan: NonNullable<ReturnType<typeof annualPlan>>; perOa: Map<string, number> }) {
   const copy = useCopy();
   const tabs = unitTabs(index.cat, curso, asig);
-  const [unidadSel, setUnidad] = useState(initialUnidad ?? '');
+  const [unidadSel, setUnidad] = useRecordado(`material/Curriculo.${curso}.${asig}.unidad`, initialUnidad ?? '');
+  useEffect(() => {
+    if (initialUnidad) setUnidad(initialUnidad);
+  }, [initialUnidad]); // eslint-disable-line react-hooks/exhaustive-deps
   const unidad = tabs.find((u) => u.unidad === unidadSel) ?? tabs[0];
   const [q, setQ] = useState('');
   const words = norm(q).split(/\s+/).filter(Boolean);

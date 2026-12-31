@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { addDays } from '../../../lib/dates';
-import {
+import { esperaA, faltanDe,
   alTope,
   type Columna,
   columnaDe,
@@ -66,7 +66,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
   const recordar = async (t: PlanTask) => {
     try {
       await navigator.clipboard.writeText(recordatorio(t));
-      onAviso(`Recordatorio copiado para enviar a ${t.delegate_to}`);
+      onAviso(`Recordatorio copiado para enviar a ${faltanDe(t)}`);
     } catch {
       onAbrir({ tipo: 'recordar', task: t });
     }
@@ -79,7 +79,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
     const origen = columnaDe(t);
     if (origen === destino) return;
     if (destino === 'curso') return pedirTomar(t);
-    if (destino === 'espera') return origen === 'revisar' ? cambiar(`Devuelta a ${t.delegate_to}`, [devolver(t)]) : onAbrir({ tipo: 'delegar', task: t });
+    if (destino === 'espera') return origen === 'revisar' ? cambiar(`Devuelta a ${faltanDe(t)}`, [devolver(t)]) : onAbrir({ tipo: 'delegar', task: t });
     if (destino === 'revisar') return origen === 'espera' ? cambiar('Recibida. Falta revisarla', [recibir(t)]) : onAviso('Solo se revisa lo delegado. Usa «Hecha» para cerrarla.');
     cambiar('Devuelta a Por tomar', [reabrir(t)]);
   };
@@ -100,7 +100,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
       case 'espera':
         return [t.total ? <span key="0">{boton('Avance', () => onAbrir({ tipo: 'avance', task: t }))}</span> : null, <span key="1">{boton('Recordar', () => void recordar(t))}</span>, <span key="2">{boton('Recibida', () => cambiar('Recibida. Falta revisarla', [recibir(t)]), true)}</span>];
       case 'revisar':
-        return [<span key="1">{boton('Devolver', () => cambiar(`Devuelta a ${t.delegate_to}`, [devolver(t)]))}</span>, <span key="2">{boton('Visto bueno', () => cambiar('Hecha', [terminar(t)]), true)}</span>];
+        return [<span key="1">{boton('Devolver', () => cambiar(`Devuelta a ${faltanDe(t)}`, [devolver(t)]))}</span>, <span key="2">{boton('Visto bueno', () => cambiar('Hecha', [terminar(t)]), true)}</span>];
       default:
         return null;
     }
@@ -116,7 +116,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
       </button>
       <small>
         {t.owner}
-        {t.lane ? ` → ${t.delegate_to}` : ''}
+        {t.lane ? ` → ${faltanDe(t)}` : ''}
       </small>
       {t.total ? (
         <small>
@@ -162,7 +162,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
   // Personas: el equipo principal con su carga; el resto, solo si tiene algo esta semana.
   const otros = [...new Set([...equipo.colab, ...equipo.groups, ...(owner ? [owner] : [])])]
     .filter((p) => !equipo.team.includes(p))
-    .map((p) => ({ p, n: b.activas.filter((t) => t.owner === p || t.delegate_to === p).length }))
+    .map((p) => ({ p, n: b.activas.filter((t) => t.owner === p || esperaA(t, p)).length }))
     .filter((x) => x.n || x.p === owner);
 
   const persona = (p: string, titulo: string, detalle: string, lleno = false) => (

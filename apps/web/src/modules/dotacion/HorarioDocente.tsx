@@ -18,6 +18,7 @@ import {
   type BloqueTipo,
   type TeacherBlock,
 } from '../../lib/horarioDocente';
+import { choques } from '../../lib/horariosCurso';
 import { fmtMin, shortId } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
@@ -25,7 +26,8 @@ import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { DocHeader, fileName, sortedTeachers, teacherOp, TeacherPicker, usePrintSheets, useSelectedTeacher, WeekGrid } from './cargaParts';
+import { BloqueDialog, BloqueReferencia, celdaDe, useCelda } from './Bloque';
+import { DocHeader, fileName, horarioCtx, sortedTeachers, teacherOp, TeacherPicker, usePrintSheets, useSelectedTeacher, WeekGrid } from './cargaParts';
 import { TeacherEditor } from './editors';
 import { MantPage } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
@@ -75,6 +77,15 @@ export function HorarioDocente() {
   const [t, choose, move] = useSelectedTeacher(list);
   const [blockEdit, setBlockEdit] = useState<TeacherBlock | 'new' | null>(null);
   const [editTeacher, setEditTeacher] = useState(false);
+  const [celda, setCelda] = useCelda();
+  const [sesion, setSesion] = useState('');
+  const conflictos = useMemo(() => choques(horarioCtx(s)), [s.plan, s.units, s.sessions, s.teachers, s.actividades, s.codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bloque = s.sessions.find((x) => x.id === sesion);
+  const abrir = (id: string) => {
+    const x = s.sessions.find((y) => y.id === id);
+    if (x) setCelda(celdaDe(s, x));
+    setSesion(id);
+  };
   const render = useCallback((x: Rec) => <HorarioSheet s={s} t={x} />, [s]);
   const [printNode, print] = usePrintSheets(render);
 
@@ -141,8 +152,9 @@ export function HorarioDocente() {
                 <FilePenLine size={16} aria-hidden="true" /> Entrega de carga
               </button>
             </div>
+            <BloqueReferencia s={s} vista="docente" actual={t.id} />
             <div className="m-doc-bg">
-              <HorarioSheet s={s} t={t} onBlock={(id) => setBlockEdit(teacherBlocks(t).find((b) => b.id === id) ?? null)} />
+              <HorarioSheet s={s} t={t} onSesion={abrir} choques={conflictos} foco={celda} onBlock={(id) => setBlockEdit(teacherBlocks(t).find((b) => b.id === id) ?? null)} />
             </div>
           </>
         ) : (
@@ -153,13 +165,15 @@ export function HorarioDocente() {
         )}
       </section>
       {printNode}
+      {bloque ? <BloqueDialog s={s} x={bloque} motivo={conflictos.get(bloque.id)} vista="docente" onClose={() => setSesion('')} /> : null}
       {blockEdit && t ? <BlockEditor s={s} t={t} record={blockEdit === 'new' ? null : blockEdit} onClose={() => setBlockEdit(null)} /> : null}
       {editTeacher && t ? <TeacherEditor anio={s.anio} record={t} users={s.users} onClose={() => setEditTeacher(false)} /> : null}
     </MantPage>
   );
 }
 
-export function HorarioSheet({ s, t, onBlock }: { s: Staffing; t: Rec; onBlock?: (id: string) => void }) {
+type HojaProps = Omit<Parameters<typeof WeekGrid>[0], 'items'>;
+export function HorarioSheet({ s, t, ...grilla }: { s: Staffing; t: Rec } & HojaProps) {
   const d = docData(s, t);
   const nlBase = s.est.base_no_lectivas === 'total' ? 'total' : 'S.R.';
   return (
@@ -259,7 +273,7 @@ export function HorarioSheet({ s, t, onBlock }: { s: Staffing; t: Rec; onBlock?:
         </table>
       </div>
       <h4 className="m-doc__h4">Horario semanal</h4>
-      <WeekGrid items={d.items} {...(onBlock ? { onBlock } : {})} />
+      <WeekGrid items={d.items} {...grilla} />
       <table className="m-doc-t m-doc-t--jornada">
         <thead>
           <tr>

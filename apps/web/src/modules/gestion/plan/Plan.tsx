@@ -8,7 +8,7 @@ import { isClosedYear } from '../../../lib/anios';
 import { addDays, todayIso } from '../../../lib/dates';
 import { downloadBytes, XLSX_MIME } from '../../../lib/descarga';
 import { can } from '../../../lib/nav';
-import {
+import { entregasDe,
   blankTask,
   CHECKS,
   CODIGOS,
@@ -239,7 +239,7 @@ export function Plan() {
     downloadBytes(`Plan_de_trabajo_UTP_${year}.xlsx`, buildXlsx(hojasExcel(tasks, today)), XLSX_MIME);
   };
 
-  const personas = [...new Set([...roster(equipo), ...tasks.flatMap((t) => [t.owner, t.delegate_to])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  const personas = [...new Set([...roster(equipo), ...tasks.flatMap((t) => [t.owner, ...entregasDe(t).map((x) => x.persona)])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   const cerrar = () => setDialogo(null);
   const campos: { k: Exclude<keyof Filtros, 'q'>; label: string; todos: string; options: { value: string; label: string }[] }[] = [
     { k: 'pme', label: 'Dimensión PME', todos: 'Todas', options: DIMENSIONES.map((d) => ({ value: d.id, label: d.nombre })) },

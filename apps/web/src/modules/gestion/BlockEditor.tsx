@@ -5,8 +5,8 @@
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { shortList } from '../../lib/choques';
-import { toMin } from '../../lib/cobertura';
-import { BLOCK_KINDS, blockConflicts, blockKind, bySpaceOrder, dayNum, DIAS, ownFields, sortCourses } from '../../lib/horarios';
+import { BLOQUES, toMin } from '../../lib/cobertura';
+import { BLOCK_KINDS, blockConflicts, blockKind, bySpaceOrder, cellsOf, dayNum, DIAS, ownFields, sortCourses, swapPlan } from '../../lib/horarios';
 import { shortName } from '../../lib/semana';
 import { newId, type Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
@@ -37,6 +37,9 @@ export function BlockEditor({
   matrix,
   absences,
   days,
+  year,
+  moveBase,
+  onMove,
   onClose,
 }: Lists & {
   record: Rec | null;
@@ -45,6 +48,11 @@ export function BlockEditor({
   matrix?: Rec[];
   absences?: Rec[];
   days?: string[];
+  /** Año del horario base: el cambio rige todas sus semanas. */
+  year?: number;
+  /** Bloques de la vista (el curso o la persona): entre ellos se intercambia al mover. */
+  moveBase?: Rec[];
+  onMove?: (base: Rec[], from: string, to: string) => void;
   onClose: () => void;
 }) {
   const { commit } = useApp();
@@ -103,6 +111,22 @@ export function BlockEditor({
   return (
     <Modal title={record ? 'Editar bloque' : 'Nuevo bloque'} onClose={onClose} wide>
       <div className="form">
+        <p className="alcance">
+          <b>Horario base{year ? ` ${year}` : ''}</b> · El cambio rige todas las semanas del año. Para un solo día use «Sin clases» o registre la ausencia.
+        </p>
+        {record && moveBase && onMove ? (
+          <MoverBloque
+            record={record}
+            base={moveBase}
+            lists={{ users, courses, spaces }}
+            blocks={blocks ?? []}
+            matrix={matrix ?? []}
+            onMove={(from, to) => {
+              onMove(moveBase, from, to);
+              onClose();
+            }}
+          />
+        ) : null}
         <div className="row wrap">
           <Select label="Funcionario/a" value={f.user_id} onChange={set('user_id')} placeholder="— Por asignar —" options={people.map((u) => ({ value: u.id, label: shortName(u) }))} />
           <Select label="Tipo de actividad" value={f.type} onChange={set('type')} options={Object.entries(BLOCK_KINDS).map(([value, k]) => ({ value, label: k.label }))} />
@@ -144,6 +168,54 @@ export function BlockEditor({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Mover (o intercambiar) un bloque sin arrastrar: destino, alcance y cruces antes de confirmar. */
+function MoverBloque({ record, base, lists, blocks, matrix, onMove }: { record: Rec; base: Rec[]; lists: Lists; blocks: Rec[]; matrix: Rec[]; onMove: (from: string, to: string) => void }) {
+  const from = useMemo(() => [...cellsOf(base)].find(([, list]) => list.some((b) => b.id === record.id))?.[0] ?? '', [base, record.id]);
+  const [code0 = '', day0 = ''] = from.split('|');
+  const [day, setDay] = useState(day0);
+  const [code, setCode] = useState(code0);
+  const to = `${code}|${day}`;
+  const plan = useMemo(() => (from && to !== from ? swapPlan(base, from, to) : null), [base, from, to]);
+  const cruces = useMemo(() => {
+    if (!plan?.moves.length) return [];
+    const nuevos = new Map(plan.moves.map((m) => [m.block.id, { ...m.block, day: m.day, start: m.start, end: m.end } as Rec]));
+    const todos = blocks.map((b) => nuevos.get(b.id) ?? b);
+    return [
+      ...new Set(
+        [...nuevos.values()].flatMap((b) =>
+          blockConflicts(
+            { id: b.id, user_id: str(b.user_id), type: str(b.type), day: Number(b.day), start: str(b.start), end: str(b.end), course_id: str(b.course_id), space_id: str(b.space_id) },
+            { blocks: todos, matrix, ...lists },
+          ),
+        ),
+      ),
+    ];
+  }, [plan, blocks, matrix, lists.users, lists.courses, lists.spaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!from) return null;
+  const otros = plan?.swapped ? plan.moves.filter((m) => m.day === Number(day0) && !(cellsOf(base).get(from) ?? []).some((b) => b.id === m.block.id)) : [];
+  return (
+    <fieldset className="mover-blq">
+      <legend>Mover a</legend>
+      <Select label="Día de destino" value={day} onChange={setDay} options={[1, 2, 3, 4, 5].map((d) => ({ value: String(d), label: DIAS[d]! }))} />
+      <Select label="Bloque de destino" value={code} onChange={setCode} options={BLOQUES.map((b) => ({ value: b.code, label: `${b.code} · ${b.start}` }))} />
+      <button type="button" className="ghost" disabled={!plan?.moves.length || !!plan.error} onClick={() => onMove(from, to)}>
+        {plan?.swapped ? 'Intercambiar' : 'Mover'}
+      </button>
+      {plan ? (
+        <p role="status" className={plan.error || cruces.length ? 'con-cruce' : undefined}>
+          {plan.error ?? (
+            <>
+              {DIAS[Number(day0)]} {code0} → {DIAS[Number(day)]} {code}, todo el año.{' '}
+              {plan.swapped ? `Se intercambia con ${[...new Set(otros.map((m) => str(m.block.subject) || blockKind(m.block.type).label))].join(', ')}. ` : ''}
+              {cruces.length ? `Cruces: ${shortList(cruces).join(' · ')}` : 'Sin cruces.'}
+            </>
+          )}
+        </p>
+      ) : null}
+    </fieldset>
   );
 }
 

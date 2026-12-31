@@ -9,7 +9,8 @@ import { formatDateTime } from '../../lib/dates';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Check, Modal, Page, Select, Status, Table, TextInput } from '../../ui/kit';
-import { useRecordado } from '../../ui/recordar';
+import { enfocarCampo } from '../../ui/enfocarCampo';
+import { useParametro, useRecordado } from '../../ui/recordar';
 
 // Importar planillas y Año, respaldo y plataforma son pantallas de Mantenimiento (carga diferida para no arrastrar mantenimiento.css).
 const Importar = lazy(() => import('../dotacion/Importar').then((m) => ({ default: m.Importar })));
@@ -32,6 +33,20 @@ function Usuarios() {
   const [q, setQ] = useRecordado('admin/Admin.q', '');
   const [limit, setLimit] = useRecordado('admin/Admin.limit', 40);
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
+  // Desde Revisión de datos se llega a una persona y un campo; al cerrar se vuelve al hallazgo.
+  const [pedido] = useParametro('usuario', '');
+  const [campo] = useParametro('campo', '');
+  const persona = pedido ? (t.data.users ?? []).find((u) => u.id === pedido) : undefined;
+  useEffect(() => {
+    if (!persona) return;
+    setEditing(persona);
+    const espera = setTimeout(() => enfocarCampo(campo), 60);
+    return () => clearTimeout(espera);
+  }, [persona?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cerrar = () => {
+    setEditing(null);
+    if (pedido) window.history.back();
+  };
   const courses = byId(t.data.courses ?? []);
   const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const list = (t.data.users ?? []).filter((u) => norm(`${personName(u)} ${str(u.email)} ${str(u.cargo)}`).includes(norm(q))).sort((a, b) => personName(a).localeCompare(personName(b)));
@@ -53,7 +68,7 @@ function Usuarios() {
         ])}
       />
       {list.length > limit ? <button className="ghost" onClick={() => setLimit((n) => n + 40)}>Mostrar más usuarios · {limit} de {list.length}</button> : null}
-      {editing ? <UserEditor record={editing === 'new' ? null : editing} users={t.data.users ?? []} courses={t.data.courses ?? []} onClose={() => setEditing(null)} /> : null}
+      {editing ? <UserEditor record={editing === 'new' ? null : editing} users={t.data.users ?? []} courses={t.data.courses ?? []} onClose={cerrar} /> : null}
     </Page>
   );
 }

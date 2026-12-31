@@ -9,6 +9,7 @@ import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
+import { textoDeArchivo } from '../../lib/revisarArchivo';
 import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
@@ -255,14 +256,9 @@ function Verificador() {
   const readFile = async (file: File | undefined) => {
     if (!file) return;
     setFileName(file.name);
-    if (!/\.(txt|csv|md)$/i.test(file.name) && !file.type.startsWith('text/')) {
-      setText('');
-      setFileNotice(`Se revisó el nombre «${file.name}». Para Word o PDF, pegue además el texto del documento.`);
-      setChecked(true);
-      return;
-    }
-    setFileNotice('');
-    setText(await file.text());
+    const leido = await textoDeArchivo(file);
+    setText(leido ?? '');
+    setFileNotice(leido === null ? `Se revisó el nombre «${file.name}». De un PDF o una imagen no se lee el contenido: pegue además el texto del documento.` : `Se revisó el nombre y el texto de «${file.name}».`);
     setChecked(true);
   };
   return (
@@ -290,7 +286,7 @@ function Verificador() {
             </button>
             <label className="mt-btn">
               Elegir archivo
-              <input type="file" accept=".txt,.csv,.md,.docx,.doc,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
+              <input type="file" accept=".txt,.csv,.md,.docx,.xlsx,.pptx,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
             </label>
           </div>
           {checked ? (

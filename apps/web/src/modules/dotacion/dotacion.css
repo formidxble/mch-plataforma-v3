@@ -329,3 +329,41 @@ button.cell-btn {
 button.cell-btn {
   justify-content: flex-end;
 }
+
+/* El saldo abre las asignaturas que lo explican. */
+button.st-chip {
+  min-height: 24px;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: none;
+}
+button.st-chip:hover,
+button.st-chip:focus-visible {
+  text-decoration: underline;
+}
+.m-saldo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--soft, #edf3ff);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+p.m-saldo {
+  gap: 4px;
+}
+.m-saldo .is-high,
+.m-saldo.is-high {
+  color: #b42318;
+}
+@media (max-width: 760px) {
+  .staff-sheet .cell-btn,
+  .staff-sheet .link,
+  .staff-sheet button.st-chip {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}

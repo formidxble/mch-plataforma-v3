@@ -7,16 +7,18 @@ import { useMemo, useState } from 'react';
 import { isClosedDate } from '../../lib/anios';
 import { BLOQUES, toMin } from '../../lib/cobertura';
 import { formatDate, todayIso } from '../../lib/dates';
-import { buildingLabel, buildingsOf, dayUses, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
+import { alternativasDe, buildingLabel, buildingsOf, dayUses, bySpaceOrder, DIAS, occupancy, occupancyPct, occupancyTone, ownFields, type SpaceData, weekOf } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useOnce, useTables } from '../../ui/context';
-import { Check as CheckBox, Modal, Select, Status, TextInput } from '../../ui/kit';
+import { Modal, Select, Status, TextInput } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
 import { PHead, Pill } from './PHead';
+import { Alternativas } from './Alternativas';
+import { SpaceEditor } from './SpaceEditor';
 import './horarios.css';
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
@@ -152,13 +154,13 @@ export function Espacios() {
           {list.length === 0 ? <p className="muted">No hay espacios en este edificio.</p> : null}
         </div>
       )}
-      {open ? <SpaceSheet space={spaces.find((x) => x.id === open)!} data={data} monday={monday} date={date} onEdit={(r) => setEditing(r)} onClose={() => setOpen(null)} /> : null}
+      {open ? <SpaceSheet space={spaces.find((x) => x.id === open)!} spaces={spaces} data={data} monday={monday} date={date} onEdit={(r) => setEditing(r)} onClose={() => setOpen(null)} /> : null}
       {editing ? <SpaceEditor record={editing === 'new' ? null : editing} building={current} users={core.data.users ?? []} onClose={() => setEditing(null)} /> : null}
     </section>
   );
 }
 
-function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec; data: DatosEspacio; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
+function SpaceSheet({ space, spaces, data, monday, date, onEdit, onClose }: { space: Rec; spaces: Rec[]; data: DatosEspacio; monday: string; date: string; onEdit: (r: Rec) => void; onClose: () => void }) {
   const { user, info, queue } = useApp();
   const [booking, setBooking] = useState<{ date: string; start: string; end: string } | null>(null);
   const usos = useMemo(() => weekOf(monday).map((day) => dayUses(space.id, day, data, user.id)), [space.id, monday, data, user.id]);
@@ -251,12 +253,12 @@ function SpaceSheet({ space, data, monday, date, onEdit, onClose }: { space: Rec
           </button>
         </div>
       </div>
-      {booking ? <BookingForm spaceId={space.id} {...booking} data={data} onClose={() => setBooking(null)} /> : null}
+      {booking ? <BookingForm spaceId={space.id} spaces={spaces} {...booking} data={data} onClose={() => setBooking(null)} /> : null}
     </Modal>
   );
 }
 
-function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: string; date: string; start: string; end: string; data: DatosEspacio; onClose: () => void }) {
+function BookingForm({ spaceId: pedido, spaces, date, start, end, data, onClose }: { spaceId: string; spaces: Rec[]; date: string; start: string; end: string; data: DatosEspacio; onClose: () => void }) {
   const { user, info, sync, run } = useApp();
   // Id fijo mientras la ventana está abierta: reintentar no duplica la reserva.
   const [id] = useState(() => newId('res_'));
@@ -265,6 +267,8 @@ function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: st
   const [f, setF] = useState({ date: isClosedDate(first, info.activeYear) ? `${info.activeYear}-01-01` : first, start, end, course_id: '', activity: '' });
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const { bookings, courses } = data;
+  // La sala se puede cambiar por una libre sin volver a escribir el motivo.
+  const [spaceId, setSpaceId] = useState(pedido);
   const uso = f.date && dayUses(spaceId, f.date, data, user.id).find((x) => x.a < toMin(f.end) && x.b > toMin(f.start));
   const clash = bookings.find((b) => b.space_id === spaceId && b.date === f.date && overlaps(f, { start: str(b.start), end: str(b.end) }));
   const closed = isClosedDate(f.date, info.activeYear);
@@ -277,6 +281,9 @@ function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: st
   return (
     <Modal title="Reservar espacio" onClose={onClose}>
       <div className="form">
+        <p>
+          <b>{str(spaces.find((x) => x.id === spaceId)?.name)}</b>
+        </p>
         <TextInput label="Fecha" type="date" value={f.date} onChange={set('date')} hint={formatDate(f.date, true)} error={closed ? `${f.date.slice(0, 4)} ya está cerrado` : undefined} />
         <div className="row">
           <TextInput label="Inicio" type="time" value={f.start} onChange={set('start')} />
@@ -288,6 +295,7 @@ function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: st
             Se cruza con otra reserva ({str(clash.start)}–{str(clash.end)}).
           </div>
         ) : null}
+        {(uso || clash) && !closed ? <Alternativas alt={alternativasDe(spaceId, f.date, f.start, f.end, data, spaces)} onEspacio={setSpaceId} onHora={(h) => setF((x) => ({ ...x, ...h }))} /> : null}
         <Select label="Curso (opcional)" value={f.course_id} onChange={set('course_id')} placeholder="—" options={courses.map((c) => ({ value: c.id, label: str(c.name) || c.id }))} />
         <TextInput label="Actividad" value={f.activity} onChange={set('activity')} />
         <div className="row end">
@@ -297,53 +305,6 @@ function BookingForm({ spaceId, date, start, end, data, onClose }: { spaceId: st
           <button onClick={() => void once(save)} disabled={!valid || busy}>
             {busy ? 'Reservando…' : 'Reservar'}
           </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function SpaceEditor({ record, building, users, onClose }: { record: Rec | null; building: string; users: Rec[]; onClose: () => void }) {
-  const { commit } = useApp();
-  const [f, setF] = useState({
-    name: str(record?.name),
-    edificio: str(record?.edificio) || building,
-    ubicacion: str(record?.ubicacion),
-    orden: str(record?.orden),
-    tipo: str(record?.tipo),
-    capacidad: str(record?.capacidad),
-    encargado_id: str(record?.encargado_id),
-    reservable: record ? record.reservable === true || record.reservable === 'true' : true,
-  });
-  const [tried, setTried] = useState(false);
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const save = async () => {
-    setTried(true);
-    if (!f.name.trim()) return;
-    const data = { ...(record ? ownFields(record) : {}), ...f, name: f.name.trim(), orden: f.orden === '' ? '' : Number(f.orden), capacidad: f.capacidad === '' ? '' : Number(f.capacidad) };
-    commit([{ table: 'spaces', op: 'upsert', id: record?.id ?? newId('spc_'), expectedRev: record?.rev ?? 0, data }], 'Espacio guardado.');
-    onClose();
-  };
-  return (
-    <Modal title={record ? `Editar ${str(record.name)}` : 'Nuevo espacio'} onClose={onClose}>
-      <div className="form">
-        <TextInput label="Nombre del espacio" value={f.name} onChange={set('name')} error={tried && !f.name.trim() ? 'Obligatorio' : undefined} />
-        <Select label="Edificio / sector" value={f.edificio} onChange={set('edificio')} options={buildingsOf([]).map(([value, label]) => ({ value, label }))} />
-        <div className="row">
-          <TextInput label="Ubicación" value={f.ubicacion} onChange={set('ubicacion')} placeholder="Ej.: 2° piso, pasillo norte" />
-          <TextInput label="Orden en el edificio" type="number" value={f.orden} onChange={set('orden')} />
-        </div>
-        <div className="row">
-          <TextInput label="Tipo" value={f.tipo} onChange={set('tipo')} />
-          <TextInput label="Capacidad máxima" type="number" value={f.capacidad} onChange={set('capacidad')} />
-        </div>
-        <Select label="Funcionario/a responsable" value={f.encargado_id} onChange={set('encargado_id')} placeholder="— Sin encargado —" options={users.filter((u) => u.status !== 'inactive').map((u) => ({ value: u.id, label: shortName(u) }))} />
-        <CheckBox label="Los docentes pueden pedir este espacio" checked={f.reservable} onChange={(v) => setF((x) => ({ ...x, reservable: v }))} />
-        <div className="row end">
-          <button className="ghost" onClick={onClose}>
-            Cancelar
-          </button>
-          <button onClick={save}>Guardar</button>
         </div>
       </div>
     </Modal>

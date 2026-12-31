@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportFet, fetGrid, importFet } from '../../apps/web/src/lib/fet';
 import { DEFAULT_FET, type Actividad } from '../../apps/web/src/lib/horarioDocente';
-import { calcularSinClases, choques, contiguous, costoHorario, courseCells, diffSesiones, disponibilidad, generarHorario, generarHorarioAsync, ocupacion, periodsOf, piecesOf, placedByUnit, planResultado, preferredBlockOf, resumenEspacios, unitRooms, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
+import { calcularSinClases, choques, contiguous, costoHorario, courseCells, diffSesiones, disponibilidad, generarHorario, generarHorarioAsync, huecosDe, ocupacion, periodsOf, piecesOf, placedByUnit, planResultado, preferredBlockOf, resumenEspacios, siguienteLibre, unitRooms, usoEspacio, type Bloque, type HorarioCtx } from '../../apps/web/src/lib/horariosCurso';
 import { planConfig, scheduleUnits } from '../../apps/web/src/lib/mantenimiento';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -395,5 +395,24 @@ describe('Horarios por curso · multi-start, costo de compactación y 1-swap', (
     expect(out.sinUbicar).toEqual([]);
     expect(out.nuevos).toHaveLength(2);
     expect(choques({ ...c, sessions: out.nuevos.map((x, i) => b(`n${i}`, x.unidad, x.dia, x.p, x.len)) }).size).toBe(0);
+  });
+});
+
+describe('Horarios por curso · huecos y capacidad', () => {
+  it('los huecos calzan curso, docente y sala, y parten por el mismo día', () => {
+    const c = ctx({ sessions: [b('sts_1', 'A:sta_len', 1, 0, 1), b('sts_2', 'A:sta_len_b', 1, 1, 1), b('sts_3', 'A:sta_mat', 1, 2, 1)] });
+    const h = huecosDe(unit(c, 'A:sta_len'), 1, c, { id: 'sts_1', dia: 1, p: 0 });
+    expect(h.some((x) => x.dia === 1 && [0, 1, 2].includes(x.p))).toBe(false);
+    expect(h[0]).toMatchObject({ dia: 1, p: 3, nivel: 'ok' });
+    for (const x of h) expect(disponibilidad(unit(c, 'A:sta_len'), x.dia, x.p, 1, c, 'sts_1').nivel).not.toBe('no');
+  });
+  it('uso de la sala y siguiente hora libre', () => {
+    const c = ctx({ sessions: [b('sts_1', 'A:sta_len', 1, 0, 2)] });
+    const per = periodsOf(c.plan, c.plan.cursos[0]);
+    const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+    const t0 = { ini: min(per[0]![0]), fin: min(per[1]![1]) };
+    expect(usoEspacio('s1', 1, t0, c)).toEqual({ usados: 1, capacidad: 1 });
+    expect(siguienteLibre('s1', 1, t0.fin, c)).toMatchObject({ dia: 1 });
+    expect(siguienteLibre('s1', 1, t0.fin, c)!.ini).toBeGreaterThanOrEqual(t0.fin);
   });
 });

@@ -11,6 +11,9 @@ test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los 
   const r = page.getByRole('group', { name: 'Riesgo de repitencia' });
   await r.getByLabel('Responsable').first().selectOption({ label: 'Daniela Prueba' });
   await r.getByLabel('Plazo').first().fill(`${backend.year + 1}-03-31`);
+  // Una sugerencia no es una conclusión: hay que confirmarla antes de guardar.
+  await expect(page.getByRole('button', { name: 'Guardar y marcar como revisado' })).toHaveCount(0);
+  while (await page.getByRole('button', { name: 'Confirmar riesgo' }).count()) await page.getByRole('button', { name: 'Confirmar riesgo' }).first().click();
   await page.getByLabel('Síntesis de los riesgos').fill('Curso con apoyo en lectura.');
   await page.getByRole('button', { name: 'Guardar y marcar como revisado' }).click();
   await expect(page.getByText('Riesgos guardados y revisados.')).toBeVisible();

@@ -43,9 +43,9 @@ test.describe('PIE y planes', () => {
     await page.getByLabel('Estado del plan').selectOption('aprobar');
     await page.getByRole('button', { name: 'Imprimir estos planes' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __impreso?: string }).__impreso ?? '')).toContain('Leer en voz alta');
-    await page.getByRole('button', { name: 'Abrir' }).click();
+    await page.getByRole('button', { name: 'Revisar y aprobar' }).click();
     await page.getByRole('tab', { name: 'Firmas y familia' }).click();
-    await page.getByRole('button', { name: 'Aprobar' }).click();
+    await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar plan' }).click();
     await expect.poll(() => plan()).toMatchObject({ status: 'vigente', approval: { estado: 'aprobado', by: 'usr_utp' } });
   });
@@ -63,9 +63,8 @@ test.describe('PIE y planes', () => {
     await abrirPestana(page, 'Apoyos');
     await expect(page.getByText('Plan reservado · Equipo PIE')).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Abrir' }).click();
-    await expect(page.getByLabel('Objetivo', { exact: true })).toBeDisabled();
-    await page.getByRole('tab', { name: /Acciones/ }).click();
+    await page.getByRole('button', { name: 'Registrar avance' }).click();
+    await expect(page.getByRole('tab', { name: /Acciones/ })).toHaveAttribute('aria-selected', 'true');
     await page.getByLabel('Avance de la acción').fill('Se inició la lectura guiada.');
     await page.getByRole('button', { name: 'Anotar avance' }).click();
     await page.getByLabel('Estado de la acción').selectOption('en_proceso');

@@ -12,7 +12,7 @@ import { newId, type Rec } from '../../lib/sync';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Select } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { MtHead, useBanco, useCopy } from './bancoComun';
+import { MtHead, PasosPlan, useBanco, useCopy } from './bancoComun';
 import { VistaPrevia } from './VistaPrevia';
 import { setPlan, usePlan } from './usePlan';
 
@@ -58,6 +58,7 @@ export function MiPlanificacion() {
   return (
     <section className="mt-page mt-plan" aria-label="Mi planificación de clase">
       <MtHead title="Mi Planificación de Clase" subtitle="Organiza tus materiales elegidos por momento de la clase, reúne automáticamente sus OA MINEDUC oficiales e imprime o comparte tu secuencia." />
+      {canPlan ? <PasosPlan actual="clase" /> : null}
       <div className="mt-toolbar no-print">
         <button className="mt-btn" disabled={empty} onClick={() => copy(text(), 'Planificación copiada para Classroom o correo')}>
           <Copy size={14} aria-hidden="true" /> Copiar para Classroom

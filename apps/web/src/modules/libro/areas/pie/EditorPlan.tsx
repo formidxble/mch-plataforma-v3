@@ -85,7 +85,8 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
   const nuevo = (type: TipoPlanId) => firmasIniciales(base, titular, planNuevo(type, areaPlan(user, type), hoy));
   const [d, setD] = useState<PlanDatos>(() => (plan ? leerPlan(plan) : nuevo(inicial?.id ?? 'apoyo')));
   const [tocado, setTocado] = useState(false);
-  const [sec, setSec] = useState<Seccion>('plan');
+  // Quien solo da seguimiento entra directo a lo suyo; quien aprueba o edita, al plan.
+  const [sec, setSec] = useState<Seccion>(() => (plan && !puedeEditarPlan(user, plan) && participaEnPlan(user, plan) ? 'acciones' : 'plan'));
   const [busy, setBusy] = useState(false);
   const [notaApr, setNotaApr] = useState('');
   const [nodo, imprimir] = useImprimir();
@@ -292,11 +293,12 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
 
         {sec === 'acciones' ? (
           <>
-            {d.actions.map((a, i) => (
+            {d.actions.map((a, i) => ({ a, i })).sort((x, y) => (participa ? Number(y.a.responsable_id === user.id) - Number(x.a.responsable_id === user.id) : 0)).map(({ a, i }) => (
               <section key={i} className={`ca-item ${accionVencida(a, hoy) ? 'vencida' : ''}`} aria-label={`Acción ${i + 1}`}>
                 <header>
                   <strong>
                     Acción {i + 1} {accionVencida(a, hoy) ? <Badge tone="danger">Fuera de plazo</Badge> : null}
+                    {participa ? a.responsable_id === user.id ? <Badge tone="info">A mi cargo</Badge> : <span className="muted small">Solo lectura</span> : null}
                   </strong>
                   {edita ? <Quitar label={`Quitar acción ${i + 1}`} onClick={() => quitar('actions', i)} /> : null}
                 </header>

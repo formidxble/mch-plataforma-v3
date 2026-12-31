@@ -1,14 +1,14 @@
 /** Generar cartas: plantilla, curso y estudiantes (con sugeridos), revisión carta por carta y guardado como borrador o impresa. */
-import { ArrowLeft, Printer, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Printer, RotateCcw, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { todayIso } from '../../../../lib/dates';
 import { completar, datosCarta, estadoCarta, firmasCarta, formatoCarta, motivoSugerido, opsCartas, plantillasDe, situacionDe, type FirmaCarta, type FuentesCarta } from '../../../../lib/libroCartas';
-import { variablesDe } from '../../../../lib/libroConfig';
+import { configDe, variablesDe } from '../../../../lib/libroConfig';
 import { areasDe, fechaCorta, nombreLista, TIPO } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
 import { newId, type MutateOp, type Rec } from '../../../../lib/sync';
 import { personName, str, useApp } from '../../../../ui/context';
-import { Check, Select, TextArea, TextInput } from '../../../../ui/kit';
+import { Badge, Check, Select, TextArea, TextInput } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { SelectCurso, type Base } from './comun';
 import { HojaCarta } from './HojaCarta';
@@ -49,6 +49,8 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
   const fuentes: FuentesCarta = { course: base.courseById.get(courseId), users: base.users, grades, attendance, config: base.config, variables, emisor, fecha };
   const lista = base.students.filter((s) => s.course_id === courseId);
   const area = areasDe(user, TIPO.carta)[0] ?? '';
+  const revPlantilla = configDe(base.config, 'plantillas_cartas')?.rev;
+  const version = revPlantilla ? `versión ${revPlantilla}` : 'versión original';
 
   const previas = (sid: string) => (p ? cartas.filter((c) => c.student_id === sid && estadoCarta(c) !== 'anulada' && formatoCarta(c) === p.nombre) : []);
   const motivos = useMemo(() => new Map(p?.criterio ? lista.map((s) => [s.id, motivoSugerido(p.criterio, situacionDe(s.id, { grades, attendance, variables, fecha }), variables)]) : []), [p, lista, grades, attendance, variables, fecha]);
@@ -70,7 +72,7 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
     setBusy(true);
     const listas = ids.map(armar);
     const ops = opsCartas(
-      listas.map((c) => ({ studentId: c.s.id, courseId, plantilla: p, titulo: c.titulo, cuerpo: c.cuerpo, resumen: motivos.get(c.s.id) ? `${c.titulo}: ${motivos.get(c.s.id)}` : c.titulo, firmas: c.firmas })),
+      listas.map((c) => ({ studentId: c.s.id, courseId, plantilla: p, titulo: c.titulo, cuerpo: c.cuerpo, version: revPlantilla ?? 0, resumen: motivos.get(c.s.id) ? `${c.titulo}: ${motivos.get(c.s.id)}` : c.titulo, firmas: c.firmas })),
       { fecha, area, estado, revisar, userId: user.id, userName: emisor },
       newId,
     );
@@ -124,6 +126,34 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
             Faltan datos: {c.faltan.join(', ').toLowerCase()}. Quedan como línea en blanco para completar a mano, o complételos aquí.
           </p>
         ) : null}
+        <section className="lib-card ca-destinos" aria-label="Destinatarios">
+          <div className="ca-barra">
+            <strong style={{ flex: 1 }}>{ids.length === 1 ? '1 destinatario' : `${ids.length} destinatarios`}</strong>
+            <span className="muted small">
+              Plantilla «{p.nombre}», {version}. Editar una carta no cambia la plantilla.
+            </span>
+          </div>
+          <ul>
+            {ids.map((sid, k) => {
+              const x = armar(sid);
+              return (
+                <li key={sid}>
+                  <button type="button" className="ghost small" aria-current={k === i ? 'true' : undefined} onClick={() => setN(k)}>
+                    {nombreLista(x.s)}
+                  </button>
+                  {x.faltan.length ? <Badge tone="warn">{x.faltan.length === 1 ? 'Falta 1 dato' : `Faltan ${x.faltan.length} datos`}</Badge> : <Badge tone="ok">Completa</Badge>}
+                  {x.editada ? <Badge>Texto propio</Badge> : null}
+                  <span className="muted small">{x.firmas.length === 1 ? '1 firma' : `${x.firmas.length} firmas`}</span>
+                  {ids.length > 1 ? (
+                    <button type="button" className="ghost small" aria-label={`Quitar a ${nombreLista(x.s)}`} onClick={() => (setIds((v) => v.filter((y) => y !== sid)), setN((v) => (k < v ? v - 1 : v)))}>
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
         <div className="ca-dos">
           <section className="lib-card">
             <div className="ca-form">
@@ -157,9 +187,10 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
           </section>
         </div>
         {hayNuevos && can(user, 'libro.edit_fichas') ? <Check label="Guardar también en la ficha los datos del apoderado que completé" checked={aFicha} onChange={setAFicha} /> : null}
+        <p className="muted small">«Guardar borrador» permite seguir corrigiendo. «Guardar e imprimir» deja {ids.length === 1 ? 'la carta' : 'las cartas'} por firmar.</p>
         <div className="ca-barra fin">
           <button type="button" className="lib-btn" disabled={busy} onClick={() => void guardar('borrador')}>
-            Guardar borrador
+            Guardar borrador{ids.length > 1 ? ` (${ids.length})` : ''}
           </button>
           <button type="button" className="lib-primary" disabled={busy} onClick={() => void guardar('impresa')}>
             <Printer size={16} aria-hidden="true" /> Guardar e imprimir{ids.length > 1 ? ` (${ids.length})` : ''}

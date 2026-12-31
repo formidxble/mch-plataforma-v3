@@ -114,7 +114,8 @@ button,
   box-shadow: var(--sh);
   transition: background 0.12s ease, border-color 0.12s ease;
 }
-button:hover:not(:disabled),
+/* Especificidad de una sola etiqueta: un botón con su propio fondo no se vuelve azul al pasar el cursor. */
+button:where(:hover:not(:disabled)),
 .button-like:hover {
   background: var(--navy-2);
   border-color: var(--navy-2);

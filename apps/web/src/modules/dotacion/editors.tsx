@@ -1,11 +1,12 @@
 /** Ventanas de edición compartidas por las pantallas de Mantenimiento: ficha del docente y asignación. */
 import { useState } from 'react';
 import './dotacion.css';
-import { contractTotal, esAsistente, fmtN, HOUR_TYPES, hoursOf, type HourKey, type HourType } from '../../lib/dotacion';
+import { contractTotal, esAsistente, fmtN, HOUR_TYPES, hoursOf, saldoProyectado, teacherLoad, type HourKey, type HourType } from '../../lib/dotacion';
 import type { Asignatura, Curso, Espacio } from '../../lib/mantenimiento';
 import { DIAS, noDisponible, type NoDisponible } from '../../lib/horarioDocente';
 import { newId, type Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
+import { useStaffing } from './useStaffing';
 import { Check, Modal, Select, TextArea, TextInput } from '../../ui/kit';
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -19,6 +20,7 @@ const HOUR_LABEL: Record<HourKey, string> = { sr_tit: 'SR titular', sr_cta: 'SR 
 
 export function TeacherEditor({ anio, record, users, onClose, preset, title }: { anio: number; record: Rec | null; users: Rec[]; onClose: () => void; preset?: { depto?: string }; title?: string }) {
   const { commit } = useApp();
+  const s = useStaffing();
   const h0 = record ? hoursOf(record) : null;
   const jefHist0 =
     record?.jef_hist && typeof record.jef_hist === 'object' && !Array.isArray(record.jef_hist)
@@ -59,6 +61,8 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
     new Set(jefYears).size === jefYears.length;
   const total = contractTotal({ id: 'x', rev: 0, horas });
   const totalOk = total <= 60;
+  const carga = teacherLoad({ id: record?.id ?? '', rev: 0, depto: f.depto, cargo: f.cargo, asistente: f.asistente, horas }, record ? s.assignments : [], s.tbl);
+  const libres = carga.max - carga.aula;
   const ndOk = f.no_disponible.every((x) => x.ini && x.fin && x.ini < x.fin);
   const setNd = (i: number, patch: Partial<NoDisponible>) => setF((x) => ({ ...x, no_disponible: x.no_disponible.map((y, k) => (k === i ? { ...y, ...patch } : y)) }));
   const addNdRange = (ini: string, fin: string, motivo: string) =>
@@ -118,6 +122,18 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   return (
     <Modal title={title ?? (record ? 'Ficha del docente' : 'Nuevo docente')} onClose={onClose} wide>
       <div className="form">
+        <div className="m-saldo" role="status" aria-label={`Saldo ${anio}`}>
+          <span>
+            Contrato <strong>{fmtN(carga.contrato)} h</strong>
+          </span>
+          <span>
+            Aula asignada <strong>{fmtN(carga.aula)} h</strong>
+          </span>
+          <span className={libres < 0 ? 'is-high' : ''}>
+            {libres < 0 ? 'Sobre el máximo' : 'Disponibles'} <strong>{fmtN(Math.abs(libres))} h</strong> de {carga.max}
+          </span>
+          <span className="muted">{f.vacante ? 'Cargo vacante' : f.user_id ? 'Con cuenta vinculada' : 'Sin cuenta'}</span>
+        </div>
         <div className="row wrap">
           <TextInput label="Nombre" value={f.nombre} onChange={(v) => setF((x) => ({ ...x, nombre: v }))} />
           <TextInput label="Código (como en la dotación, opcional)" value={f.codigo} placeholder="APELLIDO-N" onChange={(v) => setF((x) => ({ ...x, codigo: v }))} />
@@ -222,6 +238,10 @@ export function TeacherEditor({ anio, record, users, onClose, preset, title }: {
   );
 }
 
+const llano = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Franja que ya existe escrita de otra manera («electivo 1» por «Electivo 1»); vacío si no hay o si es idéntica. */
+export const franjaParecida = (nombre: string, existentes: string[]): string => (existentes.includes(nombre.trim()) ? '' : (existentes.find((x) => x && llano(x) === llano(nombre)) ?? ''));
+
 export interface AssignmentPreset {
   asignatura?: string;
   cursos?: string[];
@@ -238,6 +258,7 @@ export interface TeacherOption {
 
 export function AssignmentEditor({ anio, record, preset, teachers, courses, subjects, spaces, onClose }: { anio: number; record: Rec | null; preset?: AssignmentPreset; teachers: TeacherOption[]; courses: Pick<Curso, 'id' | 'nombre' | 'ciclo'>[]; subjects: Pick<Asignatura, 'id' | 'nombre'>[]; spaces?: Pick<Espacio, 'id' | 'nombre'>[]; onClose: () => void }) {
   const { commit } = useApp();
+  const s = useStaffing();
   const [f, setF] = useState({
     asignatura: str(record?.asignatura) || preset?.asignatura || 'len',
     nombre: str(record?.nombre),
@@ -252,7 +273,11 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
   });
   const horas = Number(f.horas.replace(',', '.'));
   const horasFranja = f.horas_franja.trim() === '' ? null : Number(f.horas_franja.replace(',', '.'));
-  const valid = f.cursos.length > 0 && Number.isFinite(horas) && horas > 0 && horas <= 44 && (horasFranja === null || (Number.isFinite(horasFranja) && horasFranja >= 0 && horasFranja <= 44));
+  const valid = !(f.franja.trim() && franjaParecida(f.franja, s.assignments.map((a) => str(a.franja)))) && f.cursos.length > 0 && Number.isFinite(horas) && horas > 0 && horas <= 44 && (horasFranja === null || (Number.isFinite(horasFranja) && horasFranja >= 0 && horasFranja <= 44));
+  const docente = s.teacherById.get(f.docente_id);
+  const saldo = docente ? saldoProyectado(docente, s.assignments, s.tbl, { tipo: f.tipo, horas, ...(record ? { actual: record.id } : {}) }) : null;
+  const franjas = [...new Set(s.assignments.map((a) => str(a.franja)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const parecida = f.franja.trim() ? franjaParecida(f.franja, franjas) : '';
   const ciclos = [...new Set(courses.map((c) => c.ciclo))];
   const toggle = (id: string) => setF((x) => ({ ...x, cursos: x.cursos.includes(id) ? x.cursos.filter((c) => c !== id) : [...x.cursos, id] }));
   const save = async () => {
@@ -301,6 +326,12 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
           </div>
           <Select label="Docente" value={f.docente_id} placeholder="Sin docente" onChange={(v) => setF((x) => ({ ...x, docente_id: v }))} options={teachers.slice().sort((a, b) => a.apellido.localeCompare(b.apellido, 'es')).map((r) => ({ value: r.id, label: r.label }))} />
         </div>
+        {saldo ? (
+          <p className={`m-saldo ${saldo.despues < 0 ? 'is-high' : ''}`} role="status">
+            Saldo {saldo.tipo} de {str(docente?.nombre)}: <strong>{fmtN(saldo.antes)} h</strong> → <strong>{fmtN(saldo.despues)} h</strong>
+            {saldo.despues < 0 ? ` · supera su máximo de ${saldo.max} h de aula` : ` disponibles de ${saldo.max}`}
+          </p>
+        ) : null}
         <div className="field">
           <span className="field-label">Cursos ({f.cursos.length})</span>
           {courses.length === 0 ? <p className="small muted">Este año aún no tiene cursos configurados.</p> : null}
@@ -318,6 +349,16 @@ export function AssignmentEditor({ anio, record, preset, teachers, courses, subj
         </div>
         <div className="row wrap">
           <TextInput label="Franja (electivos o grupos que van a la misma hora, opcional)" value={f.franja} onChange={(v) => setF((x) => ({ ...x, franja: v }))} />
+          {parecida ? (
+            <p className="small">
+              Ya existe «{parecida}».{' '}
+              <button type="button" className="link" onClick={() => setF((x) => ({ ...x, franja: parecida }))}>
+                Usar esa franja
+              </button>
+            </p>
+          ) : f.franja.trim() && franjas.includes(f.franja.trim()) ? (
+            <p className="small muted">Se suma a la franja «{f.franja.trim()}».</p>
+          ) : null}
           {f.franja.trim() ? <TextInput label="Horas de la franja en el horario (opcional)" value={f.horas_franja} onChange={(v) => setF((x) => ({ ...x, horas_franja: v }))} /> : null}
           <Select
             label="Largo de bloque (opcional)"

@@ -244,6 +244,24 @@ export function reviewData(d: ReviewData): Finding[] {
   return out;
 }
 
+/** Rótulo del campo que hay que corregir en el editor de ese registro (vacío: no hay uno solo). */
+const CAMPO: Record<string, string> = {
+  'f-sin-nombre': 'Nombres', 'f-partes': 'Nombres', 'f-dup': 'Nombres', 'f-mayus': 'Nombres', 'f-cum': 'Cumpleaños (MM-DD)', 'f-est': 'Estamento', 'f-cargo': 'Cargo', 'f-mail': 'Correo institucional', 'f-mail-mal': 'Correo institucional', 'f-mail-dup': 'Correo institucional',
+  'b-func': 'Funcionario/a', 'b-inactivo': 'Funcionario/a', 'b-hora': 'Inicio', 'b-choque': 'Inicio', 'b-tipo': 'Tipo de actividad', 'b-curso': 'Curso', 'b-sincurso': 'Curso', 'b-sala': 'Sala',
+  'c-pj': 'Profesor/a jefe', 'c-pj-mal': 'Profesor/a jefe', 'c-ppie': 'Profesor/a PIE', 'c-ppie-mal': 'Profesor/a PIE', 'c-pie': 'Agregar al equipo PIE', 'c-ciclo': 'Ciclo', 'c-sala': 'Sala',
+  'e-dup': 'Nombre del espacio', 'e-edif': 'Edificio / sector', 'e-enc': 'Funcionario/a responsable', 'e-enc-mal': 'Funcionario/a responsable', 'e-cap': 'Capacidad máxima',
+  'm-sala': 'Espacio', 'm-part': 'Buscar participantes',
+  'ev-tit': 'Actividad', 'ev-dup': 'Actividad', 'ev-fecha': 'Fecha', 'ev-esp': 'Lugar',
+  'w-lunes': 'Inicio (lunes)', 'w-dup': 'Inicio (lunes)',
+};
+export const campoDe = (f: Pick<Finding, 'key'>): string => CAMPO[f.key.split('|')[0] ?? ''] ?? '';
+
+/** Lo que se arregla cargando horas y no en una ficha: abre Horarios en la persona o el curso. */
+export const faltaHorario = (f: Pick<Finding, 'key'>): boolean => /^(f-sinhor|c-sinhor|c-ppie-blq)\|/.test(f.key);
+
+/** Permiso para guardar en la tabla de cada hallazgo (el servidor lo vuelve a comprobar). */
+export const permisoDe = (f: Pick<Finding, 'table' | 'key'>): string => (faltaHorario(f) ? 'core.gestion_edit' : f.table === 'users' ? 'core.users' : f.table === 'courses' || f.table === 'spaces' ? 'core.admin' : 'core.gestion_edit');
+
 /** Hallazgos ordenados por gravedad (errores primero) y luego por tipo de dato. */
 export function sortFindings(list: Finding[]): Finding[] {
   return list.slice().sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));

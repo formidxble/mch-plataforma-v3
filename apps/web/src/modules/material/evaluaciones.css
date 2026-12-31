@@ -190,3 +190,7 @@ button.eva-chip:hover:not(:disabled) {
     display: none;
   }
 }
+
+/* Lista por mes: el vigente abierto; los demás, plegados con su total. */
+.mt-eva-mes + .mt-eva-mes { margin-top: 8px; }
+.mt-eva-mes > summary { padding: 6px 4px; cursor: pointer; }

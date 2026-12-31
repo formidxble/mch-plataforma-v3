@@ -197,7 +197,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await dialog.getByRole('button', { name: 'Quitar solo esta semana' }).click();
     await expect(page.locator('.undo-bar')).toContainText('Quitada solo el');
     await expect(group).toHaveCount(0);
-    expect(matrix('mtx_d').excluded_dates).toEqual([wednesday]);
+    await expect.poll(() => matrix('mtx_d').excluded_dates).toEqual([wednesday]);
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Cambio deshecho.')).toBeVisible();
     await expect(group).toHaveCount(1);

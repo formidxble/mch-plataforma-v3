@@ -16,7 +16,7 @@ test.describe('ingreso y sesión', () => {
     await expect(boton).toBeVisible();
     expect(recursos.some(r => r.includes('/ui/Shell.') || r.includes('/modules/gestion/'))).toBe(false);
     await boton.click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
     expect(recursos.some(r => r.includes('/ui/Shell.'))).toBe(true);
   });
 
@@ -251,12 +251,12 @@ test.describe('libro de uso diario', () => {
     await goTo(page, 'Seguimiento del Libro');
     await expect(page.getByRole('heading', { name: 'Enfermería' })).toBeVisible();
     await expect(page.getByText('Golpe en la rodilla')).toBeVisible();
-    await page.getByLabel('Buscar estudiante para la atención').fill('bruno');
-    await page.getByRole('button', { name: /Bruno Ficticio Dos/ }).click();
-    await page.getByLabel('Motivo').fill('Dolor de cabeza');
-    await page.getByLabel('Intervención realizada').fill('Reposo y control');
-    await page.getByRole('button', { name: 'Guardar registro' }).click();
-    await expect(page.getByText('Registro guardado.')).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Estudiante' }).fill('bruno');
+    await page.getByRole('button', { name: /Ficticio Dos Bruno/ }).click();
+    await page.getByLabel('Motivo de consulta').fill('Dolor de cabeza');
+    await page.getByLabel('Atención realizada').fill('Reposo y control');
+    await page.getByRole('button', { name: 'Registrar atención' }).click();
+    await expect(page.getByLabel('Motivo de consulta')).toHaveCount(0);
     expect(backend.rows('DB_LIBRO', 'student_events').find((r) => r.student_id === 'stu_2')).toMatchObject({ area: 'enfermeria', kind: 'atencion' });
 
     await page.getByRole('link', { name: 'Seguro escolar' }).click();
@@ -398,22 +398,29 @@ test.describe('gestión', () => {
       await page.getByLabel('Fecha', { exact: true }).fill('2026-05-04');
       await page.getByLabel('Motivo (opcional)').fill('Trámite personal');
       const instr = page.getByLabel(/^Indicaciones para/);
-      await expect(instr).toHaveCount(2);
-      await instr.nth(0).fill('Lectura páginas 10 a 12');
-      await page.getByRole('button', { name: /Copiar indicaciones y enlace/ }).click();
+      // El material se escribe una vez y solo cambia el bloque que es distinto, adjunto incluido.
+      await expect(instr).toHaveCount(1);
+      await instr.fill('Lectura páginas 10 a 12');
+      await page.getByLabel('Adjuntar archivo para todos los bloques').setInputFiles({ name: 'guia-comun.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 guia') });
+      await expect(page.getByText('guia-comun.pdf')).toBeVisible();
+      await page.getByRole('button', { name: /^Cambiar el material de/ }).nth(1).click();
       await expect(instr.nth(1)).toHaveValue('Lectura páginas 10 a 12');
       await instr.nth(1).fill('Guía de fracciones del banco');
+      await expect(instr.nth(0)).toHaveValue('Lectura páginas 10 a 12');
       await page.getByRole('button', { name: 'Enviar solicitud a UTP' }).click();
       await expect(page.getByText('Solicitud enviada a UTP.')).toBeVisible();
       const [req] = backend.rows('DB_GESTION', 'leave_requests');
       expect(req).toMatchObject({ user_id: 'usr_docente', status: 'pendiente' });
-      expect(req!.block_materials).toHaveLength(2);
+      const mats = req!.block_materials as { instructions: string; attachments?: { fileId: string }[] }[];
+      expect(mats.map((m) => m.instructions)).toEqual(['Lectura páginas 10 a 12', 'Guía de fracciones del banco']);
+      expect(mats[0]!.attachments).toHaveLength(1);
+      expect(mats[1]!.attachments).toEqual(mats[0]!.attachments);
 
       // UTP resuelve (misma pestaña, nueva sesión).
       await page.getByRole('button', { name: 'Salir' }).click();
       await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
       await goTo(page, 'Permisos administrativos');
       await page.getByRole('button', { name: 'Resolver' }).click();
       const selects = page.getByRole('combobox', { name: /Cobertura/ });
@@ -472,7 +479,7 @@ test.describe('material', () => {
     await page.getByRole('button', { name: 'Salir' }).click();
     await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('utp@example.cl'));
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
     await goTo(page, 'Reubicaciones');
     await page.getByRole('tab', { name: /Por revisar/ }).click();
     await page.getByRole('button', { name: 'Mover' }).click();
@@ -488,6 +495,8 @@ test.describe('material', () => {
     await page.getByRole('button', { name: /^2° Básico/ }).click();
     await page.getByRole('button', { name: /^Lenguaje y Comunicación/ }).click();
     await expect(page.getByRole('heading', { name: /Plan Anual por Estándares — 2° Básico · Lenguaje y Comunicación/ })).toBeVisible();
+    // Los ejes parten plegados: la portada del plan muestra cuántos estándares tiene cada uno.
+    await page.getByRole('button', { name: /^Abrir los \d+ ejes$/ }).click();
     const std = page.getByRole('article', { name: /^L2-INT-01 / });
     await expect(std.getByText('Nivel adecuado · Meta de guía / prueba')).toBeVisible();
     await expect(std.locator('.mt-std-oa').first()).toBeVisible();

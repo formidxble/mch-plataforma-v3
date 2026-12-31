@@ -57,7 +57,7 @@ test.describe('organización académica', () => {
       await login('utp');
       await menu(page, 'Horarios');
       await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
-      await expect(page.getByText('Arrastra una asignatura sobre otra para intercambiar los bloques. Toca un bloque para editarlo.')).toBeVisible();
+      await expect(page.getByText('Arrastra una asignatura sobre otra para intercambiar los bloques, o tócala y usa «Mover a».')).toBeVisible();
       // Origen y destino a la vista: si `dragTo` tiene que desplazar la página entre presionar y soltar, el arrastre
       // empieza sobre otra celda (la que quedó bajo el puntero) y la prueba movería otro bloque.
       await page.setViewportSize({ width: 1280, height: 1200 });

@@ -14,7 +14,7 @@ import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
 import { coversFor, sameBlock } from './gestion_rules';
 import { inJornada } from '../../shared/jornada';
-import { coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
+import { absenceCovers, coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const WEBFEED_TTL_SECONDS = 20 * 60;
@@ -211,6 +211,19 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
             const day = str(c.date);
             if (!DATE_RE.test(day) || day < str(req.date_from) || day > (str(req.date_to) || str(req.date_from)) || !inJornada(req.jornada, c.start, c.end)) {
               throw validation('La cobertura está fuera de la fecha o jornada solicitada.', { field: 'blockCoverages' });
+            }
+          }
+          // El horario manda: solo clases de ese día y de cursos que no estén suspendidos en ese tramo.
+          if (coverages.length) {
+            const blocks = book.readByIds('schedule_blocks', [...new Set(coverages.map((c) => str(c.block_id)))]);
+            const suspensions = tableIfBook(ctx, 'class_suspensions', Number(str(req.date_from).slice(0, 4)));
+            for (const c of coverages) {
+              const b = blocks.get(str(c.block_id));
+              if (!b) throw validation('Uno de los bloques ya no está en el horario. Actualice antes de aprobar.', { field: 'blockCoverages', id: str(c.block_id) });
+              if ((b.type && b.type !== 'clase') || !inJornada(req.jornada, b.start, b.end)) throw validation('La cobertura no corresponde a una clase de la jornada solicitada.', { field: 'blockCoverages', id: b.id });
+              if (suspensions.some((x) => absenceCovers(x, str(c.date)) && Array.isArray(x.courses) && x.courses.includes(b.course_id) && inJornada(x.jornada, b.start, b.end))) {
+                throw validation('Ese curso no tiene clases ese día: no necesita reemplazo.', { field: 'blockCoverages', id: b.id });
+              }
             }
           }
           const materials = Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : [];

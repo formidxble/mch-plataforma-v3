@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accionesDe, faltaDe, porCurso, type FuentesFalta } from '../../apps/web/src/lib/libroMisAcciones';
+import { accionesDe, faltaDe, filtrarFalta, porCurso, type FuentesFalta } from '../../apps/web/src/lib/libroMisAcciones';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 let n = 0;
@@ -60,6 +60,30 @@ describe('Mis acciones', () => {
     expect(de('reu').ruta).toBe('/libro/reuniones/reu');
     expect(de('mio').ruta).toBe('/estudiantes/stu_1');
     expect(de('obs')).toMatchObject({ ruta: '', rutaImprimir: '' });
+  });
+});
+
+describe('autoría y responsabilidad', () => {
+  const delegado = rec('delegado', { scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', type: 'apoyo', area: 'utp', status: 'vigente', author_id: 'yo', responsible_id: 'otra', signatures: [{ cargo: 'Apoderado', nombre: '', fecha: '' }] });
+  const g: FuentesFalta = { ...f, events: [ev('cargada', { kind: 'entrevista', professional_id: 'otra' }), ev('hecha', { kind: 'entrevista', author_id: 'otra', professional_id: 'yo' })], plans: [delegado], agreements: [], sections: [] };
+  it('lo que escribí y delegué queda solo en el historial', () => {
+    const l = accionesDe('yo', g);
+    expect(l.find((a) => a.id === 'delegado')).toMatchObject({ mia: true, cargoDe: 'otra' });
+    expect(l.find((a) => a.id === 'cargada')).toMatchObject({ mia: true, cargoDe: 'otra' });
+    expect(l.find((a) => a.id === 'hecha')).toMatchObject({ mia: false, cargoDe: '' });
+    expect(faltaDe('yo', g).map((x) => x.id)).toEqual(['sin_copia']);
+    expect(faltaDe('yo', g)[0]!.texto).toBe('1 entrevista sin copia firmada');
+  });
+  it('quien recibe el encargo lo ve entre lo suyo', () => {
+    expect(faltaDe('otra', g).map((x) => x.id).sort()).toEqual(['delegado', 'sin_copia']);
+  });
+  it('los filtros de fecha no esconden lo que no tiene plazo', () => {
+    const l = faltaDe('yo', f);
+    const junio = filtrarFalta(l, { desde: '2026-06-01', hasta: '2026-06-31', q: '' }, () => '');
+    expect(junio.map((x) => x.id)).toContain('a2');
+    expect(junio.map((x) => x.id)).not.toContain('a1');
+    expect(junio.map((x) => x.id)).toContain('sin_copia');
+    expect(filtrarFalta(l, { desde: '', hasta: '9999', q: 'mas adelante' }, () => '').map((x) => x.id)).toEqual(['a1']);
   });
 });
 

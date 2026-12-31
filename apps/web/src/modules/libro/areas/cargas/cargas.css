@@ -6,46 +6,74 @@
 .car-seccion {
   margin-bottom: 24px;
 }
-.car-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 14px;
+.car-filas {
+  overflow: hidden;
+}
+details.car-seccion > summary {
+  margin-bottom: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy);
 }
 .car-tarjeta {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
   font-size: 14px;
 }
+.car-tarjeta:last-child {
+  border-bottom: 0;
+}
 .car-tarjeta.elegida {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px var(--gold);
+  background: var(--sel);
+  box-shadow: inset 3px 0 0 var(--navy);
 }
 .car-tarjeta h3 {
+  flex: 1 1 220px;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
+}
+.car-tarjeta h3 button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
 }
-.car-tarjeta p,
-.car-tarjeta dl {
-  margin: 0;
+.car-tarjeta h3 button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
 }
-.car-tarjeta dl {
-  display: grid;
-  grid-template-columns: 66px minmax(0, 1fr);
-  gap: 5px 10px;
-  margin-bottom: auto;
+.car-det {
+  flex-basis: 100%;
+  padding: 0 0 8px 21px;
   font-size: 13px;
 }
-.car-tarjeta dt {
-  color: var(--muted);
-}
-.car-tarjeta dd {
+.car-det p,
+.car-det dl {
   margin: 0;
 }
-.car-tarjeta .lib-btn {
-  margin-top: 4px;
+.car-det dl {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.car-det dt {
+  color: var(--muted);
+}
+.car-det dd {
+  margin: 0;
 }
 .car-pasos {
   display: grid;

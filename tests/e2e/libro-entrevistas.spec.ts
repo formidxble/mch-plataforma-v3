@@ -1,6 +1,6 @@
 /** Área «Entrevistas» del Libro: agenda, registro, firmadas, profesores jefes, metas, acuerdos, correos y reservadas. */
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
-import { expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test, todayParts } from './fixtures';
 import type { Backend } from './backend';
 
 const mas = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -149,7 +149,7 @@ test('registro, metas y profesores jefes: suma plataforma y papel cargado desde 
   await expect(page.getByText('Metas guardadas.')).toBeVisible();
   expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ id: 'lcf_metas_entrevistas', personas: { usr_docente: { por_estudiante: 1, alcance: 'jefatura' } } });
 
-  await page.getByRole('tab', { name: 'Registro' }).click();
+  await page.goto('/#/libro/entrevistas/registro');
   await page.getByLabel('Periodo').selectOption('s1');
   await expect(page.getByRole('row', { name: /Daniela Prueba.*50 %.*1 de 2/ })).toBeVisible();
   await page.getByLabel('Perfil').selectOption('convivencia');

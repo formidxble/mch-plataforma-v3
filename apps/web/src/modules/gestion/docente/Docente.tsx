@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
-import { blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, dayNum, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
+import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, dayNum, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
 import { isOpen } from '../../../lib/libroDiario';
 import { etiquetaEvento, fechaCorta, opAcuerdo, registros30 } from '../../../lib/libroRegistro';
 import { can, canAny } from '../../../lib/nav';
@@ -19,8 +19,9 @@ import { useSelectedDay } from '../../../lib/vista';
 import { YearNotice } from '../../../ui/books';
 import { byId, str, studentName, useApp, useOnce, useTables } from '../../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Status } from '../../../ui/kit';
-import { DayBar, stepWorkday } from '../DayBar';
+import { stepWorkday } from '../DayBar';
 import { allRequestAttachments, AttachmentChips, formatBytes, type LeaveAttachment } from '../leaveAttachments';
+import { Alternativas } from '../Alternativas';
 import { DateNav, PHead } from '../PHead';
 import { workdays } from '../common';
 import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, setVerComo, StatusTag, useDocenteData, useMe, VerComo } from './comun';
@@ -222,7 +223,6 @@ export function MiSemana() {
 
   return (
     <section className="page org docente">
-      <DayBar date={date} onChange={setDate} weeks={d.weeks} />
       <PHead
         title="Mi semana"
         sub={[w, weekRange(days), person ? shortName(person) : ''].filter(Boolean).join(' · ')}
@@ -367,7 +367,6 @@ export function PedirEspacio() {
     const b = toMin(range.end);
     const clash = dayUses(space.id, date, d, me).find((x) => x.a < b && x.b > a);
     if (clash) {
-      setSel([]);
       return toast(`Ese horario ya no está libre: ${clash.txt}`, 'error');
     }
     const covData: CoverageData = {
@@ -474,6 +473,7 @@ export function PedirEspacio() {
         <div role="alert" className="alert warn">
           No disponibles en esta sala: {ocupados.map(({ b }) => b.code).join(', ')}. Elige otra sala o
           <button className="lnk" onClick={() => setSel(sel.filter((code) => !ocupados.some(({ b }) => b.code === code)))}>quitar bloques no disponibles</button>
+          {space && range && !('error' in range) ? <Alternativas alt={alternativasDe(space.id, date, range.start, range.end, { ...d }, spaces)} onEspacio={(id) => { setSpaceId(id); setWarned(''); }} /> : null}
         </div>
       ) : null}
       {range && 'error' in range ? <div className="alert error">{range.error}</div> : null}
@@ -595,6 +595,10 @@ interface MatEntry {
   atts: LeaveAttachment[];
 }
 const EMPTY_MAT: MatEntry = { t: '', l: '', atts: [] };
+/** Clave del material que se usa en todos los bloques sin material propio. */
+const COMUN = 'comun';
+const conMaterial = (m: MatEntry | undefined) => !!(m && (m.t.trim() || m.l.trim() || m.atts.length));
+const mismoMaterial = (a: MatEntry, b: MatEntry) => a.t.trim() === b.t.trim() && a.l.trim() === b.l.trim() && a.atts.map((x) => x.fileId).join() === b.atts.map((x) => x.fileId).join();
 
 export function PermisoDocente() {
   const { user, sync, run, call, toast, queue } = useApp();
@@ -606,6 +610,7 @@ export function PermisoDocente() {
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
   const [mat, setMat] = useState<Record<string, MatEntry>>({});
+  const [comun, setComun] = useState<MatEntry>(EMPTY_MAT);
   const [uploads, setUploads] = useState<ReadonlySet<string>>(new Set());
   const [requestId, setRequestId] = useState(() => newId('req_'));
   const [sending, once] = useOnce();
@@ -617,7 +622,10 @@ export function PermisoDocente() {
   const jornada = f.kind === 'admin_medio' ? f.jornada : 'completa';
   const to = f.kind === 'permiso' && f.to > f.date ? f.to : '';
   const list = tramosPeriodo((day) => (d.g.on(day).schedule_blocks ?? []).filter((b) => !suspensionFor(d, b.course_id, day, b.start, b.end)), idsFor(me, user), f.date, to || f.date, jornada);
-  const hasMat = (k: string) => !!(mat[k]?.t.trim() || mat[k]?.l.trim() || mat[k]?.atts.length);
+  const varios = list.length > 1;
+  const materialDe = (k: string): MatEntry => mat[k] ?? (varios ? comun : EMPTY_MAT);
+  const hasMat = (k: string) => conMaterial(materialDe(k));
+  const deComun = list.filter((t) => !mat[t.key]).length;
   const ready = list.filter((t) => hasMat(t.key)).length;
   const mine = d.requests.filter((r) => r.user_id === me).sort((a, b) => str(b.date_from).localeCompare(str(a.date_from)));
   const year = today.slice(0, 4);
@@ -639,7 +647,8 @@ export function PermisoDocente() {
           }),
         'Archivo adjuntado.',
       );
-      if (uploaded) {
+      if (uploaded && tramoKey === COMUN) setComun((x) => ({ ...x, atts: [...x.atts, uploaded] }));
+      else if (uploaded) {
         setMat((prev) => {
           const cur = prev[tramoKey] ?? EMPTY_MAT;
           return { ...prev, [tramoKey]: { ...cur, atts: [...cur.atts, uploaded] } };
@@ -651,6 +660,7 @@ export function PermisoDocente() {
   };
 
   const removeAtt = (tramoKey: string, fileId: string) => {
+    if (tramoKey === COMUN) return setComun((x) => ({ ...x, atts: x.atts.filter((a) => a.fileId !== fileId) }));
     setMat((prev) => {
       const cur = prev[tramoKey] ?? EMPTY_MAT;
       return { ...prev, [tramoKey]: { ...cur, atts: cur.atts.filter((a) => a.fileId !== fileId) } };
@@ -670,7 +680,7 @@ export function PermisoDocente() {
       return fail(`Ya tienes una solicitud para ${periodText(dup)}. Pulsa de nuevo para enviar igual.`);
     }
     const block_materials = list.flatMap((t) => {
-      const entry = mat[t.key] ?? EMPTY_MAT;
+      const entry = materialDe(t.key);
       return t.blocks.map((b) => ({
         block_id: b.id,
         date: t.date,
@@ -685,9 +695,34 @@ export function PermisoDocente() {
       setRequestId(newId('req_'));
       setF({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
       setMat({});
+      setComun(EMPTY_MAT);
       window.scrollTo(0, 0);
     }
   };
+  const campos = (key: string, label: string, m: MatEntry, upd: (patch: Partial<MatEntry>) => void) => (
+    <>
+      <textarea aria-label={`Indicaciones para ${label}`} rows={2} maxLength={600} placeholder="¿Qué deben hacer? Ej.: guía págs. 34–36, en parejas; entregar al final" value={m.t} onChange={(e) => upd({ t: e.target.value })} />
+      <input aria-label={`Enlace para ${label}`} className="sp-link" maxLength={400} placeholder="o pega un enlace (Drive, Classroom…)" value={m.l} onChange={(e) => upd({ l: e.target.value })} />
+      <div className="sp-att-row">
+        <label className={`btn sm sp-file-btn${uploads.has(key) ? ' busy' : ''}`}>
+          <Paperclip size={13} aria-hidden="true" />
+          <span>{uploads.has(key) ? 'Subiendo…' : 'Adjuntar archivo'}</span>
+          <input
+            type="file"
+            aria-label={`Adjuntar archivo para ${label}`}
+            disabled={uploads.has(key)}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              void uploadFile(key, file);
+            }}
+          />
+        </label>
+        <small className="muted">PDF, guía o imagen (máx. 10 MB)</small>
+      </div>
+      <AttachmentChips items={m.atts} onRemove={(fileId) => removeAtt(key, fileId)} />
+    </>
+  );
   const withdraw = (r: Rec) => window.confirm('¿Retirar la solicitud?') && void queue([{ table: 'leave_requests', op: 'delete', id: r.id, expectedRev: r.rev }], { okText: 'Solicitud retirada.' });
 
   return (
@@ -737,57 +772,61 @@ export function PermisoDocente() {
         {list.length ? (
           <>
             <p className="muted sm">
-              Deja indicaciones, un enlace o adjunta archivos (máx. 10 MB) para <b>cada bloque</b>: lo verá quien te reemplace.
+              {varios ? 'Escribe el material una vez y usa «Cambiar» en el bloque que sea distinto.' : 'Deja indicaciones, un enlace o un archivo.'} Lo verá solo quien te reemplace en ese bloque.
             </p>
+            {varios ? (
+              <div className={conMaterial(comun) ? 'sp-b ok' : 'sp-b'}>
+                <div className="sp-bh">
+                  <div>
+                    <b>Material común</b>
+                    <small>
+                      Vale para {deComun === list.length ? `los ${list.length} bloques` : deComun ? `${deComun} de ${list.length} bloques` : 'los bloques que no tengan material propio'}
+                    </small>
+                  </div>
+                </div>
+                {campos(COMUN, 'todos los bloques', comun, (patch) => setComun((x) => ({ ...x, ...patch })))}
+              </div>
+            ) : null}
             {list.map((t) => {
               const b = t.blocks[0]!;
-              const m = mat[t.key] ?? EMPTY_MAT;
-              const upd = (patch: Partial<MatEntry>) => setMat((x) => ({ ...x, [t.key]: { ...(x[t.key] ?? EMPTY_MAT), ...patch } }));
+              const propio = mat[t.key];
               const sala = str(spaces.get(spaceOfBlock(b, courses))?.name);
               const label = `${DIAS[isoWeekday(t.date)]} ${dayMonth(t.date)} · ${t.start}–${t.end}`;
+              const listo = hasMat(t.key);
               return (
-                <div key={t.key} className={hasMat(t.key) ? 'sp-b ok' : 'sp-b'}>
+                <div key={t.key} className={`${listo ? 'sp-b ok' : 'sp-b'} ${varios && !propio ? 'sp-linea' : ''}`}>
                   <div className="sp-bh">
                     <span className="sp-n" aria-hidden="true">
-                      {hasMat(t.key) ? <Check size={13} /> : null}
+                      {listo ? <Check size={13} /> : null}
                     </span>
                     <div>
                       <b>{label}</b>
                       <small>
                         {str(courses.get(str(b.course_id))?.name)} · {str(b.subject)}
                         {sala ? ` · ${sala}` : ''}
+                        {varios ? (propio ? ' · material propio' : conMaterial(comun) ? ' · material común' : ' · falta material') : ''}
                       </small>
                     </div>
-                  </div>
-                  <textarea aria-label={`Indicaciones para ${label}`} rows={2} maxLength={600} placeholder="¿Qué deben hacer? Ej.: guía págs. 34–36, en parejas; entregar al final" value={m.t} onChange={(e) => upd({ t: e.target.value })} />
-                  <input aria-label={`Enlace para ${label}`} className="sp-link" maxLength={400} placeholder="o pega un enlace (Drive, Classroom…)" value={m.l} onChange={(e) => upd({ l: e.target.value })} />
-                  <div className="sp-att-row">
-                    <label className={`btn sm sp-file-btn${uploads.has(t.key) ? ' busy' : ''}`}>
-                      <Paperclip size={13} aria-hidden="true" />
-                      <span>{uploads.has(t.key) ? 'Subiendo…' : 'Adjuntar archivo'}</span>
-                      <input
-                        type="file"
-                        aria-label={`Adjuntar archivo para ${label}`}
+                    {!varios ? null : propio ? (
+                      <button
+                        type="button"
+                        className="btn sm sp-cambiar"
                         disabled={uploads.has(t.key)}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          void uploadFile(t.key, file);
+                        aria-label={`Usar el material común en ${label}`}
+                        onClick={() => {
+                          if (conMaterial(propio) && !mismoMaterial(propio, comun) && !window.confirm('¿Reemplazar el material de este bloque por el común?')) return;
+                          setMat(({ [t.key]: _, ...resto }) => resto);
                         }}
-                      />
-                    </label>
-                    <small className="muted">PDF, guía o imagen (máx. 10 MB)</small>
+                      >
+                        Usar el común
+                      </button>
+                    ) : (
+                      <button type="button" className="btn sm sp-cambiar" disabled={uploads.has(COMUN)} aria-label={`Cambiar el material de ${label}`} onClick={() => setMat((x) => ({ ...x, [t.key]: { ...comun, atts: [...comun.atts] } }))}>
+                        Cambiar
+                      </button>
+                    )}
                   </div>
-                  {(m.t.trim() || m.l.trim()) && ready < list.length ? (
-                    <button className="btn sm" disabled={uploads.size > 0} onClick={() => setMat((prev) => {
-                      const next = { ...prev };
-                      for (const tramo of list) {
-                        if (!hasMat(tramo.key)) next[tramo.key] = { t: m.t, l: m.l, atts: [] };
-                      }
-                      return next;
-                    })}>Copiar indicaciones y enlace {list.length - ready === 1 ? 'al tramo vacío' : `a los ${list.length - ready} tramos vacíos`}</button>
-                  ) : null}
-                  <AttachmentChips items={m.atts} onRemove={(fileId) => removeAtt(t.key, fileId)} />
+                  {!varios || propio ? campos(t.key, label, propio ?? EMPTY_MAT, (patch) => setMat((x) => ({ ...x, [t.key]: { ...(x[t.key] ?? EMPTY_MAT), ...patch } }))) : null}
                 </div>
               );
             })}

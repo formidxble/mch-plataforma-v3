@@ -47,6 +47,21 @@ export function Trayectorias() {
   const subject = subjects.includes(subjectSel) ? subjectSel : (subjects[0] ?? '');
   const [goal, setGoal] = useRecordado<{ prueba: string; std: string }>('material/Trayectorias.goal', { prueba: '', std: '' });
   const [line, setLine] = useRecordado('material/Trayectorias.line', '');
+  // Objetivo, estándar y alcance de la malla viven aquí: siguen puestos al cambiar de vista.
+  const [pinnedId, setPinnedId] = useRecordado('material/Trayectorias.pinnedId', '');
+  const [stdId, setStd] = useRecordado('material/Trayectorias.stdId', '');
+  const [scope, setScope] = useRecordado('material/Trayectorias.scope', '');
+  const ir = (id: Tab) => {
+    if (id === tab) return;
+    if (tab === 'malla' && stdId) {
+      const p = all.find((x) => x.standards.some((s) => s.id === stdId));
+      if (p) setGoal({ prueba: p.id, std: stdId });
+    } else if (id === 'malla' && (tab === 'mapa' || tab === 'nivel') && goal.std && !pinnedId) {
+      setScope(goal.prueba);
+      setStd(goal.std);
+    }
+    setTab(id);
+  };
   const toMapa = (p: Prueba, s?: CatEstandar) => (setSubject(p.asignatura), setGoal({ prueba: p.id, std: s?.id ?? '' }), setTab('mapa'));
   const toEscalera = (s: CatEstandar) => (setSubject(s.asignatura), setLine(semanticLineOf(s)), setTab('escalera'));
   const downloadExcel = () => {
@@ -67,7 +82,7 @@ export function Trayectorias() {
               ['nivel', 'Subir de Nivel', <Rocket key="i" size={15} aria-hidden="true" />],
             ] as [Tab, string, ReactNode][]
           ).map(([id, label, icon]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} title={PREGUNTA[id]} onClick={() => ir(id)}>
               {icon} {label}
             </button>
           ))}
@@ -76,14 +91,16 @@ export function Trayectorias() {
           <Download size={14} aria-hidden="true" /> Descargar OA por estándar (Excel)
         </button>
       </div>
+      <p className="mt-tray-pregunta no-print">{PREGUNTA[tab]}</p>
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
+      {index && all.length && pinnedId && tab !== 'malla' ? <Progresion index={index} all={all} subject={subject} oaId={pinnedId} onElegir={setPinnedId} onMalla={() => setTab('malla')} onSoltar={() => setPinnedId('')} /> : null}
       {!index || !all.length ? (
         !error ? <p className="mt-muted">Cargando catálogo curricular…</p> : null
       ) : (
         (() => {
           const shared: Shared = { index, all, perOa, subject, setSubject, subjects };
           if (tab === 'camino') return <CaminoEstandar {...shared} />;
-          if (tab === 'malla') return <Malla {...shared} onMapa={toMapa} onEscalera={toEscalera} />;
+          if (tab === 'malla') return <Malla {...shared} pinnedId={pinnedId} setPinnedId={setPinnedId} stdId={stdId} setStd={setStd} scope={scope} setScope={setScope} onMapa={toMapa} onEscalera={toEscalera} />;
           if (tab === 'mapa') return <Mapa {...shared} goal={goal} setGoal={setGoal} onEscalera={toEscalera} />;
           if (tab === 'escalera') return <Escalera {...shared} line={line} setLine={setLine} onMapa={toMapa} />;
           return <SubirNivel {...shared} goal={goal} setGoal={setGoal} />;
@@ -91,6 +108,68 @@ export function Trayectorias() {
       )}
       {index ? <p className="mt-muted small">Fuente: Estándares de Aprendizaje de la Agencia de Calidad de la Educación y Bases Curriculares (catálogo {index.cat.catalog_version}).</p> : null}
     </section>
+  );
+}
+
+/** A qué pregunta responde cada vista. */
+const PREGUNTA: Record<Tab, string> = {
+  camino: '¿Qué hay que enseñar para llegar a cada estándar, y con qué material?',
+  malla: '¿Qué viene antes y después de un objetivo?',
+  mapa: '¿Cómo se construye un estándar curso a curso?',
+  escalera: '¿Cómo crece una habilidad de 2° básico a 2° medio?',
+  nivel: '¿Qué falta para subir de nivel?',
+};
+
+interface Foco {
+  pinnedId: string;
+  setPinnedId: (id: string) => void;
+  stdId: string;
+  setStd: (id: string) => void;
+  scope: string;
+  setScope: (id: string) => void;
+}
+
+/** El objetivo fijado en la malla, con lo que viene antes y después, a la vista en las demás pestañas. */
+function Progresion({ index, all, subject, oaId, onElegir, onMalla, onSoltar }: Pick<Shared, 'index' | 'all' | 'subject'> & { oaId: string; onElegir: (id: string) => void; onMalla: () => void; onSoltar: () => void }) {
+  const cols = useMemo(() => mallaColumns(index.cat, subject, all), [index, subject, all]);
+  const oas = useMemo(() => cols.flatMap((c) => c.oas), [cols]);
+  const oa = oas.find((o) => o.id === oaId);
+  const rel = useMemo(() => (oa ? relations(cols, oa, index.std, subject) : null), [cols, oa, index, subject]);
+  if (!oa || !rel) return null;
+  const lista = (ids: Set<string>) => {
+    const l = oas.filter((o, i) => ids.has(o.id) && oas.indexOf(o) === i);
+    if (!l.length) return <span className="mt-muted">—</span>;
+    return (
+      <>
+        {l.slice(0, 4).map((o) => (
+          <button key={o.id} type="button" className="mt-btn xs" title={o.descripcion} onClick={() => onElegir(o.id)}>
+            {index.cursoName(o.curso)} · {o.codigo}
+          </button>
+        ))}
+        {l.length > 4 ? <span className="mt-muted small">y {l.length - 4} más</span> : null}
+      </>
+    );
+  };
+  return (
+    <div className="mt-panel mt-progresion no-print" role="group" aria-label="Progresión del objetivo elegido">
+      <p>
+        <span className="mt-step">Antes</span> {lista(rel.before)}
+      </p>
+      <p>
+        <span className="mt-step">Objetivo</span> <strong>{index.cursoName(oa.curso)} · {oa.codigo}</strong> <span className="mt-pro-txt">{oa.descripcion}</span>
+      </p>
+      <p>
+        <span className="mt-step">Después</span> {lista(rel.after)}
+      </p>
+      <span className="mt-row-actions">
+        <button type="button" className="mt-btn xs" onClick={onMalla}>
+          Ver en la malla
+        </button>
+        <button type="button" className="mt-btn xs" onClick={onSoltar} aria-label="Dejar de seguir este objetivo">
+          <X size={12} aria-hidden="true" />
+        </button>
+      </span>
+    </div>
   );
 }
 
@@ -128,24 +207,27 @@ function Malla({
   subject,
   setSubject,
   subjects,
+  pinnedId,
+  setPinnedId,
+  stdId,
+  setStd,
+  scope,
+  setScope,
   onMapa,
   onEscalera,
-}: Shared & { onMapa: (p: Prueba, s?: CatEstandar) => void; onEscalera: (s: CatEstandar) => void }) {
+}: Shared & Foco & { onMapa: (p: Prueba, s?: CatEstandar) => void; onEscalera: (s: CatEstandar) => void }) {
   const copy = useCopy();
   const stds = index.std;
   const columns = useMemo(() => mallaColumns(index.cat, subject, all), [index, subject, all]);
   const tests = useMemo(() => all.filter((p) => p.asignatura === subject), [all, subject]);
-  const [scope, setScope] = useRecordado('material/Trayectorias.scope', '');
   const scoped = tests.find((p) => p.id === scope) ?? null;
   const cols = useMemo(() => scopeColumns(columns, scoped), [columns, scoped]);
   const target = scoped ?? tests[0] ?? null;
   const lines = useMemo(() => [...new Set(columns.flatMap((c) => c.oas.map((o) => oaSemanticLine(o, stds, subject))).filter(Boolean))], [columns, stds, subject]);
   const [line, setLine] = useRecordado('material/Trayectorias.line141', '');
-  const [stdId, setStd] = useRecordado('material/Trayectorias.stdId', '');
   const [q, setQ] = useRecordado('material/Trayectorias.q', '');
   const [arrows, setArrows] = useRecordado('material/Trayectorias.arrows', true);
   const [gaps, setGaps] = useRecordado('material/Trayectorias.gaps', false);
-  const [pinnedId, setPinnedId] = useRecordado('material/Trayectorias.pinnedId', '');
   const [hoveredId, setHoveredId] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const mallaRef = useRef<HTMLDivElement>(null);
@@ -427,7 +509,7 @@ function Malla({
                             if (!pinnedId) setHoveredId((prev) => (prev === o.id ? '' : prev));
                           }}
                           onClick={() => {
-                            setPinnedId((prev) => (prev === o.id ? '' : o.id));
+                            setPinnedId(pinnedId === o.id ? '' : o.id);
                             setHoveredId('');
                           }}
                         >

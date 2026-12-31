@@ -177,7 +177,7 @@ export default function Dotacion() {
                       <td className="small">{r.depto}</td>
                       <td className="small">{r.jef}</td>
                       <td>
-                        <StatusCell row={r} />
+                        <StatusCell row={r} onOpen={(e) => openPop(r.teacher.id, e)} />
                       </td>
                     </tr>
                   ))}
@@ -195,16 +195,16 @@ export default function Dotacion() {
                     <th>
                       <span className="st-wrap">
                         {tot.dispSr ? (
-                          <span className="st-chip st-sr">
+                          <button type="button" className="st-chip st-sr" title="Ver a quienes tienen horas SR disponibles" onClick={() => setFilter('dispSr')}>
                             <Dot type="SR" />
                             {fmtN(tot.dispSr)} SR
-                          </span>
+                          </button>
                         ) : null}
                         {tot.dispSep ? (
-                          <span className="st-chip st-sep">
+                          <button type="button" className="st-chip st-sep" title="Ver a quienes tienen horas SEP disponibles" onClick={() => setFilter('dispSep')}>
                             <Dot type="SEP" />
                             {fmtN(tot.dispSep)} SEP
-                          </span>
+                          </button>
                         ) : null}
                       </span>
                     </th>
@@ -236,7 +236,7 @@ export default function Dotacion() {
   );
 }
 
-function StatusCell({ row }: { row: BoardRow }) {
+function StatusCell({ row, onOpen }: { row: BoardRow; onOpen: (e: MouseEvent<HTMLElement>) => void }) {
   return (
     <span className="st-wrap">
       {row.load.maxSr > 0 ? (
@@ -250,10 +250,10 @@ function StatusCell({ row }: { row: BoardRow }) {
         />
       ) : null}
       {statusChips(row).map((c) => (
-        <span key={c.text} className={`st-chip st-${c.tone}`} title={c.title}>
+        <button key={c.text} type="button" className={`st-chip st-${c.tone}`} title={c.title} aria-label={`${c.text} · ${row.name.corto}: ver sus asignaturas`} onClick={onOpen}>
           {c.type ? <Dot type={c.type} /> : null}
           {c.text}
-        </span>
+        </button>
       ))}
     </span>
   );
@@ -290,6 +290,10 @@ function HoursPopover({ row, courses, x, y, onClose, onEditAssignment, onNewAssi
           <strong>{row.name.corto}</strong>
           <div className="small muted">
             {fmtN(row.load.aula)} h ped. · {row.excede ? `>${fmtN(row.req)}` : fmtN(row.req)} h req. SR
+          </div>
+          <div className="small">
+            Contrato {fmtN(row.load.contrato)} h · máx. aula {row.load.max} h ·{' '}
+            <strong className={row.load.max < row.load.aula ? 'is-high' : ''}>{row.load.max < row.load.aula ? `${fmtN(row.load.aula - row.load.max)} h sobre el máximo` : `${fmtN(row.load.max - row.load.aula)} h disponibles`}</strong>
           </div>
         </div>
         <button className="icon" onClick={onClose} aria-label="Cerrar">

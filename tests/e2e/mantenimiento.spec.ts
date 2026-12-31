@@ -343,7 +343,14 @@ test.describe('mantenimiento', () => {
 
     await page.getByLabel('Restaurar respaldo').setInputFiles({ name: 'respaldo.json', mimeType: 'application/json', buffer: respaldo });
     const imp = page.getByRole('dialog', { name: 'Restaurar respaldo de Mantenimiento' });
-    await imp.getByRole('button', { name: 'Importar 7 registros' }).click();
+    // Se ve el origen y el destino, y no se confirma sin respaldar lo vigente (o decirlo).
+    await expect(imp).toContainText('Origen: respaldo.json');
+    await expect(imp.getByRole('row', { name: /2027 API_CORE/ })).toHaveCount(4);
+    await expect(imp.getByRole('button', { name: /^Restaurar \d+ registros$/ })).toBeDisabled();
+    const previo = page.waitForEvent('download');
+    await imp.getByRole('button', { name: 'Descargar respaldo de lo vigente' }).click();
+    await previo;
+    await imp.getByRole('button', { name: 'Restaurar 7 registros' }).click();
     await expect(imp.getByText('DOTACIÓN · docentes: 2 aplicados, 0 sin cambios.')).toBeVisible();
     await expect(imp.getByText('Horarios por curso (año planificado): 1 aplicados, 0 sin cambios.')).toBeVisible();
     expect(contenido(backend)).toEqual(antes);

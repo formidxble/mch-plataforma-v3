@@ -176,6 +176,57 @@ function roomPeak(intervals: Tramo[], mine: Tramo): number {
   return peak;
 }
 
+export interface Hueco {
+  dia: number;
+  p: number;
+  nivel: 'ok' | 'mismo';
+  motivo: string;
+  ini: number;
+  fin: number;
+}
+/**
+ * Dónde cabe un bloque (jornada, curso, docente y sala), del más parecido al más lejano: primero sin repetir la
+ * asignatura en el día, luego el mismo día y la hora más cercana a la de `desde`.
+ */
+export function huecosDe(unit: Unit, len: number, ctx: HorarioCtx, desde?: { id?: string; dia: number; p: number }): Hueco[] {
+  const per = periodsOf(ctx.plan, ctx.plan.cursos.find((c) => c.id === unit.cursos[0]));
+  const out: Hueco[] = [];
+  for (let dia = 0; dia < 5; dia++)
+    for (let p = 0; p + len <= per.length; p++) {
+      if (desde && desde.dia === dia && desde.p === p) continue;
+      const d = disponibilidad(unit, dia, p, len, ctx, desde?.id);
+      if (d.nivel !== 'no') out.push({ dia, p, nivel: d.nivel, motivo: d.motivo, ini: toMin(per[p]![0]), fin: toMin(per[p + len - 1]![1]) });
+    }
+  const lejos = (h: Hueco) => (h.nivel === 'ok' ? 0 : 1000) + (desde ? Math.abs(h.dia - desde.dia) * 20 + Math.abs(h.p - desde.p) : 0);
+  return out.sort((a, b) => lejos(a) - lejos(b) || a.dia - b.dia || a.p - b.p);
+}
+
+/** Cursos a la vez en un espacio durante un tramo, y cuántos admite. */
+export function usoEspacio(espacio: string, dia: number, t: Tramo, ctx: Pick<HorarioCtx, 'plan' | 'units' | 'sessions'>): { usados: number; capacidad: number } {
+  const ix = indice(ctx.units, ctx.plan);
+  const intervalos = ctx.sessions.flatMap((s) => {
+    const u = s.dia === dia ? ix.units.get(s.unidad) : undefined;
+    const o = u && ix.rooms.get(u.key)?.includes(espacio) ? sessionInterval(s, u, ctx.plan) : null;
+    return o ? [o] : [];
+  });
+  return { usados: roomPeak(intervalos, t), capacidad: Math.max(1, ctx.plan.espacios.find((e) => e.id === espacio)?.capacidad ?? 1) };
+}
+
+/** Próximo bloque (de las jornadas en uso) con lugar en el espacio, desde una hora; pasa a los días siguientes si hace falta. */
+export function siguienteLibre(espacio: string, dia: number, desde: number, ctx: Pick<HorarioCtx, 'plan' | 'units' | 'sessions'>): { dia: number; ini: number; fin: number } | null {
+  const usadas = new Set(ctx.plan.cursos.map((c) => jornadaOf(ctx.plan, c.jornada)?.id));
+  const tramos = [...new Map(ctx.plan.jornadas.filter((j) => usadas.has(j.id)).flatMap((j) => j.periodos.map(tramo)).map((t) => [`${t.ini}-${t.fin}`, t])).values()].sort((a, b) => a.ini - b.ini || a.fin - b.fin);
+  for (let k = 0; k < 5; k++) {
+    const d = (dia + k) % 5;
+    for (const t of tramos) {
+      if (k === 0 && t.ini < desde) continue;
+      const u = usoEspacio(espacio, d, t, ctx);
+      if (u.usados < u.capacidad) return { dia: d, ...t };
+    }
+  }
+  return null;
+}
+
 /** Bloques ya ubicados que no podrían ir donde están (id → motivo). */
 export function choques(ctx: HorarioCtx): Map<string, string> {
   const ix = indice(ctx.units, ctx.plan);
@@ -767,12 +818,16 @@ export interface ReglasDocente {
   bloques_dia: number | null;
   ventanas: number | null;
 }
+export const SIN_REGLAS: ReglasDocente = { dias_max: null, bloques_dia: null, ventanas: null };
 /** Condiciones propias del docente para el horario (vacío = regla general). */
 export function reglasDocente(t: Rec | undefined): ReglasDocente {
   const f = (t?.fet && typeof t.fet === 'object' ? t.fet : {}) as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === 'number' ? v : null);
   return { dias_max: n(f.dias_max), bloques_dia: n(f.bloques_dia), ventanas: n(f.ventanas) };
 }
+
+/** Cuántas condiciones propias tiene (0 = sigue la regla general). */
+export const excepcionesDe = (t: Rec | undefined): number => Object.values(reglasDocente(t)).filter((v) => v !== null).length;
 
 export interface CambioSesiones {
   borrar: Bloque[];
@@ -907,7 +962,7 @@ export function ocupacion(espacio: string, ctx: OcupacionCtx): DocItem[] {
     const iv = u && ix.rooms.get(u.key)?.includes(espacio) ? sessionInterval(s, u, ctx.plan) : null;
     if (!u || !iv) return [];
     const docentes = u.docentes.map((d) => ctx.codes.get(d) ?? '').filter(Boolean).join(', ');
-    return [{ dia: s.dia, ...iv, titulo: u.cursos.map((c) => ctx.plan.cursos.find((x) => x.id === c)?.nombre ?? c).join(', '), detalle: [u.etiqueta, docentes].filter(Boolean).join(' · '), sala: '', tipo: 'clase' }];
+    return [{ dia: s.dia, ...iv, titulo: u.cursos.map((c) => ctx.plan.cursos.find((x) => x.id === c)?.nombre ?? c).join(', '), detalle: [u.etiqueta, docentes].filter(Boolean).join(' · '), sala: '', tipo: 'clase', sesionId: s.id }];
   });
 }
 

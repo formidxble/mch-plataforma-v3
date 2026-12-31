@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';
 import { areaLabel } from '../../../../lib/eventForm';
 import { variablesDe } from '../../../../lib/libroConfig';
-import { avance, ESTADOS_PLAN, faltaPlan, leerPlan, logro, nombrePlan, participaEnPlan, puedeEditarPlan, tiposPosibles, vencePlan } from '../../../../lib/libroPlanes';
+import { avance, ESTADOS_PLAN, faltaPlan, leerPlan, logro, nombrePlan, participaEnPlan, puedeAprobar, puedeEditarPlan, tiposPosibles, vencePlan } from '../../../../lib/libroPlanes';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Badge } from '../../../../ui/kit';
@@ -27,7 +27,12 @@ export function FilaPlan({ plan, base, titular, onOpen }: { plan: Rec; base: Bas
   const vence = vencePlan(d, todayIso(), variablesDe(base.config).dias_aviso);
   const a = avance(d.actions);
   const pct = logro(d.evaluation);
-  const activo = puedeEditarPlan(user, plan) || participaEnPlan(user, plan);
+  const edita = puedeEditarPlan(user, plan);
+  const participa = !edita && participaEnPlan(user, plan);
+  const mias = d.actions.filter((x) => x.responsable_id === user.id && x.estado !== 'cumplida').length;
+  // Una sola acción principal según el rol y el estado del plan.
+  const aprueba = d.status !== 'cerrado' && d.approval?.estado !== 'aprobado' && puedeAprobar(user);
+  const accion = aprueba ? 'Revisar y aprobar' : edita ? (d.status === 'cerrado' ? 'Abrir' : 'Editar') : participa ? 'Registrar avance' : 'Ver';
   return (
     <li className="sin-marca">
       <div className="dato">
@@ -39,6 +44,7 @@ export function FilaPlan({ plan, base, titular, onOpen }: { plan: Rec; base: Bas
           {[formatDate(d.desde), formatDate(d.hasta)].filter(Boolean).join(' al ')}
           {a.total ? ` · ${a.cumplidas} de ${a.total} acciones cumplidas` : ''}
           {pct !== null ? ` · logro ${pct} %` : ''}
+          {participa && mias ? ` · ${mias === 1 ? '1 acción a su cargo' : `${mias} acciones a su cargo`}` : ''}
         </span>
         {d.objective ? <span className="small">{d.objective}</span> : null}
         {vence.map((v, i) => (
@@ -50,7 +56,7 @@ export function FilaPlan({ plan, base, titular, onOpen }: { plan: Rec; base: Bas
       </div>
       <div className="ca-acc">
         <button type="button" className="ghost small" onClick={onOpen}>
-          <FileText size={14} aria-hidden="true" /> {activo ? 'Abrir' : 'Ver'}
+          <FileText size={14} aria-hidden="true" /> {accion}
         </button>
       </div>
     </li>

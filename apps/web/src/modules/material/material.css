@@ -4145,3 +4145,164 @@ i.gapdot {
   overflow-wrap: anywhere;
 }
 .mt-destino p { margin: 4px 0 0; }
+
+/* Vistas del banco y pasos de la planificación: enlaces con aspecto de pestaña. */
+.mt-page .mt-vistas a,
+.page .mt-vistas a { display: inline-flex; align-items: center; min-height: 30px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+.mt-page .mt-vistas a.active,
+.page .mt-vistas a.active { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1); }
+.mt-vistas { margin-bottom: 10px; }
+.mt-selector > .mt-fpills { margin-bottom: 10px; }
+.mt-cro-mes.hoy { box-shadow: inset 0 -3px 0 var(--navy); }
+@media (max-width: 700px) {
+  .mt-selector > .mt-fpills { flex-wrap: nowrap; overflow-x: auto; }
+  .mt-selector > .mt-fpills > button { flex: none; }
+}
+
+/* Estándares por eje: plegados con su conteo. */
+details.mt-eje-section { display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+details.mt-eje-section + details.mt-eje-section { margin-top: 8px; }
+details.mt-eje-section > summary { margin: 0; padding: 10px 14px; cursor: pointer; }
+details.mt-eje-section > :not(summary) { margin: 0 10px 10px; }
+details.mt-comp-box { display: block; }
+details.mt-comp-box > summary { cursor: pointer; }
+.mt-abrir-todo { align-self: flex-start; margin-bottom: 8px; }
+
+/* Objetivo seguido entre las vistas de Trayectorias. */
+.mt-tray-pregunta { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--navy); }
+.mt-progresion { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; gap: 6px 16px; align-items: start; padding: 10px 14px; margin-bottom: 12px; }
+.mt-progresion p { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 0; }
+.mt-progresion .mt-step { flex-basis: 100%; margin: 0; }
+.mt-pro-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+@media (max-width: 900px) { .mt-progresion { grid-template-columns: 1fr; } }
+
+/* Resultados del buscador: dos líneas por recurso para comparar de un vistazo. */
+.mt-tabla-banco td {
+  padding: 5px 10px;
+  vertical-align: middle;
+}
+.mt-tabla-banco td:first-child {
+  max-width: 0;
+  width: 44%;
+}
+.mt-tabla-banco td:first-child .mt-badges {
+  flex-wrap: nowrap;
+}
+.mt-tabla-banco .mt-title.sm,
+.mt-1l {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mt-tabla-banco .mt-chips {
+  flex-wrap: nowrap;
+}
+.mt-tabla-banco .mt-row-actions {
+  flex-wrap: nowrap;
+}
+.mt-tabla-banco .mt-versions.inline {
+  margin-top: 2px;
+}
+@media (max-width: 760px) {
+  .mt-tabla-banco td:first-child {
+    max-width: none;
+    min-width: 230px;
+  }
+  .mt-tabla-banco .mt-title.sm {
+    white-space: normal;
+  }
+}
+.mt-alcance {
+  max-width: 420px;
+  font-size: 12.5px;
+}
+.mt-alcance summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mt-alcance p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+/* Una fila por recurso: nombre y encabezado, curso y asignatura, unidad y OA, tipo y año. */
+.mt-tabla-banco th {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.mt-tabla-banco td {
+  padding: 3px 10px;
+}
+.mt-tabla-banco td:first-child {
+  width: 38%;
+}
+.mt-tabla-banco .mt-title.sm {
+  flex: 0 1 auto;
+  min-width: 60%;
+}
+.mt-extracto {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mt-tabla-banco .mt-curso-asig {
+  max-width: 200px;
+}
+.mt-tabla-banco .mt-row-actions .mt-btn.sm {
+  min-height: 30px;
+  padding-block: 2px;
+}
+@media (min-width: 1101px) {
+  .mt-search-panel:has(+ .mt-table-wrap) {
+    gap: 8px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+  }
+  .mt-search-row > .mt-search.big {
+    flex: 1 1 220px;
+  }
+  .mt-search-row > select {
+    flex-basis: 135px;
+  }
+  .mt-search-row > select.w-asig {
+    flex-basis: 160px;
+    max-width: 200px;
+  }
+}
+@media (max-width: 760px) {
+  .mt-page .mt-collapsible-head {
+    flex-wrap: wrap;
+  }
+  .mt-collapsible-head strong {
+    flex: 1 1 200px;
+    text-align: left;
+  }
+  .mt-panel-tools.left {
+    flex: 1 1 100%;
+  }
+}
+
+/* El nombre manda: el resto de la fila cede ancho antes que él. */
+.mt-tabla-banco td,
+.mt-tabla-banco th {
+  padding-inline: 7px;
+}
+.mt-tabla-banco .mt-chips {
+  gap: 4px;
+}
+@media (min-width: 761px) and (max-width: 1500px) {
+  .mt-tabla-banco .mt-file {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+  .mt-tabla-banco .mt-curso-asig {
+    max-width: 150px;
+  }
+  .mt-tabla-banco .mt-chips .mt-badge {
+    padding-inline: 6px;
+  }
+  .mt-tabla-banco .mt-title.sm {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+}

@@ -4,7 +4,7 @@ import { expect, goTo, test } from './fixtures';
 test.describe('clases y material: paridad', () => {
   test('el menú tiene las secciones de la plataforma anterior y el cronograma, con sus conteos', async ({ page, login }) => {
     await login('utp');
-    await goTo(page, 'Todos los ciclos');
+    await goTo(page, 'Banco docente');
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a > span:not(.nav-badge)').allTextContents();
     expect(labels).toEqual([
@@ -13,12 +13,7 @@ test.describe('clases y material: paridad', () => {
       'Historial de planificaciones',
       'Calendario Evaluaciones',
       'Enviar material a copiar',
-      'Todos los ciclos',
-      '1° Ciclo',
-      '2° Ciclo',
-      'Enseñanza Media',
-      'Profesores',
-      'Buscador global',
+      'Banco docente',
       'Estándares SIMCE',
       'Trayectorias SIMCE',
       'Resultados DIA y SIMCE',
@@ -27,11 +22,8 @@ test.describe('clases y material: paridad', () => {
       'Reubicaciones',
     ]);
     const badge = (label: string) => nav.getByRole('link', { name: label, exact: true }).locator('.nav-badge');
-    await expect(badge('Todos los ciclos')).toHaveText('2');
-    await expect(badge('1° Ciclo')).toHaveText('2');
-    await expect(badge('Buscador global')).toHaveText('2');
+    await expect(badge('Banco docente')).toHaveText('2');
     await expect(badge('Resultados DIA y SIMCE')).toHaveCount(0);
-    await expect(badge('Enseñanza Media')).toHaveCount(0);
     await expect(nav.getByText('2 recursos · 0 PII')).toBeAttached();
   });
 

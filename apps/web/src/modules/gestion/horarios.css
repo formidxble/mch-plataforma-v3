@@ -822,3 +822,15 @@ button.mgb:hover:not(:disabled) {
 .org button.hb.blue:hover:not(:disabled) {
   background: var(--sel);
 }
+
+/* Editor de bloque: alcance del cambio y mover sin arrastrar. */
+.form .alcance { margin: 0; padding: 7px 10px; border-radius: 8px; background: var(--soft); font-size: 13px; }
+.mover-blq { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.mover-blq legend { padding: 0 4px; font-weight: 700; font-size: 13px; }
+.mover-blq p { flex-basis: 100%; margin: 0; font-size: 13px; }
+.mover-blq p.con-cruce { color: var(--warn-ink, #8a4b00); }
+
+/* Salidas cuando un espacio está ocupado. */
+.alternativas { display: grid; gap: 6px; margin-top: 6px; }
+.alternativas p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.alternativas p > span { font-size: 13px; font-weight: 700; }

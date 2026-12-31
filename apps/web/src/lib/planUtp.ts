@@ -231,7 +231,7 @@ export function filtrar(tasks: PlanTask[], f: Filtros, year: number): PlanTask[]
       (!f.codigo || t.codigo === f.codigo) &&
       (!f.project || t.project === f.project) &&
       (!f.kind || t.kind === f.kind) &&
-      (!f.owner || t.owner === f.owner || t.delegate_to === f.owner) &&
+      (!f.owner || t.owner === f.owner || esperaA(t, f.owner)) &&
       (!f.status || t.status === f.status) &&
       (!f.check || t.check === f.check) &&
       t.date_start <= to &&
@@ -245,7 +245,7 @@ export function filtrar(tasks: PlanTask[], f: Filtros, year: number): PlanTask[]
 export const columnaDe = (t: PlanTask): Columna => (t.status === 'hecha' ? 'hecha' : t.status === 'en_curso' ? t.lane || 'curso' : 'tomar');
 
 export function estadoDe(t: PlanTask, today: string): string {
-  if (t.lane === 'espera') return `Esperando a ${t.delegate_to}`;
+  if (t.lane === 'espera') return `Esperando a ${faltanDe(t)}`;
   if (t.lane === 'revisar') return 'Por revisar';
   if (t.status === 'pendiente' && t.sleep_until > today) return `Dormida hasta el ${corta(t.sleep_until)}`;
   return labelIn(STATUSES, t.status);
@@ -307,6 +307,25 @@ export const reabrir = (t: PlanTask): PlanTask => ({ ...t, ...LIBRE, status: 'pe
 export const dormir = (t: PlanTask, hasta: string, why: string): PlanTask => ({ ...t, ...LIBRE, status: 'pendiente', sleep_until: hasta, sleep_why: why });
 export const recibir = (t: PlanTask): PlanTask => ({ ...t, lane: 'revisar' });
 export const devolver = (t: PlanTask): PlanTask => ({ ...t, lane: 'espera' });
+/** Entre varias personas: «Ana; Luis ✓» (la marca dice quién ya entregó). Así cabe en la misma celda y se lee sola en la Hoja. */
+export interface Entrega {
+  persona: string;
+  lista: boolean;
+}
+export const entregasDe = (t: Pick<PlanTask, 'delegate_to'>): Entrega[] =>
+  t.delegate_to
+    .split(';')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => ({ persona: x.replace(/\s*✓$/, ''), lista: /✓$/.test(x) }));
+export const unirEntregas = (l: Entrega[]) => l.map((x) => `${x.persona}${x.lista ? ' ✓' : ''}`).join('; ');
+export const esperaA = (t: Pick<PlanTask, 'delegate_to'>, persona: string) => entregasDe(t).some((x) => x.persona === persona);
+/** Quiénes faltan por entregar, para leer: «Ana, Luis». */
+export const faltanDe = (t: Pick<PlanTask, 'delegate_to'>) => {
+  const l = entregasDe(t);
+  return (l.filter((x) => !x.lista).length ? l.filter((x) => !x.lista) : l).map((x) => x.persona).join(', ');
+};
+export const anotarEntregas = (t: PlanTask, l: Entrega[]): PlanTask => ({ ...t, delegate_to: unirEntregas(l), total: l.length, count: l.filter((x) => x.lista).length });
 export interface Delegacion {
   owner: string;
   to: string;
@@ -400,7 +419,9 @@ export function renombrar(antes: Equipo, despues: Equipo, tasks: PlanTask[]): Pl
     });
   }
   if (!m.size) return [];
-  return tasks.filter((t) => m.has(t.owner) || m.has(t.delegate_to)).map((t) => ({ ...t, owner: m.get(t.owner) ?? t.owner, delegate_to: m.get(t.delegate_to) ?? t.delegate_to }));
+  return tasks
+    .filter((t) => m.has(t.owner) || entregasDe(t).some((x) => m.has(x.persona)))
+    .map((t) => ({ ...t, owner: m.get(t.owner) ?? t.owner, delegate_to: unirEntregas(entregasDe(t).map((x) => ({ ...x, persona: m.get(x.persona) ?? x.persona }))) }));
 }
 
 /* ---------- Gantt anual ---------- */

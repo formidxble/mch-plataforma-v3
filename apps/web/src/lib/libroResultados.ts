@@ -690,6 +690,38 @@ const slug = (v: unknown) => clave(v);
 export const existente = (results: Rec[], d: Record<string, unknown>): Rec | undefined =>
   results.find((r) => r.kind === d.kind && r.course_id === d.course_id && r.periodo === d.periodo && (d.kind !== 'dia' || slug(r.asignatura) === slug(d.asignatura)));
 
+/**
+ * Valores que un archivo cambiaría respecto de lo guardado, por estudiante («Localizar: L → NL»). Solo compara lo que
+ * viene en ambos; quien es nuevo en el resultado se indica como tal.
+ */
+export function diferencias(nuevo: Record<string, unknown>, previo: Rec): Map<string, string[]> {
+  const llave = (f: Fila) => f.student_id || `n:${txt(f.nombre)}`;
+  const antes = new Map(filasDe(previo).map((f) => [llave(f), f]));
+  const porColumna = (r: Record<string, unknown>, f: Fila): Map<string, string> => {
+    const out = new Map<string, string>();
+    if (typeof f.nivel === 'string') out.set('Nivel', txt(f.nivel));
+    if (Array.isArray(f.valores)) {
+      const cols = lista<Columna>(r.columnas);
+      f.valores.forEach((v, i) => out.set(txt(cols[i]?.nombre) || `Indicador ${i + 1}`, txt(v)));
+    } else if (typeof f.valores === 'string') [...f.valores].forEach((v, i) => out.set(`Objetivo ${i + 1}`, NIVELES.find((n) => n.id === v)?.sigla ?? 'NE'));
+    else if (f.valores && typeof f.valores === 'object') for (const [k, v] of Object.entries(f.valores)) if (k !== 'obs') out.set(NOMBRE_LECTOR[k] ?? k, txt(v));
+    return out;
+  };
+  const out = new Map<string, string[]>();
+  for (const f of lista<Fila>(nuevo.filas)) {
+    const p = antes.get(llave(f));
+    if (!p) {
+      out.set(llave(f), ['No estaba en lo guardado']);
+      continue;
+    }
+    const a = porColumna(previo, p);
+    const cambios = [...porColumna(nuevo, f)].filter(([k, v]) => a.has(k) && a.get(k) !== v).map(([k, v]) => `${k}: ${a.get(k) || 'vacío'} → ${v || 'vacío'}`);
+    if (cambios.length) out.set(llave(f), cambios.length > 4 ? [...cambios.slice(0, 3), `y ${cambios.length - 3} más`] : cambios);
+  }
+  return out;
+}
+const NOMBRE_LECTOR: Record<string, string> = { calidad: 'Calidad', velocidad: 'Velocidad', dificultad: 'Dificultad', ppm: 'Palabras por minuto' };
+
 /** En Prebásica se guarda una sigla por objetivo (`['L','ML']`); aquí se trabaja con una letra (`'LM'`). */
 const guardable = (d: Record<string, unknown>, kind: unknown): Record<string, unknown> =>
   kind === 'prebasica' && Array.isArray(d.filas) ? { ...d, filas: (d.filas as Fila[]).map((f) => (typeof f.valores === 'string' ? { ...f, valores: [...f.valores].map((x) => NIVELES.find((n) => n.id === x)?.sigla ?? 'NE') } : f)) } : d;

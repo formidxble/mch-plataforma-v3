@@ -56,7 +56,7 @@ export const test = base.extend<{ momento: Momento | null; simulador: { now?: nu
       await page.addInitScript((token) => ((window as unknown as { __e2eToken: string }).__e2eToken = token), idTokenFor(`${who}@example.cl`));
       await page.goto('/');
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
     });
   },
 });
@@ -103,7 +103,7 @@ const APP_OF: Record<string, string> = {
   'Historial de planificaciones': 'Clases y Material',
   'Calendario Evaluaciones': 'Clases y Material',
   'Enviar material a copiar': 'Clases y Material',
-  'Todos los ciclos': 'Clases y Material',
+  'Banco docente': 'Clases y Material',
   '1° Ciclo': 'Clases y Material',
   '2° Ciclo': 'Clases y Material',
   'Enseñanza Media': 'Clases y Material',
@@ -131,12 +131,20 @@ const APP_OF: Record<string, string> = {
   'Entrega de carga': 'Mantenimiento',
 };
 
+const EN_BANCO = new Set(['1° Ciclo', '2° Ciclo', 'Enseñanza Media', 'Profesores', 'Buscador global']);
+
 /**
  * Abre una sección: en escritorio elige la aplicación en la barra superior y luego la sección del menú
  * lateral; en móvil despliega el menú, elige la aplicación y luego la sección. Mantenimiento no está en la barra:
  * se entra por el enlace al pie del menú de Actividades.
  */
-export async function goTo(page: Page, seccion: string) {
+export async function goTo(page: Page, seccion: string): Promise<void> {
+  // El banco es una sola entrada del menú: el ciclo y el buscador se eligen dentro.
+  if (EN_BANCO.has(seccion)) {
+    await goTo(page, 'Banco docente');
+    if (seccion === 'Buscador global') return page.getByRole('link', { name: 'Buscar en todo el banco' }).click();
+    return page.getByRole('group', { name: 'Ciclo', exact: true }).getByRole('button', { name: new RegExp(`^${seccion}`) }).click();
+  }
   let label = seccion;
   const app = APP_OF[label];
   if (!app) throw new Error(`Sección sin aplicación conocida: ${label}`);
@@ -168,7 +176,7 @@ export async function goTo(page: Page, seccion: string) {
 }
 
 /** Nombres del menú corto del docente para secciones que en el menú completo se llaman de otra forma. */
-const CORTO: Record<string, string> = { Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Todos los ciclos': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
+const CORTO: Record<string, string> = { Cursos: 'Mis cursos', 'Mi planificación': 'Planificación', 'Banco docente': 'Material', 'Permisos administrativos': 'Permisos y espacios' };
 
 /** El menú corto del docente guarda el resto de las secciones en «Más». Devuelve el nombre con que aparece la sección. */
 export async function abrirMas(page: Page, label: string): Promise<string> {

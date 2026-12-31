@@ -510,7 +510,7 @@
   min-height: 33px;
   font-size: 13px;
 }
-/* Mantenimiento: escudo grande, sin línea ni botón para contraer y secciones de 38 px. */
+/* Mantenimiento: escudo grande, sin línea y secciones de 38 px. */
 .sidebar.side-admin .side-head {
   padding: 15px 14px 16px;
   border-bottom: 0;
@@ -769,4 +769,14 @@
   .volver {
     display: none;
   }
+}
+
+/* Mantenimiento contraído: el escudo cabe en el riel. */
+.collapsed .sidebar.side-admin .side-head {
+  padding: 10px 6px;
+}
+.collapsed .sidebar.side-admin .side-icon,
+.collapsed .sidebar.side-admin .side-icon .brand-crest {
+  width: 32px;
+  height: 32px;
 }

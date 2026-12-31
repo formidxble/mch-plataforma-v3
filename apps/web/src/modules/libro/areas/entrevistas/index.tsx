@@ -1,4 +1,5 @@
 /** Área «Entrevistas» del Libro (docs/09): `/libro/entrevistas[/<sección>[/<id>]]`. */
+import { useEffect } from 'react';
 import { ClipboardPlus, Printer } from 'lucide-react';
 import { solicitudesDe } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
@@ -12,8 +13,6 @@ import { href, ruta, useDatos } from './datos';
 import { FichaEnBlanco, FichaEntrevista, HistorialEstudiante } from './Ficha';
 import { Firmadas } from './Firmadas';
 import { Jefes } from './Jefes';
-import { MetasEntrevistas } from './MetasEntrevistas';
-import { PlantillasCorreos } from './PlantillasCorreos';
 import { Registrar } from './Registrar';
 import { Registro } from './Registro';
 
@@ -24,7 +23,14 @@ export default function Area({ path }: { path: string }) {
   if (seccion === 'ficha') return <FichaEntrevista id={id} />;
   if (seccion === 'ficha-en-blanco') return <FichaEnBlanco studentId={id} />;
   if (seccion === 'historial') return <HistorialEstudiante studentId={id} />;
+  if (seccion === 'metas' || seccion === 'correos') return <AConfiguracion id={seccion} />;
   return <Secciones seccion={seccion} id={id} />;
+}
+
+/** Metas y correos se editan en un solo lugar: Plantillas y configuración. Los enlaces antiguos llevan ahí. */
+function AConfiguracion({ id }: { id: string }) {
+  useEffect(() => window.location.replace(`#/libro/configuracion/${id}`), [id]);
+  return null;
 }
 
 function Secciones({ seccion, id }: { seccion: string; id: string }) {
@@ -39,12 +45,6 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
     { id: 'firmadas', label: 'Firmadas' },
     { id: 'acuerdos', label: 'Acuerdos' },
     { id: 'solicitudes', label: pendientes ? `Reservadas (${pendientes})` : 'Reservadas' },
-    ...(directivo
-      ? [
-          { id: 'metas', label: 'Metas' },
-          { id: 'correos', label: 'Correos' },
-        ]
-      : []),
   ];
   const tab = tabs.some((t) => t.id === seccion) ? seccion : '';
   return (
@@ -71,6 +71,12 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
             {t.label}
           </button>
         ))}
+        {directivo ? (
+          <span className="ent-conf">
+            <a href="#/libro/configuracion/metas">Editar metas</a>
+            <a href="#/libro/configuracion/correos">Editar correos</a>
+          </span>
+        ) : null}
       </div>
       {tab === '' ? <Agenda d={d} /> : null}
       {tab === 'registro' ? <Registro d={d} /> : null}
@@ -78,8 +84,6 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
       {tab === 'firmadas' ? <Firmadas d={d} /> : null}
       {tab === 'acuerdos' ? <Acuerdos d={d} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}
-      {tab === 'metas' ? <MetasEntrevistas /> : null}
-      {tab === 'correos' ? <PlantillasCorreos /> : null}
     </Page>
   );
 }

@@ -144,6 +144,11 @@ describe('leave.resolve', () => {
         block_materials: [{ block_id: 'blk_1', instructions: 'Guía pág. 4' }],
       },
     ]);
+    seed('DB_GESTION', 'schedule_blocks', [
+      { id: 'blk_1', user_id: 'usr_doc', type: 'clase', day: 2, start: '08:00', end: '09:00', course_id: 'crs_1a' },
+      { id: 'blk_tarde', user_id: 'usr_doc', type: 'clase', day: 2, start: '15:00', end: '15:45', course_id: 'crs_1a' },
+      { id: 'blk_reunion', user_id: 'usr_doc', type: 'reunion', day: 2, start: '10:00', end: '11:00', course_id: '' },
+    ]);
   });
 
   it('aprobar crea la ausencia con el material del bloque en el mismo lote', () => {
@@ -161,6 +166,21 @@ describe('leave.resolve', () => {
     expect(absence).toMatchObject({ id: 'abs_1', user_id: 'usr_doc', date_from: '2026-03-10', kind: 'administrativo', rev: res.rev });
     expect((absence!.block_coverages as Record<string, unknown>[])[0]).toMatchObject({ user_id: 'usr_pie', material: { instructions: 'Guía pág. 4' } });
     expect(auditActions()).toEqual(['leave.resolve', 'leave.resolve']);
+  });
+
+  it('solo acepta clases del horario, dentro de la jornada pedida y de cursos con clases', () => {
+    const cov = (block_id: string, start: string, end: string) => [{ date: '2026-03-10', block_id, start, end, user_id: 'usr_pie' }];
+    const aprobar = (blockCoverages: unknown) => code(post(UTP, 'leave.resolve', { id: 'req_1', expectedRev: all('DB_GESTION', 'leave_requests').find((r) => r.id === 'req_1')!.rev, decision: 'aprobada', blockCoverages }));
+    expect(aprobar(cov('blk_no_existe', '08:00', '09:00'))).toBe('VALIDATION_ERROR');
+    expect(aprobar(cov('blk_reunion', '10:00', '11:00'))).toBe('VALIDATION_ERROR');
+    const req = all('DB_GESTION', 'leave_requests').find((r) => r.id === 'req_1')!;
+    book('DB_GESTION').mutate([{ table: 'leave_requests', op: 'upsert', id: 'req_1', expectedRev: req.rev, data: { ...req, jornada: 'mañana' } }], { userId: 'usr_doc' });
+    // Aunque el cliente diga otra hora, manda la del horario.
+    expect(aprobar(cov('blk_tarde', '08:00', '08:45'))).toBe('VALIDATION_ERROR');
+    seed('DB_GESTION', 'class_suspensions', [{ id: 'sus_1', date_from: '2026-03-10', date_to: '2026-03-10', courses: ['crs_1a'], jornada: 'mañana', reason: 'Salida pedagógica' }]);
+    expect(aprobar(cov('blk_1', '08:00', '09:00'))).toBe('VALIDATION_ERROR');
+    expect(all('DB_GESTION', 'absences')).toEqual([]);
+    expect(aprobar([])).toBe('OK');
   });
 
   it('rechazar no crea ausencia; resolver dos veces o con rev viejo falla', () => {

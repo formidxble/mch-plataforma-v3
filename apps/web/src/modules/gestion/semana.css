@@ -1270,3 +1270,8 @@ button.lnk-hor:hover:not(:disabled) {
     min-height: 32px;
   }
 }
+
+/* Mover una actividad: los cinco días de la semana de destino en una fila. */
+.mover-dias { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mover-dias .btn { justify-content: center; padding-inline: 4px; white-space: nowrap; }
+.mover-res { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--soft); }

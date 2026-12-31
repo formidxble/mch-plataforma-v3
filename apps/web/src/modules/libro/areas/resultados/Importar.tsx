@@ -52,6 +52,7 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
   const [texto, setTexto] = useState('');
   const [avisos, setAvisos] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [visto, setVisto] = useState(false);
   const editar = abrir.modo === 'editar' ? abrir.actual : undefined;
 
   const leer = (hojas: { archivo: string; name: string; rows: ReturnType<typeof filasDeTexto> }[], errores: string[]) => {
@@ -91,6 +92,8 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
     [bloques, d, editar],
   );
   const listos = (bloques ?? []).filter((b, i) => b.incluir && estados[i]!.tipo !== 'err');
+  // Un reemplazo no se aplica sin que alguien declare haberlo revisado.
+  const reemplaza = editar ? 0 : (bloques ?? []).filter((b, i) => b.incluir && estados[i]!.tipo === 'warn').length;
   const nuevosCatalogos = [...new Map(listos.filter((b) => b.tipo === 'prebasica' && b.catalogo.length).map((b) => [claveGuardada(b.catalogo, d.catalogos), b.catalogo])).entries()].filter(([k]) => !d.catalogos[k]);
   const faltaUtp = nuevosCatalogos.length > 0 && !can(user, 'libro.edit_fichas');
 
@@ -152,7 +155,7 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
           const cuerpo = (
             <>
               {b.anio && b.anio !== d.year ? <p className="alert warn">El archivo menciona el año {b.anio} y se guardará en {d.year}. Revise que sea el correcto.</p> : null}
-              <Editor b={b} set={set} d={d} fijo={!!editar} />
+              <Editor b={b} set={set} d={d} fijo={!!editar} previo={editar ? undefined : existente(d.results, armarResultado(b))} />
             </>
           );
           if (bloques.length === 1)
@@ -177,12 +180,17 @@ export function Importar({ abrir, d, onClose }: { abrir: Abrir; d: Datos; onClos
           );
         })}
         {faltaUtp ? <p className="alert warn">Esta pauta de Prebásica trae objetivos que aún no están guardados. Pida a UTP que cargue la primera; después podrá cargar las siguientes.</p> : null}
+        {reemplaza ? (
+          <label className="lib-check">
+            <input type="checkbox" checked={visto} onChange={(e) => setVisto(e.target.checked)} /> Revisé {reemplaza === 1 ? 'el resultado que se reemplaza' : `los ${reemplaza} resultados que se reemplazan`}
+          </label>
+        ) : null}
         {bloques ? (
           <div className="row end res-pie">
-            <button className="lib-btn" onClick={() => (abrir.modo === 'planilla' ? (setBloques(null), setAvisos([])) : onClose())}>
+            <button className="lib-btn" onClick={() => (abrir.modo === 'planilla' ? (setBloques(null), setAvisos([]), setVisto(false)) : onClose())}>
               {abrir.modo === 'planilla' ? 'Elegir otro archivo' : 'Cancelar'}
             </button>
-            <button className="lib-primary" disabled={busy || !listos.length || faltaUtp} onClick={() => void guardar()}>
+            <button className="lib-primary" disabled={busy || !listos.length || faltaUtp || (reemplaza > 0 && !visto)} onClick={() => void guardar()}>
               {busy ? 'Guardando…' : listos.length > 1 ? `Guardar ${listos.length} resultados` : 'Guardar resultado'}
             </button>
           </div>

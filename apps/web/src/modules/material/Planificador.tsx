@@ -1,5 +1,7 @@
 /** Planificador de unidades y editor de clases (carga diferida dentro de Clases y Material). */
 import { useMemo, useState } from 'react';
+import { useRecordado } from '../../ui/recordar';
+import { PasosPlan } from './bancoComun';
 import { anonymize } from '../../lib/anonymize';
 import { displayName, lessonOptions } from '../../lib/banco';
 import { mesesDe, MESES_CLASES, sesionesDe } from '../../lib/cronograma';
@@ -27,10 +29,17 @@ export function Planificador() {
   const { user } = useApp();
   const t = useTables(['unit_plannings']);
   const { index } = useCatalog();
-  const [mine, setMine] = useState(true);
+  const [mine, setMine] = useRecordado('material/Planificador.mine', true);
+  // Curso y asignatura compartidos con el cronograma: al saltar entre ellos no se vuelve a elegir.
+  const [sel, setSel] = useRecordado('material/plan.sel', { curso: '', asignatura: '' });
+  const [todas, setTodas] = useRecordado('material/Planificador.todas', true);
   const [copiar, setCopiar] = useState<Rec | null>(null);
   const copia = can(user, 'material.plan_edit');
-  const list = (t.data.unit_plannings ?? []).filter((p) => !mine || p.author_id === user.id).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
+  const propias = (t.data.unit_plannings ?? []).filter((p) => !mine || p.author_id === user.id);
+  const pares = [...new Set(propias.map((p) => `${str(p.curso)}|${str(p.asignatura)}`))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const par = `${sel.curso}|${sel.asignatura}`;
+  const filtra = !todas && pares.includes(par);
+  const list = propias.filter((p) => !filtra || `${str(p.curso)}|${str(p.asignatura)}` === par).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
   return (
     <Page
       title="Planificador de unidades"
@@ -44,7 +53,20 @@ export function Planificador() {
       }
     >
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
-      <Check label="Solo mis planificaciones" checked={mine} onChange={setMine} />
+      <PasosPlan actual="unidades" />
+      <div className="row wrap">
+        <Select
+          label="Curso y asignatura"
+          value={filtra ? par : ''}
+          onChange={(v) => {
+            setTodas(!v);
+            if (v) setSel({ curso: v.split('|')[0]!, asignatura: v.split('|')[1]! });
+          }}
+          placeholder={`Todas (${propias.length})`}
+          options={pares.map((v) => ({ value: v, label: index ? `${index.cursoName(v.split('|')[0]!)} · ${index.asigName(v.split('|')[1]!)}` : v }))}
+        />
+        <Check label="Solo mis planificaciones" checked={mine} onChange={setMine} />
+      </div>
       <Table
         head={['Unidad', 'Curso', 'Asignatura', 'Año', 'Clases', 'Estado', ...(copia ? [''] : [])]}
         empty="Aún no hay planificaciones."

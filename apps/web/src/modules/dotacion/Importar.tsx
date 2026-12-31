@@ -19,7 +19,18 @@ import './mantenimiento.css';
 export { leerPlanArchivo };
 
 /** Envía los lotes con la carga masiva existente y muestra el avance. `revive`: recupera lo borrado (restaurar un respaldo). */
-export function ImportDialog({ title, plan, year, revive, onClose }: { title: string; plan: ImportPlan; year?: number; revive?: boolean; onClose: () => void }) {
+export interface Restauracion {
+  /** Nombre del archivo del que se restaura. */
+  origen: string;
+  /** Registros vigentes hoy en esa tabla, para los años del archivo. */
+  vigentes: (table: string, anios: number[]) => number;
+  /** Descarga lo que hay ahora, para poder volver atrás. */
+  respaldar: () => Promise<boolean>;
+}
+type EstadoTabla = 'pendiente' | 'enviando' | 'listo';
+const ESTADO_TABLA: Record<EstadoTabla, string> = { pendiente: 'Pendiente', enviando: 'A medias', listo: 'Restaurado' };
+
+export function ImportDialog({ title, plan, year, revive, onClose }: { title: string; plan: ImportPlan; year?: number; revive?: Restauracion; onClose: () => void }) {
   const { call, sync } = useApp();
   const [busy, setBusy] = useState(false);
   const stop = useRef(false);
@@ -32,6 +43,11 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
   };
   const [log, setLog] = useState<string[]>([]);
   const [done, setDone] = useState(false);
+  const [estado, setEstado] = useState<Record<string, EstadoTabla>>({});
+  const [respaldo, setRespaldo] = useState('');
+  const [sinRespaldo, setSinRespaldo] = useState(false);
+  const anios = (p: ImportPlan['parts'][number]) => [...new Set(p.records.map((r) => Number(r.anio)).filter(Number.isInteger))].sort();
+  const faltan = plan.parts.filter((p) => p.records.length && estado[p.table] !== 'listo');
   const total = plan.parts.reduce((t, p) => t + p.records.length, 0);
   const label = (table: string) => IMPORTS.find((i) => i.table === table)?.label ?? table;
   const go = async () => {
@@ -47,6 +63,7 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
         if (!def || !p.records.length) continue;
         let applied = 0;
         let unchanged = 0;
+        setEstado((e) => ({ ...e, [p.table]: 'enviando' }));
         const lots = chunks(p.records, 500);
         for (let i = 0; i < lots.length; i++) {
           setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `Enviando ${label(p.table)}: lote ${i + 1} de ${lots.length}…`]);
@@ -61,6 +78,7 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
             return;
           }
         }
+        setEstado((e) => ({ ...e, [p.table]: 'listo' }));
         setLog((l) => [...l.filter((x) => !x.startsWith('Enviando')), `${label(p.table)}: ${applied} aplicados, ${unchanged} sin cambios.`]);
         void sync.sync([p.table], def.year && year ? { year } : {}).catch(() => {});
       }
@@ -74,16 +92,78 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
   return (
     <Modal title={title} onClose={close} wide>
       <div className="form">
-        {revive ? <p className="alert warn">Se restaurarán los registros del archivo en sus años de origen. Se actualizarán las coincidencias por ID y se recuperarán los registros eliminados. Descargue un respaldo actual antes de continuar.</p> : null}
-        {plan.parts.length ? (
+        {revive ? (
+          <>
+            <p>
+              Origen: <strong>{revive.origen}</strong>. Se reemplazan los registros con el mismo id y se recuperan los eliminados; lo que no está en el archivo no cambia.
+            </p>
+            <div className="m-table-wrap">
+              <table className="m-table m-table--dense">
+                <thead>
+                  <tr>
+                    <th>Contenido</th>
+                    <th>Año de destino</th>
+                    <th>Servicio</th>
+                    <th className="t-num">En el archivo</th>
+                    <th className="t-num">Vigentes hoy</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.parts.map((p) => (
+                    <tr key={p.table}>
+                      <td>{label(p.table)}</td>
+                      <td>{anios(p).join(', ') || 'sin especificar'}</td>
+                      <td>{IMPORTS.find((i) => i.table === p.table)?.service}</td>
+                      <td className="t-num">{p.records.length}</td>
+                      <td className="t-num">{revive.vigentes(p.table, anios(p))}</td>
+                      <td>{ESTADO_TABLA[estado[p.table] ?? 'pendiente']}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : null}
+        {plan.parts.length && !revive ? (
           <ul className="m-list">
             {plan.parts.map((p) => (
               <li key={p.table}>
                 <strong>{label(p.table)}</strong>: {p.records.length} registros leídos
-                {revive ? <small> · {IMPORTS.find((i) => i.table === p.table)?.service} · Año de destino según archivo {Array.from(new Set(p.records.map((r) => String(r.anio ?? 'sin especificar')))).join(', ')}</small> : null}
               </li>
             ))}
           </ul>
+        ) : null}
+        {revive && plan.parts.length ? (
+          <div className="m-subbox m-subbox--flat">
+            {respaldo ? (
+              <p className="m-p" role="status">
+                Respaldo de lo vigente descargado a las {respaldo}.
+              </p>
+            ) : (
+              <>
+                <div className="m-actions m-actions--left">
+                  <button
+                    className="m-btn"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await revive.respaldar()) setRespaldo(new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }));
+                    }}
+                  >
+                    <FileDown size={16} aria-hidden="true" /> Descargar respaldo de lo vigente
+                  </button>
+                </div>
+                <label className="m-check">
+                  <input type="checkbox" checked={sinRespaldo} disabled={busy} onChange={(e) => setSinRespaldo(e.target.checked)} /> Continuar sin respaldo
+                </label>
+              </>
+            )}
+          </div>
+        ) : null}
+        {revive && !busy && !done && log.length && faltan.length ? (
+          <p className="alert warn" role="alert">
+            Restauración parcial. Falta: {faltan.map((p) => `${label(p.table)} (${IMPORTS.find((i) => i.table === p.table)?.service})`).join(', ')}. Al continuar se envía de nuevo sin duplicar registros.
+          </p>
         ) : null}
         {plan.errors.length ? (
           <div className="alert error">
@@ -113,8 +193,8 @@ export function ImportDialog({ title, plan, year, revive, onClose }: { title: st
             {busy ? (stopping ? 'Esperando el lote actual…' : 'Detener después de este lote') : done ? 'Cerrar' : 'Cancelar'}
           </button>
           {!done ? (
-            <button onClick={() => void go()} disabled={busy || plan.errors.length > 0 || total === 0}>
-              Importar {total} registros
+            <button onClick={() => void go()} disabled={busy || plan.errors.length > 0 || total === 0 || (!!revive && !respaldo && !sinRespaldo)}>
+              {revive ? (log.length ? 'Continuar la restauración' : `Restaurar ${total} registros`) : `Importar ${total} registros`}
             </button>
           ) : null}
         </div>

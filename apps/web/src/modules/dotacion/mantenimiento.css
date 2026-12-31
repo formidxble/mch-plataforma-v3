@@ -1739,3 +1739,134 @@
 .m-head h1 {
   color: var(--ink) !important;
 }
+
+/* Indicadores que abren sus casos */
+.mant button.m-stat--btn {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  align-items: flex-start;
+  color: inherit;
+}
+.mant button.m-stat--btn:hover {
+  border-color: var(--navy);
+}
+.mant button.m-stat--btn[aria-pressed='true'] {
+  border-color: var(--navy);
+  box-shadow: inset 0 -3px 0 var(--navy);
+}
+.m-stat.is-alerta .m-stat__num {
+  color: #b42318;
+}
+.m-casos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+}
+
+/* Bloque de referencia al cambiar entre curso, docente y sala */
+.m-ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #edf3ff;
+  font-size: 13px;
+}
+.m-ref__v,
+.m-huecos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m-ref [aria-current] {
+  opacity: 1;
+  border-color: var(--navy);
+  color: var(--navy);
+  font-weight: 700;
+}
+.m-hc-t td.is-foco,
+.m-doc-t--week td.is-foco {
+  outline: 2px solid var(--navy);
+  outline-offset: -2px;
+}
+.m-cell__mal {
+  display: block;
+  font-weight: 700;
+  color: #b42318;
+}
+.m-bq-salas {
+  margin: 0;
+}
+
+/* FET: valor propio frente a la regla general */
+.m-fet-c {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m-fet-c small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m-input.is-propio {
+  border-color: var(--navy);
+  font-weight: 700;
+}
+
+/* Entrega de carga: personas elegidas y revisión previa */
+.m-elegir,
+.m-entrega-prev {
+  margin-bottom: 12px;
+  font-size: 13.5px;
+}
+.m-elegir summary,
+.m-entrega-prev summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.m-elegir__l {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 12px;
+  max-height: 240px;
+  margin: 8px 0;
+  overflow: auto;
+}
+.m-subbox--riesgo {
+  border-left: 3px solid #b42318;
+}
+@media print {
+  .m-ref,
+  .m-elegir,
+  .m-entrega-prev {
+    display: none;
+  }
+  .m-doc-t--week td.is-foco {
+    outline: 0;
+  }
+}
+
+/* La grilla del curso se ve completa: solo se desplaza hacia el lado. */
+.m-hc__grid.m-scroll {
+  max-height: none;
+}
+.mant .m-actions + ol {
+  margin-top: 10px;
+}
+@media (max-width: 560px) {
+  .m-stats--4,
+  .m-stats--6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .m-stat {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+}

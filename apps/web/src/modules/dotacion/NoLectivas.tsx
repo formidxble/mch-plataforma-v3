@@ -1,7 +1,7 @@
 /** Actividades no lectivas fijas del año (consejo, reuniones, colaborativo PIE, atención de apoderados). */
-import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { ACTIVIDAD_TIPOS, actividadTipoLabel, DIAS, destinoLabel, diasLabel, normalizeActividadTipo, type Actividad, type ActividadTipo } from '../../lib/horarioDocente';
+import { ACTIVIDAD_TIPOS, actividadAplica, actividadTipoLabel, DIAS, destinoLabel, diasLabel, normalizeActividadTipo, type Actividad, type ActividadTipo } from '../../lib/horarioDocente';
 import { shortId } from '../../lib/mantenimiento';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
@@ -11,6 +11,8 @@ import { useStaffing, type Staffing } from './useStaffing';
 export function NoLectivas() {
   const s = useStaffing();
   const [edit, setEdit] = useState<Actividad | 'new' | null>(null);
+  const [modelo, setModelo] = useState<Actividad | null>(null);
+  const cuantos = (a: Pick<Actividad, 'destino' | 'docentes'>) => s.teachers.filter((t) => actividadAplica(a, t)).length;
   const remove = (a: Actividad) => {
     if (!window.confirm(`¿Quitar «${a.titulo}» del horario de los docentes?`)) return;
     void s.saveConfigFields(() => ({ actividades: s.actividades.filter((x) => x.id !== a.id) }), 'Actividad quitada.');
@@ -51,8 +53,14 @@ export function NoLectivas() {
                     <td className="t-nowrap">
                       {a.ini}–{a.fin}
                     </td>
-                    <td>{destinoLabel(a)}</td>
+                    <td>
+                      {destinoLabel(a)}
+                      {a.destino === 'lista' ? null : <span className="small muted"> · {cuantos(a)}</span>}
+                    </td>
                     <td className="t-actions">
+                      <button className="m-icon-btn m-icon-btn--plain" aria-label={`Usar ${a.titulo} como modelo`} title="Usar como modelo" onClick={() => setModelo(a)}>
+                        <Copy size={15} aria-hidden="true" />
+                      </button>
                       <button className="m-icon-btn m-icon-btn--plain" aria-label={`Editar ${a.titulo}`} onClick={() => setEdit(a)}>
                         <Pencil size={15} aria-hidden="true" />
                       </button>
@@ -73,29 +81,35 @@ export function NoLectivas() {
         )}
       </section>
       {edit ? <ActividadEditor s={s} record={edit === 'new' ? null : edit} onClose={() => setEdit(null)} /> : null}
+      {modelo ? <ActividadEditor s={s} record={null} modelo={modelo} onClose={() => setModelo(null)} /> : null}
     </MantPage>
   );
 }
 
 type Destino = 'todos' | 'depto' | 'ciclo' | 'lista';
 
-function ActividadEditor({ s, record, onClose }: { s: Staffing; record: Actividad | null; onClose: () => void }) {
-  const [kind0, ...rest] = (record?.destino ?? 'todos').split(':');
+/** `modelo`: actividad de la que se parte; se guarda como otra y la original no cambia. */
+function ActividadEditor({ s, record, modelo, onClose }: { s: Staffing; record: Actividad | null; modelo?: Actividad; onClose: () => void }) {
+  const base = record ?? modelo;
+  const [kind0, ...rest] = (base?.destino ?? 'todos').split(':');
   const [f, setF] = useState({
-    titulo: record?.titulo ?? '',
-    tipo: (record ? normalizeActividadTipo(record.tipo) : 'consejo') as ActividadTipo,
-    dias: record?.dias ?? [],
-    ini: record?.ini ?? '',
-    fin: record?.fin ?? '',
+    titulo: base?.titulo ?? '',
+    tipo: (base ? normalizeActividadTipo(base.tipo) : 'consejo') as ActividadTipo,
+    dias: base?.dias ?? [],
+    ini: base?.ini ?? '',
+    fin: base?.fin ?? '',
     destino: (kind0 as Destino) || 'todos',
     valor: rest.join(':'),
-    docentes: record?.docentes ?? [],
+    docentes: base?.docentes ?? [],
   });
   const deptos = [...new Set(s.teachers.map((t) => str(t.depto).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const ciclos = [...new Set([...s.teachers.map((t) => str(t.ciclo).trim()), ...s.plan.cursos.map((c) => c.ciclo)].filter(Boolean))];
   const timeOk = /^\d{2}:\d{2}$/.test(f.ini) && /^\d{2}:\d{2}$/.test(f.fin) && f.fin > f.ini;
   const destinoOk = f.destino === 'todos' || (f.destino === 'lista' ? f.docentes.length > 0 : !!f.valor);
-  const ok = f.titulo.trim() && f.dias.length && timeOk && destinoOk;
+  const destino = f.destino === 'todos' || f.destino === 'lista' ? f.destino : `${f.destino}:${f.valor}`;
+  const integrantes = destinoOk ? s.teachers.filter((t) => actividadAplica({ destino, docentes: f.docentes }, t)).map((t) => str(t.nombre)).sort((a, b) => a.localeCompare(b, 'es')) : [];
+  const repetida = s.actividades.some((a) => a.id !== record?.id && a.titulo.trim() === f.titulo.trim() && a.ini === f.ini && a.fin === f.fin && a.destino === destino && a.dias.join() === f.dias.join() && a.docentes.join() === (f.destino === 'lista' ? f.docentes : []).join());
+  const ok = f.titulo.trim() && f.dias.length && timeOk && destinoOk && !repetida;
   const toggleDia = (d: number, on: boolean) => setF((x) => ({ ...x, dias: on ? [...new Set([...x.dias, d])].sort() : x.dias.filter((y) => y !== d) }));
   const save = async () => {
     const data: Actividad = {
@@ -105,14 +119,14 @@ function ActividadEditor({ s, record, onClose }: { s: Staffing; record: Activida
       dias: f.dias,
       ini: f.ini,
       fin: f.fin,
-      destino: f.destino === 'todos' || f.destino === 'lista' ? f.destino : `${f.destino}:${f.valor}`,
+      destino,
       docentes: f.destino === 'lista' ? f.docentes : [],
     };
     const next = record ? s.actividades.map((a) => (a.id === record.id ? data : a)) : [...s.actividades, data];
     if (await s.saveConfigFields(() => ({ actividades: next }), record ? 'Actividad guardada.' : 'Actividad agregada.')) onClose();
   };
   return (
-    <Modal title={record ? 'Editar actividad' : 'Nueva actividad'} onClose={onClose} wide>
+    <Modal title={record ? 'Editar actividad' : modelo ? `Nueva actividad a partir de «${modelo.titulo}»` : 'Nueva actividad'} onClose={onClose} wide>
       <div className="form">
         <div className="row wrap">
           <div className="field">
@@ -183,6 +197,15 @@ function ActividadEditor({ s, record, onClose }: { s: Staffing; record: Activida
                 </label>
               ))}
           </fieldset>
+        ) : null}
+        {repetida ? <p className="alert warn">Es igual a una actividad que ya existe. Cambie el día, la hora o el grupo.</p> : null}
+        {destinoOk ? (
+          <details>
+            <summary>
+              Integrantes: {integrantes.length} {integrantes.length === 1 ? 'persona' : 'personas'}
+            </summary>
+            <p className="small">{integrantes.join(' · ') || 'Nadie de la dotación calza con ese grupo.'}</p>
+          </details>
         ) : null}
         <div className="row end">
           <button className="ghost" onClick={onClose}>

@@ -39,10 +39,17 @@ function Panel({ retry }: { retry: () => void }) {
         title={titulo}
         subtitle="El DIA es formativo: no se usa para calificar ni para comparar cursos."
         actions={
-          can(user, 'libro.view_fichas') && (
-            <a className="mt-btn sm" href="#/libro/resultados/dia">
+          can(user, 'libro.view_fichas') ? (
+            <a className="mt-btn sm" href="#/libro/resultados/dia" title="Se abren solo los cursos que usted tiene autorizados">
               Resultados por estudiante en el Libro
             </a>
+          ) : (
+            <details className="mt-alcance">
+              <summary>Resultados por estudiante: solo cursos autorizados</summary>
+              <p>
+                Aquí se ven resultados por curso, sin nombres. Los de cada estudiante están en el Libro de Clases y su cuenta no tiene ese acceso. Si lo necesita para su trabajo, pídalo a UTP indicando el curso; administración lo activa en Usuarios y permisos.
+              </p>
+            </details>
           )
         }
       />

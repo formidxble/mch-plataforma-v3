@@ -455,6 +455,8 @@ export interface BorradorCarta {
   cuerpo: string;
   resumen: string;
   firmas: FirmaCarta[];
+  /** Versión de las plantillas del colegio con que se escribió; 0 = la original de la plataforma. */
+  version?: number;
 }
 
 /** Una carta por estudiante; con `revisar`, un acuerdo para revisar el compromiso en esa fecha. */
@@ -482,7 +484,7 @@ export function opsCartas(
           summary: c.resumen.trim() || c.titulo,
           details: { tipo_carta: 'compromiso', formato: c.plantilla.nombre },
           flags: o.revisar ? { tiene_acuerdos: true } : {},
-          carta: { plantilla_id: c.plantilla.id, titulo: c.titulo.trim(), cuerpo: c.cuerpo.trim(), firmas: c.firmas },
+          carta: { plantilla_id: c.plantilla.id, ...(c.version ? { plantilla_version: c.version } : {}), titulo: c.titulo.trim(), cuerpo: c.cuerpo.trim(), firmas: c.firmas },
         },
       },
     ];

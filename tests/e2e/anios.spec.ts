@@ -168,7 +168,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(page.getByText('Lenguaje')).toHaveCount(0);
     await goTo(page, 'Mi semana');
     await expect(page.locator('.hg')).toContainText('Historia');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mi semana');
+    await expect(page.locator('.hg')).toContainText('28 Dic');
     await page.getByRole('button', { name: 'Semana siguiente' }).click();
+    await expect(page.locator('.hg')).toContainText('4 Ene');
     await expect(page.locator('.hg')).toContainText('Lenguaje');
     await expect(page.locator('.hg')).not.toContainText('Historia');
   });

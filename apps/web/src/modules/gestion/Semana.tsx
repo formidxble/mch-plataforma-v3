@@ -20,6 +20,7 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
+import { MoverActividad } from './MoverActividad';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { nextWorkday, stepWorkday } from './DayBar';
 import { RepetidosModal } from './Repetidos';
@@ -56,6 +57,7 @@ export function Semana() {
   const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
+  const [moving, setMoving] = useState<Rec | null>(null);
 
   useEffect(() => {
     try {
@@ -131,6 +133,9 @@ export function Semana() {
           </option>
         ))}
       </select>
+      <button type="button" onClick={() => setMoving(e)}>
+        Mover
+      </button>
       <button type="button" onClick={() => setForm({ record: e, defaults: { date: str(e.date) } })}>
         Editar
       </button>
@@ -264,7 +269,7 @@ export function Semana() {
         <div className="editbar">
           <AlertTriangle size={18} aria-hidden="true" />
           <div>
-            <b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). {model.count} actividades esta semana
+            <b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Mover</b> elige día y hora, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). {model.count} actividades esta semana
             {dups ? (
               <>
                 {' · '}
@@ -327,6 +332,7 @@ export function Semana() {
         </div>
       ) : null}
       {form ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
+      {moving ? <MoverActividad e={moving} onClose={() => setMoving(null)} /> : null}
       {bday ? <BirthdayForm user={bday.user} users={core.data.users ?? []} monday={monday} onClose={() => setBday(null)} /> : null}
       {showBulletin ? (
         <BulletinModal

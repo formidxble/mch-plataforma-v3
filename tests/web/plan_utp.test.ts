@@ -8,7 +8,11 @@ import {
   blankTask,
   columnaDe,
   conDimension,
+  anotarEntregas,
   delegar,
+  entregasDe,
+  esperaA,
+  faltanDe,
   devolver,
   divisiones,
   dormir,
@@ -96,6 +100,18 @@ describe('plan UTP · tablero', () => {
 
 describe('plan UTP · cambios de estado', () => {
   const base = t('a', '2027-03-01', '2027-03-31');
+  it('delegar a tres personas: tres entregas en la misma tarea, y se sabe quién falta', () => {
+    const una = delegar(base, { owner: 'Jefatura UTP', to: 'CRA', ask: '2027-03-22', expected: '', total: '' });
+    const d = anotarEntregas(una, ['CRA', 'Orientadora', 'Profesores'].map((persona) => ({ persona, lista: false })));
+    expect(d).toMatchObject({ total: 3, count: 0, ask_date: '2027-03-22', lane: 'espera' });
+    expect(() => preparePlanTask(toData(d))).not.toThrow();
+    const parcial = anotarEntregas(d, entregasDe(d).map((x) => ({ ...x, lista: x.persona === 'Orientadora' })));
+    expect(parcial).toMatchObject({ total: 3, count: 1 });
+    expect(faltanDe(parcial)).toBe('CRA, Profesores');
+    expect(esperaA(parcial, 'Orientadora')).toBe(true);
+    expect(entregasDe({ delegate_to: 'Coord. 1° ciclo' })).toEqual([{ persona: 'Coord. 1° ciclo', lista: false }]);
+  });
+
   it('delegar, recibir, devolver y terminar', () => {
     const d = delegar(base, { owner: 'Jefatura UTP', to: 'Profesores', ask: '2027-03-15', expected: 'Planificación', total: 24 });
     expect([columnaDe(d), estadoDe(d, W)]).toEqual(['espera', 'Esperando a Profesores']);

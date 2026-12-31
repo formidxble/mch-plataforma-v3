@@ -513,3 +513,29 @@ section + section > .lib-h2 {
   letter-spacing: 0;
   color: var(--ink);
 }
+
+.ca-destinos {
+  margin: 12px 0;
+}
+.ca-destinos ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 190px;
+  overflow: auto;
+}
+.ca-destinos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.ca-destinos li > button:first-child {
+  flex: 1 1 200px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.ca-destinos button[aria-current] {
+  font-weight: 700;
+}

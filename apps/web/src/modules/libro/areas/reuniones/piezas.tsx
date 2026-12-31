@@ -104,6 +104,36 @@ export function Texto({ c, campo, label, ayuda, rows = 4, pie, oculto }: { c: Co
 }
 
 /** Barra fija con el estado del guardado y lo que no alcanzó a guardarse. */
+/** Cuánto del acta está escrito y por dónde seguir. Guardar el avance no cierra la reunión. */
+export function AvanceSecciones({ secciones, c, nombre = 'secciones' }: { secciones: { id: string; label: string; lista: boolean }[]; c: Contenido; nombre?: string }) {
+  if (!c.editable || !secciones.length) return null;
+  const listas = secciones.filter((s) => s.lista).length;
+  const sigue = secciones.find((s) => !s.lista);
+  const ir = (id: string) => {
+    const el = document.getElementById(`bloque-${id}`);
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el?.scrollIntoView({ block: 'start' });
+    (el?.querySelector<HTMLElement>('textarea, input') ?? el)?.focus({ preventScroll: true });
+  };
+  return (
+    <div className="reu-avance" role="group" aria-label="Avance del acta">
+      <span>
+        <strong>
+          {listas} de {secciones.length} {nombre}
+        </strong>{' '}
+        <span className="muted small">El avance se guarda solo; cerrar es un paso aparte.</span>
+      </span>
+      {sigue ? (
+        <button type="button" className="lib-btn sm" onClick={() => ir(sigue.id)}>
+          Continuar en «{sigue.label.replace(/^[a-z]\) /, '')}»
+        </button>
+      ) : (
+        <span className="reg-tag ok">Todo escrito</span>
+      )}
+    </div>
+  );
+}
+
 export function BarraGuardado({ c }: { c: Contenido }) {
   const n = c.choques.length;
   return (
@@ -653,7 +683,7 @@ export function CamposReunion({ f, onChange }: { f: DatosReunion; onChange: (f: 
 export const subtituloDe = (e: Rec, cursos: Map<string, Rec>) => [str(cursos.get(str(e.course_id))?.name), formatDate(e.date, true), str(e.time), str(e.place)].filter(Boolean).join(' · ');
 
 /** Acciones de la cabecera: acta, editar datos, cerrar, reabrir y eliminar. */
-export function AccionesReunion({ e, c, permisos, agreements, avisos, soloLectura }: { e: Rec; c: Contenido; permisos: Permisos; agreements: Rec[]; avisos: () => { impide?: string; avisa: string[] }; soloLectura: boolean }) {
+export function AccionesReunion({ e, c, permisos, agreements, avisos, soloLectura }: { e: Rec; c: Contenido; permisos: Permisos; agreements: Rec[]; avisos: () => { impide?: string; ir?: () => void; resumen?: string; avisa: string[] }; soloLectura: boolean }) {
   const { call, run, sync, toast } = useApp();
   const guardar = useDatos(e);
   const [modal, setModal] = useState<'' | 'editar' | 'cerrar' | 'reabrir' | 'eliminar'>('');
@@ -690,7 +720,7 @@ export function AccionesReunion({ e, c, permisos, agreements, avisos, soloLectur
     const ok = await run(() => sync.mutate([{ table: 'course_events', op: 'delete', id: e.id, expectedRev: cur.rev }, ...suyos.map((a) => ({ table: 'agreements', op: 'delete' as const, id: a.id, expectedRev: a.rev }))]), 'Reunión eliminada.');
     if (ok) navigate(e.kind === 'consejo_evaluacion' ? '/libro/consejo' : '/libro/reuniones');
   };
-  const chequeo = modal === 'cerrar' ? avisos() : { avisa: [] as string[] };
+  const chequeo: ReturnType<typeof avisos> = modal === 'cerrar' ? avisos() : { avisa: [] };
   return (
     <>
       <a className="lib-btn" href={`#${rutaReunion(e)}/acta`}>
@@ -742,9 +772,17 @@ export function AccionesReunion({ e, c, permisos, agreements, avisos, soloLectur
       {modal === 'cerrar' ? (
         <Modal title={`Cerrar: ${str(e.title) || KIND_LABEL[str(e.kind)]}`} onClose={cerrarModal}>
           {chequeo.impide ? (
-            <p role="alert">{chequeo.impide}</p>
+            <>
+              <p role="alert">{chequeo.impide}</p>
+              {chequeo.ir ? (
+                <button className="lib-btn" onClick={() => (cerrarModal(), setTimeout(chequeo.ir!, 0))}>
+                  Ir al primero
+                </button>
+              ) : null}
+            </>
           ) : (
             <>
+              {chequeo.resumen ? <p><strong>{chequeo.resumen}</strong></p> : null}
               <p>El acta queda de solo lectura. Después solo se marca el cumplimiento de los acuerdos; si hay que corregir algo, UTP o administración puede reabrirla.</p>
               {chequeo.avisa.length ? (
                 <ul className="reu-avisos">

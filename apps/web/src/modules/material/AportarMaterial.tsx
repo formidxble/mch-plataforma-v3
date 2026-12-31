@@ -4,6 +4,8 @@ import { MATERIAL_KINDS } from '../../lib/banco';
 import { newId, type Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Modal, Select, TextArea, TextInput } from '../../ui/kit';
+import { revisarArchivo, type RevisionArchivo } from '../../lib/revisarArchivo';
+import { privacyCheck } from '../../lib/coberturaOa';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import type { CatalogIndex } from '../../lib/useCatalog';
 
@@ -20,6 +22,18 @@ export function AportarMaterial({ index, inicial, onClose }: { inicial?: Context
   const [f, setF] = useState({ curso: inicial?.curso ?? '', asignatura: inicial?.asignatura ?? '', unidad: inicial?.unidad ?? '', kind: 'guia', oas: inicial?.oas ?? [] as string[], extracto: '', anio: String(new Date().getFullYear()) });
   const [busy, setBusy] = useState(false);
   const tooBig = (file?.size ?? 0) > MAX_UPLOAD_BYTES;
+  const [revision, setRevision] = useState<RevisionArchivo | null>(null);
+  const [visto, setVisto] = useState(false);
+  const elegir = async (x: File | null) => {
+    setFile(x);
+    setVisto(false);
+    setRevision(null);
+    if (x) setRevision(await revisarArchivo(x));
+  };
+  const enTexto = privacyCheck(f.extracto);
+  const hallazgos = [...(revision?.hallazgos ?? []), ...enTexto];
+  // Con posibles datos personales no se envía hasta que quien sube declara que lo revisó.
+  const frena = !!file && (!revision || (hallazgos.length > 0 && !visto));
   const cambiar = (patch: Partial<ContextoAporte>) => {
     const next = { ...f, ...patch };
     const oas = f.oas.filter((id) => {
@@ -31,7 +45,7 @@ export function AportarMaterial({ index, inicial, onClose }: { inicial?: Context
     setF({ ...next, oas });
   };
   const submit = async () => {
-    if (!file || tooBig) return;
+    if (!file || tooBig || frena) return;
     setBusy(true);
     try {
       const dataBase64 = await fileToBase64(file);
@@ -65,8 +79,25 @@ export function AportarMaterial({ index, inicial, onClose }: { inicial?: Context
       <div className="form">
         <div className="field">
           <label htmlFor="mat-file">Archivo (PDF, imagen u Office, máx. 10 MB)</label>
-          <input id="mat-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx,.pptx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <input id="mat-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.xlsx,.pptx" onChange={(e) => void elegir(e.target.files?.[0] ?? null)} />
           {tooBig ? <small className="error-text">Supera los 10 MB</small> : null}
+          {file && !tooBig ? (
+            <div role="status" className={hallazgos.length ? 'mt-warnbox column' : 'muted small'}>
+              {!revision ? (
+                'Revisando el archivo…'
+              ) : hallazgos.length ? (
+                <>
+                  <strong>Puede tener datos personales: {[...new Set(hallazgos.map((h) => h.label))].join(', ')}.</strong>
+                  <span>Quítelos y vuelva a elegir el archivo, o confirme si es un falso aviso.</span>
+                  <label className="check">
+                    <input type="checkbox" checked={visto} onChange={(e) => setVisto(e.target.checked)} /> Lo revisé: no identifica a estudiantes ni familias
+                  </label>
+                </>
+              ) : (
+                `Sin datos personales a la vista. Se revisó ${revision.alcance}, solo en este equipo.`
+              )}
+            </div>
+          ) : null}
         </div>
         <div className="row wrap">
           <CurriculoFields index={index} curso={f.curso} asignatura={f.asignatura} unidad={f.unidad} onChange={cambiar} />
@@ -85,7 +116,7 @@ export function AportarMaterial({ index, inicial, onClose }: { inicial?: Context
           <button className="ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button onClick={submit} disabled={!file || tooBig || busy}>
+          <button onClick={submit} disabled={!file || tooBig || busy || frena}>
             {busy ? 'Subiendo…' : 'Enviar'}
           </button>
         </div>

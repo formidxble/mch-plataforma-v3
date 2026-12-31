@@ -1,23 +1,25 @@
 /**
  * Revisión de datos («modo secreto» de la plataforma publicada): errores de datos, cosas por revisar y datos por
  * completar, calculados desde las tablas migradas (`lib/revisionDatos.ts`). «Ignorar» vale para esta sesión
- * del navegador (`sessionStorage`); «Corregir» lleva a la pantalla donde se edita el dato.
+ * del navegador (`sessionStorage`); «Corregir» abre aquí mismo el editor de ese registro, en el campo que falta.
  */
 import { AlertTriangle, Pencil } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { GROUPS, type Finding, type Group, SEVERITY_LABEL, type Severity, sortFindings } from '../../lib/revisionDatos';
-import { can, NAV } from '../../lib/nav';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { campoDe, faltaHorario, GROUPS, type Finding, type Group, permisoDe, SEVERITY_LABEL, type Severity, sortFindings } from '../../lib/revisionDatos';
+import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
-import { useSelectedDay } from '../../lib/vista';
 import { str, useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { useRecordado } from '../../ui/recordar';
+import { ActividadForm } from './ActividadForm';
 import { AbsenceEditor } from './Ausencia';
-import { DATOS_TAB_KEY, REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
+import { BlockEditor } from './BlockEditor';
+import { EditorDato } from './EditorDato';
+import { REVIEW_GROUP_KEY, useFindings } from './revisionHooks';
+import { enfocarCampo } from '../../ui/enfocarCampo';
 import './tramites.css';
 
-export { DATOS_TAB_KEY, REVIEW_GROUP_KEY, useFindings };
 
 const IGNORED_KEY = 'mch:revision-ignoradas';
 
@@ -37,8 +39,7 @@ const KPI: { sev: Severity; label: [string, string]; cls: string }[] = [
 const SEV_TAG: Record<Severity, string> = { error: 'red', aviso: 'amber', info: 'blue' };
 
 export function RevisionDatos() {
-  const { user } = useApp();
-  const [, setDay] = useSelectedDay();
+  const { user, info } = useApp();
   const r = useFindings();
   const [ignored, setIgnored] = useState(readIgnored);
   const [showIgnored, setShowIgnored] = useState(false);
@@ -49,7 +50,6 @@ export function RevisionDatos() {
     return GROUPS.includes(g as Group) ? (g as Group) : null;
   });
   const [limit, setLimit] = useRecordado('gestion/RevisionDatos.limit', 60);
-  const [absence, setAbsence] = useState<Rec | null>(null);
 
   const all = useMemo(() => sortFindings(r.findings), [r.findings]);
   const pool = all.filter((f) => (showIgnored ? ignored.has(f.key) : !ignored.has(f.key)));
@@ -71,28 +71,38 @@ export function RevisionDatos() {
     }
   };
 
-  const hasRoute = (p: string) => NAV.some((i) => i.path === p && i.visible(user));
-  const toDatos = (tab: string) => {
-    sessionStorage.setItem(DATOS_TAB_KEY, tab);
-    navigate('/datos');
-  };
-  const fix = (f: Finding) => {
-    if (f.table === 'absences') {
-      const a = r.data.absences.find((x) => x.id === f.id);
-      if (a) return setAbsence(a);
+  const [abierto, setAbierto] = useState<{ f: Finding; rec: Rec } | null>(null);
+  // Al cerrar el editor se sigue en la misma posición: el mismo hallazgo si quedó, o el que ocupa su lugar.
+  const pos = useRef<{ key: string; i: number } | null>(null);
+  const corregir = (f: Finding) => {
+    pos.current = { key: f.key, i: shown.findIndex((x) => x.key === f.key) };
+    if (faltaHorario(f)) {
+      sessionStorage.setItem('mch:hor-tab', f.table === 'courses' ? 'curso' : 'docente');
+      sessionStorage.setItem(f.table === 'courses' ? 'mch:hor-curso' : 'mch:hor-func', f.id);
+      return navigate('/horarios');
     }
-    if (f.table === 'users') return can(user, 'core.users') ? navigate('/admin/usuarios') : toDatos('funcionarios');
-    if (f.table === 'schedule_blocks') return hasRoute('/horarios') ? navigate('/horarios') : toDatos('funcionarios');
-    if (f.table === 'courses') return toDatos('cursos');
-    if (f.table === 'spaces') return toDatos('espacios');
-    if (f.table === 'weekly_matrix') return toDatos('matriz');
-    if (f.table === 'school_weeks') return toDatos('semanas');
-    if (f.table === 'calendar_events') {
-      const date = /\d{4}-\d{2}-\d{2}/.exec(f.detail)?.[0];
-      if (date) setDay(date);
-      return navigate(hasRoute('/calendario') ? '/calendario' : '/semana');
-    }
+    if (f.table === 'users') return navigate(`/admin/usuarios?usuario=${encodeURIComponent(f.id)}&campo=${encodeURIComponent(campoDe(f))}`);
+    const rec = (r.data as Record<string, Rec[]>)[f.table]?.find((x) => x.id === f.id);
+    if (rec) setAbierto({ f, rec });
   };
+  const cerrar = () => setAbierto(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const t = setTimeout(() => enfocarCampo(campoDe(abierto.f)), 60);
+    return () => clearTimeout(t);
+  }, [abierto]);
+  const claves = shown.map((f) => f.key).join('\n');
+  useEffect(() => {
+    const p = pos.current;
+    if (abierto || !p || !lista.current) return;
+    const lis = lista.current.querySelectorAll<HTMLElement>(':scope > li');
+    const i = claves.split('\n').indexOf(p.key);
+    const li = lis[i >= 0 ? i : Math.min(p.i, lis.length - 1)];
+    li?.querySelector<HTMLElement>('button')?.focus();
+    // El guardado llega un instante después de cerrar: si el hallazgo sigue ahí, se espera a que salga.
+    if (i < 0) pos.current = null;
+  }, [abierto, claves]);
+  const lista = useRef<HTMLUListElement>(null);
 
   return (
     <section className="page act tram-page rev-page">
@@ -140,7 +150,12 @@ export function RevisionDatos() {
       </div>
       <div className="card g-card rev-card">
         {shown.length === 0 ? <p className="rev-ok">✓ Nada pendiente en esta selección.</p> : null}
-        <ul className="rev-l">
+        {shown.length ? (
+          <p className="muted sm rev-n" role="status">
+            {shown.length === pool.length ? `${pool.length} por revisar` : `${shown.length} de ${pool.length} con este filtro`}
+          </p>
+        ) : null}
+        <ul className="rev-l" ref={lista}>
           {shown.slice(0, limit).map((f) => (
             <li key={f.key}>
               <span className={`tag ${SEV_TAG[f.severity]}`}>{SEVERITY_LABEL[f.severity]}</span>
@@ -149,9 +164,13 @@ export function RevisionDatos() {
                 <span className="muted">{f.detail}</span>
                 <small>{f.group}</small>
               </div>
-              <button className="btn dark sm" onClick={() => fix(f)}>
-                <Pencil size={13} aria-hidden="true" /> Corregir
-              </button>
+              {can(user, permisoDe(f)) ? (
+                <button className="btn dark sm" onClick={() => corregir(f)}>
+                  <Pencil size={13} aria-hidden="true" /> {faltaHorario(f) ? 'Abrir horario' : 'Corregir'}
+                </button>
+              ) : (
+                <span className="muted sm">Lo corrige administración</span>
+              )}
               <button className="btn sm" onClick={() => toggleIgnore(f)}>
                 {showIgnored ? 'Restaurar' : 'Ignorar'}
               </button>
@@ -164,7 +183,12 @@ export function RevisionDatos() {
           </button>
         ) : null}
       </div>
-      {absence ? <AbsenceEditor record={absence} users={r.data.users} defaultDate={str(absence.date_from)} onClose={() => setAbsence(null)} /> : null}
+      {abierto?.f.table === 'absences' ? <AbsenceEditor record={abierto.rec} users={r.data.users} defaultDate={str(abierto.rec.date_from)} onClose={cerrar} /> : null}
+      {abierto?.f.table === 'calendar_events' ? <ActividadForm record={abierto.rec} defaults={{ date: str(abierto.rec.date) }} onClose={cerrar} /> : null}
+      {abierto?.f.table === 'schedule_blocks' ? (
+        <BlockEditor record={abierto.rec} users={r.data.users} courses={r.data.courses} spaces={r.data.spaces} blocks={r.data.schedule_blocks} matrix={r.data.weekly_matrix} year={info.activeYear} onClose={cerrar} />
+      ) : null}
+      {abierto && ['courses', 'spaces', 'weekly_matrix', 'school_weeks'].includes(abierto.f.table) ? <EditorDato table={abierto.f.table} record={abierto.rec} users={r.data.users.filter((u) => u.status !== 'inactive')} spaces={r.data.spaces} onClose={cerrar} /> : null}
     </section>
   );
 }

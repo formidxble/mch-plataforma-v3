@@ -52,6 +52,13 @@ test.describe('resultados del curso', () => {
 
     await cargar('L');
     await expect(modal.getByText(/Reemplaza lo guardado/)).toBeVisible();
+    // Primero quien no se identificó, luego los valores que cambian; nada se reemplaza sin revisarlo.
+    await expect(modal.locator('.res-scroll.alto tbody tr').first()).toContainText('PERSONA QUE NO ESTA');
+    await modal.getByRole('button', { name: 'Valor distinto (1)' }).click();
+    await expect(modal.locator('.res-scroll.alto tbody tr')).toHaveCount(1);
+    await expect(modal.getByText('P3: NL → L')).toBeVisible();
+    await expect(modal.getByRole('button', { name: 'Guardar resultado' })).toBeDisabled();
+    await modal.getByLabel('Revisé el resultado que se reemplaza').check();
     await modal.getByRole('button', { name: 'Guardar resultado' }).click();
     await expect(modal).toHaveCount(0);
     expect(backend.rows('DB_LIBRO', 'results')).toHaveLength(1);
@@ -178,6 +185,7 @@ test.describe('resultados del curso', () => {
     await modal.getByLabel('Pegar texto').fill('EVALUACIÓN FINAL\nNOMBRE\tVELOCIDAD\tCALIDAD\tDIFICULTAD\tPPM\nFicticia Uno Ana\tMedia\tLectura fluida\t\t70');
     await modal.getByRole('button', { name: 'Leer texto' }).click();
     await expect(modal.getByText(/Reemplaza lo guardado/)).toBeVisible();
+    await modal.getByLabel('Revisé el resultado que se reemplaza').check();
     await modal.getByRole('button', { name: 'Guardar resultado' }).click();
     await expect(modal).toHaveCount(0);
     const lector = backend.rows('DB_LIBRO', 'results').filter((r) => r.kind === 'lector');

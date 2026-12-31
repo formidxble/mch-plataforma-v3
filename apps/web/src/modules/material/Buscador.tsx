@@ -12,7 +12,7 @@ import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
-import { MtHead, useBanco } from './bancoComun';
+import { VistasBanco, MtHead, useBanco } from './bancoComun';
 import { CardGrid, Ordenar } from './BancoCiclo';
 import { FileBadge, oaChips, SourceBadge, usePlanToggle } from './MaterialCard';
 import { ReubicarModal } from './ReubicarModal';
@@ -106,6 +106,7 @@ export function Buscador() {
           </>
         }
       />
+      <VistasBanco actual="buscar" />
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
       <div className="mt-panel mt-search-panel">
         <div className="mt-search-row">
@@ -228,7 +229,7 @@ export function Buscador() {
         <CardGrid groups={items} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} showCourse />
       ) : (
         <div className="mt-panel mt-table-wrap">
-          <table className="mt-table">
+          <table className="mt-table mt-tabla-banco">
             <thead>
               <tr>
                 <th>Archivo y encabezado</th>
@@ -249,6 +250,11 @@ export function Buscador() {
                       <div className="mt-badges">
                         <FileBadge m={m} />
                         <strong className="mt-title sm">{s(m.name)}</strong>
+                        {m.extracto ? (
+                          <span className="mt-muted small mt-1l mt-extracto" title={s(m.extracto).slice(0, 300)}>
+                            {s(m.extracto).slice(0, 160)}
+                          </span>
+                        ) : null}
                         {versions.length > 1 && info ? (
                           <span className="mt-badge versions">
                             <Layers size={11} aria-hidden="true" /> {versions.length} versiones ({info.years.join(' / ')})
@@ -265,11 +271,11 @@ export function Buscador() {
                           ))}
                         </div>
                       ) : null}
-                      {m.extracto ? <div className="mt-muted small">{s(m.extracto).slice(0, 125)}</div> : null}
                     </td>
                     <td>
-                      <strong>{labels.curso(cursoKey(m))}</strong>
-                      <div className="mt-muted small">{labels.asig(boardAsigKey(m))}</div>
+                      <div className="mt-1l mt-curso-asig" title={`${labels.curso(cursoKey(m))} · ${labels.asig(boardAsigKey(m))}`}>
+                        <strong>{labels.curso(cursoKey(m))}</strong> <span className="mt-muted small">{labels.asig(boardAsigKey(m))}</span>
+                      </div>
                     </td>
                     <td>
                       <div className="mt-chips">
@@ -285,8 +291,8 @@ export function Buscador() {
                       <div className="mt-chips">
                         <span className="mt-badge navy">{tipoOf(m)}</span>
                         <SourceBadge m={m} />
+                        <span className="mt-muted small mono">{s(m.anio)}</span>
                       </div>
-                      <div className="mt-muted small mono">{s(m.anio)}</div>
                     </td>
                     <td>
                       <div className="mt-row-actions">

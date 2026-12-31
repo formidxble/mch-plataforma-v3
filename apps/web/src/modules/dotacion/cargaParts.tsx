@@ -129,7 +129,7 @@ function cellClass(i: DocItem) {
 }
 
 /** Grilla semanal por franjas (horario del docente, ocupación de un espacio). */
-export function WeekGrid({ items, onBlock }: { items: DocItem[]; onBlock?: (id: string) => void }) {
+export function WeekGrid({ items, onBlock, onSesion, choques, foco }: { items: DocItem[]; onBlock?: (id: string) => void; onSesion?: (id: string) => void; choques?: Map<string, string>; foco?: { dia: number; ini: number; fin: number } | null }) {
   const rows = weekRows(items);
   return rows.length ? (
         <table className="m-doc-t m-doc-t--week">
@@ -149,16 +149,21 @@ export function WeekGrid({ items, onBlock }: { items: DocItem[]; onBlock?: (id: 
                 </th>
                 {r.cells.map((cell, di) =>
                   cell ? (
-                    <td key={di} rowSpan={cell.span > 1 ? cell.span : undefined}>
+                    <td key={di} rowSpan={cell.span > 1 ? cell.span : undefined} className={foco && foco.dia === di && (cell.items.length ? cell.items.some((i) => i.ini < foco.fin && foco.ini < i.fin) : r.ini < foco.fin && foco.ini < r.fin) ? 'is-foco' : undefined}>
                       {cell.items.map((i, k) => {
                         const body = (
                           <>
                             <span className="m-cell__t">{i.titulo}</span>
                             {i.tipo === 'clase' || i.tipo === 'actividad' ? <span className="m-cell__d">{i.detalle}</span> : null}
                             {i.sala ? <span className="m-cell__d">{i.sala}</span> : null}
+                            {i.sesionId && choques?.has(i.sesionId) ? <span className="m-cell__mal">Choque</span> : null}
                           </>
                         );
-                        return i.bloqueId && onBlock ? (
+                        return i.sesionId && onSesion ? (
+                          <button key={k} className={`m-cell ${cellClass(i)}`} onClick={() => onSesion(i.sesionId!)} title={choques?.get(i.sesionId) ?? 'Ver el bloque y sus huecos'}>
+                            {body}
+                          </button>
+                        ) : i.bloqueId && onBlock ? (
                           <button key={k} className={`m-cell ${cellClass(i)}`} onClick={() => onBlock(i.bloqueId!)} title="Editar bloque">
                             {body}
                           </button>

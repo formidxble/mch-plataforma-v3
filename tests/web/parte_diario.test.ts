@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cancelledRoutineReason, courseShort, parteDiario, parteHtml, parteText, type ParteInput } from '../../apps/web/src/lib/parteDiario';
+import { daySummary } from '../../apps/web/src/lib/cobertura';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const DAY = '2026-10-14'; // miércoles
@@ -103,5 +104,19 @@ describe('parte diario', () => {
       { text: '12:00–13:00 (4ºMA)', pending: true },
       { text: 'Nota: Deja guía en UTP' },
     ]);
+  });
+
+  it('cuenta los mismos tramos por cubrir que Hoy y Semana', () => {
+    const blq = (id: string, start: string, end: string, o: Record<string, unknown> = {}) => rec({ id, user_id: 'usr_a', course_id: 'crs_4ma', day: 3, start, end, type: 'clase', subject: 'Inglés', ...o });
+    const d = data({
+      courses: [rec({ id: 'crs_4ma', name: '4° Medio A', status: 'activo' }), rec({ id: 'crs_3ma', name: '3° Medio A', status: 'activo' })],
+      blocks: [blq('b1', '08:00', '08:45'), blq('b2', '08:45', '09:30'), blq('b3', '09:45', '10:30', { course_id: 'crs_3ma' }), blq('b4', '15:00', '15:45'), blq('b5', '10:30', '11:15', { type: 'reunion' })],
+      suspensions: [rec({ id: 'sus_1', date_from: DAY, date_to: DAY, courses: ['crs_3ma'], jornada: 'ambas' })],
+      absences: [absence({ block_coverages: [{ date: DAY, block_id: 'b4', start: '15:00', end: '15:45', user_id: 'usr_b' }] })],
+    });
+    const hoy = daySummary({ ...d, bookings: [] } as unknown as Parameters<typeof daySummary>[0], DAY);
+    const pendientes = parteDiario(d, DAY).flatMap((g) => g.rows).flatMap((x) => x.lines).filter((l) => l.pending).length;
+    expect([hoy.affected, hoy.covered]).toEqual([2, 1]);
+    expect(pendientes).toBe(hoy.affected - hoy.covered);
   });
 });

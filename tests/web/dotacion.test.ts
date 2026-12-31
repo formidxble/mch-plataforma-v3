@@ -10,6 +10,7 @@ import {
   headships,
   maxAula,
   nameParts,
+  saldoProyectado,
   staffCourses,
   statusChips,
   statusText,
@@ -129,5 +130,16 @@ describe('dotación: filtros, orden y totales', () => {
     expect(coursesLabel(['1MA', '1MB'], courses)).toBe('1° Medio A, 1° Medio B');
     expect(coursesLabel(['1MA', '1MB', '1BA'], courses)).toBe('3 cursos');
     expect(courses.map((c) => c.id)).toEqual(['1BA', '1MA', '1MB']);
+  });
+});
+
+describe('saldo proyectado', () => {
+  it('agregar 3 h resta 3 al saldo; al editar, la asignación vigente deja de contar', () => {
+    const t = r('stt_s', { anio: 2027, nombre: 'Persona Ficticia', horas: { sr_tit: 30 } });
+    const max = maxAula(30);
+    const a = [r('sta_1', { docente_id: 'stt_s', tipo: 'SR', horas: max - 5 })];
+    expect(saldoProyectado(t, a, DEFAULT_6535, { tipo: 'SR', horas: 3 })).toEqual({ tipo: 'SR', antes: 5, despues: 2, max });
+    expect(saldoProyectado(t, a, DEFAULT_6535, { tipo: 'SR', horas: max, actual: 'sta_1' }).despues).toBe(0);
+    expect(saldoProyectado(t, a, DEFAULT_6535, { tipo: 'SR', horas: Number.NaN }).despues).toBe(5);
   });
 });

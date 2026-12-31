@@ -210,7 +210,9 @@ function Curso({ id }: { id: string }) {
   const { user, info, sync, run } = useApp();
   const tables = visibleTables(user);
   const fichas = tables.includes('student_events');
-  const [tab, setTab] = useParametro('ver', fichas ? 'resumen' : 'paneo');
+  const [ver, setTab] = useParametro('ver', fichas ? 'resumen' : 'paneo');
+  // Un enlace con una pestaña que no existe abre la primera, no una página vacía.
+  const tab = ['resumen', 'asistencia', 'paneo', 'acuerdos', 'documentos', ...PESTANAS_CURSO.map((p) => p.id)].includes(ver) ? ver : fichas ? 'resumen' : 'paneo';
   const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const libro = useTables(baseTables, { enabled: baseTables.length > 0 });
@@ -480,7 +482,8 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 function Estudiante({ id }: { id: string }) {
   const { user, info, queue } = useApp();
   const tables = visibleTables(user);
-  const [tab, setTab] = useParametro('ver', 'resumen');
+  const [ver, setTab] = useParametro('ver', 'resumen');
+  const tab = ['resumen', 'registros', 'apoyos', 'documentos', 'asistencia', 'notas', 'ficha', 'historial', ...PESTANAS_ESTUDIANTE.map((p) => p.id)].includes(ver) ? ver : 'resumen';
   const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);

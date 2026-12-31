@@ -36,7 +36,7 @@ import { useRecordado } from '../../../../ui/recordar';
 import { Acta, CasosActa } from './Acta';
 import { useContenido, type Contenido } from './contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from './datos';
-import { AccionesReunion, Acuerdos, Asistencia, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, Seg, subtituloDe, Texto, usuariosActivos } from './piezas';
+import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, Seg, subtituloDe, Texto, usuariosActivos } from './piezas';
 
 export default function Reuniones({ path }: { path: string }) {
   const m = match('/libro/reuniones/:id', path) ?? match('/libro/reuniones/:id/:vista', path);
@@ -291,7 +291,9 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
           avisos={() => ({
             avisa: [
               ...(asistentes(e, base.users).some((x) => x.estado === 'presente') ? [] : ['Nadie figura presente.']),
-              ...(BLOQUES[kind].some((b) => c.texto(`bloques/${b.id}`).trim()) ? [] : ['El acta no tiene texto.']),
+              ...(BLOQUES[kind].some((b) => c.texto(`bloques/${b.id}`).trim())
+                ? BLOQUES[kind].filter((b) => !c.texto(`bloques/${b.id}`).trim()).map((b) => `Sección sin escribir: ${b.label}.`)
+                : ['El acta no tiene texto.']),
               ...(acuerdosDe(agreements, e.id).length ? [] : ['No hay acuerdos registrados: después del cierre no se pueden agregar.']),
             ],
           })}
@@ -304,11 +306,12 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
       </p>
       <AvisoCierre e={e} base={base} archivada={r.archivada} />
       {!cerrada(e) && !permisos.escribe ? <p className="reu-aviso">Puede leerla. Escriben quienes figuran como participantes.</p> : null}
+      <AvanceSecciones secciones={BLOQUES[kind].map((b) => ({ id: b.id, label: b.label, lista: !!c.texto(`bloques/${b.id}`).trim() }))} c={c} />
       <div className="reu-grid">
         <div className="reu-col">
           <Legado e={e} />
           {BLOQUES[kind].map((b) => (
-            <div key={b.id} className="reu-col">
+            <div key={b.id} id={`bloque-${b.id}`} className="reu-col">
               <BloqueTexto b={b} c={c} e={e} base={base} fuente={fuente} contextoIA={contexto} />
               {b.id === 'casos' ? <Casos c={c} base={base} curso={curso} /> : null}
             </div>

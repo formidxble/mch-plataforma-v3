@@ -15,6 +15,7 @@ import { newId, type Rec } from '../../lib/sync';
 import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
+import { MoverActividad } from './MoverActividad';
 import './semana.css';
 
 export interface ActividadDefaults {
@@ -69,6 +70,7 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
   const [rows, setRows] = useState<DetailRow[]>(() => parseDetail(record?.detail_lines));
   const [hours, setHours] = useState(false);
   const [tried, setTried] = useState(false);
+  const [moving, setMoving] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const courses = useMemo(() => (core.data.courses ?? []).slice().sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)), [core.data.courses]);
@@ -288,6 +290,9 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
             <button type="button" className="btn del-btn" onClick={remove}>
               Eliminar
             </button>
+            <button type="button" className="btn" onClick={() => setMoving(true)}>
+              Mover…
+            </button>
             <button type="button" className="btn" onClick={duplicate}>
               Duplicar +7 días
             </button>
@@ -298,6 +303,7 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
           {copy ? 'Crear copia' : 'Guardar'}
         </button>
       </div>
+      {moving && record ? <MoverActividad e={record} onClose={() => setMoving(false)} onMoved={onClose} /> : null}
       {hours ? <HorariosCursos date={f.date} time={f.time} onClose={() => setHours(false)} /> : null}
     </Modal>
   );
