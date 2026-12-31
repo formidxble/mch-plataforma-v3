@@ -1,5 +1,5 @@
 /** Apuntes opcionales del docente: notas de apoyo y leccionario. Datos 100 % ficticios. */
-import { expect, goTo, test } from './fixtures';
+import { abrirPestana, expect, goTo, test } from './fixtures';
 
 const HOY = '2027-05-04';
 
@@ -69,7 +69,7 @@ test.describe('apuntes del docente', () => {
   test('notas desde la ficha del curso: columna propia con peso y quitarla', async ({ page, login, backend }) => {
     await login('docente');
     await page.goto('/#/cursos/crs_1a');
-    await page.getByRole('tab', { name: 'Mis notas' }).click();
+    await abrirPestana(page, 'Mis notas');
     await page.getByLabel('Asignatura').selectOption('matematica');
     for (const [nombre, peso, nota] of [['Control 1', '1', '70'], ['Trabajo', '2', '40']] as const) {
       await page.getByRole('button', { name: 'Agregar columna' }).click();

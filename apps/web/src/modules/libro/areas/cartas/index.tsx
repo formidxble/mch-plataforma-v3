@@ -9,6 +9,7 @@ import type { Rec } from '../../../../lib/sync';
 import { personName, str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
+import { useRecordado } from '../../../../ui/recordar';
 import { VistaDocumento } from '../pie/VistaDocumento';
 import { Pestanas, SelectCurso, useBase, useImprimir, type Base } from './comun';
 import { Certificados } from './Certificados';
@@ -50,10 +51,10 @@ export default function Cartas({ path }: { path: string }) {
 
 function ListaCartas({ base, cartas, actas, imprimir }: { base: Base; cartas: Rec[]; actas: Rec[]; imprimir: (h: ReactNode[]) => void }) {
   const { user, sync, run } = useApp();
-  const [estado, setEstado] = useState<EstadoCarta | ''>('');
-  const [curso, setCurso] = useState('');
-  const [formato, setFormato] = useState('');
-  const [q, setQ] = useState('');
+  const [estado, setEstado] = useRecordado<EstadoCarta | ''>('cartas.estado', '');
+  const [curso, setCurso] = useRecordado('cartas.curso', '');
+  const [formato, setFormato] = useRecordado('cartas.formato', '');
+  const [q, setQ] = useRecordado('cartas.q', '');
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [abierta, setAbierta] = useState('');
   const [anular, setAnular] = useState<Rec | null>(null);

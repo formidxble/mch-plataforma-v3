@@ -36,12 +36,17 @@ async function traerAnio(sync: SyncClient, anio: number) {
   return { cfg: delAnio(configs)[0], teachers: delAnio(teachers), assignments: delAnio(assignments), sessions: delAnio(sessions), conDatos: aniosConDatos(configs, teachers, assignments, sessions) };
 }
 
+const aniosDe = (p: ImportPlan, anio: number) => {
+  const out = [...new Set(p.parts.flatMap((x) => x.records.map((r) => Number(r.anio))).filter((n) => Number.isInteger(n) && n > 2000))].sort();
+  return out.length ? out : [anio];
+};
+
 export function Sistema() {
   const s = useStaffing();
   const { user, info, sync, run } = useApp();
   const [linking, setLinking] = useState(false);
   const [lastSync, setLastSync] = useState(() => Date.now());
-  const [restore, setRestore] = useState<ImportPlan | null>(null);
+  const [restore, setRestore] = useState<{ plan: ImportPlan; origen: string } | null>(null);
   const [copying, setCopying] = useState(false);
   const [wiping, setWiping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -53,11 +58,14 @@ export function Sistema() {
     await s.refresh();
     setLastSync(Date.now());
   };
-  const backup = () =>
+  const backup = (anios: number[] = [s.anio]) =>
     run(async () => {
-      const y = await traerAnio(sync, s.anio);
+      for (const anio of anios) {
+      const y = await traerAnio(sync, anio);
       const json = exportTables({ staffing_config: y.cfg ? [y.cfg] : [], staffing_teachers: y.teachers, staffing_assignments: y.assignments, staffing_sessions: y.sessions });
-      downloadBytes(fileName(`Respaldo Mantenimiento ${s.anio} ${new Date().toISOString().slice(0, 10)}.json`), json, 'application/json');
+      downloadBytes(fileName(`Respaldo Mantenimiento ${anio} ${new Date().toISOString().slice(0, 10)}.json`), json, 'application/json');
+      }
+      return true;
     });
 
   return (
@@ -125,8 +133,14 @@ export function Sistema() {
             <button className="m-btn m-btn--primary" onClick={() => void backup()}>
               <Download size={16} aria-hidden="true" /> Descargar respaldo
             </button>
-            <button className="m-btn" onClick={() => fileRef.current?.click()}>
-              <Upload size={16} aria-hidden="true" /> Restaurar respaldo
+          </div>
+          <div className="m-subbox m-subbox--riesgo">
+            <h3 className="m-h3">
+              <Upload size={16} aria-hidden="true" /> Restaurar desde un archivo
+            </h3>
+            <p className="m-p">Reemplaza lo vigente por lo del archivo. Antes de confirmar verá el origen, el año de destino y cuántos registros cambia.</p>
+            <button className="m-btn m-btn--sm" onClick={() => fileRef.current?.click()}>
+              Elegir respaldo…
             </button>
             <input
               ref={fileRef}
@@ -137,11 +151,11 @@ export function Sistema() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) setRestore(readImport(await f.text(), BACKUP_TABLES, 'staffing_teachers'));
+                if (f) setRestore({ plan: readImport(await f.text(), BACKUP_TABLES, 'staffing_teachers'), origen: f.name });
               }}
             />
           </div>
-          <div className="m-subbox">
+          <div className="m-subbox m-subbox--riesgo">
             <h3 className="m-h3">
               <Trash2 size={16} aria-hidden="true" /> Empezar de cero
             </h3>
@@ -160,7 +174,7 @@ export function Sistema() {
       {user.role === 'admin' ? <Servicios /> : null}
 
       {linking ? <LinkUsers onClose={() => setLinking(false)} /> : null}
-      {restore ? <ImportDialog title={`Restaurar respaldo de Mantenimiento`} plan={restore} revive onClose={() => setRestore(null)} /> : null}
+      {restore ? <ImportDialog title={`Restaurar respaldo de Mantenimiento`} plan={restore.plan} revive={{ origen: restore.origen, vigentes: (t, anios) => sync.select(t).filter((r) => anios.includes(Number(r.anio))).length, respaldar: async () => !!(await backup(aniosDe(restore.plan, s.anio))) }} onClose={() => setRestore(null)} /> : null}
       {copying ? <CopyYear s={s} onClose={() => setCopying(false)} /> : null}
       {wiping ? <WipeYear s={s} onClose={() => setWiping(false)} /> : null}
     </MantPage>
@@ -477,7 +491,11 @@ function Servicios() {
     void check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const backup = (sv: Service) => run(() => call(sv, 'admin.backup'), `Respaldo de ${sv} creado en Drive.`);
+  const [respaldos, setRespaldos] = useState<Partial<Record<Service, string>>>({});
+  const backup = async (sv: Service) => {
+    const ok = await run(async () => (await call(sv, 'admin.backup'), true), `Respaldo de ${sv} creado en Drive.`);
+    setRespaldos((r) => ({ ...r, [sv]: ok ? `Respaldado ${formatDateTime(Date.now())}` : 'El respaldo falló: reintente antes de seguir' }));
+  };
   const pct = quota && typeof quota.ratio === 'number' ? Math.round((quota.ratio as number) * 100) : null;
   return (
     <section className="m-panel">
@@ -502,6 +520,7 @@ function Servicios() {
                   Respaldar ahora
                 </button>
               </div>
+              <p className={respaldos[sv]?.startsWith('El') ? 'm-error' : 'm-muted'}>{respaldos[sv] ?? 'Sin respaldo en esta sesión'}</p>
               {d === undefined ? (
                 <p className="m-muted">Consultando…</p>
               ) : typeof d === 'string' ? (

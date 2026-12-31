@@ -185,7 +185,7 @@ a.lib-btn {
   height: 40px;
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--muted);
   background: var(--soft);
 }
 .asis-grid thead small {
@@ -233,7 +233,7 @@ a.lib-btn {
 }
 .asis-grid .sin {
   background: #f3f5f8;
-  color: #94a3b8;
+  color: var(--muted);
 }
 .asis-grid .lunes {
   border-left: 1px solid var(--line-strong);
@@ -262,7 +262,7 @@ a.lib-btn {
   white-space: nowrap;
 }
 .asis-grid tbody td.tot:nth-last-of-type(1) {
-  color: #475569;
+  color: var(--muted);
 }
 
 @media (max-width: 760px) {

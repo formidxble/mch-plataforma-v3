@@ -30,8 +30,8 @@
   background: var(--soft);
 }
 .inf-lista a[aria-current] {
-  background: var(--navy);
-  color: #fff;
+  background: var(--sel);
+  color: var(--navy);
   font-weight: 600;
 }
 .inf-movil {
@@ -127,7 +127,7 @@
 .inf-seccion h3 {
   margin: 0 0 6px;
   font-size: 14px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .inf-seccion > p {
   margin: 0;
@@ -201,6 +201,7 @@
 }
 .inf-campos input[type='search'] {
   min-height: 38px;
+  margin-bottom: 0;
 }
 .mis-lista {
   list-style: none;
@@ -357,7 +358,7 @@
   margin: 0;
   font-size: 3.2cqw;
   line-height: 1.15;
-  color: var(--navy);
+  color: var(--ink);
 }
 .pre-in header p {
   margin: 0.5cqw 0 0;
@@ -552,4 +553,25 @@
   .pre-lam + .pre-lam {
     break-before: page;
   }
+}
+
+.inf-destino {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.inf-destino > p,
+.inf-destino .field {
+  margin: 0;
+}
+.inf-destino > p.small {
+  flex: 1 1 260px;
+}
+
+.inf-opciones > .lib-seg {
+  align-self: flex-start;
+  width: fit-content;
 }

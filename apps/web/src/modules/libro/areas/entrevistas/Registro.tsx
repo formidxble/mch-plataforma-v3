@@ -1,6 +1,6 @@
 /** Registro de entrevistas por periodo, perfil y funcionario, con el avance de las metas. */
 import { Download, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import { formatDate } from '../../../../lib/dates';
@@ -9,6 +9,7 @@ import { buildXlsx } from '../../../../lib/xlsx';
 import { str, useApp } from '../../../../ui/context';
 import { Badge, Table } from '../../../../ui/kit';
 import { PrintDoc } from '../../../../ui/PrintDoc';
+import { useRecordado } from '../../../../ui/recordar';
 import { Barra, EnlaceEstudiante, href, SelectCurso, veTodas, type Datos } from './datos';
 
 const PAGINA = 100;
@@ -27,11 +28,11 @@ export function useRegistro(d: Datos, periodo: string) {
 export function Registro({ d }: { d: Datos }) {
   const { user } = useApp();
   const todas = veTodas(user);
-  const [periodo, setPeriodo] = useState('anio');
-  const [perfil, setPerfil] = useState('');
-  const [quien, setQuien] = useState(todas ? '' : user.id);
-  const [curso, setCurso] = useState('');
-  const [n, setN] = useState(PAGINA);
+  const [periodo, setPeriodo] = useRecordado('entrevistas/Registro.periodo', 'anio');
+  const [perfil, setPerfil] = useRecordado('entrevistas/Registro.perfil', '');
+  const [quien, setQuien] = useRecordado('entrevistas/Registro.quien', todas ? '' : user.id);
+  const [curso, setCurso] = useRecordado('entrevistas/Registro.curso', '');
+  const [n, setN] = useRecordado('entrevistas/Registro.n', PAGINA);
   const { year, filas, papel } = useRegistro(d, periodo);
   const visibles = filas.filter((f) => (todas || f.userId === user.id) && (!perfil || f.estamento === perfil) && (!curso || f.courseId === curso));
   const lista = visibles.filter((f) => !quien || (quien === 'reservadas' ? !f.userId : f.userId === quien));

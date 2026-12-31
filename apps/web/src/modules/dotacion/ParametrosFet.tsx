@@ -1,15 +1,16 @@
 /** Parámetros de horario y FET: reglas generales y por docente, exportación `.fet` y lectura del resultado. */
-import { FileDown, Pencil, SlidersHorizontal, UserCog, Workflow } from 'lucide-react';
+import { FileDown, Pencil, RotateCcw, SlidersHorizontal, UserCog, Workflow } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatDateTime } from '../../lib/dates';
 import { downloadBytes } from '../../lib/descarga';
 import { fmtN, teacherLoad } from '../../lib/dotacion';
 import { exportFet, fetGrid, importFet, type FetExportMapa } from '../../lib/fet';
 import { DIAS, DIAS_CORTOS, noDisponible, type FetReglas } from '../../lib/horarioDocente';
-import { planResultado, reglasDocente, type NuevoBloque, type PlanResultado, type ReglasDocente } from '../../lib/horariosCurso';
+import { excepcionesDe, planResultado, reglasDocente, SIN_REGLAS, type NuevoBloque, type PlanResultado, type ReglasDocente } from '../../lib/horariosCurso';
 import { fmtMin } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';
+import { useRecordado } from '../../ui/recordar';
 import { Modal, Status } from '../../ui/kit';
 import { fileName, horarioCtx, sortedTeachers, teacherOp, useCambiarSesiones } from './cargaParts';
 import { TeacherEditor } from './editors';
@@ -68,6 +69,15 @@ export function ParametrosFet() {
   const [edit, setEdit] = useState<Rec | null>(null);
   const grid = useMemo(() => fetGrid(plan, units), [plan, units]);
   const list = sortedTeachers(s);
+  const conExcepcion = list.filter((t) => excepcionesDe(t) > 0 || noDisponible(t).length > 0);
+  const [verSel, setVer] = useRecordado<'excepciones' | 'todos' | null>('dotacion/Fet.ver', null);
+  const ver = verSel ?? 'todos';
+  // La vista de partida se decide una vez, al llegar los datos: editar a alguien no cambia lo que está a la vista.
+  const listo = !s.loading && list.length > 0;
+  useEffect(() => {
+    if (listo && verSel === null) setVer(conExcepcion.length || list.length > 20 ? 'excepciones' : 'todos');
+  }, [listo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visibles = ver === 'excepciones' ? conExcepcion : list;
   const save = (patch: Partial<FetReglas>) => void s.saveConfigFields((cfg) => ({ fet: { ...fet, ...(cfg?.fet as object | undefined), ...patch } }), 'Regla guardada.');
 
   const exportar = () => {
@@ -90,14 +100,6 @@ export function ParametrosFet() {
       lede={
         <>
           Las condiciones que debe cumplir el horario. Se usan para exportar a <strong>FET</strong> (programa libre de horarios) y traer de vuelta el resultado; también las respeta la generación automática.
-        </>
-      }
-      actions={
-        <>
-          <button className="m-btn m-btn--primary" onClick={exportar} disabled={!units.length}>
-            <FileDown size={16} aria-hidden="true" /> Exportar a FET (.fet)
-          </button>
-          <FileButton label="Importar resultado de FET" accept=".fet,.xml" onText={(text) => setResult(importFet(text, { plan, units, sessions: s.sessions, mapa: leerMapa(s.anio) }))} />
         </>
       }
     >
@@ -128,7 +130,13 @@ export function ParametrosFet() {
           <Note>Además, siempre: sin choques de curso ni docente; jornadas y bloques sin clases de cada curso; actividades no lectivas y «no disponible» de cada docente; bloques dobles sin cruzar recreos; bloques fijados se respetan. Con varias sedes, se exporta tiempo mínimo de traslado y los docentes de doble turno quedan exentos del máximo global de ventanas.</Note>
         </section>
         <section className="m-panel">
-          <PanelTitle icon={<Workflow size={18} aria-hidden="true" />}>Cómo usar FET</PanelTitle>
+          <PanelTitle icon={<Workflow size={18} aria-hidden="true" />}>Intercambio con FET</PanelTitle>
+          <div className="m-actions m-actions--left">
+            <button className="m-btn m-btn--primary" onClick={exportar} disabled={!units.length}>
+              <FileDown size={16} aria-hidden="true" /> Exportar a FET (.fet)
+            </button>
+            <FileButton label="Importar resultado de FET" accept=".fet,.xml" onText={(text) => setResult(importFet(text, { plan, units, sessions: s.sessions, mapa: leerMapa(s.anio) }))} />
+          </div>
           <ol className="m-ol">
             <li>
               Descargue FET desde{' '}
@@ -154,7 +162,20 @@ export function ParametrosFet() {
       </div>
       <section className="m-panel">
         <PanelTitle icon={<UserCog size={18} aria-hidden="true" />}>Condiciones por docente</PanelTitle>
-        <p className="m-p">Deje vacío para usar la regla general. Los horarios «no disponible» se editan en la ficha del docente.</p>
+        <div className="m-toolbar">
+          <span className="m-segs" role="group" aria-label="Docentes a mostrar">
+            <button className="m-seg" aria-pressed={ver === 'excepciones'} onClick={() => setVer('excepciones')}>
+              Solo excepciones ({conExcepcion.length})
+            </button>
+            <button className="m-seg" aria-pressed={ver === 'todos'} onClick={() => setVer('todos')}>
+              Todos ({list.length})
+            </button>
+          </span>
+          <span className="small muted">
+            {list.length - conExcepcion.length} {list.length - conExcepcion.length === 1 ? 'docente sigue' : 'docentes siguen'} la regla general.
+          </span>
+        </div>
+        <p className="m-p">Vacío = regla general (el número en gris). Los horarios «no disponible» se editan en la ficha del docente.</p>
         <div className="m-table-wrap">
           <table className="m-table m-table--fet">
             <thead>
@@ -169,11 +190,12 @@ export function ParametrosFet() {
               </tr>
             </thead>
             <tbody>
-              {list.map((t) => (
+              {visibles.map((t) => (
                 <FilaDocente key={`${t.id}-${t.rev}`} s={s} t={t} onEdit={() => setEdit(t)} />
               ))}
             </tbody>
           </table>
+          {visibles.length ? null : <p className="m-empty">{list.length ? 'Todos siguen la regla general. Elija «Todos» para ajustar a una persona.' : 'Aún no hay docentes este año.'}</p>}
         </div>
       </section>
       {edit ? <TeacherEditor anio={s.anio} record={edit} users={s.users} title="Editar docente" onClose={() => setEdit(null)} /> : null}
@@ -185,8 +207,10 @@ export function ParametrosFet() {
 function FilaDocente({ s, t, onEdit }: { s: Staffing; t: Rec; onEdit: () => void }) {
   const r = reglasDocente(t);
   const campo = (k: keyof ReglasDocente, label: string, general: number | null, min: number, max: number) => (
+   <span className="m-fet-c">
     <input
-      className="m-input m-input--num"
+      className={`m-input m-input--num ${r[k] !== null ? 'is-propio' : ''}`}
+      title={general === null ? 'Regla general: sin límite' : `Regla general: ${general}`}
       type="number"
       min={min}
       max={max}
@@ -199,6 +223,8 @@ function FilaDocente({ s, t, onEdit }: { s: Staffing; t: Rec; onEdit: () => void
         if (n !== r[k]) void s.mutate([teacherOp(t, { fet: { ...r, [k]: n } })], 'Condición guardada.');
       }}
     />
+    {r[k] !== null ? <small>regla {general ?? 'sin límite'}</small> : null}
+   </span>
   );
   return (
     <tr>
@@ -215,6 +241,11 @@ function FilaDocente({ s, t, onEdit }: { s: Staffing; t: Rec; onEdit: () => void
           .join(', ')}
       </td>
       <td className="t-actions">
+        {excepcionesDe(t) ? (
+          <button className="m-icon-btn m-icon-btn--plain" title="Volver a la regla general" aria-label={`Restablecer la regla general de ${str(t.nombre)}`} onClick={() => void s.mutate([teacherOp(t, { fet: { ...SIN_REGLAS } })], `${str(t.nombre)} vuelve a la regla general.`)}>
+            <RotateCcw size={15} aria-hidden="true" />
+          </button>
+        ) : null}
         <button className="m-icon-btn" title="Editar docente" aria-label={`Editar a ${str(t.nombre)}`} onClick={onEdit}>
           <Pencil size={15} aria-hidden="true" />
         </button>

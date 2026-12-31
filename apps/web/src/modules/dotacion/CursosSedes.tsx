@@ -1,5 +1,5 @@
 /** Cursos, sedes, espacios y bloques del año planificado (todo en `staffing_config`). */
-import { Clock, FileText, Plus, Trash2, X } from 'lucide-react';
+import { Clock, Copy, FileText, Plus, Trash2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
   addPeriod,
@@ -13,6 +13,7 @@ import {
   ROOM_TYPES,
   SEDE_MATRIZ,
   shortId,
+  textoSuperpuestos,
   type Curso,
   type Espacio,
   type PlanConfig,
@@ -518,6 +519,7 @@ function JornadasTab({ s }: { s: Staffing }) {
   const { plan } = s;
   const { toast } = useApp();
   const [asText, setAsText] = useState<string | null>(null);
+  const [copiar, setCopiar] = useState<string | null>(null);
   const setPeriods = (id: string, periodos: PlanConfig['jornadas'][number]['periodos']) => s.saveConfig((p) => ({ ...p, jornadas: patchList(p.jornadas, id, { periodos }) }));
   return (
     <>
@@ -533,6 +535,9 @@ function JornadasTab({ s }: { s: Staffing }) {
               <div className="m-panel__acts">
                 <Chip tone="ink">{j.periodos.length} bloques</Chip>
                 <Chip tone={enUso ? 'ok' : 'neutral'}>{enUso} cursos</Chip>
+                <button className="m-btn m-btn--sm m-btn--ghost" onClick={() => setCopiar(j.id)} aria-label={`Duplicar jornada ${j.nombre}`}>
+                  <Copy size={15} aria-hidden="true" /> Duplicar
+                </button>
                 {enUso ? null : (
                   <button className="m-icon-btn" aria-label={`Eliminar jornada ${j.nombre}`} onClick={() => window.confirm('¿Eliminar esta jornada?') && void s.saveConfig((p) => ({ ...p, jornadas: p.jornadas.filter((x) => x.id !== j.id) }), 'Jornada eliminada.')}>
                     <Trash2 size={15} aria-hidden="true" />
@@ -584,6 +589,12 @@ function JornadasTab({ s }: { s: Staffing }) {
                                 const next = editPeriod(j.periodos, r.idx, pos, e.target.value);
                                 if (!next) {
                                   toast('La hora de término debe ser posterior al inicio.', 'error');
+                                  e.target.value = pos ? r.fin : r.ini;
+                                  return;
+                                }
+                                const pisa = textoSuperpuestos(next)[0];
+                                if (pisa && !textoSuperpuestos(j.periodos).length) {
+                                  toast(pisa, 'error');
                                   e.target.value = pos ? r.fin : r.ini;
                                   return;
                                 }
@@ -650,8 +661,75 @@ function JornadasTab({ s }: { s: Staffing }) {
           <Plus size={15} aria-hidden="true" /> Agregar jornada
         </button>
       </div>
+      {copiar ? <DuplicarJornada s={s} id={copiar} onClose={() => setCopiar(null)} /> : null}
       {asText ? <PeriodsText s={s} id={asText} onClose={() => setAsText(null)} /> : null}
     </>
+  );
+}
+
+/** Copia de una jornada como borrador: nada se guarda hasta confirmar, y no se confirma con bloques que se pisan. */
+function DuplicarJornada({ s, id, onClose }: { s: Staffing; id: string; onClose: () => void }) {
+  const origen = s.plan.jornadas.find((x) => x.id === id)!;
+  const [nombre, setNombre] = useState(`Copia de ${origen.nombre}`);
+  const [txt, setTxt] = useState(origen.periodos.map((p) => p.join('-')).join('\n'));
+  const [cursos, setCursos] = useState<string[]>([]);
+  const parsed = parsePeriods(txt);
+  const lineas = txt.split('\n').filter((l) => l.trim()).length;
+  const pisan = textoSuperpuestos(parsed);
+  const repetido = s.plan.jornadas.some((j) => j.nombre.trim().toLowerCase() === nombre.trim().toLowerCase());
+  const ok = !!nombre.trim() && !repetido && parsed.length > 0 && lineas === parsed.length && !pisan.length;
+  const conBloques = cursos.filter((c) => s.units.some((u) => u.cursos.includes(c) && s.sessions.some((x) => x.unidad === u.key))).length;
+  const save = async () => {
+    if (!ok) return;
+    const listo = await s.saveConfig((p) => {
+      const nueva = shortId('j', p.jornadas.map((x) => x.id));
+      return { ...p, jornadas: [...p.jornadas, { id: nueva, nombre: nombre.trim(), orden: p.jornadas.length + 1, periodos: parsed }], cursos: p.cursos.map((c) => (cursos.includes(c.id) ? { ...c, jornada: nueva } : c)) };
+    }, `Jornada «${nombre.trim()}» creada con ${parsed.length} bloques.`);
+    if (listo) onClose();
+  };
+  return (
+    <Modal title={`Duplicar jornada · ${s.anio}`} onClose={onClose}>
+      <div className="form">
+        <p className="small muted">
+          Borrador a partir de «{origen.nombre}» ({origen.periodos.length} bloques). La jornada original no cambia.
+        </p>
+        <label className="m-field">
+          <span className="m-field__label">Nombre de la copia</span>
+          <input className="m-input" value={nombre} aria-invalid={repetido} onChange={(e) => setNombre(e.target.value)} />
+        </label>
+        {repetido ? <p className="m-error">Ya hay una jornada con ese nombre.</p> : null}
+        <label className="m-field">
+          <span className="m-field__label">Un bloque por línea (inicio-fin)</span>
+          <textarea className="m-input m-textarea" rows={9} value={txt} onChange={(e) => setTxt(e.target.value)} />
+        </label>
+        <p className="small muted">{parsed.length} bloques reconocidos.</p>
+        {lineas !== parsed.length ? <p className="m-error">{lineas - parsed.length === 1 ? 'Una línea no se entiende' : `${lineas - parsed.length} líneas no se entienden`}: use el formato 08:00-08:45.</p> : null}
+        {pisan.length ? (
+          <div className="alert error" role="alert">
+            {pisan.slice(0, 4).map((x) => (
+              <div key={x}>{x}</div>
+            ))}
+          </div>
+        ) : null}
+        <fieldset className="chips m-teacher-picks">
+          <legend>Pasar cursos a la copia ({cursos.length})</legend>
+          {s.plan.cursos.map((c) => (
+            <label key={c.id} className="check">
+              <input type="checkbox" checked={cursos.includes(c.id)} onChange={(e) => setCursos((l) => (e.target.checked ? [...l, c.id] : l.filter((x) => x !== c.id)))} /> {c.nombre}
+            </label>
+          ))}
+        </fieldset>
+        {conBloques ? <p className="alert warn">{conBloques === 1 ? 'Un curso ya tiene' : `${conBloques} cursos ya tienen`} bloques ubicados: revise sus choques después de cambiar la jornada.</p> : null}
+        <div className="row end">
+          <button className="ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button onClick={() => void save()} disabled={!ok}>
+            Crear jornada
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -659,8 +737,9 @@ function PeriodsText({ s, id, onClose }: { s: Staffing; id: string; onClose: () 
   const j = s.plan.jornadas.find((x) => x.id === id)!;
   const [txt, setTxt] = useState(j.periodos.map((p) => p.join('-')).join('\n'));
   const parsed = parsePeriods(txt);
+  const pisan = textoSuperpuestos(parsed);
   const save = async () => {
-    if (!parsed.length) return;
+    if (!parsed.length || pisan.length) return;
     if (await s.saveConfig((p) => ({ ...p, jornadas: patchList(p.jornadas, id, { periodos: parsed }) }), `Jornada actualizada: ${parsed.length} bloques.`)) onClose();
   };
   return (
@@ -670,11 +749,12 @@ function PeriodsText({ s, id, onClose }: { s: Staffing; id: string; onClose: () 
         <textarea className="m-input m-textarea" rows={10} value={txt} onChange={(e) => setTxt(e.target.value)} />
       </label>
       <p className="small muted">{parsed.length ? `${parsed.length} bloques reconocidos.` : 'No se reconocieron bloques (use el formato 08:00-08:45).'}</p>
+      {pisan.length ? <p className="m-error" role="alert">{pisan.slice(0, 3).join(' ')}</p> : null}
       <div className="row end">
         <button className="ghost" onClick={onClose}>
           Cancelar
         </button>
-        <button onClick={() => void save()} disabled={!parsed.length}>
+        <button onClick={() => void save()} disabled={!parsed.length || pisan.length > 0}>
           Guardar
         </button>
       </div>

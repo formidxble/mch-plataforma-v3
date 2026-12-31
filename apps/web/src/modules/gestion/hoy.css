@@ -38,7 +38,7 @@ dialog.modal .parte-ultimo {
   gap: 8px;
   width: 100%;
   min-height: 36px;
-  border: 1px dashed var(--line-strong, #cbd5e1);
+  border: 1px dashed var(--line-strong, var(--line-strong));
   border-radius: 10px;
   background: #fff;
   color: var(--ink);
@@ -71,7 +71,7 @@ dialog.modal .parte-ultimo:hover:not(:disabled) {
 .parte-s {
   margin: 2px 0 10px;
   font-size: 14px;
-  color: #334155;
+  color: var(--ink);
 }
 .parte-tbl {
   width: 100%;
@@ -104,7 +104,7 @@ dialog.modal .parte-ultimo:hover:not(:disabled) {
   width: 28%;
 }
 .parte-tbl td.mut {
-  color: #64748b;
+  color: var(--muted);
 }
 .parte-tbl .por-def {
   color: #b91c1c;
@@ -230,7 +230,7 @@ dialog.modal button.cob-fila.g-gris {
 }
 .ciclo-fila > b {
   padding: 8px 0;
-  background: #f1f5f9;
+  background: var(--soft);
   color: var(--navy);
   font-size: 12px;
   font-weight: 700;
@@ -248,7 +248,7 @@ dialog.modal button.cob-fila.g-gris {
   color: var(--muted);
 }
 .ciclo-fila.sel > div {
-  background: #f1f5f9;
+  background: var(--soft);
 }
 .ciclo-fila.sel small {
   font-weight: 600;
@@ -261,7 +261,7 @@ dialog.modal button.cob-fila.g-gris {
 .ciclo-shared h4 {
   margin: 0 0 8px;
   font-size: 13px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .ciclo-tbl {
   width: 100%;
@@ -300,13 +300,41 @@ dialog.modal button.cob-fila.g-gris {
   accent-color: var(--navy);
 }
 .plan-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 110px 120px;
+  gap: 2px 12px;
+  align-items: baseline;
   min-width: 0;
   flex: 1;
+  font-size: 13px;
+}
+.plan-body span {
+  color: var(--muted);
+}
+.sol-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .plan-body {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+  }
+  .plan-body b {
+    grid-column: 1 / -1;
+  }
+  .sol-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 .plan-late-wrap {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px dashed var(--line-strong, #cbd5e1);
+  border-top: 1px dashed var(--line-strong, var(--line-strong));
 }
 .plan-late-head {
   display: flex;
@@ -336,21 +364,6 @@ dialog.modal button.cob-fila.g-gris {
   min-height: 0;
   box-shadow: none;
 }
-.sol-list {
-  display: grid;
-  gap: 6px;
-  margin-top: 8px;
-}
-.sol-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-size: 13.5px;
-}
 
 /* ---------- Adjuntos de permisos ---------- */
 .att-chips {
@@ -366,7 +379,7 @@ dialog.modal button.cob-fila.g-gris {
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #f8fafc;
+  background: var(--soft);
   color: var(--navy);
   font-size: 12px;
 }
@@ -395,4 +408,13 @@ dialog.modal button.cob-fila.g-gris {
 .att-del {
   color: #be123c;
   padding-left: 2px;
+}
+
+/* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
+.plan-item {
+  border: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: none !important;
+  padding: 5px 0 !important;
 }

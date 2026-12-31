@@ -11,7 +11,7 @@
   margin: 0;
 }
 .mt-rs :is(h2, h3) {
-  color: var(--navy);
+  color: var(--ink);
   font-size: 16px;
   line-height: 1.35;
 }

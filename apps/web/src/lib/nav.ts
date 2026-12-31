@@ -79,13 +79,13 @@ export const NAV: NavItem[] = [
   { path: '/datos', label: 'Datos y nóminas', app: 'actividades', section: 'Administración', icon: 'datos', keywords: 'personal funcionarios cursos espacios matriz fija semanas lectivas configuración conexión cumpleaños horario', profile: 'utp', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
   { path: '/revision-datos', label: 'Revisión de datos', app: 'actividades', section: 'Administración', icon: 'revdatos', keywords: 'errores datos por completar revisar calidad modo secreto', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
   // Perfil docente (portal docente de la plataforma publicada).
-  { path: '/inicio-docente', label: 'Inicio y pendientes', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'pendientes acuerdos libro de clases', profile: 'docente', visible: all },
+  { path: '/inicio-docente', label: 'Mi jornada', app: 'actividades', section: 'Mi trabajo', icon: 'pendientes', keywords: 'inicio pendientes acuerdos libro de clases', profile: 'docente', visible: all },
   { path: '/hoy', label: 'Mi día', app: 'actividades', section: 'Mi trabajo', icon: 'hoy', keywords: 'mi horario hoy', profile: 'docente', visible: all },
   { path: '/mi-semana', label: 'Mi semana', app: 'actividades', section: 'Mi trabajo', icon: 'semana', keywords: 'mi horario semanal actividades', profile: 'docente', visible: all },
   { path: '/noticias', label: 'Noticias', app: 'actividades', section: 'Mi trabajo', icon: 'noticias', keywords: 'muro avisos internos comunicados personal', profile: 'docente', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']) },
   { path: '/pedir-espacio', label: 'Pedir espacio', app: 'actividades', section: 'Trámites', icon: 'pedir', keywords: 'reservar sala laboratorio gimnasio biblioteca', profile: 'docente', visible: all },
   { path: '/permisos', label: 'Permisos administrativos', app: 'actividades', section: 'Trámites', icon: 'permisos-docente', keywords: 'día administrativo solicitar permiso material reemplazo', profile: 'docente', visible: all },
-  { path: '/libro', label: 'Inicio y pendientes', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
+  { path: '/libro', label: 'Seguimiento del Libro', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes acuerdos registro rápido últimos registros enfermería', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/cursos', label: 'Cursos', app: 'libro', section: 'Principal', icon: 'cursos', keywords: 'curso ficha estudiantes inasistencias atrasos paneo reuniones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.quick_only']) },
   { path: '/estudiantes', label: 'Estudiantes', app: 'libro', section: 'Principal', icon: 'estudiantes', keywords: 'estudiante ficha buscar run matrícula apoderado', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/registro', label: 'Registrar', app: 'libro', section: 'Más herramientas', icon: 'registrar', keywords: 'registro rápido anotación positiva negativa asistencia del día lista enfermería atención seguro escolar', visible: (u) => canAny(u, ['libro.create_events', 'libro.attendance_edit', 'libro.quick_only']) },
@@ -124,12 +124,12 @@ export const NAV: NavItem[] = [
   { path: '/historial-planificacion', label: 'Historial de planificaciones', app: 'material', section: 'Planificación de clases', icon: 'historialplan', keywords: 'historial planificaciones 2025 2026 cronograma anual qué faltó brechas unidades drive plataforma', visible: (u) => can(u, 'material.view') },
   { path: '/evaluaciones', label: 'Calendario Evaluaciones', app: 'material', section: 'Planificación de clases', icon: 'mevaluaciones', keywords: 'pruebas evaluaciones calendario fechas controles trabajos', visible: (u) => canAny(u, ['libro.course_events', 'libro.view_fichas']) },
   { path: '/copias', label: 'Enviar material a copiar', app: 'material', section: 'Planificación de clases', icon: 'copias', keywords: 'fotocopias copias imprimir impresión multicopiado solicitud', visible: (u) => canAny(u, ['material.plan_edit', 'material.copies']) },
-  { path: '/banco', label: 'Todos los ciclos', app: 'material', section: 'Banco docente', icon: 'ciclos', badge: 'ciclo:', keywords: 'banco material guías recursos drive archivos', visible: (u) => can(u, 'material.view') },
-  { path: '/banco-1-ciclo', label: '1° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:1° Ciclo', keywords: 'banco kínder primero segundo tercero cuarto básico', visible: (u) => can(u, 'material.view') },
-  { path: '/banco-2-ciclo', label: '2° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:2° Ciclo', keywords: 'banco quinto sexto séptimo octavo básico', visible: (u) => can(u, 'material.view') },
-  { path: '/banco-media', label: 'Enseñanza Media', app: 'material', section: 'Banco docente', icon: 'media', badge: 'ciclo:Enseñanza Media', keywords: 'banco medio electivos', visible: (u) => can(u, 'material.view') },
-  { path: '/banco-profesores', label: 'Profesores', app: 'material', section: 'Banco docente', icon: 'profesores', badge: 'ciclo:Profesores', keywords: 'banco evaluación docente portafolio formación', visible: (u) => can(u, 'material.view') },
-  { path: '/buscador', label: 'Buscador global', app: 'material', section: 'Banco docente', icon: 'buscador', badge: 'ciclo:', keywords: 'buscar material oa rúbrica guía prueba aportar', visible: (u) => can(u, 'material.view') },
+  { path: '/banco', label: 'Banco docente', app: 'material', section: 'Banco docente', icon: 'ciclos', badge: 'ciclo:', keywords: 'todos los ciclos banco material guías recursos drive archivos buscar', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-1-ciclo', hidden: true, label: '1° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:1° Ciclo', keywords: 'banco kínder primero segundo tercero cuarto básico', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-2-ciclo', hidden: true, label: '2° Ciclo', app: 'material', section: 'Banco docente', icon: 'ciclo', badge: 'ciclo:2° Ciclo', keywords: 'banco quinto sexto séptimo octavo básico', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-media', hidden: true, label: 'Enseñanza Media', app: 'material', section: 'Banco docente', icon: 'media', badge: 'ciclo:Enseñanza Media', keywords: 'banco medio electivos', visible: (u) => can(u, 'material.view') },
+  { path: '/banco-profesores', hidden: true, label: 'Profesores', app: 'material', section: 'Banco docente', icon: 'profesores', badge: 'ciclo:Profesores', keywords: 'banco evaluación docente portafolio formación', visible: (u) => can(u, 'material.view') },
+  { path: '/buscador', hidden: true, label: 'Buscador global', app: 'material', section: 'Banco docente', icon: 'buscador', badge: 'ciclo:', keywords: 'buscar material oa rúbrica guía prueba aportar', visible: (u) => can(u, 'material.view') },
   { path: '/curriculo', label: 'Estándares SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'estandares', keywords: 'oa objetivos aprendizaje bases curriculares estándares simce unidades ejes currículo', visible: (u) => can(u, 'material.view') },
   { path: '/trayectorias', label: 'Trayectorias SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'mtrayectorias', keywords: 'simce estándares trayectoria ruta escalera niveles subir de nivel progresión oa', visible: (u) => can(u, 'material.view') },
   { path: '/resultados-dia', label: 'Resultados DIA y SIMCE', app: 'material', section: 'Currículo y SIMCE', icon: 'dia', keywords: 'dia diagnóstico integral aprendizajes resultados agencia', visible: (u) => can(u, 'material.view') },
@@ -179,8 +179,7 @@ export function menuCorto(u: Pick<SessionUser, 'role'>, items: NavItem[]): MenuC
   if (u.role !== 'docente') return null;
   const visibles = items.filter((i) => !i.hidden && i.app !== 'admin');
   const principal = CORTO.filter((c) => visibles.some((i) => i.path === c.path));
-  // Actividades y el Libro tienen cada uno su «Inicio y pendientes»: aquí se ven juntos.
-  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path)).map((i) => (i.path === '/libro' ? { ...i, label: 'Inicio del Libro' } : i));
+  const resto = visibles.filter((i) => !principal.some((c) => c.path === i.path));
   return { principal, mas: APPS.map((a): [string, NavItem[]] => [a.label, resto.filter((i) => i.app === a.id)]).filter(([, l]) => l.length > 0) };
 }
 

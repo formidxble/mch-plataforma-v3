@@ -13,7 +13,8 @@ import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 import type { DriveApi } from '../../shared/types';
 import { coversFor, sameBlock } from './gestion_rules';
-import { coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
+import { inJornada } from '../../shared/jornada';
+import { absenceCovers, coverageCandidates, DEFAULT_COVERAGE_PRIORITY } from './coverage';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const WEBFEED_TTL_SECONDS = 20 * 60;
@@ -159,7 +160,7 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         const vars: Record<string, unknown> = {};
         for (const r of core.variables?.upserts ?? []) vars[r.id.replace(/^var_/, '')] = r.value;
         const priority = Array.isArray(vars.coverage_priority) ? (vars.coverage_priority as unknown[]).filter((x): x is string => typeof x === 'string') : DEFAULT_COVERAGE_PRIORITY;
-        const gestionYear = tablesIfBook(ctx, ['schedule_blocks', 'absences'], year);
+        const gestionYear = tablesIfBook(ctx, ['schedule_blocks', 'absences', 'class_suspensions'], year);
         const active = ctx.activeYear();
         const absById = new Map<string, HeadlessRecord>();
         for (const y of new Set([active, year, year - 1])) {
@@ -170,6 +171,8 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
         const blocks = coverageCandidates({
           date,
           absentUserId: userId,
+          jornada: ctx.payload.jornada,
+          suspensions: gestionYear.class_suspensions ?? [],
           users: core.users?.upserts ?? [],
           blocks: gestionYear.schedule_blocks ?? [],
           absences,
@@ -204,6 +207,25 @@ export function coreGestionActions(drive?: () => DriveApi): Record<string, Actio
           const mode = ctx.payload.replacementMode ?? 'blocks';
           if (mode !== 'blocks' && mode !== 'full_period' && mode !== 'none') throw validation('replacementMode inválido', { field: 'replacementMode' });
           const coverages = Array.isArray(ctx.payload.blockCoverages) ? (ctx.payload.blockCoverages as Record<string, unknown>[]) : [];
+          for (const c of coverages) {
+            const day = str(c.date);
+            if (!DATE_RE.test(day) || day < str(req.date_from) || day > (str(req.date_to) || str(req.date_from)) || !inJornada(req.jornada, c.start, c.end)) {
+              throw validation('La cobertura está fuera de la fecha o jornada solicitada.', { field: 'blockCoverages' });
+            }
+          }
+          // El horario manda: solo clases de ese día y de cursos que no estén suspendidos en ese tramo.
+          if (coverages.length) {
+            const blocks = book.readByIds('schedule_blocks', [...new Set(coverages.map((c) => str(c.block_id)))]);
+            const suspensions = tableIfBook(ctx, 'class_suspensions', Number(str(req.date_from).slice(0, 4)));
+            for (const c of coverages) {
+              const b = blocks.get(str(c.block_id));
+              if (!b) throw validation('Uno de los bloques ya no está en el horario. Actualice antes de aprobar.', { field: 'blockCoverages', id: str(c.block_id) });
+              if ((b.type && b.type !== 'clase') || !inJornada(req.jornada, b.start, b.end)) throw validation('La cobertura no corresponde a una clase de la jornada solicitada.', { field: 'blockCoverages', id: b.id });
+              if (suspensions.some((x) => absenceCovers(x, str(c.date)) && Array.isArray(x.courses) && x.courses.includes(b.course_id) && inJornada(x.jornada, b.start, b.end))) {
+                throw validation('Ese curso no tiene clases ese día: no necesita reemplazo.', { field: 'blockCoverages', id: b.id });
+              }
+            }
+          }
           const materials = Array.isArray(req.block_materials) ? (req.block_materials as Record<string, unknown>[]) : [];
           ops.push({
             table: 'absences',

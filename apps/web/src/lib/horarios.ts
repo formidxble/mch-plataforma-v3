@@ -400,6 +400,32 @@ export function dayUses(spaceId: string, date: string, data: SpaceData & { suspe
   return out.filter((x) => !Number.isNaN(x.a) && !Number.isNaN(x.b)).sort((x, y) => x.a - y.a);
 }
 
+export interface Alternativas {
+  /** Otros espacios reservables libres a la misma hora (primero los del mismo edificio). */
+  espacios: Rec[];
+  /** Otras horas libres del mismo espacio ese día, las más cercanas primero. */
+  horas: { start: string; end: string }[];
+}
+
+/** Qué ofrecer cuando el espacio pedido está ocupado: nunca cambia el día, el curso ni el motivo. */
+export function alternativasDe(spaceId: string, date: string, start: string, end: string, data: SpaceData & { suspensions: Rec[] }, spaces: Rec[], max = 4): Alternativas {
+  const a = toMin(start);
+  const b = toMin(end);
+  if (!(a < b) || isoWeekday(date) > 5) return { espacios: [], horas: [] };
+  const libre = (id: string, x: number, y: number) => !dayUses(id, date, data, '').some((u) => u.a < y && u.b > x);
+  const edificio = s(spaces.find((x) => x.id === spaceId)?.edificio);
+  const espacios = spaces
+    .filter((x) => x.id !== spaceId && !x.deleted_at && (x.reservable === true || x.reservable === 'true') && libre(x.id, a, b))
+    .sort((x, y) => Number(s(y.edificio) === edificio) - Number(s(x.edificio) === edificio) || bySpaceOrder(x, y))
+    .slice(0, max);
+  const horas = BLOQUES.map((x) => ({ x: x.a, y: x.a + (b - a) }))
+    .filter(({ x, y }) => x !== a && y <= BLOQUES[BLOQUES.length - 1]!.b && libre(spaceId, x, y))
+    .sort((p, q) => Math.abs(p.x - a) - Math.abs(q.x - a))
+    .slice(0, max)
+    .map(({ x, y }) => ({ start: hhmm(x), end: hhmm(y) }));
+  return { espacios, horas };
+}
+
 /** Bloques elegidos convertidos en un tramo continuo (o un error si no son seguidos). */
 export function selectionRange(codes: string[]): { start: string; end: string } | { error: string } | null {
   const bl = BLOQUES.filter((b) => codes.includes(b.code)).sort((a, b) => a.a - b.a);

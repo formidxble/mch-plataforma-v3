@@ -144,3 +144,35 @@ export function MtPills<T extends string>({ label, value, options, onChange }: {
     </div>
   );
 }
+
+/** El banco es uno: se mira por curso y unidad (con el ciclo como filtro) o se busca en todo. */
+export function VistasBanco({ actual, onBuscar }: { actual: 'unidad' | 'buscar'; onBuscar?: () => void }) {
+  return (
+    <nav className="mt-seg mt-vistas no-print" aria-label="Vistas del banco">
+      <a href="#/banco" className={actual === 'unidad' ? 'active' : ''} aria-current={actual === 'unidad' ? 'page' : undefined}>
+        Por curso y unidad
+      </a>
+      <a href="#/buscador" className={actual === 'buscar' ? 'active' : ''} aria-current={actual === 'buscar' ? 'page' : undefined} onClick={onBuscar}>
+        Buscar en todo el banco
+      </a>
+    </nav>
+  );
+}
+
+/** Tres pasos distintos que antes se confundían; el curso y la asignatura se mantienen entre ellos. */
+export function PasosPlan({ actual }: { actual: 'anio' | 'unidades' | 'clase' }) {
+  const pasos = [
+    ['anio', '/cronograma', 'Programar el año'],
+    ['unidades', '/planificador', 'Unidades guardadas'],
+    ['clase', '/mi-planificacion', 'Preparar clase'],
+  ] as const;
+  return (
+    <nav className="mt-seg mt-vistas no-print" aria-label="Planificación">
+      {pasos.map(([id, path, label]) => (
+        <a key={id} href={`#${path}`} className={actual === id ? 'active' : ''} aria-current={actual === id ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}

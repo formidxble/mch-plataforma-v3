@@ -48,6 +48,10 @@ test.describe('reglas de evaluaciones', () => {
     await fecha.fill('2027-03-15');
     await expect(page.getByText(/Ese día no se agendan evaluaciones: Consejo de profesores\..*Elija otra fecha/)).toBeVisible();
     await expect(agendar).toBeDisabled();
+    const alternativas = page.locator('.row').filter({ hasText: 'Fechas disponibles' }).getByRole('button');
+    await expect(alternativas).toHaveCount(2);
+    await alternativas.first().click();
+    await expect(fecha).toHaveValue('2027-03-17');
     await fecha.fill('2027-03-16');
     await expect(page.getByText(/ya tiene 1 evaluación sumativa \(máximo 1\)/)).toBeVisible();
     await expect(agendar).toBeDisabled();

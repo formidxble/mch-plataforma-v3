@@ -1,12 +1,13 @@
 /** Panel de asistencia: resumen del curso y detalle por estudiante, con la línea del 85 %. */
 import { ArrowLeft, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Fragment } from 'react';
 import { DIAS_POR_DEFECTO, fechasTexto, maximoInasistencias, MINIMO, nombreMes, porEstudiante, resumen, resumenCurso, SITUACION, type Anio, type MesResumen, type Resumen, type Situacion } from '../../../../lib/libroAsistencia';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import type { Rec } from '../../../../lib/sync';
 import { str } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
+import { useRecordado } from '../../../../ui/recordar';
 import { Card, Empty, Table } from '../../ui';
 import { BuscarEstudiante, CursoSelect, pctTexto, SituacionBadge, useCurso, type Datos } from './comun';
 import { BarraAsistencia, Columnas, SERIES_ASISTENCIA } from './Grafico';
@@ -24,8 +25,8 @@ const puntos = (meses: string[], lista: MesResumen[]) =>
 
 function PanelCurso({ d }: { d: Datos }) {
   const [curso, setCurso] = useCurso(d.cursos);
-  const [filtro, setFiltro] = useState<Situacion | ''>('');
-  const [orden, setOrden] = useState<'nombre' | 'asistencia'>('asistencia');
+  const [filtro, setFiltro] = useRecordado<Situacion | ''>('asistencia/Panel.filtro', '');
+  const [orden, setOrden] = useRecordado<'nombre' | 'asistencia'>('asistencia/Panel.orden', 'asistencia');
   const students = d.porCurso(curso);
   const porEst = useMemo(() => porEstudiante(d.asistencia), [d.asistencia]);
   const filas = useMemo(() => students.map((x) => ({ x, r: resumen(porEst.get(x.id) ?? [], d.anio) })), [students, porEst, d.anio]);

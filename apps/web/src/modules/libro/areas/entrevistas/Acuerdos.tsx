@@ -9,6 +9,7 @@ import { can } from '../../../../lib/nav';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Badge, Empty, Page, Status, TextInput } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import { EnlaceEstudiante, SelectCurso, useDatos, useTextoAcuerdo, type Datos } from './datos';
 
 const TONO: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { pendiente: 'warn', en_proceso: 'info', cumplido: 'ok', no_cumplido: 'danger' };
@@ -17,13 +18,15 @@ const POR_GRUPO = 50;
 export function Acuerdos({ d }: { d: Datos }) {
   const { user } = useApp();
   const hoy = todayIso();
-  const [mios, setMios] = useState(true);
-  const [estado, setEstado] = useState('abiertos');
-  const [curso, setCurso] = useState('');
-  const [q, setQ] = useState('');
-  const [ampliado, setAmpliado] = useState<string[]>([]);
+  const [mios, setMios] = useRecordado('entrevistas/Acuerdos.mios', true);
+  const [estado, setEstado] = useRecordado('entrevistas/Acuerdos.estado', 'abiertos');
+  const [curso, setCurso] = useRecordado('entrevistas/Acuerdos.curso', '');
+  const [q, setQ] = useRecordado('entrevistas/Acuerdos.q', '');
+  const [plazo, setPlazo] = useRecordado('entrevistas/Acuerdos.plazo', '');
+  const [ampliado, setAmpliado] = useRecordado<string[]>('entrevistas/Acuerdos.ampliado', []);
   const lista = d.agreements
     .filter((a) => !esCita(a) && (!mios || a.responsible_id === user.id) && (!curso || a.course_id === curso || a.scope_id === curso))
+    .filter((a) => !plazo || grupoAcuerdo(a, hoy) === plazo)
     .filter((a) => (estado === 'abiertos' ? isOpen(a) : estado === 'todos' || a.status === estado))
     .filter((a) => {
       if (!q.trim()) return true;
@@ -42,6 +45,14 @@ export function Acuerdos({ d }: { d: Datos }) {
           <option value="cumplido">Cumplidos</option>
           <option value="no_cumplido">No cumplidos</option>
           <option value="todos">Todos</option>
+        </select>
+        <select aria-label="Plazo" value={plazo} onChange={(e) => setPlazo(e.target.value)}>
+          <option value="">Todos los plazos</option>
+          {GRUPOS_ACUERDO.filter((g) => g.id !== 'cerrados').map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label}
+            </option>
+          ))}
         </select>
         <SelectCurso d={d} value={curso} onChange={setCurso} />
         <input type="search" aria-label="Buscar estudiante" placeholder="Buscar estudiante" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -75,15 +86,24 @@ export function Acuerdos({ d }: { d: Datos }) {
 }
 
 function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
-  const { user, queue } = useApp();
+  const { user, sync, queue } = useApp();
   const texto = useTextoAcuerdo(d.events);
   const [mover, setMover] = useState(false);
   const [plazo, setPlazo] = useState('');
   const [motivo, setMotivo] = useState('');
   const puede = can(user, 'libro.create_events');
   const abierto = isOpen(a);
+  const dias = abierto && FECHA.test(str(a.due_date)) ? Math.round((Date.parse(todayIso()) - Date.parse(str(a.due_date))) / 86400000) : 0;
   const hist = historialAcuerdo(a, d.users);
-  const marcar = (to: EstadoAcuerdo, ok: string) => void queue([opEstadoAcuerdo(a, to, user.id, Date.now(), todayIso())], { okText: ok });
+  const marcar = (to: EstadoAcuerdo, ok: string) => {
+    const antes = str(a.status) as EstadoAcuerdo;
+    const deshacer = () => {
+      // Se deshace sobre lo vigente: si alguien lo cambió después, su versión se respeta.
+      const ahora = sync.get('agreements', a.id);
+      if (ahora?.status === to) void queue([opEstadoAcuerdo(ahora, antes, user.id, Date.now(), todayIso())], { okText: 'Se deshizo el cambio.' });
+    };
+    void queue([opEstadoAcuerdo(a, to, user.id, Date.now(), todayIso())], { okText: ok, deshacer });
+  };
   const guardarPlazo = () => {
     const op = opReprogramar(a, plazo, motivo, user.id, Date.now());
     setMover(false);
@@ -108,10 +128,13 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
         </p>
         <p className="muted small">
           {a.scope_type === 'course' ? d.curso(a.scope_id) : <EnlaceEstudiante d={d} id={a.scope_id} />}
+          {dias > 0 ? <strong className="error-text"> · {dias} {dias === 1 ? 'día' : 'días'} de atraso</strong> : null}
           {[a.due_date ? ` · plazo ${formatDate(a.due_date)}` : ' · sin plazo', str(a.responsible_name) ? ` · ${str(a.responsible_name)}` : '', a.cerrado_el ? ` · cerrado el ${formatDate(a.cerrado_el)}` : ''].join('')}
         </p>
         {puede && abierto ? (
-          <div className="ent-acciones">
+          <details className="ent-cambios">
+            <summary>Cambiar</summary>
+            <div className="ent-acciones">
             {a.status === 'pendiente' ? (
               <button className="ghost small" onClick={() => marcar('en_proceso', 'Acuerdo en proceso.')}>
                 En proceso
@@ -123,7 +146,8 @@ function Acuerdo({ a, d }: { a: Rec; d: Datos }) {
             <button className="ghost small" onClick={() => setMover(!mover)}>
               Cambiar plazo
             </button>
-          </div>
+            </div>
+          </details>
         ) : null}
         {mover ? (
           <div className="row wrap">

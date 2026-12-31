@@ -6,19 +6,20 @@
 import { ChevronsUpDown, Eye, Mail, Plus, User } from 'lucide-react';
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { repeatedPairs } from '../../lib/choques';
-import { estamentosOf, fullName, shortName } from '../../lib/revisionDatos';
+import { estamentosOf, shortName } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
-import { newId, type Rec } from '../../lib/sync';
+import type { Rec } from '../../lib/sync';
 import { useViewProfile } from '../../lib/vista';
 import { buildXlsx, type Sheet, tableRows } from '../../lib/xlsx';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { navigate } from '../../ui/router';
-import { Fld, ModalFoot, Seg } from './ActForm';
 import { setVerComo } from './docente/comun';
 import { Ficha } from './Personal';
 import { PrepararAnio } from './PrepararAnio';
 import { RepetidosModal } from './Repetidos';
+import { EditorDato } from './EditorDato';
 import { DATOS_TAB_KEY } from './revisionHooks';
 import './tramites.css';
 
@@ -28,8 +29,6 @@ const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'O
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const EDIFICIOS: Record<string, string> = { ED_MATRIZ: 'Edificio Matriz', ED_CICLO_MENOR: 'Edificio Ciclo Menor y Párvulo' };
 const CATEGORIAS: Record<string, string> = { USO_ESPACIO: 'Usos fijos de espacios', TALLER_ACLE: 'Talleres ACLE', REUNION_FIJA: 'Reuniones fijas', REFORZAMIENTO: 'Reforzamiento' };
-/** Prefijo de ID de cada tabla (`schemas/headless-tables.json`). */
-const ID_PREFIX: Record<string, string> = { courses: 'crs_', spaces: 'spc_', weekly_matrix: 'mtx_', school_weeks: 'wk_' };
 const CICLOS = ['E-Parvularia', 'Primer-Ciclo', 'Segundo-Ciclo', 'E-Media'];
 
 const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -51,8 +50,8 @@ interface Col {
 
 /** Tabla con buscador y columnas ordenables (clic en el encabezado). */
 function DataTable({ rows, cols, onOpen, extra, label }: { rows: Rec[]; cols: Col[]; onOpen?: (r: Rec) => void; extra?: (shown: Rec[]) => ReactNode; label: string }) {
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<{ i: number; dir: 1 | -1 } | null>(null);
+  const [q, setQ] = useRecordado(`gestion/Datos.${label}.q`, '');
+  const [sort, setSort] = useRecordado<{ i: number; dir: 1 | -1 } | null>(`gestion/Datos.${label}.orden`, null);
   const [limit, setLimit] = useState(200);
   const words = norm(q).split(/\s+/).filter(Boolean);
   const shown = useMemo(() => {
@@ -140,7 +139,6 @@ export function Datos({ inicial }: { inicial?: Tab }) {
   const weeks = useMemo(() => (g.data.school_weeks ?? []).slice().sort((a, b) => str(a.inicio).localeCompare(str(b.inicio))), [g.data.school_weeks]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const courseMap = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses]);
-  const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   const nameOf = (id: unknown) => shortName(userMap.get(str(id)));
   const active = useMemo(() => users.filter((u) => u.status !== 'inactive').sort(byName), [users]);
 
@@ -185,7 +183,7 @@ export function Datos({ inicial }: { inicial?: Tab }) {
     <section className="page act tram-page datos-page">
       <header className="page-head">
         <div>
-          <h1>Configuración</h1>
+          <h1>Datos y nóminas</h1>
           <p className="muted">{tab === 'datos' ? 'Datos, respaldo y conexión con Google Workspace' : tab === 'preparar' ? `Semanas lectivas y actividades permanentes de ${info.activeYear}` : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}</p>
         </div>
         <div className="row">
@@ -297,7 +295,7 @@ export function Datos({ inicial }: { inicial?: Tab }) {
       ) : null}
       {tab === 'preparar' && canTable.school_weeks ? <PrepararAnio /> : null}
       {ficha ? <Ficha u={ficha} blocks={blocks} courses={courseMap} seeHours={canTable.users!} onClose={() => setFicha(null)} /> : null}
-      {edit ? <RowEditor table={edit.table} record={edit.record} users={active} spaces={spaces} spaceMap={spaceMap} onClose={() => setEdit(null)} /> : null}
+      {edit ? <EditorDato table={edit.table} record={edit.record} users={active} spaces={spaces} onClose={() => setEdit(null)} /> : null}
     </section>
   );
 }
@@ -642,189 +640,6 @@ function HistorialModal({ onClose }: { onClose: () => void }) {
           </table>
         </div>
       )}
-    </Modal>
-  );
-}
-
-/* ---------- edición de filas ---------- */
-
-function RowEditor({ table, record, users, spaces, spaceMap, onClose }: { table: string; record: Rec | null; users: Rec[]; spaces: Rec[]; spaceMap: Map<string, Rec>; onClose: () => void }) {
-  const { toast, commit } = useApp();
-  const [f, setF] = useState<Record<string, unknown>>(() => ({ ...(record ?? {}) }));
-  const v = (k: string) => str(f[k]);
-  const set = (k: string) => (x: unknown) => setF((p) => ({ ...p, [k]: x }));
-  const userSelect = (k: string, label: string) => (
-    <Fld label={label} w="half">
-      {(id) => (
-        <select id={id} value={v(k)} onChange={(e) => set(k)(e.target.value)}>
-          <option value="">— Sin asignar —</option>
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>
-              {fullName(u)}
-            </option>
-          ))}
-        </select>
-      )}
-    </Fld>
-  );
-  const text = (k: string, label: string, w?: 'half' | 'third', type = 'text') => (
-    <Fld label={label} w={w}>
-      {(id) => <input id={id} type={type} value={v(k)} onChange={(e) => set(k)(type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)} />}
-    </Fld>
-  );
-  const TITLES: Record<string, string> = { courses: 'curso', spaces: 'espacio', weekly_matrix: 'actividad fija', school_weeks: 'semana' };
-  const required: Record<string, string> = { courses: 'name', spaces: 'name', weekly_matrix: 'title', school_weeks: 'inicio' };
-
-  const save = async () => {
-    if (!v(required[table]!).trim()) return toast('Completa el nombre', 'error');
-    if (table === 'school_weeks' && (!/^\d{4}-\d{2}-\d{2}$/.test(v('inicio')) || !/^\d{4}-\d{2}-\d{2}$/.test(v('fin')) || v('fin') < v('inicio'))) return toast('Revisa las fechas de la semana', 'error');
-    if (table === 'weekly_matrix' && v('end') && v('start') && v('end') <= v('start')) return toast('La hora de término debe ser posterior al inicio', 'error');
-    const data = { ...f };
-    delete data.id;
-    delete data.rev;
-    commit([{ table, op: 'upsert', id: record?.id ?? newId(ID_PREFIX[table] ?? `${table.slice(0, 3)}_`), expectedRev: record?.rev ?? 0, data }], 'Guardado.');
-    onClose();
-  };
-  const remove = async () => {
-    if (!record || !window.confirm('¿Eliminar este registro? Queda marcado como eliminado en la Hoja.')) return;
-    commit([{ table, op: 'delete', id: record.id, expectedRev: record.rev }], 'Eliminado.');
-    onClose();
-  };
-
-  return (
-    <Modal title={`${record ? 'Editar' : 'Agregar'} ${TITLES[table] ?? 'registro'}`} onClose={onClose}>
-      <div className="tf-form">
-        {table === 'courses' ? (
-          <>
-            {text('name', 'Curso', 'half')}
-            <Fld label="Ciclo" w="half">
-              {(id) => (
-                <select id={id} value={v('ciclo')} onChange={(e) => set('ciclo')(e.target.value)}>
-                  <option value="">—</option>
-                  {CICLOS.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-            {userSelect('profesor_jefe_id', 'Profesor/a jefe')}
-            {userSelect('profesor_pie_id', 'Profesor/a PIE')}
-            <Fld label="Sala" w="half">
-              {(id) => (
-                <select id={id} value={v('sala_id')} onChange={(e) => set('sala_id')(e.target.value)}>
-                  <option value="">—</option>
-                  {spaces.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {str(s.name)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-          </>
-        ) : null}
-        {table === 'spaces' ? (
-          <>
-            {text('name', 'Espacio')}
-            <Fld label="Edificio" w="half">
-              {(id) => (
-                <select id={id} value={v('edificio')} onChange={(e) => set('edificio')(e.target.value)}>
-                  <option value="">—</option>
-                  {Object.entries(EDIFICIOS).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-            {text('capacidad', 'Capacidad', 'half', 'number')}
-            {userSelect('encargado_id', 'Encargado/a')}
-            <Seg
-              label="Reservable"
-              value={f.reservable === false ? 'no' : 'si'}
-              options={[
-                { value: 'si', label: 'Sí' },
-                { value: 'no', label: 'No' },
-              ]}
-              onChange={(x) => set('reservable')(x === 'si')}
-            />
-          </>
-        ) : null}
-        {table === 'weekly_matrix' ? (
-          <>
-            {text('title', 'Actividad')}
-            <Fld label="Categoría" w="half">
-              {(id) => (
-                <select id={id} value={v('category')} onChange={(e) => set('category')(e.target.value)}>
-                  <option value="">—</option>
-                  {Object.entries(CATEGORIAS).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-            <Fld label="Día" w="half">
-              {(id) => (
-                <select id={id} value={v('day')} onChange={(e) => set('day')(Number(e.target.value))}>
-                  {[1, 2, 3, 4, 5].map((d) => (
-                    <option key={d} value={d}>
-                      {DIAS[d]}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-            {text('start', 'Inicio', 'half', 'time')}
-            {text('end', 'Fin', 'half', 'time')}
-            <Fld label="Espacio">
-              {(id) => (
-                <select id={id} value={v('space_id')} onChange={(e) => set('space_id')(e.target.value)}>
-                  <option value="">—</option>
-                  {spaces.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {str(s.name)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Fld>
-            {v('space_id') && !spaceMap.has(v('space_id')) ? <p className="muted sm note-wide">El espacio guardado ya no existe.</p> : null}
-          </>
-        ) : null}
-        {table === 'school_weeks' ? (
-          <>
-            {text('inicio', 'Inicio (lunes)', 'half', 'date')}
-            {text('fin', 'Término', 'half', 'date')}
-            <Seg
-              label="Tipo"
-              value={v('tipo') || 'lectiva'}
-              options={[
-                { value: 'lectiva', label: 'Lectiva' },
-                { value: 'receso', label: 'Receso' },
-              ]}
-              onChange={set('tipo')}
-            />
-            {text('semestre', 'Semestre', 'half', 'number')}
-            {text('etiqueta', 'Etiqueta', 'half')}
-          </>
-        ) : null}
-      </div>
-      <ModalFoot
-        left={
-          record ? (
-            <button className="btn danger" onClick={() => void remove()}>
-              Eliminar
-            </button>
-          ) : null
-        }
-      >
-        <button className="btn dark" onClick={() => void save()}>
-          Guardar
-        </button>
-      </ModalFoot>
     </Modal>
   );
 }

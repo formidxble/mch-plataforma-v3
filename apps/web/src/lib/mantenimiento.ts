@@ -312,6 +312,15 @@ export function parsePeriods(txt: string): Periodo[] {
     .sort((a, b) => toMin(a[0]) - toMin(b[0]));
 }
 
+/** Pares de bloques que se pisan (posiciones desde 0). */
+export function bloquesSuperpuestos(per: Periodo[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < per.length; i++) for (let j = i + 1; j < per.length; j++) if (toMin(per[i]![0]) < toMin(per[j]![1]) && toMin(per[j]![0]) < toMin(per[i]![1])) out.push([i, j]);
+  return out;
+}
+/** «El bloque 2 (08:45–09:30) se pisa con el 3 (09:15–10:00).» */
+export const textoSuperpuestos = (per: Periodo[]): string[] => bloquesSuperpuestos(per).map(([i, j]) => `El bloque ${i + 1} (${per[i]!.join('–')}) se pisa con el ${j + 1} (${per[j]!.join('–')}).`);
+
 export const jornadaOf = (p: PlanConfig, id: string) => p.jornadas.find((j) => j.id === id) ?? p.jornadas[0];
 
 /** Bloques semanales disponibles para un curso (bloques de su jornada × 5 días menos «sin clases» válidos). */

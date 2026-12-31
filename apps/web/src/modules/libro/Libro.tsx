@@ -4,8 +4,8 @@
  * nueva (asistencia mensual, notas, acuerdos, paneo y reuniones, documentos, planes y años anteriores) como
  * pestañas de las fichas o en «Más herramientas».
  */
-import { ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
-import { lazy, Suspense, useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Circle, ClipboardPlus, FileText, Search, User as UserIcon } from 'lucide-react';
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDate, todayIso } from '../../lib/dates';
 import { adjuntosPorRegistro, coincideEstudiante, conteosPorEstudiante, esTramite, nombreLegal, fechaCorta, nombreLista, opAcuerdo, opsAsistencia, PERFIL, TIPO, anulado, etiquetaEvento, tipoDeEvento, type TipoId } from '../../lib/libroRegistro';
 import { dayStatus, findAttendance, isOpen } from '../../lib/libroDiario';
@@ -15,12 +15,14 @@ import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
+import { useParametro, useRecordado } from '../../ui/recordar';
 import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
 import { EventForm } from './EventForm';
 import { Historial } from './Historial';
 import { Alertas, Inicio } from './Inicio';
 import { AgreementsList, Asistencia, Evidencias, Notas, Timeline } from './parts';
 import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
+import { RegistroLinea } from './RegistroLinea';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Registrar } from './Registrar';
 import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
@@ -106,6 +108,68 @@ function Seg({ tabs, value, onChange, label }: { tabs: { id: string; label: stri
   );
 }
 
+interface Pestana {
+  id: string;
+  label: string;
+}
+
+/** Pestañas de una ficha: las de todos los días a la vista y el resto en «Más», agrupado por tarea. La elegida siempre se ve. */
+function SegMas({ tabs, frecuentes, grupos, value, onChange, label }: { tabs: Pestana[]; frecuentes: string[]; grupos: [string, string[]][]; value: string; onChange: (id: string) => void; label: string }) {
+  const [abierto, setAbierto] = useState(false);
+  const caja = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !caja.current?.contains(e.target as Node)) {
+        setAbierto(false);
+        if (e instanceof KeyboardEvent) caja.current?.querySelector('button')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', fuera);
+    return () => {
+      document.removeEventListener('pointerdown', fuera);
+      document.removeEventListener('keydown', fuera);
+    };
+  }, [abierto]);
+  const visibles = frecuentes.map((id) => tabs.find((t) => t.id === id)).filter((t): t is Pestana => !!t);
+  const resto = tabs.filter((t) => !visibles.includes(t));
+  const elegida = resto.find((t) => t.id === value);
+  const conocidos = grupos.flatMap(([, ids]) => ids);
+  const porGrupo = [...grupos, ['Otros', resto.filter((t) => !conocidos.includes(t.id)).map((t) => t.id)] as [string, string[]]];
+  const boton = (t: Pestana) => (
+    <button key={t.id} role="tab" aria-selected={t.id === value} className={t.id === value ? 'on' : ''} onClick={() => (onChange(t.id), setAbierto(false))}>
+      {t.label}
+    </button>
+  );
+  return (
+    <div className="lib-seg" role="tablist" aria-label={label}>
+      {visibles.map(boton)}
+      {elegida ? boton(elegida) : null}
+      {resto.length ? (
+        <span className="mas" ref={caja}>
+          <button type="button" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+            Más <ChevronDown size={13} aria-hidden="true" />
+          </button>
+          {abierto ? (
+            <div className="mas-menu">
+              {porGrupo.map(([g, ids]) => {
+                const l = resto.filter((t) => ids.includes(t.id) && t !== elegida);
+                return l.length ? (
+                  <div key={g}>
+                    <h4>{g}</h4>
+                    {l.map(boton)}
+                  </div>
+                ) : null;
+              })}
+            </div>
+          ) : null}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function Cursos() {
   const { user } = useApp();
   const core = useTables(['courses', 'users']);
@@ -146,7 +210,9 @@ function Curso({ id }: { id: string }) {
   const { user, info, sync, run } = useApp();
   const tables = visibleTables(user);
   const fichas = tables.includes('student_events');
-  const [tab, setTab] = useState(fichas ? 'resumen' : 'paneo');
+  const [ver, setTab] = useParametro('ver', fichas ? 'resumen' : 'paneo');
+  // Un enlace con una pestaña que no existe abre la primera, no una página vacía.
+  const tab = ['resumen', 'asistencia', 'paneo', 'acuerdos', 'documentos', ...PESTANAS_CURSO.map((p) => p.id)].includes(ver) ? ver : fichas ? 'resumen' : 'paneo';
   const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const libro = useTables(baseTables, { enabled: baseTables.length > 0 });
@@ -156,6 +222,7 @@ function Curso({ id }: { id: string }) {
   const [marcados, setMarcados] = useState<string[]>([]);
   const [fecha, setFecha] = useState(todayIso());
   const [adding, setAdding] = useState(false);
+  const [cuantos, setCuantos] = useState(20);
   const course = useMemo(() => byId(core.data.courses ?? []).get(id), [core.data.courses, id]);
   const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
   const students = useMemo(
@@ -175,8 +242,7 @@ function Curso({ id }: { id: string }) {
     () =>
       events
         .filter((e) => !anulado(e) && !esTramite(e))
-        .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
-        .slice(0, 30),
+        .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev),
     [events],
   );
   const editaAsistencia = can(user, 'libro.attendance_edit');
@@ -230,7 +296,20 @@ function Curso({ id }: { id: string }) {
       }
     >
       <Status loading={tab === 'paneo' ? courseEventsT.loading : libro.loading} error={(tab === 'paneo' ? courseEventsT.error : null) ?? libro.error} onRetry={() => void (tab === 'paneo' ? courseEventsT.refresh() : libro.refresh())} />
-      {tabs.length > 1 ? <Seg label="Secciones del curso" tabs={tabs} value={tab} onChange={setTab} /> : null}
+      {tabs.length > 1 ? (
+        <SegMas
+          label="Secciones del curso"
+          tabs={tabs}
+          frecuentes={['resumen', 'asistencia', 'acuerdos']}
+          grupos={[
+            ['Seguimiento', ['paneo', 'entrevistas', 'planes', 'riesgos']],
+            ['Trabajo de sala', ['notas', 'plano', 'traspaso']],
+            ['Documentos', ['documentos', 'resultados']],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      ) : null}
       {modo && tab === 'resumen' ? (
         <div className="lib-masivo">
           <strong>{modo === 'T' ? 'Atrasos' : 'Inasistencias'}: marque a los estudiantes</strong>
@@ -290,11 +369,18 @@ function Curso({ id }: { id: string }) {
             {recientes.length === 0 ? (
               <p className="muted">Sin registros.</p>
             ) : (
-              <div className="reg-lista">
-                {recientes.map((e) => (
-                  <RegistroCard key={e.id} e={e} ctx={ctx} conEstudiante />
-                ))}
-              </div>
+              <>
+                <div className="reg-lineas dos">
+                  {recientes.slice(0, cuantos).map((e) => (
+                    <RegistroLinea key={e.id} e={e} ctx={ctx} anio={String(info.activeYear)} conEstudiante />
+                  ))}
+                </div>
+                {recientes.length > cuantos ? (
+                  <button className="lib-btn sm" onClick={() => setCuantos(cuantos + 40)}>
+                    Mostrar más ({recientes.length - cuantos})
+                  </button>
+                ) : null}
+              </>
             )}
           </section>
         </div>
@@ -332,14 +418,14 @@ function Estudiantes() {
   const { user } = useApp();
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useRecordado('libro/Libro.q', '');
   const deferredQ = useDeferredValue(q);
-  const [curso, setCurso] = useState('');
-  const [n, setN] = useState(PAGINA);
+  const [curso, setCurso] = useRecordado('libro/Libro.curso', '');
+  const [n, setN] = useRecordado('libro/Libro.n', PAGINA);
   const courses = useMemo(() => (core.data.courses ?? []).filter((c) => inScope(user.courses, c.id) && c.status !== 'inactivo').sort(ordenCurso), [core.data.courses, user.courses]);
   const names = useMemo(() => new Map(courses.map((c) => [c.id, str(c.name)])), [courses]);
   // Egresados y retirados quedan sin curso tras el paso de curso: solo los ve quien tiene acceso a todo el colegio.
-  const [fuera, setFuera] = useState(false);
+  const [fuera, setFuera] = useRecordado('libro/Libro.fuera', false);
   const todos = user.courses.includes('*');
   const all = useMemo(() => (studentsT.data.students ?? []).filter((s) => estaActivo(s) !== fuera && inScope(user.courses, str(s.course_id))), [studentsT.data.students, fuera, user.courses]);
   const list = useMemo(() => all.filter((s) => (!curso || s.course_id === curso) && coincideEstudiante(s, deferredQ)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))), [all, curso, deferredQ]);
@@ -396,7 +482,8 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 function Estudiante({ id }: { id: string }) {
   const { user, info, queue } = useApp();
   const tables = visibleTables(user);
-  const [tab, setTab] = useState('resumen');
+  const [ver, setTab] = useParametro('ver', 'resumen');
+  const tab = ['resumen', 'registros', 'apoyos', 'documentos', 'asistencia', 'notas', 'ficha', 'historial', ...PESTANAS_ESTUDIANTE.map((p) => p.id)].includes(ver) ? ver : 'resumen';
   const baseTables = useMemo(() => tables.filter((t) => BASE_LIBRO_SET.has(t)), [tables.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const core = useTables(['courses', 'users']);
   const studentsT = useTables(['students']);
@@ -467,6 +554,36 @@ function Estudiante({ id }: { id: string }) {
   const telefono = str(titular.telefono);
   const ultimo = vigentes[0];
 
+  const acuerdosAbiertos = (
+    <>
+      <h2 className="lib-h2">Acuerdos abiertos ({abiertos.length})</h2>
+      {abiertos.length === 0 ? <p className="muted">Sin acuerdos abiertos.</p> : null}
+      <ul className="lib-acuerdos">
+        {abiertos.map((a) => {
+          const ev = eventoDe.get(str(a.event_id));
+          return (
+            <li key={a.id}>
+              <button
+                type="button"
+                className="reg-check-btn"
+                disabled={!can(user, 'libro.create_events')}
+                aria-label="Marcar como cumplido"
+                title="Marcar como cumplido"
+                onClick={() => void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' })}
+              >
+                <Circle size={18} aria-hidden="true" />
+              </button>
+              <span>
+                {str(a.text)}
+                <small className="muted">{[ev ? `${etiquetaEvento(ev).label} del ${fechaCorta(ev.date)}` : '', a.due_date ? `plazo ${fechaCorta(a.due_date)}` : ''].filter(Boolean).join(' · ')}</small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+
   return (
     <Page
       title={nombreLista(s)}
@@ -502,7 +619,17 @@ function Estudiante({ id }: { id: string }) {
           <AvisoSalud studentId={id} />
         </Suspense>
       ) : null}
-      <Seg label="Secciones de la ficha" tabs={tabs} value={tab} onChange={setTab} />
+      <SegMas
+        label="Secciones de la ficha"
+        tabs={tabs}
+        frecuentes={['resumen', 'registros', 'asistencia', 'notas']}
+        grupos={[
+          ['Seguimiento', ['apoyos', 'entrevistas', 'reuniones', 'resultados']],
+          ['Datos y documentos', ['ficha', 'documentos', 'tramites', 'historial']],
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
       {tab === 'resumen' ? (
         <div className="lib-grid2">
@@ -540,31 +667,7 @@ function Estudiante({ id }: { id: string }) {
           <section className="lib-card">
             {!quick ? (
               <>
-                <h2 className="lib-h2">Acuerdos abiertos ({abiertos.length})</h2>
-                {abiertos.length === 0 ? <p className="muted">Sin acuerdos abiertos.</p> : null}
-                <ul className="lib-acuerdos">
-                  {abiertos.map((a) => {
-                    const ev = eventoDe.get(str(a.event_id));
-                    return (
-                      <li key={a.id}>
-                        <button
-                          type="button"
-                          className="reg-check-btn"
-                          disabled={!can(user, 'libro.create_events')}
-                          aria-label="Marcar como cumplido"
-                          title="Marcar como cumplido"
-                          onClick={() => void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' })}
-                        >
-                          <Circle size={18} aria-hidden="true" />
-                        </button>
-                        <span>
-                          {str(a.text)}
-                          <small className="muted">{[ev ? `${etiquetaEvento(ev).label} del ${fechaCorta(ev.date)}` : '', a.due_date ? `plazo ${fechaCorta(a.due_date)}` : ''].filter(Boolean).join(' · ')}</small>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {acuerdosAbiertos}
               </>
             ) : null}
             <h2 className="lib-h2">Último registro</h2>
@@ -574,7 +677,8 @@ function Estudiante({ id }: { id: string }) {
       ) : null}
 
       {tab === 'registros' ? (
-        <section className="lib-card">
+        <section className="lib-historial">
+          <div>
           <div className="lib-filtros">
             <Seg
               label="Filtrar registros"
@@ -587,11 +691,13 @@ function Estudiante({ id }: { id: string }) {
             </label>
           </div>
           {listaRegistros.length === 0 ? <p className="lib-vacio">Sin registros.</p> : null}
-          <div className="reg-lista">
+          <div className="reg-lineas">
             {listaRegistros.map((e) => (
-              <RegistroCard key={e.id} e={e} ctx={ctx} ancho />
+              <RegistroLinea key={e.id} e={e} ctx={ctx} anio={String(info.activeYear)} />
             ))}
           </div>
+          </div>
+          {quick ? null : <aside>{acuerdosAbiertos}</aside>}
         </section>
       ) : null}
 

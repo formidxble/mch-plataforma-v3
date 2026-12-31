@@ -314,6 +314,8 @@ export interface DocItem {
   tipo: 'clase' | 'actividad' | 'bloqueo' | BloqueTipo;
   bloqueId?: string;
   actividadId?: string;
+  /** Bloque del horario por curso (solo clases). */
+  sesionId?: string;
 }
 
 export interface ScheduleCtx {
@@ -348,6 +350,7 @@ export function horarioDocente(t: Rec, ctx: ScheduleCtx): DocItem[] {
       detalle: u.franja ? `${u.franja}${asig ? `: ${asig}` : ''}` : asig,
       sala,
       tipo: 'clase',
+      sesionId: s.id,
     });
   }
   for (const a of ctx.actividades) {
@@ -654,6 +657,17 @@ export function gruposEntrega(teachers: Rec[], plan: PlanConfig, assignments: Re
 /** Se imprimen quienes tienen carga; de los asistentes y la coordinación PIE, también quienes no tienen cursos. */
 export const imprimible = (t: Rec, plan: PlanConfig, assignments: Rec[]): boolean =>
   t.vacante !== true && (assignments.some((a) => a.docente_id === t.id && num(a.horas) > 0) || esAsistente(t) || esCoordPie(t, plan));
+
+/** Datos que faltan o llaman la atención en la entrega de una persona, para revisarlos antes de imprimir. */
+export function revisarEntrega(t: Rec, plan: PlanConfig, assignments: Rec[], tbl: Record<string, number> | undefined, email: string): string[] {
+  const out: string[] = [];
+  const l = teacherLoad(t, assignments, tbl);
+  if (!email) out.push('sin correo');
+  if (!l.contrato) out.push('sin horas de contrato');
+  if (!l.assignments.length && !esAsistente(t) && !esCoordPie(t, plan)) out.push('sin horas lectivas');
+  if (l.contrato > 0 && l.aula > l.max) out.push(`${fmtN(l.aula)} h de aula sobre un máximo de ${l.max}`);
+  return out;
+}
 
 export interface FilaConsolidada {
   teacher: Rec;

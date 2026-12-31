@@ -89,7 +89,7 @@ button.rev-teacher.on {
 .rev-title {
   margin: 0;
   font-size: 1.1rem;
-  color: var(--navy);
+  color: var(--ink);
 }
 .rev-docs {
   display: grid;
@@ -163,4 +163,3 @@ input.rev-note {
     max-height: 38vh;
   }
 }
-

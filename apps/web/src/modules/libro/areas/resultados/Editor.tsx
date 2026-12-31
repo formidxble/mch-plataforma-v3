@@ -3,18 +3,20 @@
  * corregir lo guardado. Nada se guarda aquí; quien lo usa recibe el bloque corregido.
  */
 import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { nombreDe } from '../../../../lib/libroPlanillas';
-import { armarResultado, ASIGNATURAS_DIA, CALIDAD, categoriaLectora, ejesDe, filasDelCurso, periodoLabel, periodosDe, reemparejar, ROLES, VELOCIDAD, type Bloque, type FilaLeida, type Periodo, type Rol } from '../../../../lib/libroResultados';
+import { armarResultado, ASIGNATURAS_DIA, CALIDAD, categoriaLectora, diferencias, ejesDe, filasDelCurso, periodoLabel, periodosDe, reemparejar, ROLES, VELOCIDAD, type Bloque, type FilaLeida, type Periodo, type Rol } from '../../../../lib/libroResultados';
 import type { Rec } from '../../../../lib/sync';
 import { str } from '../../../../ui/context';
 import { Select, TextInput } from '../../../../ui/kit';
 import { delCurso, Logro, type Datos } from './comun';
 
+const lista = (v: unknown) => (Array.isArray(v) ? (v as { student_id?: string; nombre?: string }[]) : []);
 const MODO: Record<string, [string, string]> = { run: ['ok', 'Por RUN'], nombre: ['ok', 'Por nombre'], parecido: ['warn', 'Revisar'], manual: ['', 'A mano'], '': ['warn', 'Sin ficha'] };
 
-export function Editor({ b, set, d, fijo }: { b: Bloque; set: (b: Bloque) => void; d: Datos; /** Al corregir uno guardado no cambia de curso ni período. */ fijo?: boolean }) {
+export function Editor({ b, set, d, fijo, previo }: { /** Lo guardado que este archivo reemplazaría. */ previo?: Rec | undefined; b: Bloque; set: (b: Bloque) => void; d: Datos; /** Al corregir uno guardado no cambia de curso ni período. */ fijo?: boolean }) {
   const [valores, setValores] = useState(b.hoja === '');
+  const [ver, setVer] = useState<'' | 'sin' | 'dudosas' | 'cambian'>('');
   const cursos = d.courses.map((c) => ({ value: c.id, label: str(c.name) }));
   const delaSala = delCurso(d, b.courseId);
   const cambiarCurso = (courseId: string) => {
@@ -27,6 +29,15 @@ export function Editor({ b, set, d, fijo }: { b: Bloque; set: (b: Bloque) => voi
   const visibles = b.columnas.filter((c) => !['run', 'dv', 'nombre', 'ignorar'].includes(c.rol));
   const conDetalle = b.tipo !== 'prebasica';
   const calculados = b.tipo === 'dia' && visibles.some((c) => c.rol === 'indicador') ? ejesDe({ id: '', rev: 0, ...armarResultado(b) }) : [];
+
+  const difs = useMemo(() => (previo ? diferencias(armarResultado(b), previo) : new Map<string, string[]>()), [b, previo]);
+  const quienEs = (f: FilaLeida) => f.student_id || `n:${f.nombre}`;
+  const grupo = (f: FilaLeida) => (!f.student_id ? 'sin' : f.modo === 'parecido' ? 'dudosas' : difs.has(quienEs(f)) ? 'cambian' : '');
+  const PESO = { sin: 0, dudosas: 1, cambian: 2, '': 3 };
+  // El orden queda fijo mientras se corrige: si la fila saltara al resolverla, se perdería de vista.
+  const orden = useMemo(() => (b.hoja === '' ? b.filas.map((_, i) => i) : b.filas.map((_, i) => i).sort((x, y) => PESO[grupo(b.filas[x]!)] - PESO[grupo(b.filas[y]!)] || x - y)), [b.filas.length, b.courseId, previo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cuantas = (g: string) => b.filas.filter((f) => grupo(f) === g).length;
+  const faltan = previo && b.hoja !== '' ? lista(previo.filas).filter((f) => !b.filas.some((x) => (x.student_id ? x.student_id === f.student_id : x.nombre === f.nombre))).length : 0;
 
   return (
     <div className="res-editor">
@@ -100,12 +111,36 @@ export function Editor({ b, set, d, fijo }: { b: Bloque; set: (b: Bloque) => voi
             <b>
               {b.filas.length} estudiantes · {b.filas.filter((f) => !f.student_id).length} sin ficha
             </b>
+            {b.hoja !== '' ? (
+              <div className="lib-seg" role="group" aria-label="Filas que se muestran">
+                {(
+                  [
+                    ['', 'Todas', b.filas.length],
+                    ['sin', 'Sin identificar', cuantas('sin')],
+                    ['dudosas', 'Identidad por revisar', cuantas('dudosas')],
+                    ['cambian', 'Valor distinto', cuantas('cambian')],
+                  ] as const
+                ).map(([id, label, n]) =>
+                  id && !n && ver !== id ? null : (
+                    <button key={id} type="button" aria-pressed={ver === id} className={ver === id ? 'on' : ''} onClick={() => setVer(id)}>
+                      {label} ({n})
+                    </button>
+                  ),
+                )}
+              </div>
+            ) : null}
             {conDetalle && b.hoja !== '' ? (
               <label className="lib-check">
                 <input type="checkbox" checked={valores} onChange={(e) => setValores(e.target.checked)} /> Corregir valores
               </label>
             ) : null}
           </div>
+          {previo && b.hoja !== '' ? (
+            <p className="muted small">
+              {cuantas('') === b.filas.length && !faltan ? 'Coincide con lo guardado.' : `${cuantas('')} coinciden con lo guardado.`}
+              {faltan ? ` ${faltan === 1 ? 'Hay 1 estudiante guardado que no viene en el archivo y se quitará' : `Hay ${faltan} estudiantes guardados que no vienen en el archivo y se quitarán`} de este resultado.` : ''}
+            </p>
+          ) : null}
           <div className="res-scroll alto">
             <table className="lib-t res-izq">
               <thead>
@@ -116,17 +151,22 @@ export function Editor({ b, set, d, fijo }: { b: Bloque; set: (b: Bloque) => voi
                 </tr>
               </thead>
               <tbody>
-                {b.filas.map((f, i) => (
-                  <tr key={i}>
+                {orden.filter((i) => b.filas[i] && (!ver || grupo(b.filas[i]!) === ver)).map((i) => {
+                  const f = b.filas[i]!;
+                  const cambia = difs.get(quienEs(f));
+                  return (
+                  <tr key={i} className={b.hoja !== '' && grupo(f) ? 'revisar' : undefined}>
                     {b.hoja !== '' ? (
                       <td>
                         {f.nombre || f.run} <span className={`reg-tag ${MODO[f.modo]![0]}`}>{MODO[f.modo]![1]}</span>
+                        {cambia ? <small className="res-dif">{cambia.join(' · ')}</small> : null}
                       </td>
                     ) : null}
                     <td>{b.hoja === '' && f.student_id ? f.nombre : <ElegirEstudiante f={f} sala={delaSala} d={d} onChange={(student_id) => fila(i, { student_id, modo: 'manual' })} />}</td>
                     {conDetalle ? visibles.map((c) => <td key={c.i}>{valores ? <Celda rol={c.rol} nombre={`${c.nombre} de ${f.nombre}`} v={f.celdas[c.i]} onChange={(v) => celda(i, c.i, v)} /> : str(f.celdas[c.i])}</td>) : <td>{f.celdas.filter((x) => str(x).trim()).length} objetivos</td>}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

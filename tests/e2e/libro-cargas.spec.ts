@@ -19,6 +19,7 @@ test.describe('cargas masivas', () => {
     const tarjeta = page.getByRole('article', { name: 'Inasistencias del mes' });
     await expect(tarjeta).toHaveClass(/elegida/);
     await expect(tarjeta.getByRole('link')).toHaveAttribute('href', '#/libro/asistencia');
+    await page.getByText(/Otras cargas que hacen otros perfiles/).click();
     await expect(page.getByRole('article', { name: 'Notas por asignatura' })).toContainText('Su perfil no hace esta carga');
     await page.goto('/#/libro/cargas/notas');
     await expect(page.getByText(/Esta carga la hace/)).toBeVisible();

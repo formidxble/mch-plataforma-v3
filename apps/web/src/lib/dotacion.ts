@@ -149,6 +149,25 @@ export function teacherLoad(teacher: Rec, assignments: Rec[], t: Record<string, 
   return { assignments: list, porTipo, aula, crono: cronoDeAula(aula), contrato: sr + sep + pie, sr, sep, pie, max: tope(sr + sep + pie), maxSr, difSr: maxSr - porTipo.SR, dispSep: sep, maxPie, difPie: maxPie - porTipo.PIE };
 }
 
+export interface SaldoProyectado {
+  tipo: HourType;
+  /** Horas de aula que aún puede recibir antes y después del cambio (negativo = sobre el máximo). */
+  antes: number;
+  despues: number;
+  max: number;
+}
+/**
+ * Saldo del docente si se guarda una asignación: `actual` es la que se edita (deja de contar). Las horas SEP no tienen
+ * máximo de aula propio en la tabla, así que se comparan con el máximo del contrato total.
+ */
+export function saldoProyectado(teacher: Rec, assignments: Rec[], t: Record<string, number>, cambio: { tipo: HourType; horas: number; actual?: string }): SaldoProyectado {
+  const antes = teacherLoad(teacher, assignments, t);
+  const id = '__saldo';
+  const despues = teacherLoad(teacher, [...assignments.filter((a) => a.id !== cambio.actual), { id, rev: 0, docente_id: teacher.id, tipo: cambio.tipo, horas: Number.isFinite(cambio.horas) ? Math.max(0, cambio.horas) : 0 }], t);
+  const leer = (l: TeacherLoad) => (cambio.tipo === 'SR' ? l.difSr : cambio.tipo === 'PIE' ? l.difPie : l.max - l.aula);
+  return { tipo: cambio.tipo, antes: leer(antes), despues: leer(despues), max: cambio.tipo === 'SR' ? antes.maxSr : cambio.tipo === 'PIE' ? antes.maxPie : antes.max };
+}
+
 const PARTICLES = new Set(['de', 'del', 'la', 'las', 'los', 'san', 'van', 'von']);
 /** Mayúscula inicial en cada palabra, salvo partículas («de la Fuente»). */
 const titleCase = (s: string) =>
@@ -280,7 +299,7 @@ export function statusChips(r: BoardRow): StatusChip[] {
 export const statusText = (r: BoardRow) => statusChips(r).map((c) => c.text).join(' · ');
 
 export type BoardSort = 'apellido' | 'nombre' | 'ped' | 'req' | 'sr' | 'sep' | 'pie' | 'total' | 'depto' | 'jef' | 'estado';
-export type BoardFilter = '' | 'sobre' | 'dispSr' | 'dispSep' | 'sin' | 'vacante';
+export type BoardFilter = '' | 'sobre' | 'dispSr' | 'dispSep' | 'sin' | 'sinCuenta' | 'vacante';
 export const NUMERIC_SORTS: BoardSort[] = ['ped', 'req', 'sr', 'sep', 'pie', 'total'];
 
 export const BOARD_FILTERS: { value: BoardFilter; label: string }[] = [
@@ -289,6 +308,7 @@ export const BOARD_FILTERS: { value: BoardFilter; label: string }[] = [
   { value: 'dispSr', label: 'Con disp. SR' },
   { value: 'dispSep', label: 'Con disp. SEP' },
   { value: 'sin', label: 'Sin horas de aula' },
+  { value: 'sinCuenta', label: 'Sin cuenta' },
   { value: 'vacante', label: 'Vacantes' },
 ];
 
@@ -306,6 +326,7 @@ export function filterAndSort(rows: BoardRow[], opts: { q: string; filter: Board
   if (f === 'dispSr') list = list.filter((r) => !r.vacante && r.dispSr > 0);
   if (f === 'dispSep') list = list.filter((r) => !r.vacante && r.dispSep > 0);
   if (f === 'sin') list = list.filter((r) => !r.load.aula);
+  if (f === 'sinCuenta') list = list.filter((r) => !r.vacante && !str(r.teacher.user_id));
   if (f === 'vacante') list = list.filter((r) => r.vacante);
   const cmp = (a: string, b: string) => a.localeCompare(b, 'es');
   const tie = (a: BoardRow, b: BoardRow) => cmp(a.name.apellido, b.name.apellido) || cmp(a.name.corto, b.name.corto);

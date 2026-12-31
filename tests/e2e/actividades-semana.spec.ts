@@ -12,7 +12,7 @@ test.describe('actividades: semana, calendario y formulario', () => {
     ]);
     await login('utp');
     await goTo(page, 'Semana');
-    await expect(page.getByRole('heading', { name: 'Semana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Semana/ })).toBeVisible();
     await expect(page.locator('.secbar')).toHaveText(['Actividades estudiantes', 'Actividades funcionarios', 'Talleres y reforzamientos']);
     await expect(page.locator('.k-tal').filter({ hasText: 'Talleres extraescolares' })).toContainText('Ajedrez');
     await expect(page.locator('.k-func').filter({ hasText: 'Reuniones de departamento' })).toContainText('15:00 Historia');
@@ -119,7 +119,7 @@ test.describe('actividades: semana, calendario y formulario', () => {
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Actividad agregada.')).toBeVisible();
     expect(backend.rows('DB_GESTION', 'calendar_events').find((r) => r.title === 'Visita de apoderados')).toMatchObject({ date: today, section: 'COLEGIO', monthly: false });
-    await expect(page.locator('.ev.k-col').filter({ hasText: 'Visita de apoderados' })).toBeVisible();
+    await expect(page.locator('.agenda .k-col').filter({ hasText: 'Visita de apoderados' })).toBeVisible();
   });
 });
 
@@ -197,7 +197,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await dialog.getByRole('button', { name: 'Quitar solo esta semana' }).click();
     await expect(page.locator('.undo-bar')).toContainText('Quitada solo el');
     await expect(group).toHaveCount(0);
-    expect(matrix('mtx_d').excluded_dates).toEqual([wednesday]);
+    await expect.poll(() => matrix('mtx_d').excluded_dates).toEqual([wednesday]);
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Cambio deshecho.')).toBeVisible();
     await expect(group).toHaveCount(1);
@@ -228,4 +228,25 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await expect.poll(() => matrix('mtx_t')).toMatchObject({ valid_to: monday });
     await expect(page.locator('.k-tal').filter({ hasText: 'Talleres extraescolares' })).toHaveCount(0);
   });
+});
+
+test('Duplicar una actividad pública permite cancelar o crear una copia interna', async ({ page, login, backend }) => {
+  const { today } = todayParts();
+  backend.seed('DB_GESTION', 'calendar_events', [
+    { id: 'cal_publica', date: today, title: 'Encuentro de prueba', section: 'UTP', monthly: true, web: true, public_detail: 'Invitación', detail_lines: [] },
+  ]);
+  await login('utp');
+  await goTo(page, 'Calendario');
+  const eventos = () => backend.rows('DB_GESTION', 'calendar_events').filter((e) => e.title === 'Encuentro de prueba');
+  for (const accion of ['Cerrar', 'Crear copia']) {
+    await page.getByRole('button', { name: /Encuentro de prueba/ }).click();
+    await page.getByRole('button', { name: 'Duplicar +7 días' }).click();
+    const copia = page.getByRole('dialog', { name: 'Revisar copia' });
+    await expect(copia.getByLabel(/Publicar en la página/)).not.toBeChecked();
+    expect(eventos()).toHaveLength(1);
+    await copia.getByRole('button', { name: accion }).click();
+  }
+  await expect.poll(() => eventos().length).toBe(2);
+  expect(eventos().find((e) => e.id === 'cal_publica')).toMatchObject({ date: today, web: true, public_detail: 'Invitación' });
+  expect(eventos().find((e) => e.id !== 'cal_publica')).toMatchObject({ date: shift(today, 7), web: false, public_detail: '' });
 });

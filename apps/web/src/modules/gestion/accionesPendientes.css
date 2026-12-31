@@ -80,7 +80,7 @@ button.side-pend:hover:not(:disabled) {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--navy);
+  color: var(--ink);
 }
 .pend-list .cnt {
   padding: 1px 8px;

@@ -1,10 +1,10 @@
 /** Registro de una entrevista en página completa, con el resumen del estudiante al lado. */
 import { Plus, Printer, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { todayIso } from '../../../../lib/dates';
+import { formatDate, todayIso } from '../../../../lib/dates';
 import { areaLabel } from '../../../../lib/eventForm';
 import { isOpen } from '../../../../lib/libroDiario';
-import { apoderadoDe, citaCompleta, citadores, opsEntrevista, type AcuerdoEntrevista } from '../../../../lib/libroEntrevistas';
+import { apoderadoDe, citaCompleta, citadores, citasDe, opsEntrevista, type AcuerdoEntrevista } from '../../../../lib/libroEntrevistas';
 import { areasDe, coincideEstudiante, confidencialidad, TIPO, type Nivel } from '../../../../lib/libroRegistro';
 import { displayName } from '../../../../lib/session';
 import { newId, type Rec } from '../../../../lib/sync';
@@ -48,10 +48,30 @@ export function Registrar({ citaId, studentId }: { citaId?: string; studentId?: 
 function ElegirEstudiante({ d }: { d: Datos }) {
   const [q, setQ] = useState('');
   const [curso, setCurso] = useState('');
+  const { user } = useApp();
+  const porRegistrar = citasDe(d.agreements, { userId: user.id }).filter((a) => isOpen(a) && str(a.due_date) <= todayIso());
   const list = d.students.filter((x) => (!curso || x.course_id === curso) && (curso || q.trim().length > 1) && coincideEstudiante(x, q));
   return (
     <Page title="Registrar entrevista" subtitle="Elija al estudiante">
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      {porRegistrar.length ? (
+        <section className="lib-card ent-sep-b" aria-label="Citas por registrar">
+          <h2 className="lib-h2">Citas por registrar ({porRegistrar.length})</h2>
+          <ul className="ent-citas">
+            {porRegistrar.slice(0, 10).map((a) => (
+              <li key={a.id}>
+                <span>
+                  {formatDate(a.due_date)} {str(a.time)}
+                </span>
+                <span>
+                  <b>{d.estudiante(a.scope_id)}</b> {str(a.motivo) || str(a.text)}
+                </span>
+                <a href={href('cita', a.id)}>Usar esta cita</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className="lib-card">
         <div className="row wrap">
           <TextInput label="Buscar por nombre o RUN" value={q} onChange={setQ} />
@@ -72,7 +92,8 @@ function ElegirEstudiante({ d }: { d: Datos }) {
   );
 }
 
-function Formulario({ d, student, cita }: { d: Datos; student: Rec; cita: Rec | undefined }) {
+function Formulario({ d, student, cita: citaInicial }: { d: Datos; student: Rec; cita: Rec | undefined }) {
+  const [cita, setCita] = useState(citaInicial);
   const { user, sync, run, call, toast } = useApp();
   const areas = areasDe(user, TIPO.entrevista);
   const [area, setArea] = useState(areas[0] ?? '');
@@ -97,6 +118,15 @@ function Formulario({ d, student, cita }: { d: Datos; student: Rec; cita: Rec | 
   const [avisar, setAvisar] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Sin cita elegida se ofrecen las pendientes del estudiante: usar una llena lo que falte y la cierra al guardar.
+  const sugeridas = cita ? [] : citasDe(d.agreements).filter((a) => isOpen(a) && a.scope_id === student.id && citadores(a).includes(user.id));
+  const [sinCita, setSinCita] = useState(false);
+  const usar = (a: Rec) => {
+    const conQuien = str(a.with).toLowerCase();
+    setCita(a);
+    setF((x) => ({ ...x, hora: x.hora || str(a.time), motivo: x.motivo.trim() ? x.motivo : str(a.motivo), con: /apoderad/.test(conQuien) && /estudiante/.test(conQuien) ? 'Apoderado y estudiante' : /^estudiante/.test(conQuien) ? 'Estudiante' : x.con }));
+    setApoyo((l) => [...new Set([...l, ...citadores(a).filter((x) => x !== user.id)])]);
+  };
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const setA = (i: number, v: Partial<AcuerdoEntrevista>) => setAcuerdos((l) => l.map((x, j) => (j === i ? { ...x, ...v } : x)));
   const otrosResponsables = [...new Set(acuerdos.filter((a) => a.texto.trim() && a.quien === 'funcionario' && a.responsableId !== user.id).map((a) => a.responsableId))];
@@ -155,17 +185,41 @@ function Formulario({ d, student, cita }: { d: Datos; student: Rec; cita: Rec | 
     >
       <div className="ent-registrar">
         <section className="lib-card form" aria-label="Datos de la entrevista">
+          {sugeridas.length && !sinCita ? (
+            <div className="ent-sugerida" role="status">
+              <p>{sugeridas.length === 1 ? 'Hay una entrevista agendada con esta familia.' : `Hay ${sugeridas.length} entrevistas agendadas con esta familia.`} Al usarla se completan la hora, el motivo y los participantes.</p>
+              <ul className="ent-citas">
+                {sugeridas.map((a) => (
+                  <li key={a.id}>
+                    <span>
+                      {formatDate(a.due_date)} {str(a.time)}
+                    </span>
+                    <span>{str(a.motivo) || str(a.text)}</span>
+                    <button type="button" className="lib-btn sm" onClick={() => usar(a)}>
+                      Usar esta cita
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="lnk" onClick={() => setSinCita(true)}>
+                Registrar sin cita
+              </button>
+            </div>
+          ) : null}
+          {cita ? (
+            <p className="muted small">
+              Corresponde a la cita del {formatDate(cita.due_date)} {str(cita.time)}. Se cerrará al guardar.
+            </p>
+          ) : null}
           <div className="row wrap">
             <TextInput label="Fecha" type="date" value={f.date} onChange={set('date')} />
             <TextInput label="Hora" type="time" value={f.hora} onChange={set('hora')} />
-            <TextInput label="Lugar" value={f.lugar} onChange={set('lugar')} />
           </div>
           <div className="row wrap">
             <Select label="Con quién" value={f.con} onChange={set('con')} options={CON} />
             <TextInput label="Nombre de quienes asistieron" value={f.presentes} onChange={set('presentes')} />
           </div>
           {areas.length > 1 ? <Select label="Área" value={area} onChange={setArea} options={areas.map((a) => ({ value: a, label: areaLabel(a) }))} /> : null}
-          <ElegirPersonas label="Funcionarios que acompañaron" d={d} value={apoyo} onChange={setApoyo} excluir={[user.id]} />
           <TextInput label="Motivo" value={f.motivo} onChange={set('motivo')} />
           <TextArea label="Desarrollo" rows={9} value={f.desarrollo} onChange={set('desarrollo')} />
 
@@ -198,6 +252,13 @@ function Formulario({ d, student, cita }: { d: Datos; student: Rec; cita: Rec | 
             {otrosResponsables.length ? <Check label="Avisar por correo a los funcionarios responsables" checked={avisar} onChange={setAvisar} /> : null}
           </fieldset>
 
+          <details className="ent-opcional" open={apoyo.length > 0 || undefined}>
+            <summary>
+              Lugar y acompañantes <small className="muted">opcional</small>
+            </summary>
+            <TextInput label="Lugar" value={f.lugar} onChange={set('lugar')} />
+            <ElegirPersonas label="Funcionarios que acompañaron" d={d} value={apoyo} onChange={setApoyo} excluir={[user.id]} />
+          </details>
           <Check label="Agendar la próxima entrevista" checked={conProxima} onChange={setConProxima} />
           {conProxima ? (
             <div className="row wrap">

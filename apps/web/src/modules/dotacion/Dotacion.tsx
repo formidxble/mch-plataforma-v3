@@ -27,6 +27,7 @@ import { str } from '../../ui/context';
 import { Empty, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { PrintDoc } from '../../ui/PrintDoc';
+import { useRecordado } from '../../ui/recordar';
 import './dotacion.css';
 import { rememberTeacher } from './cargaParts';
 import { AssignmentEditor, Dot, TeacherEditor } from './editors';
@@ -39,10 +40,10 @@ const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is str
 export default function Dotacion() {
   const s = useStaffing();
   const { anio, courses, tbl, teachers, assignments, usersById } = s;
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<BoardFilter>('');
-  const [sort, setSort] = useState<BoardSort>('apellido');
-  const [dir, setDir] = useState<1 | -1>(1);
+  const [q, setQ] = useRecordado('dotacion/Dotacion.q', '');
+  const [filter, setFilter] = useRecordado<BoardFilter>('dotacion/Dotacion.filter', '');
+  const [sort, setSort] = useRecordado<BoardSort>('dotacion/Dotacion.sort', 'apellido');
+  const [dir, setDir] = useRecordado<1 | -1>('dotacion/Dotacion.dir', 1);
   const [pop, setPop] = useState<{ id: string; x: number; y: number } | null>(null);
   const [editTeacher, setEditTeacher] = useState<Rec | 'new' | null>(null);
   const [editAssignment, setEditAssignment] = useState<{ rec: Rec | null; docente_id: string } | null>(null);
@@ -176,7 +177,7 @@ export default function Dotacion() {
                       <td className="small">{r.depto}</td>
                       <td className="small">{r.jef}</td>
                       <td>
-                        <StatusCell row={r} />
+                        <StatusCell row={r} onOpen={(e) => openPop(r.teacher.id, e)} />
                       </td>
                     </tr>
                   ))}
@@ -194,16 +195,16 @@ export default function Dotacion() {
                     <th>
                       <span className="st-wrap">
                         {tot.dispSr ? (
-                          <span className="st-chip st-sr">
+                          <button type="button" className="st-chip st-sr" title="Ver a quienes tienen horas SR disponibles" onClick={() => setFilter('dispSr')}>
                             <Dot type="SR" />
                             {fmtN(tot.dispSr)} SR
-                          </span>
+                          </button>
                         ) : null}
                         {tot.dispSep ? (
-                          <span className="st-chip st-sep">
+                          <button type="button" className="st-chip st-sep" title="Ver a quienes tienen horas SEP disponibles" onClick={() => setFilter('dispSep')}>
                             <Dot type="SEP" />
                             {fmtN(tot.dispSep)} SEP
-                          </span>
+                          </button>
                         ) : null}
                       </span>
                     </th>
@@ -235,14 +236,24 @@ export default function Dotacion() {
   );
 }
 
-function StatusCell({ row }: { row: BoardRow }) {
+function StatusCell({ row, onOpen }: { row: BoardRow; onOpen: (e: MouseEvent<HTMLElement>) => void }) {
   return (
     <span className="st-wrap">
+      {row.load.maxSr > 0 ? (
+        <meter
+          aria-label={`Horas SR de ${row.name.corto}`}
+          title={`${fmtN(row.load.porTipo.SR)} de ${fmtN(row.load.maxSr)} horas SR`}
+          min={0}
+          max={row.load.maxSr}
+          value={Math.min(row.load.porTipo.SR, row.load.maxSr)}
+          style={{ width: '100%', height: 8 }}
+        />
+      ) : null}
       {statusChips(row).map((c) => (
-        <span key={c.text} className={`st-chip st-${c.tone}`} title={c.title}>
+        <button key={c.text} type="button" className={`st-chip st-${c.tone}`} title={c.title} aria-label={`${c.text} · ${row.name.corto}: ver sus asignaturas`} onClick={onOpen}>
           {c.type ? <Dot type={c.type} /> : null}
           {c.text}
-        </span>
+        </button>
       ))}
     </span>
   );
@@ -279,6 +290,10 @@ function HoursPopover({ row, courses, x, y, onClose, onEditAssignment, onNewAssi
           <strong>{row.name.corto}</strong>
           <div className="small muted">
             {fmtN(row.load.aula)} h ped. · {row.excede ? `>${fmtN(row.req)}` : fmtN(row.req)} h req. SR
+          </div>
+          <div className="small">
+            Contrato {fmtN(row.load.contrato)} h · máx. aula {row.load.max} h ·{' '}
+            <strong className={row.load.max < row.load.aula ? 'is-high' : ''}>{row.load.max < row.load.aula ? `${fmtN(row.load.aula - row.load.max)} h sobre el máximo` : `${fmtN(row.load.max - row.load.aula)} h disponibles`}</strong>
           </div>
         </div>
         <button className="icon" onClick={onClose} aria-label="Cerrar">

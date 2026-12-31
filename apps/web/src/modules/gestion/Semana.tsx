@@ -1,5 +1,5 @@
 /**
- * Semana de Actividades, como en la plataforma publicada: la barra del día compartida con Hoy, el encabezado
+ * Semana de Actividades, como en la plataforma publicada: el encabezado
  * «Semana N de clases», columnas de lunes a viernes con las ausencias del día y bandas por grupo
  * (información y cumpleaños, estudiantes, funcionarios, talleres y reforzamientos). Incluye el modo edición,
  * el orden cronológico, el PDF carta, el boletín del viernes y los cumpleaños.
@@ -20,8 +20,9 @@ import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
+import { MoverActividad } from './MoverActividad';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
-import { DayBar, nextWorkday, stepWorkday } from './DayBar';
+import { nextWorkday, stepWorkday } from './DayBar';
 import { RepetidosModal } from './Repetidos';
 import { CRONO_KEY, readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard } from './SemanaCards';
@@ -56,6 +57,7 @@ export function Semana() {
   const [pairs, setPairs] = useState<[Rec, Rec][] | null>(null);
   const [undo, setUndo] = useState<Undoable | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
+  const [moving, setMoving] = useState<Rec | null>(null);
 
   useEffect(() => {
     try {
@@ -131,6 +133,9 @@ export function Semana() {
           </option>
         ))}
       </select>
+      <button type="button" onClick={() => setMoving(e)}>
+        Mover
+      </button>
       <button type="button" onClick={() => setForm({ record: e, defaults: { date: str(e.date) } })}>
         Editar
       </button>
@@ -145,6 +150,7 @@ export function Semana() {
       e={e}
       fixed={fixed}
       names={names}
+      compacta
       dup={edit && model.duplicates.has(e.id)}
       tools={edit && dayOpen(str(e.date)) ? tools(e) : undefined}
       onOpen={dayOpen(str(e.date)) ? () => setForm({ record: e, defaults: { date: str(e.date) } }) : undefined}
@@ -219,7 +225,6 @@ export function Semana() {
 
   return (
     <section className="page semana-pg">
-      <DayBar date={date} onChange={setDate} weeks={g.data.school_weeks ?? []} />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
       <div className="phead">
@@ -228,6 +233,9 @@ export function Semana() {
           <p className="sub">{model.subtitle}</p>
         </div>
         <div className="pacts">
+          <label className="check" title="Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).">
+            <input type="checkbox" checked={chrono} onChange={(e) => setChrono(e.target.checked)} /> Orden cronológico
+          </label>
           <div className="datenav">
             <button type="button" className="ibtn" aria-label="Anterior" onClick={() => setDate(addDays(date, -7))}>
               <ChevronLeft size={16} aria-hidden="true" />
@@ -257,18 +265,11 @@ export function Semana() {
           </button>
         </div>
       </div>
-      <div className="sem-opc">
-        <label className="pchk sem-chk">
-          <input type="checkbox" checked={chrono} onChange={(e) => setChrono(e.target.checked)} />
-          <span>Orden cronológico</span>
-        </label>
-        <span className="muted sm-t">Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).</span>
-      </div>
       {edit ? (
         <div className="editbar">
           <AlertTriangle size={18} aria-hidden="true" />
           <div>
-            <b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). {model.count} actividades esta semana
+            <b>Modo edición general.</b> Cada actividad muestra sus controles: ◀ ▶ la mueve de día, el selector la cambia de sección, <b>Mover</b> elige día y hora, <b>Editar</b> abre su ficha y ✕ la elimina al instante (con opción de deshacer). {model.count} actividades esta semana
             {dups ? (
               <>
                 {' · '}
@@ -331,6 +332,7 @@ export function Semana() {
         </div>
       ) : null}
       {form ? <ActividadForm record={form.record} defaults={form.defaults} onClose={() => setForm(null)} /> : null}
+      {moving ? <MoverActividad e={moving} onClose={() => setMoving(null)} /> : null}
       {bday ? <BirthdayForm user={bday.user} users={core.data.users ?? []} monday={monday} onClose={() => setBday(null)} /> : null}
       {showBulletin ? (
         <BulletinModal

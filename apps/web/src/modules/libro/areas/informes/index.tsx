@@ -138,6 +138,31 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
           <Select label="Informe" value={def.id} onChange={(v) => navigate(`${BASE}/${v}`)} options={lista.map((x) => ({ value: x.id, label: x.label }))} />
         </div>
         <p className="muted">{def.ayuda}</p>
+        <div className="inf-destino">
+          {paraFamilia ? (
+            <Select
+              label="Para quién"
+              value={destino}
+              onChange={(v) => {
+                setDestino(v as Opciones['destino']);
+                // Cambiar el destino vuelve a dejar fuera lo sensible: se elige de nuevo a conciencia.
+                setSensibles(false);
+                setNombrar(false);
+              }}
+              options={[
+                { value: 'familia', label: 'La familia u otra institución' },
+                { value: 'interno', label: 'Uso interno del colegio' },
+              ]}
+            />
+          ) : (
+            <p>
+              <strong>Para uso interno del colegio.</strong>
+            </p>
+          )}
+          <p className="muted small" data-testid="inf-excluye">
+            {opciones.destino === 'familia' ? 'Queda fuera: lo reservado y los registros sensibles. Se revisa otra vez al cambiar el destinatario.' : opciones.sensibles || opciones.nombrar ? 'Incluye información que no se entrega a familias ni a terceros.' : 'Queda fuera: lo reservado, los registros sensibles y los nombres en convivencia, salud y PIE.'}
+          </p>
+        </div>
         <div className="inf-campos">
           {def.alcances.length > 1 ? <Select label="De quién" value={alcance} onChange={(v) => setAlcance(v as Alcance)} options={def.alcances.map((a) => ({ value: a, label: ALCANCE[a] }))} /> : null}
           {uno ? (
@@ -170,21 +195,6 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
           ) : null}
           {def.filtro ? <Select label={def.filtro.label} value={filtro} onChange={setFiltro} options={def.filtro.opciones.map((x) => ({ value: x.id, label: x.label }))} /> : null}
           {anios}
-          {paraFamilia ? (
-            <Select
-              label="Para quién"
-              value={destino}
-              onChange={(v) => {
-                setDestino(v as Opciones['destino']);
-                // Cambiar el destino vuelve a dejar fuera lo sensible: se elige de nuevo a conciencia.
-                setSensibles(false);
-              }}
-              options={[
-                { value: 'familia', label: 'La familia u otra institución' },
-                { value: 'interno', label: 'Uso interno del colegio' },
-              ]}
-            />
-          ) : null}
         </div>
         <div className="inf-checks">
           {def.sensibles ? <Check label="Incluir registros sensibles que puedo ver" checked={sensibles} onChange={setSensibles} /> : null}

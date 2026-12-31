@@ -8,17 +8,17 @@ import type { ImportPlan } from '../../lib/cargas';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { DIAS, type Sesion } from '../../lib/horarioDocente';
 import { calcularSinClases, choques, contiguous, courseCells, disponibilidad, GENERAR_MODOS, generarHorarioAsync, periodsOf, placedByUnit, preferredBlockOf, slotKey, unitRooms, type CeldaCurso, type Disponibilidad, type Generado, type GenerarModo, type GenerarProgreso } from '../../lib/horariosCurso';
-import { courseUnitHours, jefeCurso, jornadaOf, jornadaRows, type Curso, type Unit } from '../../lib/mantenimiento';
+import { courseUnitHours, jefeCurso, jornadaOf, jornadaRows, toMin, type Curso, type Unit } from '../../lib/mantenimiento';
 import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { BloqueDialog, BloqueReferencia, celdaDe, CURSO_KEY, enCelda, useCelda } from './Bloque';
 import { borrarSesionOp, fileName, horarioCtx, sesionOp, useCambiarSesiones } from './cargaParts';
 import { FileButton, ImportDialog, leerPlanArchivo } from './Importar';
 import { Chip, MantPage, Note } from './parts';
 import { PublicarHorario } from './PublicarHorario';
 import { teacherName, useStaffing, type Staffing } from './useStaffing';
 
-const CURSO_KEY = 'mch.mant.curso';
 const COLOR: Record<string, string> = {
   ori: '#15803d', len: '#1d4ed8', ing: '#7c3aed', mat: '#be123c', geo: '#be123c', cie: '#15803d', bio: '#15803d', fis: '#0e7490', qui: '#a16207', cci: '#15803d',
   his: '#b45309', eci: '#b45309', fil: '#6d28d9', tec: '#475569', rel: '#0e7490', art: '#c2410c', mus: '#c2410c', efi: '#15803d',
@@ -43,6 +43,7 @@ export function HorariosCurso() {
   const [publicar, setPublicar] = useState(false);
   const [plan2, setPlan2] = useState<ImportPlan | null>(null);
   const [busy, setBusy] = useState(false);
+  const [celda, setCelda] = useCelda();
 
   const ctx = useMemo(() => horarioCtx(s), [plan, units, sessions, s.teachers, s.actividades, s.codes, s.fet]); // eslint-disable-line react-hooks/exhaustive-deps
   const conflictos = useMemo(() => choques(ctx), [ctx]);
@@ -57,6 +58,12 @@ export function HorariosCurso() {
     setCursoId(id);
     setSel(null);
     setEditSin(false);
+  };
+  const abrir = (id: string) => {
+    const x = sessions.find((y) => y.id === id);
+    if (!x) return;
+    setCelda(celdaDe(s, x));
+    setBloque(x);
   };
   const paso = (d: number) => elegir(plan.cursos[(i + d + plan.cursos.length) % plan.cursos.length]!.id);
 
@@ -166,6 +173,7 @@ export function HorariosCurso() {
               {conChoque ? <Chip tone="proto">{conChoque === 1 ? '1 choque' : `${conChoque} choques`}</Chip> : null}
             </div>
           </div>
+          <BloqueReferencia s={s} vista="curso" actual={curso.id} />
           <div className="m-actions m-actions--left m-hc-acts">
             <button
               className={`m-btn m-btn--sm ${editSin ? 'm-btn--primary' : ''}`}
@@ -220,9 +228,9 @@ export function HorariosCurso() {
                           const aqui = cells.get(key) ?? [];
                           const donde = `${dia}, bloque ${r.idx + 1}`;
                           return (
-                            <td key={d} className={`${slot ? `is-${slot.nivel}` : ''} ${sin ? 'is-sin' : ''}`} title={slot?.motivo}>
+                            <td key={d} className={`${slot ? `is-${slot.nivel}` : ''} ${sin ? 'is-sin' : ''} ${enCelda(celda, d, toMin(r.ini), toMin(r.fin)) ? 'is-foco' : ''}`} title={slot?.motivo}>
                               {aqui.map((c) => (
-                                <BloqueCelda key={c.s.id} c={c} codes={s.codes} motivo={conflictos.get(c.s.id)} disabled={!!sel || editSin} onOpen={() => setBloque(sessions.find((x) => x.id === c.s.id) ?? null)} />
+                                <BloqueCelda key={c.s.id} c={c} codes={s.codes} motivo={conflictos.get(c.s.id)} disabled={!!sel || editSin} onOpen={() => abrir(c.s.id)} />
                               ))}
                               {slot ? (
                                 <button className="m-hc-t__slot" disabled={slot.nivel === 'no' || busy} aria-label={`${donde}: ${slot.motivo}`} onClick={() => void ubicar(d, slot.p)} />
@@ -296,6 +304,7 @@ export function HorariosCurso() {
           s={s}
           x={bloque}
           motivo={conflictos.get(bloque.id)}
+          vista="curso"
           onClose={() => setBloque(null)}
           onMove={() => {
             setSel({ unidad: bloque.unidad, len: bloque.len, mover: bloque });
@@ -318,54 +327,6 @@ function BloqueCelda({ c, codes, motivo, disabled, onOpen }: { c: CeldaCurso; co
       {c.s.fijo ? <Lock size={11} aria-label="Fijado" /> : null}
       {motivo ? <span className="m-hc-b__mal">Choque</span> : null}
     </button>
-  );
-}
-
-function BloqueDialog({ s, x, motivo, onClose, onMove }: { s: Staffing; x: Sesion; motivo: string | undefined; onClose: () => void; onMove: () => void }) {
-  const u = s.units.find((y) => y.key === x.unidad);
-  const guardar = (ops: Parameters<Staffing['mutate']>[0], ok: string) => {
-    s.commit(ops, ok);
-    onClose();
-  };
-  const separar = () => {
-    if (x.len < 2) return;
-    const ops = [
-      sesionOp(s.anio, { unidad: x.unidad, dia: x.dia, p: x.p, len: 1, fijo: x.fijo }, x),
-      ...Array.from({ length: x.len - 1 }, (_, k) => sesionOp(s.anio, { unidad: x.unidad, dia: x.dia, p: x.p + k + 1, len: 1, fijo: x.fijo })),
-    ];
-    void guardar(ops, x.len === 2 ? 'Bloque separado en 1+1.' : `Bloque separado en ${x.len} bloques de 1 h.`);
-  };
-  const salas = u ? unitRooms(u, s.plan).map((r) => s.plan.espacios.find((e) => e.id === r)?.nombre ?? r) : [];
-  return (
-    <Modal title={u?.etiqueta ?? 'Bloque'} onClose={onClose}>
-      <div className="form">
-        <p>
-          {DIAS[x.dia]}, bloque {x.p + 1}
-          {x.len > 1 ? ` al ${x.p + x.len}` : ''} · {u?.cursos.map((c) => s.plan.cursos.find((y) => y.id === c)?.nombre ?? c).join(', ')}
-          {u?.docentes.length ? ` · ${u.docentes.map((d) => teacherName(s, d)).join(', ')}` : ''}
-          {salas.length ? ` · ${salas.join(', ')}` : ''}
-        </p>
-        {motivo ? <div className="alert warn">{motivo}</div> : null}
-        <div className="row between wrap">
-          <button className="ghost danger" onClick={() => void guardar([borrarSesionOp(x)], 'Bloque quitado.')}>
-            Quitar
-          </button>
-          <div className="row wrap">
-            {x.len >= 2 ? (
-              <button className="ghost" onClick={separar}>
-                {x.len === 2 ? 'Separar bloque doble (1+1)' : `Separar en ${x.len} bloques de 1 h`}
-              </button>
-            ) : null}
-            <button className="ghost" onClick={() => void guardar([sesionOp(s.anio, { ...x, fijo: !x.fijo }, x)], x.fijo ? 'Bloque liberado.' : 'Bloque fijado.')}>
-              {x.fijo ? 'Soltar' : 'Fijar'}
-            </button>
-            <button onClick={onMove}>
-              Mover
-            </button>
-          </div>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

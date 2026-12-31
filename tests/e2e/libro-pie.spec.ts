@@ -1,5 +1,5 @@
 /** PIE y planes: editor, aprobación, avance de un responsable, vista por curso, reserva por área y documentos con versiones. */
-import { expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test, todayParts } from './fixtures';
 
 const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 
@@ -43,9 +43,9 @@ test.describe('PIE y planes', () => {
     await page.getByLabel('Estado del plan').selectOption('aprobar');
     await page.getByRole('button', { name: 'Imprimir estos planes' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __impreso?: string }).__impreso ?? '')).toContain('Leer en voz alta');
-    await page.getByRole('button', { name: 'Abrir' }).click();
+    await page.getByRole('button', { name: 'Revisar y aprobar' }).click();
     await page.getByRole('tab', { name: 'Firmas y familia' }).click();
-    await page.getByRole('button', { name: 'Aprobar' }).click();
+    await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar plan' }).click();
     await expect.poll(() => plan()).toMatchObject({ status: 'vigente', approval: { estado: 'aprobado', by: 'usr_utp' } });
   });
@@ -60,12 +60,11 @@ test.describe('PIE y planes', () => {
     backend.seed('DB_LIBRO', 'evidences', [{ id: 'ev_pie', scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', area: 'pie', confidentiality: 'area', kind: 'informe', title: 'Informe oculto', uploaded_by: 'usr_pie', drive_id: 'x', date: today }]);
     await login('docente');
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Apoyos' }).click();
+    await abrirPestana(page, 'Apoyos');
     await expect(page.getByText('Plan reservado · Equipo PIE')).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Abrir' }).click();
-    await expect(page.getByLabel('Objetivo', { exact: true })).toBeDisabled();
-    await page.getByRole('tab', { name: /Acciones/ }).click();
+    await page.getByRole('button', { name: 'Registrar avance' }).click();
+    await expect(page.getByRole('tab', { name: /Acciones/ })).toHaveAttribute('aria-selected', 'true');
     await page.getByLabel('Avance de la acción').fill('Se inició la lectura guiada.');
     await page.getByRole('button', { name: 'Anotar avance' }).click();
     await page.getByLabel('Estado de la acción').selectOption('en_proceso');
@@ -75,7 +74,7 @@ test.describe('PIE y planes', () => {
     await expect(page.getByText('Plan guardado.')).toBeVisible();
     expect(backend.rows('DB_LIBRO', 'plans').find((p) => p.id === 'pln_mio')).toMatchObject({ actions: [{ estado: 'en_proceso', bitacora: [{ texto: 'Se inició la lectura guiada.' }] }], evaluation: [{ valores: { usr_docente: 4 } }], author_id: 'usr_pie' });
 
-    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await abrirPestana(page, 'Documentos');
     await expect(page.getByText(/Hay 1 documento reservado de Equipo PIE/)).toBeVisible();
     await expect(page.getByText(/oculto/)).toHaveCount(0);
   });
@@ -89,7 +88,7 @@ test.describe('PIE y planes', () => {
     });
     await login('utp');
     await page.goto('/#/estudiantes/stu_2');
-    await page.getByRole('tab', { name: 'Apoyos' }).click();
+    await abrirPestana(page, 'Apoyos');
     await page.getByRole('button', { name: 'Nuevo plan' }).click();
     await page.getByLabel('Tipo de plan').selectOption('dec67');
     await page.getByRole('button', { name: 'Traer notas y asistencia del estudiante' }).click();
@@ -107,7 +106,7 @@ test.describe('PIE y planes', () => {
   test('documentos: subir con tipo y vencimiento, vista previa, versión nueva y eliminar', async ({ page, login, backend }) => {
     await login('pie');
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await abrirPestana(page, 'Documentos');
     await page.getByRole('button', { name: 'Subir documento' }).click();
     const d = page.getByRole('dialog', { name: 'Subir documento' });
     await d.getByLabel(/Archivo/).setInputFiles(PDF('informe.pdf'));

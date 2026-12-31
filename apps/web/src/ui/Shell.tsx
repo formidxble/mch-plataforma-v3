@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { instalarImpresion } from './imprimirAbierto';
 import { APPS, appOf, appsFor, can, effectiveProfile, forProfile, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
@@ -9,6 +10,7 @@ import { useApp, useTables } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
 import { APP_VERSION, Brand, Modal, VersionTag } from './kit';
+import { useHistorial, useOrigen } from './recordar';
 import { match, navigate, useRoute } from './router';
 import './shell.css';
 
@@ -108,6 +110,8 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
 export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const { user, info, logout, api, session, toast } = useApp();
   const path = useRoute();
+  useHistorial();
+  useEffect(instalarImpresion, []);
   const items = useMemo(() => navFor(user, info.activeYear), [user, info.activeYear]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('mch.menu') === 'contraido');
@@ -162,7 +166,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const firstOf = (app: AppId) => items.find((i) => i.app === app)?.path ?? '/hoy';
   // Sección activa: la ruta del menú más larga que contiene la actual (así «/libro/panel» no marca también «/libro»).
   const activePath = items.reduce<string>((best, i) => ((path === i.path || (i.path !== '/hoy' && path.startsWith(`${i.path}/`))) && i.path.length > best.length ? i.path : best), '');
-  const active = (p: string) => p === activePath;
+  // El banco tiene una sola entrada: sus ciclos y el buscador son vistas de ella.
+  const enBanco = /^\/(banco-|buscador)/.test(activePath);
+  const active = (p: string) => p === activePath || (enBanco && p === '/banco');
 
   const corto = useMemo(() => menuCorto(user, menuItems), [user, menuItems]);
   const enCorto = (c: { path: string; tambien?: string[] }) => active(c.path) || !!c.tambien?.some(active);
@@ -182,7 +188,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const mainView = useMemo(() => routeView(path, items, viewProfile), [path, items, viewProfile]);
 
   return (
-    <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed && currentApp !== 'admin' ? 'collapsed' : ''}`}>
+    <div className={`shell app-${currentApp} ${menuOpen ? 'menu-open' : ''} ${collapsed ? 'collapsed' : ''}`}>
       <header className="topbar">
         <button className="icon menu-toggle" aria-label="Menú" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <Menu size={20} aria-hidden="true" />
@@ -219,12 +225,9 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               <strong>{appDef.label}</strong>
               <small>{appDef.id === 'actividades' && viewProfile === 'docente' ? 'Portal docente' : appDef.subtitle}</small>
             </span>
-            {/* Mantenimiento no tiene botón para contraer el menú, como en la plataforma anterior. */}
-            {shownApp === 'admin' ? null : (
-              <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
-                <ChevronLeft size={16} aria-hidden="true" />
-              </button>
-            )}
+            <button className="icon collapse-toggle" aria-label={collapsed ? 'Expandir panel lateral' : 'Contraer panel lateral'} aria-pressed={collapsed} onClick={() => setCollapsed((c) => !c)}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
           </div>
           <div className="side-body">
             {apps.length > 1 && !corto ? (
@@ -353,6 +356,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         </nav>
         <main className="content" id="contenido">
           <ErrorBoundary resetKey={path}>
+            <Volver items={menuItems} path={path} />
             <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
           </ErrorBoundary>
         </main>
@@ -361,6 +365,20 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
       {palette ? <Palette items={menuItems} onClose={() => setPalette(false)} /> : null}
       <IdleGuard idle={idle} logout={logout} toast={toast} />
     </div>
+  );
+}
+
+/** Quien llegó pulsando algo dentro de una pantalla vuelve a esa misma fila, con sus filtros. */
+function Volver({ items, path }: { items: NavItem[]; path: string }) {
+  const origen = useOrigen();
+  if (!origen || origen === path) return null;
+  const item = items.reduce<NavItem | undefined>((best, i) => ((origen === i.path || origen.startsWith(`${i.path}/`)) && i.path.length > (best?.path.length ?? 0) ? i : best), undefined);
+  const nombre = match('/cursos/:id', origen) ? 'la ficha del curso' : match('/estudiantes/:id', origen) ? 'la ficha del estudiante' : item?.label;
+  if (!nombre) return null;
+  return (
+    <button type="button" className="lnk volver" onClick={() => window.history.back()}>
+      <ArrowLeft size={14} aria-hidden="true" /> Volver a {nombre}
+    </button>
   );
 }
 

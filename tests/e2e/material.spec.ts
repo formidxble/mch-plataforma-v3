@@ -4,7 +4,7 @@ import { expect, goTo, test } from './fixtures';
 test.describe('clases y material: paridad', () => {
   test('el menú tiene las secciones de la plataforma anterior y el cronograma, con sus conteos', async ({ page, login }) => {
     await login('utp');
-    await goTo(page, 'Todos los ciclos');
+    await goTo(page, 'Banco docente');
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a > span:not(.nav-badge)').allTextContents();
     expect(labels).toEqual([
@@ -13,12 +13,7 @@ test.describe('clases y material: paridad', () => {
       'Historial de planificaciones',
       'Calendario Evaluaciones',
       'Enviar material a copiar',
-      'Todos los ciclos',
-      '1° Ciclo',
-      '2° Ciclo',
-      'Enseñanza Media',
-      'Profesores',
-      'Buscador global',
+      'Banco docente',
       'Estándares SIMCE',
       'Trayectorias SIMCE',
       'Resultados DIA y SIMCE',
@@ -27,11 +22,8 @@ test.describe('clases y material: paridad', () => {
       'Reubicaciones',
     ]);
     const badge = (label: string) => nav.getByRole('link', { name: label, exact: true }).locator('.nav-badge');
-    await expect(badge('Todos los ciclos')).toHaveText('2');
-    await expect(badge('1° Ciclo')).toHaveText('2');
-    await expect(badge('Buscador global')).toHaveText('2');
+    await expect(badge('Banco docente')).toHaveText('2');
     await expect(badge('Resultados DIA y SIMCE')).toHaveCount(0);
-    await expect(badge('Enseñanza Media')).toHaveCount(0);
     await expect(nav.getByText('2 recursos · 0 PII')).toBeAttached();
   });
 
@@ -64,6 +56,15 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByText(/No hay materiales con estos filtros/)).toBeVisible();
     await unidades.getByRole('button', { name: /^Unidad 2/ }).click();
     await expect(guia).toBeVisible();
+    const autor = page.getByLabel('Autor del material');
+    await autor.selectOption('usr_utp');
+    await expect(guia).toBeVisible();
+    await autor.selectOption('');
+    await expect(page.getByLabel('Elegir asignatura')).toHaveValue('matematica');
+    await page.getByRole('button', { name: 'Aportar a esta unidad' }).click();
+    const aporte = page.getByRole('dialog', { name: 'Aportar material' });
+    await expect(aporte.getByLabel('Unidad', { exact: true })).toHaveValue('2');
+    await aporte.getByRole('button', { name: 'Cerrar' }).click();
 
     await page.getByRole('button', { name: 'Selector visual' }).click();
     await page.getByRole('button', { name: /^2° Básico/ }).click();
@@ -88,6 +89,7 @@ test.describe('clases y material: paridad', () => {
     const modal = page.getByRole('dialog', { name: 'Reubicar o marcar material' });
     await expect(modal.locator('.mt-current')).toContainText('1° Básico → Matemática → Unidad 2');
     await modal.getByLabel('Unidad destino').selectOption('1');
+    await expect(modal.locator('.mt-destino')).toContainText('1° Básico → Matemática → Unidad 1');
     await modal.getByLabel('Motivo / observación').fill('El encabezado corresponde a la unidad 1');
     await modal.getByLabel('Reportado por (opcional)').fill('Docente de 1° Básico');
     await modal.getByRole('button', { name: 'Reubicar material' }).click();
@@ -115,6 +117,8 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('heading', { name: /·/ })).toBeVisible();
 
     await goTo(page, 'Buscador global');
+    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
     const guia = page.getByRole('article', { name: 'Guía de fracciones' });
     await guia.getByRole('button', { name: 'Planificar' }).click();
     await expect(page.getByText('Agregado a Mi planificación (Guía)')).toBeVisible();
@@ -139,6 +143,8 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('heading', { name: /Resultados DIA/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Panorama' })).toHaveAttribute('aria-selected', 'true');
     await goTo(page, 'Buscador global');
+    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
     await expect(page.getByRole('heading', { name: 'Buscador Rápido (2 recursos)' })).toBeVisible();
     await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' }).click();
     await expect(page.getByRole('row', { name: /Guía de fracciones/ })).toBeVisible();
@@ -162,4 +168,38 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('article', { name: 'Guía átomo.pdf' })).toBeVisible();
     await expect(page.getByRole('article', { name: 'Guía célula.docx' })).toHaveCount(0);
   });
+});
+
+test('Cobertura precarga objetivos pendientes y permite cancelar el cambio de curso', async ({ page, login }) => {
+  await login('docente');
+  await page.goto('/#/cobertura');
+  await page.getByRole('button', { name: /^1° Básico · Matemática · Unidad 1 ·/ }).click();
+  await page.getByRole('button', { name: /^Aportar a los OA sin material de 1° Básico · Matemática Unidad 1$/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Aportar material' });
+  const curso = dialog.getByLabel('Curso', { exact: true });
+  await expect(curso).toHaveValue('1b');
+  const marcas = dialog.locator('.oa-pick input:checked');
+  await expect(marcas.first()).toBeVisible();
+  const n = await marcas.count();
+  page.once('dialog', (d) => d.dismiss());
+  await curso.selectOption('2b');
+  await expect(curso).toHaveValue('1b');
+  await expect(marcas).toHaveCount(n);
+  page.once('dialog', (d) => d.accept());
+  await curso.selectOption('2b');
+  await expect(curso).toHaveValue('2b');
+  await expect(marcas).toHaveCount(0);
+});
+
+test('El buscador amplía el alcance y recupera el curso sin perder la consulta', async ({ page, login }) => {
+  await login('docente');
+  await goTo(page, 'Buscador global');
+  const curso = page.getByLabel('Curso', { exact: true });
+  await curso.selectOption('2b');
+  await page.getByLabel('Buscar material').fill('fracciones');
+  await page.getByRole('button', { name: 'Buscar en todo el banco' }).click();
+  await expect(page.getByLabel('Buscar material')).toHaveValue('fracciones');
+  await expect(page.getByRole('row').filter({ hasText: 'Guía de fracciones' })).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a los filtros anteriores' }).click();
+  await expect(curso).toHaveValue('2b');
 });

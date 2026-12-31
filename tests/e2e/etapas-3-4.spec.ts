@@ -1,6 +1,6 @@
 /** Etapas 3 y 4 del plan de mejoras: trámites, salidas, talleres, familias, panel y apoyos. Datos 100 % ficticios. */
 import type { Page } from '@playwright/test';
-import { expect, goTo, test } from './fixtures';
+import { abrirPestana, expect, goTo, test } from './fixtures';
 
 const HOY = '2027-05-04'; // martes
 const foto = async (page: Page, nombre: string) => {
@@ -50,7 +50,7 @@ test.describe('etapas 3 y 4', () => {
     // El docente lo ve en la ficha, sin el texto de la restricción ni como anotación.
     await login('docente');
     await page.goto('/#/estudiantes/stu_2');
-    await page.getByRole('tab', { name: 'Retiros y certificados' }).click();
+    await abrirPestana(page, 'Retiros y certificados');
     await expect(page.getByText('Hay una restricción de retiro.')).toBeVisible();
     await expect(page.getByText('Solo con llamada previa')).toHaveCount(0);
     await expect(page.getByText(/con Tía Ficticia\. Control médico/)).toBeVisible();
@@ -180,7 +180,7 @@ test.describe('etapas 3 y 4', () => {
 
     await login('utp');
     await page.goto('/#/estudiantes/stu_1');
-    await page.getByRole('tab', { name: 'Ficha', exact: true }).click();
+    await abrirPestana(page, 'Ficha');
     await page.getByRole('button', { name: 'Registrar', exact: true }).click();
     await d.getByLabel(/Nombre con que se le llama/).fill('Anita');
     await d.getByRole('button', { name: 'Guardar' }).click();
@@ -191,7 +191,7 @@ test.describe('etapas 3 y 4', () => {
   test('plano de sala: ubicar a todos y registrar desde un puesto', async ({ page, login, backend }) => {
     await login('docente');
     await page.goto('/#/cursos/crs_1a');
-    await page.getByRole('tab', { name: 'Plano de sala' }).click();
+    await abrirPestana(page, 'Plano de sala');
     await page.getByRole('button', { name: 'Editar plano' }).click();
     await page.getByRole('button', { name: 'Ubicar a todos por lista' }).click();
     await page.getByRole('button', { name: /Uno.*fila 1, columna 1/ }).click();

@@ -40,7 +40,7 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(card).toContainText('Sin reemplazo registrado');
     await expect(page.getByRole('button', { name: 'Ausencia', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Actividad', exact: true })).toHaveCount(0);
-    await expect(card.getByRole('button', { name: '+ Nota' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Agregar nota' })).toHaveCount(0);
   });
 
   test('la licencia de 2026 sigue el lunes 4 de enero: se cubre con el horario 2027 y se guarda en 2027', async ({ page, login, backend }) => {
@@ -52,12 +52,14 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
     await expect(card).toContainText('Lenguaje');
     await expect(card).not.toContainText('Historia');
-    await card.locator('.chips .chip').first().click();
+    await card.getByLabel(/^Reemplazo para/).first().selectOption('@inspectoria');
+    await card.getByRole('button', { name: 'Asignar' }).first().click();
     await expect(page.getByText('Reemplazo asignado.')).toBeVisible();
     expect(abs(backend, 2027)).toMatchObject([{ id: 'abs_lic', libro_origen: 2026, date_to: '2027-01-08' }]);
     expect(abs(backend, 2027)[0]!.block_coverages).not.toEqual([]);
     expect(abs(backend, 2026)).toEqual(before);
     // Un segundo cambio ya va sobre la copia y no la duplica.
+    await page.locator('.cubiertos summary').click();
     await card.getByRole('button', { name: 'Quitar reemplazo' }).first().click();
     await expect(page.getByText('Reemplazo quitado.')).toBeVisible();
     expect(abs(backend, 2027)).toHaveLength(1);
@@ -166,7 +168,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(page.getByText('Lenguaje')).toHaveCount(0);
     await goTo(page, 'Mi semana');
     await expect(page.locator('.hg')).toContainText('Historia');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mi semana');
+    await expect(page.locator('.hg')).toContainText('28 Dic');
     await page.getByRole('button', { name: 'Semana siguiente' }).click();
+    await expect(page.locator('.hg')).toContainText('4 Ene');
     await expect(page.locator('.hg')).toContainText('Lenguaje');
     await expect(page.locator('.hg')).not.toContainText('Historia');
   });

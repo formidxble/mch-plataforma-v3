@@ -83,6 +83,7 @@ test.describe('planificar con los OA del catálogo, el historial y el DIA', () =
     await login('docente');
     await page.goto('#/cobertura');
     await page.getByLabel('Mayor brecha primero').check();
+    await page.getByRole('button', { name: /^1° Básico · Matemática · Unidad 1 ·/ }).click();
     await page.getByRole('button', { name: 'Planificar 1° Básico · Matemática Unidad 1' }).click();
     await expect(page.getByLabel('Título de la unidad')).toHaveValue('Matemática · Unidad 1');
     await expect(page.getByLabel('Curso', { exact: true })).toHaveValue('1b');

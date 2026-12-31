@@ -72,6 +72,10 @@ export function ReubicarModal({ material: m, data, onClose }: { material: Rec; d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ciclo, curso, asig, unidadOk, oas, unitOas, index, labels]);
   const names = { curso: labels.curso, asig: labels.asig, unidad: data.unitName };
+  const previos = placeOf(m).oas ?? [];
+  const perdidos = previos.filter((id) => !target.oas?.includes(id));
+  const nuevos = target.oas?.filter((id) => !previos.includes(id)) ?? [];
+  const codigos = (ids: string[]) => ids.map((id) => index?.oa.get(id)?.codigo ?? id).join(', ');
   const same = action === 'reubicar' && samePlace(placeOf(m), target);
 
   const changeCiclo = (c: string) => {
@@ -216,6 +220,12 @@ export function ReubicarModal({ material: m, data, onClose }: { material: Rec; d
                 </div>
               </div>
             ) : null}
+            <div className="mt-destino" aria-live="polite">
+              <span>Destino propuesto · </span><strong>{placeText(target, names)}</strong>
+              {perdidos.length ? <p>Se quitarán {codigos(perdidos)}</p> : null}
+              {nuevos.length ? <p>Se agregarán {codigos(nuevos)}</p> : null}
+              {!nuevos.length && !perdidos.length ? <p>Los objetivos se mantienen.</p> : null}
+            </div>
             {same ? (
               <div className="mt-warnbox">
                 <AlertTriangle size={14} aria-hidden="true" /> El material ya está en esa ubicación. Elija otro destino o cambie sus OA.

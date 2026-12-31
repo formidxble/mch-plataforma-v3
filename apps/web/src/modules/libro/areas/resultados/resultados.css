@@ -16,7 +16,7 @@
   font-size: 12.5px;
 }
 .res-kpis span {
-  color: #475569;
+  color: var(--muted);
 }
 .res-kpis strong {
   font-size: 24px;
@@ -130,7 +130,7 @@ td.res-no {
 }
 .res-apoyo li > small,
 .res-obj li small {
-  color: #475569;
+  color: var(--muted);
   font-size: 12.5px;
 }
 .res-obj li {
@@ -357,7 +357,7 @@ a.lib-btn {
     text-align: center;
   }
   .res-print .ambito th {
-    background: #eef2f7;
+    background: var(--soft);
   }
   .res-print tr {
     break-inside: avoid;
@@ -374,4 +374,13 @@ a.lib-btn {
   .res-curso .res-scroll {
     overflow: visible;
   }
+}
+
+.res-editor tr.revisar > td:first-child {
+  box-shadow: inset 3px 0 0 var(--navy);
+}
+.res-dif {
+  display: block;
+  margin-top: 3px;
+  color: #713f12;
 }

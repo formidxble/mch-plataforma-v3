@@ -1,6 +1,6 @@
 /** Área «Entrevistas» del Libro: agenda, registro, firmadas, profesores jefes, metas, acuerdos, correos y reservadas. */
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
-import { expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test, todayParts } from './fixtures';
 import type { Backend } from './backend';
 
 const mas = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -149,7 +149,7 @@ test('registro, metas y profesores jefes: suma plataforma y papel cargado desde 
   await expect(page.getByText('Metas guardadas.')).toBeVisible();
   expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ id: 'lcf_metas_entrevistas', personas: { usr_docente: { por_estudiante: 1, alcance: 'jefatura' } } });
 
-  await page.getByRole('tab', { name: 'Registro' }).click();
+  await page.goto('/#/libro/entrevistas/registro');
   await page.getByLabel('Periodo').selectOption('s1');
   await expect(page.getByRole('row', { name: /Daniela Prueba.*50 %.*1 de 2/ })).toBeVisible();
   await page.getByLabel('Perfil').selectOption('convivencia');
@@ -195,6 +195,7 @@ test('aviso al entrar y acuerdos: no reaparece al cerrarlo; plazo, historial y c
   const vencidos = page.getByRole('region', { name: 'Vencidos' });
   await expect(vencidos).toContainText('Leer quince minutos diarios');
   await expect(page.getByText('De otra persona')).toHaveCount(0);
+  await vencidos.getByText('Cambiar', { exact: true }).first().click();
   await vencidos.getByRole('button', { name: 'Cambiar plazo' }).click();
   await vencidos.getByLabel('Nuevo plazo').fill(mas(HOY, 20));
   await vencidos.getByLabel('Motivo (opcional)').fill('Falta el informe');
@@ -211,7 +212,7 @@ test('entrevista reservada: se pide acceso y quien la registró lo concede', asy
   backend.seed('DB_LIBRO', 'student_events', [entrevista('sev_r', { confidentiality: 'restricted', summary: 'Relato privado de la familia' })]);
   await login('utp');
   await page.goto('/#/estudiantes/stu_1');
-  await page.getByRole('tab', { name: 'Entrevistas' }).click();
+  await abrirPestana(page, 'Entrevistas');
   await expect(page.getByText('Entrevista reservada')).toBeVisible();
   await expect(page.getByText('Relato privado')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pedir acceso' }).click();

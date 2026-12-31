@@ -322,23 +322,27 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
       curso: prev.curso || (matchedCourse ? str(matchedCourse.name) : str(found.curso_label)),
     }));
   };
+  const [excepciones, setExcepciones] = useState<Record<string, string>>({});
+  const cantidad = (m: Rec) => excepciones[m.id]?.trim() || f.copias;
   const bank = fromBank && chosen.length > 0;
   const errors = validateRequest(bank ? { ...f, recurso: 'banco', enlace: '' } : f);
+  const invalida = (m: Rec) => validateRequest({ ...f, recurso: 'banco', enlace: '', copias: cantidad(m) }).copias;
   const err = (k: string) => (tried ? errors[k] : undefined);
   const base = { curso: f.curso.trim(), copias: Number(f.copias), needed_by: f.needed_by, paginas: f.paginas.trim(), caras: f.caras, color: f.color, terminacion: f.terminacion, observaciones: f.observaciones.trim() };
-  const draft = (m?: Rec) => ({ ...base, recurso: m ? displayName(m) : f.recurso.trim(), enlace: m ? (driveLinks(m)?.open ?? '') : f.enlace.trim() });
+  const draft = (m?: Rec) => ({ ...base, copias: m ? Number(cantidad(m)) : base.copias, recurso: m ? displayName(m) : f.recurso.trim(), enlace: m ? (driveLinks(m)?.open ?? '') : f.enlace.trim() });
   const asRec = (d: Record<string, unknown>): Rec => ({ id: '', rev: 0, ...d });
   const text = () => (bank ? chosen.map((m) => requestText(asRec(draft(m)))).join('\n\n') : requestText(asRec(draft())));
 
   const save = async () => {
     setTried(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length || (bank && chosen.some(invalida))) return;
     const ops = bank
       ? chosen.map((m) => ({ table: 'copy_requests', op: 'upsert' as const, id: newId('cpy_'), expectedRev: 0, data: { ...draft(m), material_id: m.id, status: 'pendiente' } }))
       : [{ table: 'copy_requests', op: 'upsert' as const, id: rec?.id ?? newId('cpy_'), expectedRev: rec?.rev ?? 0, data: { ...(rec ?? {}), ...draft(), ...(planMatId ? { material_id: planMatId } : {}), status: 'pendiente' } }];
     const ok = await run(() => sync.mutate(ops), rec ? 'Solicitud actualizada.' : ops.length > 1 ? `${ops.length} solicitudes enviadas.` : 'Solicitud enviada.');
     if (ok) {
       setTried(false);
+      setExcepciones({});
       setFromBank(false);
       setPlanMatId('');
       setF({ ...initial(), recurso: '', enlace: '', copias: '', observaciones: '', paginas: '' });
@@ -352,7 +356,7 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
   };
   const mail = () => {
     setTried(true);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length || (bank && chosen.some(invalida))) return;
     const subject = `Solicitud de fotocopiado${f.curso ? ` · ${f.curso}` : ''}`;
     window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text())}`;
   };
@@ -365,11 +369,20 @@ function CopyForm({ rec, preselected, materials, courses, onDone }: { rec: Rec |
           <span className="mt-flabel">Material del banco ({chosen.length})</span>
           <ul>
             {chosen.map((m) => (
-              <li key={m.id}>{displayName(m)}</li>
+              <li key={m.id}>
+                {displayName(m)}
+                {chosen.length > 1 ? (
+                  <label> Copias
+                    <input type="number" min={1} max={2000} aria-label={`Copias de ${displayName(m)}`} placeholder={f.copias || 'General'} value={excepciones[m.id] ?? ''} onChange={(e) => setExcepciones({ ...excepciones, [m.id]: e.target.value })} />
+                    {tried && invalida(m) ? <span className="mt-ferr">{invalida(m)}</span> : null}
+                  </label>
+                ) : null}
+              </li>
             ))}
           </ul>
+          {chosen.length > 1 && !chosen.some(invalida) ? <p role="status">{chosen.length} archivos · {chosen.reduce((total, m) => total + Number(cantidad(m)), 0)} ejemplares</p> : null}
           <span className="mt-muted small">
-            {chosen.length > 1 ? 'Se enviará una solicitud por cada material, con la misma configuración. ' : ''}
+            {chosen.length > 1 ? 'Se enviará una solicitud por archivo. Deje la cantidad individual vacía para usar la general. ' : ''}
             <button className="mt-link" onClick={() => setFromBank(false)}>
               Usar otro archivo
             </button>

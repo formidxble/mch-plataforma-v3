@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { anonymize, studentNameParts } from '../../lib/anonymize';
+import { displayName } from '../../lib/session';
 import { todayIso } from '../../lib/dates';
 import { areaLabel, areasFor, buildEventData, formSpec, kindsFor, validAgreements, validateForm, type AgreementDraft, type Scope } from '../../lib/eventForm';
 import { newId, type MutateOp, type Rec } from '../../lib/sync';
@@ -28,6 +29,7 @@ export function EventForm({ scope, courseId, studentId, students, staff, onSaved
   const [values, setValues] = useState<Record<string, string>>({});
   const [conf, setConf] = useState('');
   const [sharedWith, setSharedWith] = useState<string[]>([]);
+  const internos = staff.filter((u) => u.status !== 'inactive');
   const [agreements, setAgreements] = useState<AgreementDraft[]>([{ text: '', due_date: '', responsible_name: '' }]);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -53,6 +55,13 @@ export function EventForm({ scope, courseId, studentId, students, staff, onSaved
   const save = async () => {
     const errs = validateForm(spec, values);
     if (file && file.size > MAX_UPLOAD_BYTES) errs.file = 'Máximo 10 MB';
+    if (spec.createsAgreements) agreements.forEach((a, i) => {
+      if (!a.text.trim() && !a.due_date && !a.responsible_id && !a.external) return;
+      if (!a.text.trim()) errs['texto' + i] = 'Escribe el acuerdo';
+      if (!a.due_date) errs['fecha' + i] = 'Indica la fecha de cumplimiento';
+      if (a.external && !a.responsible_name.trim()) errs['persona' + i] = 'Escribe quién se compromete';
+      if (a.responsible_id && !internos.some((u) => u.id === a.responsible_id)) errs['persona' + i] = 'Elige una cuenta activa';
+    });
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true);
@@ -69,7 +78,7 @@ export function EventForm({ scope, courseId, studentId, students, staff, onSaved
             op: 'upsert',
             id: newId('agr_'),
             expectedRev: 0,
-            data: { scope_type: scope, scope_id: scope === 'student' ? studentId : courseId, course_id: courseId, event_id: id, text: a.text.trim(), due_date: a.due_date, responsible_name: a.responsible_name.trim(), responsible_id: user.id, status: 'pendiente', history: [] },
+            data: { scope_type: scope, scope_id: scope === 'student' ? studentId : courseId, course_id: courseId, event_id: id, text: a.text.trim(), due_date: a.due_date, ...(a.external ? { responsible_id: '', responsible_name: a.responsible_name.trim(), external_party: 'externo' } : { responsible_id: a.responsible_id || user.id, responsible_name: personName(internos.find((u) => u.id === (a.responsible_id || user.id))) || displayName(user) }), status: 'pendiente', history: [] },
           });
         }
       }
@@ -149,9 +158,11 @@ export function EventForm({ scope, courseId, studentId, students, staff, onSaved
           <legend>Acuerdos con fecha</legend>
           {agreements.map((a, i) => (
             <div key={i} className="row wrap">
-              <TextInput label="Acuerdo" value={a.text} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, text: v } : x)))} />
-              <TextInput label="Fecha" type="date" value={a.due_date} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, due_date: v } : x)))} />
-              <TextInput label="Responsable" value={a.responsible_name} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, responsible_name: v } : x)))} />
+              <TextInput label="Acuerdo" error={errors['texto' + i]} value={a.text} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, text: v } : x)))} />
+              <TextInput label="Fecha" error={errors['fecha' + i]} type="date" value={a.due_date} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, due_date: v } : x)))} />
+              <Select label="Responsable" value={a.external ? 'externo' : (a.responsible_id ?? '')} placeholder="Yo" options={[...internos.filter((u) => u.id !== user.id).map((u) => ({ value: u.id, label: personName(u) })), { value: 'externo', label: 'Participante externo' }]} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, external: v === 'externo', responsible_id: v === 'externo' ? '' : v } : x)))} />
+              {a.external ? <TextInput label="Nombre o institución" hint="No tiene cuenta: el acuerdo queda en el seguimiento de quien lo registra." value={a.responsible_name} onChange={(v) => setAgreements((l) => l.map((x, j) => (j === i ? { ...x, responsible_name: v } : x)))} /> : null}
+              {errors['persona' + i] ? <span role="alert">{errors['persona' + i]}</span> : null}
             </div>
           ))}
           <button className="ghost" onClick={() => setAgreements((l) => [...l, { text: '', due_date: '', responsible_name: '' }])}>

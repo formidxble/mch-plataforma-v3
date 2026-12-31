@@ -33,7 +33,15 @@ export function MTabs({ tabs, value, onChange, label }: { tabs: { id: string; la
   );
 }
 
-export function Stat({ value, label }: { value: ReactNode; label: ReactNode }) {
+/** Indicador; con `onClick` abre los casos que cuenta. */
+export function Stat({ value, label, onClick, activo, alerta }: { value: ReactNode; label: ReactNode; onClick?: () => void; activo?: boolean; alerta?: boolean }) {
+  if (onClick)
+    return (
+      <button type="button" className={`m-stat m-stat--btn ${alerta ? 'is-alerta' : ''}`} {...(activo === undefined ? {} : { 'aria-pressed': activo })} onClick={onClick}>
+        <span className="m-stat__num">{value}</span>
+        <span className="m-stat__label">{label}</span>
+      </button>
+    );
   return (
     <div className="m-stat">
       <span className="m-stat__num">{value}</span>

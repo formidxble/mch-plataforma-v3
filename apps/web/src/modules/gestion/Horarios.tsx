@@ -124,13 +124,16 @@ export function Horarios() {
       void queue(ops, { okText: plan.swapped ? 'Bloques intercambiados.' : 'Bloque movido.' });
     },
   };
+  /** Entre qué bloques se intercambia: los de la persona en su vista; los del curso en las demás. */
+  const baseDe = (b: Rec) =>
+    tab === 'docente' || !str(b.course_id) ? data.blocks.filter((x) => str(x.user_id) === str(b.user_id)) : data.blocks.filter((x) => x.course_id === b.course_id && (x.type === 'clase' || x.type === 'codocencia'));
   const sub = [weekLabel(g.data.school_weeks ?? [], days[0]!), weekRange(days)].filter(Boolean).join(' · ');
 
   return (
     <section className="page org">
       <PHead
         title="Horarios"
-        sub={sub}
+        sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub} · Para una excepción puntual usa «Sin clases»`}
         actions={
           <>
             {canEdit && !isClosedDate(days[4]!, g.active) ? (
@@ -190,6 +193,9 @@ export function Horarios() {
           matrix={data.matrix}
           absences={data.absences}
           days={days}
+          year={g.active}
+          moveBase={editor.record ? baseDe(editor.record) : undefined}
+          onMove={editing.move}
           onClose={() => setEditor(null)}
         />
       ) : null}
@@ -422,7 +428,7 @@ function PorCurso({ data, days, absent, nameOf, spaces, events, editing, courseI
           }}
         />
       </div>
-      {editing.editable ? <p className="muted sm">Arrastra una asignatura sobre otra para intercambiar los bloques. Toca un bloque para editarlo.</p> : null}
+      {editing.editable ? <p className="muted sm">Arrastra una asignatura sobre otra para intercambiar los bloques, o tócala y usa «Mover a».</p> : null}
     </>
   );
 }

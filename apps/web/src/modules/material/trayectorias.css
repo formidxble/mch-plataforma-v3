@@ -65,7 +65,7 @@ button.tray-std.on {
 .tray-title {
   font-size: 1.05rem;
   margin: 0;
-  color: var(--navy);
+  color: var(--ink);
 }
 .tray-sub {
   font-size: 0.9rem;
@@ -241,4 +241,3 @@ button.chip.tray-chip.gap {
     grid-template-columns: 1fr;
   }
 }
-

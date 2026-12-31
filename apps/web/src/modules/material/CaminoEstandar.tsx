@@ -36,6 +36,7 @@ import { descriptor, subjectShortName, type Prueba } from '../../lib/trayectoria
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { PrintDoc } from '../../ui/PrintDoc';
+import { useRecordado } from '../../ui/recordar';
 import { openBancoWith } from './BancoCiclo';
 import './caminoEstandar.css';
 import { openPlanificadorWith } from './planTarget';
@@ -62,9 +63,9 @@ export function CaminoEstandar({ index, all, perOa, subject, setSubject, subject
   const { user } = useApp();
   const canPlanEdit = can(user, 'material.plan_edit');
   const reports = useTables(['material_reports']);
-  const [pruebaId, setPruebaId] = useState('');
-  const [skillId, setSkillId] = useState('');
-  const [stdCode, setStdCode] = useState('');
+  const [pruebaId, setPruebaId] = useRecordado('material/CaminoEstandar.pruebaId', '');
+  const [skillId, setSkillId] = useRecordado('material/CaminoEstandar.skillId', '');
+  const [stdCode, setStdCode] = useRecordado('material/CaminoEstandar.stdCode', '');
   const [paper, setPaper] = useState<PaperScope | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 

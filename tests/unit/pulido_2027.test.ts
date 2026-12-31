@@ -181,6 +181,7 @@ describe('adjuntos de permisos docentes (leave.uploadAttachment / leave.getAttac
     expect((post('leave.getAttachment', { fileId: meta.fileId }, covTok) as ApiFailure).error.code).toBe('FORBIDDEN');
     expect((post('leave.getAttachment', { fileId: meta.fileId }, otherTok) as ApiFailure).error.code).toBe('FORBIDDEN');
 
+    expect(post('mutate', { ops: [bloque()] }, utpTok).ok).toBe(true);
     // UTP aprueba y asigna a usr_cov para cubrir blk_1 → se propagan attachments y usr_cov ahora sí descarga.
     const resolved = post(
       'leave.resolve',
@@ -345,6 +346,11 @@ describe('reservas: comprobación dentro del bloqueo', () => {
   });
 });
 
+/** Bloque del horario (lunes) que se cubre en las pruebas de permisos. */
+function bloque() {
+  return { table: 'schedule_blocks', op: 'upsert', id: 'blk_1', expectedRev: 0, data: { user_id: 'usr_doc', type: 'clase', day: 1, start: '08:00', end: '09:30', course_id: 'crs_1a' } };
+}
+
 describe('material de permisos por fecha y bloque', () => {
   const mat = (date: string, instructions: string, fileId = '') => ({ block_id: 'blk_1', date, instructions, ...(fileId ? { attachments: [{ fileId, name: 'x.pdf', mimeType: 'application/pdf', size: 1 }] } : {}) });
   const lunes = ['2027-05-03', '2027-05-10'];
@@ -354,6 +360,7 @@ describe('material de permisos por fecha y bloque', () => {
     const doc = tokenFor('usr_doc', 'docente', []);
     const up = lunes.map((_, i) => (post('leave.uploadAttachment', { name: `g${i}.pdf`, mimeType: 'application/pdf', dataBase64: PDF_B64 }, doc) as ApiSuccess).data as { fileId: string });
     const req = post('mutate', { ops: [{ table: 'leave_requests', op: 'upsert', id: 'req_s', expectedRev: 0, data: { user_id: 'usr_doc', kind: 'permiso', date_from: lunes[0], date_to: lunes[1], status: 'pendiente', block_materials: lunes.map((d, i) => mat(d, `semana ${i + 1}`, up[i]!.fileId)) } }] }, doc) as ApiSuccess;
+    expect(post('mutate', { ops: [bloque()] }, utp).ok).toBe(true);
     const cov = (date: string, user_id: string) => ({ date, block_id: 'blk_1', start: '08:00', end: '09:30', user_id });
     const res = post('leave.resolve', { id: 'req_s', expectedRev: req.rev, decision: 'aprobada', replacementMode: 'blocks', blockCoverages: [cov(lunes[0]!, 'usr_cov'), cov(lunes[1]!, 'usr_other')] }, utp) as ApiSuccess;
     const abs = (res.data as { results: { table: string; record: { block_coverages: { material: { instructions: string } }[] } }[] }).results.find((r) => r.table === 'absences')!.record;

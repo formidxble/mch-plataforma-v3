@@ -4,7 +4,7 @@
   --o-blue: #2f62c4;
   --o-pink: #e11d48;
   --o-green: #15803d;
-  --o-mut: #64748b;
+  --o-mut: var(--muted);
 }
 
 /* ---------- encabezado ---------- */
@@ -23,7 +23,7 @@
   font-size: 24px;
   font-weight: 650;
   line-height: 1.15;
-  color: var(--navy);
+  color: var(--ink);
   letter-spacing: -0.025em;
 }
 .org .phead .sub {
@@ -116,9 +116,9 @@
 }
 .org .pill.on,
 .org .pill.on:hover:not(:disabled) {
-  background: var(--navy);
+  background: var(--sel);
   border-color: var(--navy);
-  color: #fff;
+  color: var(--navy);
 }
 .org .pill i {
   font-style: normal;
@@ -130,7 +130,7 @@
   text-align: center;
 }
 .org .pill.on i {
-  background: rgba(255, 255, 255, 0.22);
+  background: none;
 }
 .org .pill .dot {
   width: 8px;

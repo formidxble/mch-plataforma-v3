@@ -69,6 +69,9 @@ test('Mis acciones: lo que falta, lo registrado, y abrir, editar e imprimir', as
   await page.goto('/#/libro/mis-acciones');
   await expect(page.getByRole('region', { name: 'Acuerdos a mi cargo' })).toContainText('Enviar guía de lectura');
   await expect(page.getByRole('region', { name: 'Firmas' })).toContainText('Compromiso de prueba: por firmar');
+  await expect(page.getByText('Participa con entusiasmo')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Registré/ }).click();
+  await expect(page.getByRole('region', { name: 'Acuerdos a mi cargo' })).toHaveCount(0);
   const item = page.getByRole('listitem').filter({ hasText: 'Participa con entusiasmo' }).first();
   await expect(item).toContainText('Ficticia Uno Ana');
   await expect(page.getByText('Texto sensible de prueba')).toHaveCount(0);
@@ -94,6 +97,8 @@ test('Sin permiso de informes, la pantalla lo dice y ofrece Mis acciones; enferm
   sembrar(backend);
   await login('enf');
   await page.goto('/#/libro/mis-acciones');
+  await expect(page.getByText('No tiene nada pendiente en el Libro.')).toBeVisible();
+  await page.getByRole('button', { name: /^Registré/ }).click();
   await expect(page.getByText('Aún no ha registrado nada en este año.')).toBeVisible();
   await expect(page.locator('.print-doc, [role=alert]')).toHaveCount(0);
   await page.goto('/#/libro/informes');

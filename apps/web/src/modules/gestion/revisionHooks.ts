@@ -18,7 +18,7 @@ export function useFindings(enabled = true): {
   loading: boolean;
   error: string | null;
   refresh: () => void;
-  data: { absences: Rec[]; users: Rec[] };
+  data: Record<'absences' | 'users' | 'courses' | 'spaces' | 'schedule_blocks' | 'weekly_matrix' | 'calendar_events' | 'school_weeks', Rec[]>;
 } {
   const core = useTables(['users', 'courses', 'spaces'], { enabled });
   const g = useTables(['schedule_blocks', 'weekly_matrix', 'absences', 'calendar_events', 'school_weeks'], { enabled });
@@ -43,6 +43,15 @@ export function useFindings(enabled = true): {
     loading: core.loading || g.loading,
     error: core.error ?? g.error,
     refresh: () => void Promise.all([core.refresh(), g.refresh()]),
-    data: { absences: g.data.absences ?? [], users: core.data.users ?? [] },
+    data: {
+      absences: g.data.absences ?? [],
+      users: core.data.users ?? [],
+      courses: core.data.courses ?? [],
+      spaces: core.data.spaces ?? [],
+      schedule_blocks: g.data.schedule_blocks ?? [],
+      weekly_matrix: g.data.weekly_matrix ?? [],
+      calendar_events: g.data.calendar_events ?? [],
+      school_weeks: g.data.school_weeks ?? [],
+    },
   };
 }

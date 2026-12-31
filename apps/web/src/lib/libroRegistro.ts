@@ -320,8 +320,12 @@ export function faltantes(t: TipoDef, values: Record<string, string>): string[] 
   return out;
 }
 
+/** Quien responde por un acuerdo sin tener cuenta en la plataforma. */
+export const EXTERNOS: Record<string, string> = { apoderado: 'Apoderado(a)', estudiante: 'Estudiante' };
+
 export interface AcuerdoBorrador {
   texto: string;
+  /** Cuenta del funcionario, o `apoderado` / `estudiante` si responde alguien externo. */
   responsableId: string;
   plazo: string;
 }
@@ -389,7 +393,8 @@ function eventoData(tipo: TipoDef, values: Record<string, string>, base: Record<
 }
 
 function acuerdoOp(a: AcuerdoBorrador, ctx: { studentId: string; courseId: string; eventId: string; responsables: Map<string, string>; userId: string; userName: string }, makeId: (prefix: string) => string): MutateOp {
-  const responsible = a.responsableId || ctx.userId;
+  const externo = EXTERNOS[a.responsableId];
+  const responsible = externo ? '' : a.responsableId || ctx.userId;
   return {
     table: 'agreements',
     op: 'upsert',
@@ -403,7 +408,8 @@ function acuerdoOp(a: AcuerdoBorrador, ctx: { studentId: string; courseId: strin
       text: a.texto.trim(),
       due_date: /^\d{4}-\d{2}-\d{2}$/.test(a.plazo) ? a.plazo : '',
       responsible_id: responsible,
-      responsible_name: ctx.responsables.get(responsible) ?? (responsible === ctx.userId ? ctx.userName : ''),
+      responsible_name: externo ?? ctx.responsables.get(responsible) ?? (responsible === ctx.userId ? ctx.userName : ''),
+      ...(externo ? { external_party: a.responsableId } : {}),
       status: 'pendiente',
       history: [],
     },

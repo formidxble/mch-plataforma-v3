@@ -10,6 +10,7 @@ import { CATEGORY_LABEL, CATEGORY_SHORT, categoryLabel, counts, docsOf, EMPTY_RE
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { MtPills, useBanco, useCopy, type BancoData } from './bancoComun';
 import { VistaPrevia } from './VistaPrevia';
 import './revision.css';
@@ -34,16 +35,16 @@ export function RevisionDocente() {
   const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
   const nameOf = (id: string) => personName(users.get(id));
   const all = t.data.material_reviews ?? [];
-  const [f, setF] = useState<ReviewFilters>({ ...EMPTY_REVIEW_FILTERS, severidad: 'errores' });
+  const [f, setF] = useRecordado<ReviewFilters>('material/RevisionDocente.f', { ...EMPTY_REVIEW_FILTERS, severidad: 'errores' });
   const q = useDeferredValue(f.q);
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [cat, setCat] = useState('');
-  const [teacherQ, setTeacherQ] = useState('');
-  const [sort, setSort] = useState<TeacherSort>('criticos');
-  const [sel, setSel] = useState('');
-  const [allTeachers, setAllTeachers] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [ciclo, setCiclo] = useRecordado('material/RevisionDocente.ciclo', '');
+  const [curso, setCurso] = useRecordado('material/RevisionDocente.curso', '');
+  const [cat, setCat] = useRecordado('material/RevisionDocente.cat', '');
+  const [teacherQ, setTeacherQ] = useRecordado('material/RevisionDocente.teacherQ', '');
+  const [sort, setSort] = useRecordado<TeacherSort>('material/RevisionDocente.sort', 'criticos');
+  const [sel, setSel] = useRecordado('material/RevisionDocente.sel', '');
+  const [allTeachers, setAllTeachers] = useRecordado('material/RevisionDocente.allTeachers', false);
+  const [limit, setLimit] = useRecordado('material/RevisionDocente.limit', PAGE);
   const [preview, setPreview] = useState<Rec | null>(null);
 
   const inCiclo = useMemo(() => all.filter((r) => !ciclo || r.ciclo === ciclo), [all, ciclo]);
@@ -389,8 +390,21 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
   const fs = findingsOf(r);
   const open = driveLinks(r)?.open;
   const hl = highlightedFor(r, teacherKey);
-  const [note, setNote] = useState(str(r.follow_note));
-  const save = (follow_up: string, follow_note = note) => run(() => sync.mutate([{ table: 'material_reviews', op: 'upsert', id: r.id, expectedRev: r.rev, data: { ...r, follow_up, follow_note } }]), 'Seguimiento guardado.');
+  const [draft, setDraft] = useState<{ rev: number; follow_up: string; follow_note: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const original = { rev: r.rev, follow_up: str(r.follow_up) || 'pendiente', follow_note: str(r.follow_note) };
+  const fields = draft ?? original;
+  const changed = fields.follow_up !== original.follow_up || fields.follow_note !== original.follow_note;
+  const save = async () => {
+    if (!draft || !changed || saving) return;
+    setSaving(true);
+    try {
+      const ok = await run(() => sync.mutate([{ table: 'material_reviews', op: 'upsert', id: r.id, expectedRev: draft.rev, data: { ...r, follow_up: draft.follow_up, follow_note: draft.follow_note } }]), 'Seguimiento guardado.');
+      if (ok) setDraft(null);
+    } finally {
+      setSaving(false);
+    }
+  };
   const names = teacherKeys(r).map((k) => (k.startsWith('nombre:') ? k.slice(7) : nameOf(k) || k));
   const hlUrl = hl ? `https://drive.google.com/file/d/${hl}/view` : '';
   const mat = useMemo(
@@ -488,7 +502,7 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
         <footer className="mt-rev-follow no-print">
           <label className="small">
             Seguimiento{' '}
-            <select value={str(r.follow_up) || 'pendiente'} onChange={(e) => void save(e.target.value)} aria-label={`Seguimiento de ${str(r.name)}`}>
+            <select disabled={saving} value={fields.follow_up} onChange={(e) => setDraft({ ...fields, follow_up: e.target.value })} aria-label={`Seguimiento de ${str(r.name)}`}>
               {FOLLOW_UP.map((x) => (
                 <option key={x.value} value={x.value}>
                   {x.label}
@@ -496,7 +510,11 @@ function ReviewCard({ r, teacherKey, nameOf, banco, onPreview }: { r: Rec; teach
               ))}
             </select>
           </label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== str(r.follow_note) && void save(str(r.follow_up) || 'pendiente', note)} placeholder="Nota (sin datos de estudiantes)" aria-label={`Nota de seguimiento de ${str(r.name)}`} />
+          <input disabled={saving} value={fields.follow_note} onChange={(e) => setDraft({ ...fields, follow_note: e.target.value })} placeholder="Nota (sin datos de estudiantes)" aria-label={`Nota de seguimiento de ${str(r.name)}`} />
+          {changed ? <>
+            <button className="mt-btn sm primary" disabled={saving} onClick={() => void save()}>{saving ? 'Guardando…' : 'Guardar seguimiento'}</button>
+            <button className="mt-btn sm" disabled={saving} onClick={() => setDraft(null)}>Descartar cambios</button>
+          </> : null}
         </footer>
       ) : null}
     </article>

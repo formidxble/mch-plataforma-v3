@@ -98,6 +98,31 @@ export function coreAdminActions(deps: { drive: () => DriveApi; mail: () => Mail
         const cols = ctx.schema.books.DB_AUDIT?.tables.audit_log?.columns ?? [];
         const grid = ctx.deps.sheets.getSheets(id).find((s) => s.title === 'audit_log');
         const total = Math.max(0, (grid?.rowCount ?? 1) - 1);
+        const service = String(ctx.payload.service ?? '').trim();
+        const action = String(ctx.payload.action ?? '').trim().toLowerCase();
+        const desde = Number(ctx.payload.from ?? 0);
+        const hasta = Number(ctx.payload.until ?? Number.MAX_SAFE_INTEGER);
+        if (!Number.isFinite(desde) || !Number.isFinite(hasta) || desde >= hasta) throw validation('Revise el período de búsqueda.');
+        if (total && (service || action || ctx.payload.from || ctx.payload.until)) {
+          // Se leen únicamente las tres columnas del filtro antes de pedir las filas de la página.
+          const prefix = quoteSheet('audit_log') + '!';
+          const ranges = ['timestamp', 'service', 'action'].map((key) => {
+            const col = columnLetter(cols.indexOf(key));
+            return `${prefix}${col}2:${col}${total + 1}`;
+          });
+          const [times, services, actions] = ctx.deps.sheets.batchGet(id, ranges);
+          let matches = 0;
+          const page: string[] = [];
+          for (let i = total - 1; i >= 0; i--) {
+            const at = Number(times?.values?.[i]?.[0]);
+            if (!Number.isFinite(at) || at < desde || at >= hasta) continue;
+            if (service && services?.values?.[i]?.[0] !== service) continue;
+            if (action && !String(actions?.values?.[i]?.[0] ?? '').toLowerCase().includes(action)) continue;
+            if (matches++ >= offset && page.length < limit) page.push(`${prefix}A${i + 2}:${columnLetter(cols.length - 1)}${i + 2}`);
+          }
+          const values = page.length ? ctx.deps.sheets.batchGet(id, page).flatMap((part) => part.values ?? []) : [];
+          return { ok: true, data: { year, total: matches, offset, rows: rowsToObjects(cols, values) } };
+        }
         const lastRow = total + 1 - offset;
         const firstRow = Math.max(2, lastRow - limit + 1);
         if (lastRow < 2) return { ok: true, data: { year, total, offset, rows: [] } };

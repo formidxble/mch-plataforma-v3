@@ -2,13 +2,14 @@
 import { FileSpreadsheet, Pencil, Printer, Table2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { contractByType, esAsistente, fmtN, type HourType } from '../../lib/dotacion';
-import { cursosProfesional, fmtHM, funcionEntrega, grupoEntrega, gruposEntrega, imprimible, jefaturasDe, lineasLectivas, planillaConsolidada, sinNombreTaller, textoEntrega } from '../../lib/horarioDocente';
+import { cursosProfesional, fmtHM, funcionEntrega, grupoEntrega, gruposEntrega, imprimible, jefaturasDe, lineasLectivas, planillaConsolidada, revisarEntrega, sinNombreTaller, textoEntrega } from '../../lib/horarioDocente';
 import { teacherCodes } from '../../lib/mantenimiento';
 import type { Rec } from '../../lib/sync';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { fileName, rememberTeacher, sortedTeachers, TeacherPicker, usePrintSheets, useSelectedTeacher } from './cargaParts';
 import { TeacherEditor } from './editors';
 import { MantPage, MTabs } from './parts';
@@ -27,10 +28,15 @@ export function Entrega() {
   const setGrupo = (v: string) => (sessionStorage.setItem(GROUP_KEY, v), setGrupoState(v));
   const grupos = useMemo(() => gruposEntrega(s.teachers, s.plan, s.assignments), [s.teachers, s.plan, s.assignments]);
   const grupo = [...grupos.ciclos, ...grupos.otros].find((g) => g.value === grupoSel);
-  const list = useMemo(() => sortedTeachers(s).filter((x) => !grupo || grupoEntrega(x, s.plan, s.assignments) === grupo.value), [s.teachers, s.plan, s.assignments, grupo?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const delGrupo = useMemo(() => sortedTeachers(s).filter((x) => !grupo || grupoEntrega(x, s.plan, s.assignments) === grupo.value), [s.teachers, s.plan, s.assignments, grupo?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Personas elegidas: valen para el documento, la planilla y los archivos; vacío = todo el grupo.
+  const [marcadas, setMarcadas] = useRecordado<string[]>('dotacion/Entrega.marcadas', []);
+  const elegidas = useMemo(() => delGrupo.filter((x) => marcadas.includes(x.id)), [delGrupo, marcadas]);
+  const list = elegidas.length ? elegidas : delGrupo;
   const imprimibles = useMemo(() => list.filter((x) => imprimible(x, s.plan, s.assignments)), [list, s.plan, s.assignments]);
   const activas = useMemo(() => list.filter((x) => x.vacante !== true), [list]);
-  const sufijo = grupo ? ` - ${grupo.label}` : '';
+  const sufijo = `${grupo ? ` - ${grupo.label}` : ''}${elegidas.length ? ` - ${elegidas.length} personas` : ''}`;
+  const revisar = useMemo(() => imprimibles.map((x) => ({ x, faltas: revisarEntrega(x, s.plan, s.assignments, s.tbl, emailOf(s, x)) })).filter((r) => r.faltas.length), [imprimibles, s.plan, s.assignments, s.tbl, s.usersById]); // eslint-disable-line react-hooks/exhaustive-deps
   const [t, choose, move] = useSelectedTeacher(list);
   const [tab, setTabState] = useState(() => sessionStorage.getItem(TAB_KEY) ?? 'doc');
   const setTab = (v: string) => (sessionStorage.setItem(TAB_KEY, v), setTabState(v));
@@ -47,7 +53,7 @@ export function Entrega() {
     const main: Cell[][] = [head, ...rows.map((r) => [str(r.teacher.nombre), codes.get(r.teacher.id) ?? '', r.jefatura.join(', '), r.contrato, r.max, r.aula, r.crono, r.dif, r.asignacion.join('\n'), r.otras])];
     const detalle: Cell[][] = [['Curso', 'Asignatura', 'Nombre', 'Docente', 'Código', 'Horas', 'Tipo', 'Franja', 'Sala']];
     const order = new Map(s.plan.cursos.map((c) => [c.id, c.orden]));
-    const ids = grupo ? new Set(list.map((x) => x.id)) : null;
+    const ids = grupo || elegidas.length ? new Set(list.map((x) => x.id)) : null;
     const sorted = s.assignments.filter((a) => Number(a.horas) > 0 && (!ids || ids.has(str(a.docente_id)))).sort((a, b) => (order.get(String((a.cursos as string[])?.[0])) ?? 999) - (order.get(String((b.cursos as string[])?.[0])) ?? 999));
     for (const a of sorted) {
       const doc = s.teacherById.get(str(a.docente_id));
@@ -84,7 +90,7 @@ export function Entrega() {
           <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} /> Ocultar nombres de talleres
         </label>
         <button className="m-btn" onClick={() => print(imprimibles)} disabled={!imprimibles.length}>
-          <Printer size={16} aria-hidden="true" /> {grupo ? 'Imprimir este grupo' : 'Imprimir todas'} ({imprimibles.length})
+          <Printer size={16} aria-hidden="true" /> {elegidas.length ? 'Imprimir elegidas' : grupo ? 'Imprimir este grupo' : 'Imprimir todas'} ({imprimibles.length})
         </button>
         <button className="m-btn" onClick={excelConsolidado} disabled={!list.length}>
           <Table2 size={16} aria-hidden="true" /> Excel consolidado
@@ -122,6 +128,50 @@ export function Entrega() {
           ))}
         </select>
       </label>
+      <details className="m-elegir">
+        <summary>
+          Personas: {elegidas.length ? `${elegidas.length} de ${delGrupo.length}` : `todas (${delGrupo.length})`}
+        </summary>
+        <div className="m-elegir__l">
+          {delGrupo.map((x) => (
+            <label key={x.id} className="m-check">
+              <input type="checkbox" checked={marcadas.includes(x.id)} onChange={(e) => setMarcadas((m) => (e.target.checked ? [...m, x.id] : m.filter((y) => y !== x.id)))} /> {str(x.nombre)}
+            </label>
+          ))}
+        </div>
+        {marcadas.length ? (
+          <button className="m-link" onClick={() => setMarcadas([])}>
+            Volver a todo el grupo
+          </button>
+        ) : null}
+      </details>
+      {imprimibles.length ? (
+        <div className="m-entrega-prev" role="status">
+          <strong>
+            {imprimibles.length} {imprimibles.length === 1 ? 'documento' : 'documentos'}
+          </strong>{' '}
+          · {activas.length} {activas.length === 1 ? 'hoja' : 'hojas'} en Excel
+          {revisar.length ? (
+            <details>
+              <summary>
+                Revisar {revisar.length} {revisar.length === 1 ? 'ficha' : 'fichas'} antes de imprimir
+              </summary>
+              <ul className="m-list">
+                {revisar.map(({ x, faltas }) => (
+                  <li key={x.id}>
+                    <button className="m-link" onClick={() => setEditTeacher(x)}>
+                      {str(x.nombre)}
+                    </button>{' '}
+                    <span className="small">{faltas.join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            ' · sin datos por revisar'
+          )}
+        </div>
+      ) : null}
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
       <section className="m-panel">
         {!t ? (

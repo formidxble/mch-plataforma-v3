@@ -1,5 +1,6 @@
-/** Barra del día (Hoy y Semana): «‹ Miércoles ›», la fecha con la semana de clases y la línea dorada. */
+/** Barra del día (Hoy y Semana): «‹ Miércoles ›», la fecha con la semana de clases y las acciones del día. */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { addDays, dayName, isoWeekday, todayIso } from '../../lib/dates';
 import { dayLine } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
@@ -16,7 +17,7 @@ export function nextWorkday(date: string = todayIso()): string {
   return isoWeekday(date) > 5 ? stepWorkday(date, 1) : date;
 }
 
-export function DayBar({ date, onChange, weeks }: { date: string; onChange: (d: string) => void; weeks: Rec[] }) {
+export function DayBar({ date, onChange, weeks, children }: { date: string; onChange: (d: string) => void; weeks: Rec[]; children?: ReactNode }) {
   const today = date === todayIso();
   const name = dayName(date);
   return (
@@ -35,6 +36,7 @@ export function DayBar({ date, onChange, weeks }: { date: string; onChange: (d: 
         </button>
       </div>
       <p className="daybar-line">{dayLine(weeks, date)}</p>
+      {children ? <div className="daybar-acts">{children}</div> : null}
     </div>
   );
 }

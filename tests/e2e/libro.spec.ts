@@ -5,9 +5,9 @@
 import { expect, goTo, test, todayParts } from './fixtures';
 
 test.describe('libro de clases', () => {
-  test('menú lateral con «Nuevo registro»; registro rápido desde Inicio y pendientes', async ({ page, login, backend, isMobile }) => {
+  test('menú lateral con «Nuevo registro»; registro rápido desde Seguimiento del Libro', async ({ page, login, backend, isMobile }) => {
     await login('utp');
-    await goTo(page, 'Inicio y pendientes');
+    await goTo(page, 'Seguimiento del Libro');
     await expect(page.getByRole('heading', { name: 'Hola, Ulises' })).toBeVisible();
     if (!isMobile) {
       const nav = page.getByRole('navigation', { name: 'Navegación principal' });
@@ -63,8 +63,8 @@ test.describe('libro de clases', () => {
       { id: 'agr_doc', scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', event_id: 'sev_doc', text: 'Leer quince minutos diarios', due_date: today, responsible_id: 'usr_docente', responsible_name: 'Daniela Prueba', status: 'pendiente', history: [] },
     ]);
     await login('docente');
-    await goTo(page, 'Inicio y pendientes');
-    const pendientes = page.locator('.lib-pend');
+    await goTo(page, 'Seguimiento del Libro');
+    const pendientes = page.locator('.lib-pend').first();
     await expect(pendientes).toContainText('Leer quince minutos diarios');
     await pendientes.getByRole('button', { name: 'Marcar como cumplido' }).click();
     await expect(page.getByText('Acuerdo cumplido.')).toBeVisible();
@@ -72,6 +72,7 @@ test.describe('libro de clases', () => {
 
     await page.goto('/#/estudiantes/stu_1');
     await page.getByRole('tab', { name: /Registros/ }).click();
+    await page.locator('.reg-linea > summary').first().click();
     await page.getByRole('button', { name: 'Anular' }).click();
     await page.getByLabel('Motivo de la anulación').fill('Registrado en el estudiante equivocado');
     await page.getByRole('button', { name: 'Anular', exact: true }).click();
@@ -99,12 +100,13 @@ test.describe('libro de clases', () => {
 
   test('«Nuevo registro» con archivo adjunto a Drive y marca de seguimiento', async ({ page, login, backend, isMobile }) => {
     await login('docente');
-    await goTo(page, 'Inicio y pendientes');
+    await goTo(page, 'Seguimiento del Libro');
     await page.getByRole('main').getByRole('button', { name: 'Observación' }).click();
     const dialog = page.getByRole('dialog', { name: 'Nuevo registro' });
     await dialog.getByLabel('Buscar estudiante').fill('ana');
     await dialog.getByRole('button', { name: /Ficticia Uno Ana/ }).click();
     await dialog.getByLabel('Observación', { exact: true }).fill('Trabaja concentrada en la guía.');
+    await dialog.getByText('Archivo, seguimiento y privacidad').click();
     await dialog.getByLabel('Adjuntar archivo').setInputFiles({ name: 'respaldo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
     await expect(dialog.getByText('respaldo.pdf')).toBeVisible();
     await dialog.getByLabel('Marcar para seguimiento').check();
@@ -120,6 +122,7 @@ test.describe('libro de clases', () => {
     expect(typeof evi!.drive_id).toBe('string');
     expect(JSON.stringify(evi)).not.toContain(Buffer.from('%PDF-1.4 prueba').toString('base64'));
 
+    await page.locator('.reg-linea > summary', { hasText: 'Trabaja concentrada en la guía.' }).click();
     const card = page.locator('.reg', { hasText: 'Trabaja concentrada en la guía.' });
     await expect(card.getByText('Seguimiento')).toBeVisible();
     await expect(card.getByRole('button', { name: 'respaldo.pdf' })).toBeVisible();

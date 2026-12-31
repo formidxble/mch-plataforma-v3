@@ -9,6 +9,8 @@ import { formatDateTime } from '../../lib/dates';
 import { newId, type Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Badge, Check, Modal, Page, Select, Status, Table, TextInput } from '../../ui/kit';
+import { enfocarCampo } from '../../ui/enfocarCampo';
+import { useParametro, useRecordado } from '../../ui/recordar';
 
 // Importar planillas y Año, respaldo y plataforma son pantallas de Mantenimiento (carga diferida para no arrastrar mantenimiento.css).
 const Importar = lazy(() => import('../dotacion/Importar').then((m) => ({ default: m.Importar })));
@@ -28,18 +30,33 @@ const ROLE_LABEL: Record<string, string> = { admin: 'Administración', directivo
 
 function Usuarios() {
   const t = useTables(['users', 'courses']);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useRecordado('admin/Admin.q', '');
+  const [limit, setLimit] = useRecordado('admin/Admin.limit', 40);
   const [editing, setEditing] = useState<Rec | 'new' | null>(null);
+  // Desde Revisión de datos se llega a una persona y un campo; al cerrar se vuelve al hallazgo.
+  const [pedido] = useParametro('usuario', '');
+  const [campo] = useParametro('campo', '');
+  const persona = pedido ? (t.data.users ?? []).find((u) => u.id === pedido) : undefined;
+  useEffect(() => {
+    if (!persona) return;
+    setEditing(persona);
+    const espera = setTimeout(() => enfocarCampo(campo), 60);
+    return () => clearTimeout(espera);
+  }, [persona?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cerrar = () => {
+    setEditing(null);
+    if (pedido) window.history.back();
+  };
   const courses = byId(t.data.courses ?? []);
   const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const list = (t.data.users ?? []).filter((u) => norm(`${personName(u)} ${str(u.email)} ${str(u.cargo)}`).includes(norm(q))).sort((a, b) => personName(a).localeCompare(personName(b)));
   return (
     <Page title="Usuarios y permisos" actions={<button onClick={() => setEditing('new')}>Nuevo usuario</button>}>
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
-      <input type="search" placeholder="Buscar por nombre, correo o cargo…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar usuario" />
+      <input type="search" placeholder="Buscar por nombre, correo o cargo…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} aria-label="Buscar usuario" />
       <Table
         head={['Nombre', 'Correo', 'Perfil', 'Cursos', 'Estado', '']}
-        rows={list.map((u) => [
+        rows={list.slice(0, limit).map((u) => [
           personName(u),
           str(u.email),
           ROLE_LABEL[str(u.role)] ?? str(u.role),
@@ -50,13 +67,15 @@ function Usuarios() {
           </button>,
         ])}
       />
-      {editing ? <UserEditor record={editing === 'new' ? null : editing} users={t.data.users ?? []} courses={t.data.courses ?? []} onClose={() => setEditing(null)} /> : null}
+      {list.length > limit ? <button className="ghost" onClick={() => setLimit((n) => n + 40)}>Mostrar más usuarios · {limit} de {list.length}</button> : null}
+      {editing ? <UserEditor record={editing === 'new' ? null : editing} users={t.data.users ?? []} courses={t.data.courses ?? []} onClose={cerrar} /> : null}
     </Page>
   );
 }
 
-function UserEditor({ record, users, courses, onClose }: { record: Rec | null; users: Rec[]; courses: Rec[]; onClose: () => void }) {
+function UserEditor({ record: original, users, courses, onClose }: { record: Rec | null; users: Rec[]; courses: Rec[]; onClose: () => void }) {
   const { sync, run } = useApp();
+  const [record, setRecord] = useState(original);
   const arr = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
   const [f, setF] = useState({
     email: str(record?.email),
@@ -81,9 +100,18 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
   const toggle = (k: 'assigned_courses' | 'perms' | 'revoked_perms', id: string, on: boolean) => set(k)(on ? [...f[k], id] : f[k].filter((x) => x !== id));
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim());
 
-  const save = async (bumpSession = false) => {
-    const data = { ...(record ?? {}), ...f, horas, cumpleanos: f.cumpleanos.trim(), email: f.email.trim().toLowerCase(), ...(bumpSession ? { session_ver: Number(record?.session_ver ?? 0) + 1 } : {}) };
-    const ok = await run(() => sync.mutate([{ table: 'users', op: 'upsert', id: record?.id ?? newId('usr_'), expectedRev: record?.rev ?? 0, data }]), bumpSession ? 'Sesiones revocadas.' : 'Usuario guardado.');
+  const revoke = async () => {
+    if (!record || !window.confirm('Se cerrarán todas las sesiones de esta persona. Los cambios del formulario seguirán sin guardar. ¿Continuar?')) return;
+    const data = { ...record, session_ver: Number(record.session_ver ?? 0) + 1 };
+    await run(async () => {
+      const [result] = await sync.mutate([{ table: 'users', op: 'upsert', id: record.id, expectedRev: record.rev, data }]);
+      if (result) setRecord({ ...data, ...result.record, rev: result.rev });
+    }, 'Sesiones revocadas.');
+  };
+
+  const save = async () => {
+    const data = { ...(record ?? {}), ...f, horas, cumpleanos: f.cumpleanos.trim(), email: f.email.trim().toLowerCase() };
+    const ok = await run(() => sync.mutate([{ table: 'users', op: 'upsert', id: record?.id ?? newId('usr_'), expectedRev: record?.rev ?? 0, data }]), 'Usuario guardado.');
     if (ok) onClose();
   };
 
@@ -137,7 +165,7 @@ function UserEditor({ record, users, courses, onClose }: { record: Rec | null; u
         </details>
         <div className="row end">
           {record ? (
-            <button className="ghost danger" onClick={() => window.confirm('Cerrará todas las sesiones abiertas de esta persona. ¿Continuar?') && void save(true)}>
+            <button className="ghost danger" onClick={() => void revoke()}>
               Revocar sesiones
             </button>
           ) : null}
@@ -155,16 +183,28 @@ function Bitacora() {
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
+  const [draft, setDraft] = useState({ service: '', action: '', from: '', until: '' });
+  const [filters, setFilters] = useState(draft);
+  const [year, setYear] = useState<number>();
   const [access, setAccess] = useState<Record<string, unknown>[] | null>(null);
   const [tab, setTab] = useState<'log' | 'access'>('log');
   useEffect(() => {
-    void run(() => call<{ rows: Record<string, unknown>[]; total: number }>('API_CORE', 'admin.audit', { offset, limit: 100 })).then((r) => {
-      if (r) {
+    let active = true;
+    const { service, action, from, until } = filters;
+    setRows([]);
+    void run(() => call<{ rows: Record<string, unknown>[]; total: number; year: number }>('API_CORE', 'admin.audit', {
+      offset, limit: 100, service, action,
+      ...(from ? { from: new Date(from + 'T00:00:00').getTime() } : {}),
+      ...(until ? { until: new Date(until + 'T23:59:59.999').getTime() + 1 } : {}),
+    })).then((r) => {
+      if (active && r) {
+        setYear(r.year);
         setRows(r.rows);
         setTotal(r.total);
       }
     });
-  }, [call, run, offset]);
+    return () => { active = false; };
+  }, [call, run, offset, filters]);
   useEffect(() => {
     if (tab === 'access' && access === null) void run(() => call<{ rows: Record<string, unknown>[] }>('API_CORE', 'admin.accessSummary')).then((r) => r && setAccess(r.rows));
   }, [tab, access, call, run]);
@@ -181,6 +221,14 @@ function Bitacora() {
       </div>
       {tab === 'log' ? (
         <>
+          <form className="row wrap" onSubmit={(e) => { e.preventDefault(); setOffset(0); setFilters({ ...draft }); }}>
+            <TextInput label="Desde" type="date" value={draft.from} onChange={(from) => setDraft({ ...draft, from })} />
+            <TextInput label="Hasta" type="date" value={draft.until} onChange={(until) => setDraft({ ...draft, until })} />
+            <Select label="Servicio" value={draft.service} placeholder="Todos" options={['API_CORE', 'API_LIBRO', 'API_MATERIAL'].map((value) => ({ value, label: value }))} onChange={(service) => setDraft({ ...draft, service })} />
+            <TextInput label="Acción" value={draft.action} onChange={(action) => setDraft({ ...draft, action })} />
+            <button type="submit">Aplicar filtros</button>
+          </form>
+          <p className="muted small" role="status">Bitácora {year} · {total} resultados en todo el período · Fechas en la zona horaria del navegador</p>
           <Table head={['Fecha', 'Servicio', 'Correo', 'Acción', 'Tabla', 'Registro', 'Detalle']} rows={rows.map((r) => [ts(r.timestamp), str(r.service), str(r.email), str(r.action), str(r.table), <code>{str(r.record_id)}</code>, str(r.summary)])} />
           <div className="row end">
             <button className="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>

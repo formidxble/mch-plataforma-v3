@@ -107,6 +107,9 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
   const set = (k: keyof typeof f) => (v: string) =>
     setF((x) => {
       const next = { ...x, [k]: v };
+      if (k === 'date_from' && v && x.date_from && x.date_to && x.date_to >= x.date_from) {
+        next.date_to = addDays(v, daysBetween(x.date_from, x.date_to) - 1);
+      }
       // El medio día administrativo es de mañana o de tarde.
       if (k === 'kind' && v === 'admin_medio' && x.tramo === 'completa') next.tramo = 'mañana';
       return next;
@@ -215,7 +218,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
               min={1}
               value={days}
               onChange={(e) => {
-                const n = Math.max(1, Math.min(400, Number(e.target.value) || 1));
+                const n = Math.max(1, Math.min(400, Math.floor(Number(e.target.value)) || 1));
                 setF((x) => ({ ...x, date_to: n > 1 && x.date_from ? addDays(x.date_from, n - 1) : '' }));
               }}
             />

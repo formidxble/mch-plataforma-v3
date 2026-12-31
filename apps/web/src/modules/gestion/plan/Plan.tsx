@@ -8,7 +8,7 @@ import { isClosedYear } from '../../../lib/anios';
 import { addDays, todayIso } from '../../../lib/dates';
 import { downloadBytes, XLSX_MIME } from '../../../lib/descarga';
 import { can } from '../../../lib/nav';
-import {
+import { entregasDe,
   blankTask,
   CHECKS,
   CODIGOS,
@@ -49,6 +49,7 @@ import { type MutateOp, newId } from '../../../lib/sync';
 import { buildXlsx } from '../../../lib/xlsx';
 import { useApp, useTables } from '../../../ui/context';
 import { Status } from '../../../ui/kit';
+import { useRecordado } from '../../../ui/recordar';
 import { Avance, Delegar, Dormir, EditarEquipo, Guia, Recordar, Tomar } from './Dialogos';
 import { Ficha } from './Ficha';
 import { GanttAnual } from './GanttAnual';
@@ -84,7 +85,7 @@ export function Plan() {
   const all = useMemo(() => (g.data.plan_tasks ?? []).map(toTask), [g.data.plan_tasks]);
 
   // Año: el que se elija; si no, el de hoy cuando tiene plan, o el último planificado.
-  const [elegido, setElegido] = useState<number | null>(null);
+  const [elegido, setElegido] = useRecordado<number | null>('gestion/plan/Plan.elegido', null);
   const conPlan = [...new Set(all.map((t) => t.anio))];
   const actual = Number(today.slice(0, 4));
   const year = elegido ?? (conPlan.includes(actual) ? actual : conPlan.length ? Math.max(...conPlan) : Number(addDays(today, 31).slice(0, 4)));
@@ -105,13 +106,13 @@ export function Plan() {
     }
   };
   const [verPapelera, setVerPapelera] = useState(false);
-  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
-  const [verFiltros, setVerFiltros] = useState(false);
-  const [orden, setOrden] = useState<Orden>('grupo');
-  const [contraidas, setContraidas] = useState<ReadonlySet<string>>(new Set());
+  const [filtros, setFiltros] = useRecordado<Filtros>('gestion/plan/Plan.filtros', SIN_FILTROS);
+  const [verFiltros, setVerFiltros] = useRecordado('gestion/plan/Plan.verFiltros', false);
+  const [orden, setOrden] = useRecordado<Orden>('gestion/plan/Plan.orden', 'grupo');
+  const [contraidas, setContraidas] = useRecordado<ReadonlySet<string>>('gestion/plan/Plan.contraidas', new Set());
   const weeks = useMemo(() => semanasDe(year), [year]);
   const semanaActual = semanaDe(weeks, today);
-  const [semana, setSemana] = useState('');
+  const [semana, setSemana] = useRecordado('gestion/plan/Plan.semana', '');
   const week = weeks.includes(semana) ? semana : semanaActual;
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; deshacer: (() => void) | null } | null>(null);
@@ -238,7 +239,7 @@ export function Plan() {
     downloadBytes(`Plan_de_trabajo_UTP_${year}.xlsx`, buildXlsx(hojasExcel(tasks, today)), XLSX_MIME);
   };
 
-  const personas = [...new Set([...roster(equipo), ...tasks.flatMap((t) => [t.owner, t.delegate_to])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+  const personas = [...new Set([...roster(equipo), ...tasks.flatMap((t) => [t.owner, ...entregasDe(t).map((x) => x.persona)])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   const cerrar = () => setDialogo(null);
   const campos: { k: Exclude<keyof Filtros, 'q'>; label: string; todos: string; options: { value: string; label: string }[] }[] = [
     { k: 'pme', label: 'Dimensión PME', todos: 'Todas', options: DIMENSIONES.map((d) => ({ value: d.id, label: d.nombre })) },

@@ -11,6 +11,7 @@ import { ACTION_LABEL, logOf, placeText, relocationRows, undone } from '../../li
 import type { Rec } from '../../lib/sync';
 import { byId, personName, useApp, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextArea } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { MtHead, useBanco, type BancoData } from './bancoComun';
 import { VistaPrevia } from './VistaPrevia';
 
@@ -26,7 +27,7 @@ export function Reubicaciones() {
   const data = useBanco();
   const core = useTables(['users']);
   const users = byId(core.data.users ?? []);
-  const [tab, setTab] = useState<'cambios' | 'pendientes' | 'fuera'>('cambios');
+  const [tab, setTab] = useRecordado<'cambios' | 'pendientes' | 'fuera'>('material/Reubicaciones.tab', 'cambios');
   const [preview, setPreview] = useState<Rec | null>(null);
   const [moving, setMoving] = useState<Rec | null>(null);
   const rows = useMemo(() => relocationRows(data.all), [data.all]);

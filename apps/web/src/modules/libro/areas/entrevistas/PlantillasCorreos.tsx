@@ -1,20 +1,23 @@
 /** Plantillas de correo a apoderados (`libro_config`, `lcf_plantillas_correos`) con vista previa. También la usa Configuración. */
 import { useState } from 'react';
-import { EJEMPLO, MARCADORES, marcadoresDesconocidos, opConfig, plantillasDe, PLANTILLAS, PLANTILLAS_ID, PLANTILLA_IDS, rellenar, type PlantillaId } from '../../../../lib/libroEntrevistas';
+import { EJEMPLO, MARCADORES, marcadoresDesconocidos, opConfig, plantillasDe, PLANTILLAS, PLANTILLAS_ID, PLANTILLA_IDS, rellenar } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
 import { useApp, useTables } from '../../../../ui/context';
 import { Empty, Select, Status, TextArea, TextInput } from '../../../../ui/kit';
+import { useParametro } from '../../../../ui/recordar';
 import './entrevistas.css';
 
 export function PlantillasCorreos() {
   const { user, sync, run } = useApp();
   const core = useTables(['libro_config']);
   const config = core.data.libro_config ?? [];
-  const [cual, setCual] = useState<PlantillaId>('citacion');
+  const [pedida, setCual] = useParametro('plantilla', 'citacion');
+  const cual = PLANTILLA_IDS.find((id) => id === pedida) ?? 'citacion';
   const [borrador, setBorrador] = useState<Partial<ReturnType<typeof plantillasDe>>>({});
   const [busy, setBusy] = useState(false);
   if (!can(user, 'libro.edit_fichas')) return <Empty>Solo el equipo directivo edita las plantillas.</Empty>;
   const guardadas = plantillasDe(config);
+  const prev = config.find((c) => c.id === PLANTILLAS_ID);
   const p = borrador[cual] ?? guardadas[cual];
   const set = (v: Partial<typeof p>) => setBorrador((b) => ({ ...b, [cual]: { ...p, ...v } }));
   const malos = marcadoresDesconocidos(p);
@@ -24,7 +27,6 @@ export function PlantillasCorreos() {
   const guardar = async () => {
     setBusy(true);
     try {
-      const prev = config.find((c) => c.id === PLANTILLAS_ID);
       if (await run(() => sync.mutate([opConfig(prev, PLANTILLAS_ID, { plantillas: { ...guardadas, ...borrador } })]), 'Plantillas guardadas.')) setBorrador({});
     } finally {
       setBusy(false);
@@ -34,8 +36,9 @@ export function PlantillasCorreos() {
     <div className="lib-grid2">
       <section className="lib-card form">
         <h2 className="lib-h2">Plantillas de correo</h2>
+        <p className="muted small">{prev ? `Versión ${prev.rev}` : 'Versión original'}. Es la misma que usan Entrevistas y las citaciones.</p>
         <Status loading={core.loading} error={core.error} onRetry={() => void core.refresh()} />
-        <Select label="Plantilla" value={cual} onChange={(v) => setCual(v as PlantillaId)} options={PLANTILLA_IDS.map((id) => ({ value: id, label: PLANTILLAS[id].label }))} />
+        <Select label="Plantilla" value={cual} onChange={setCual} options={PLANTILLA_IDS.map((id) => ({ value: id, label: PLANTILLAS[id].label }))} />
         <TextInput label="Asunto" value={p.asunto} onChange={(v) => set({ asunto: v })} />
         <TextArea label="Texto" rows={14} value={p.texto} onChange={(v) => set({ texto: v })} />
         {malos.length ? <p className="alert warn">No existe: {malos.map((m) => `{${m}}`).join(', ')}. Se vería tal cual en el correo.</p> : null}

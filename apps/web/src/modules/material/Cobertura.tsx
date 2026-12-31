@@ -3,15 +3,18 @@
  * privacidad antes de subir un archivo y tabla por curso, asignatura y unidad con los OA cubiertos y las brechas.
  */
 import { ArrowRight, ChevronDown, Copy, FolderOpen, ShieldCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { cicloSummary, coverageRows, privacyCheck } from '../../lib/coberturaOa';
 import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
+import { textoDeArchivo } from '../../lib/revisarArchivo';
 import { MtHead, MtTabs, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
 import { openPlanificadorWith } from './planTarget';
+import { AportarMaterial, type ContextoAporte } from './AportarMaterial';
 import { useCatalog } from '../../lib/useCatalog';
 import './trayectorias.css';
 
@@ -24,7 +27,8 @@ const PAGE = 120;
 
 export function Cobertura() {
   const { user, info } = useApp();
-  const [vista, setVista] = useState<'material' | 'ensenado'>('material');
+  const [aporte, setAporte] = useState<ContextoAporte | null>(null);
+  const [vista, setVista] = useRecordado<'material' | 'ensenado'>('material/Cobertura.vista', 'material');
   const planifica = can(user, 'material.plan_edit');
   const t = useTables(['materials']);
   const { index, error } = useCatalog();
@@ -46,18 +50,29 @@ export function Cobertura() {
     }
     return new Map([...count.entries()].map(([k, c]) => [k, [...c.entries()].sort((a, b) => b[1] - a[1])[0]![0]]));
   }, [materials]);
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [onlyGaps, setOnlyGaps] = useState(true);
-  const [porBrecha, setPorBrecha] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
+  const [ciclo, setCiclo] = useRecordado('material/Cobertura.ciclo', '');
+  const [curso, setCurso] = useRecordado('material/Cobertura.curso', '');
+  const [asignatura, setAsignatura] = useRecordado('material/Cobertura.asignatura', '');
+  const [onlyGaps, setOnlyGaps] = useRecordado('material/Cobertura.onlyGaps', true);
+  const [porBrecha, setPorBrecha] = useRecordado('material/Cobertura.porBrecha', false);
+  const [unidadAbierta, setUnidadAbierta] = useRecordado('material/Cobertura.unidadAbierta', '');
+  const [detalle, setDetalle] = useRecordado('material/Cobertura.detalle', false);
+  const [limit, setLimit] = useRecordado('material/Cobertura.limit', PAGE);
   const cursos = cat ? cat.cursos.filter((c) => rows.some((r) => r.curso === c.id && (!ciclo || r.ciclo === ciclo))) : [];
-  const filtradas = rows.filter((r) => (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso) && (!onlyGaps || r.covered < r.oas.length));
+  const opciones = [...new Set(rows.filter((r) => (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso)).map((r) => r.asignatura))];
+  const filtradas = rows.filter((r) => (!asignatura || asignatura === r.asignatura) && (!ciclo || r.ciclo === ciclo) && (!curso || r.curso === curso) && (!onlyGaps || r.covered < r.oas.length));
   const shown = porBrecha ? [...filtradas].sort((a, b) => b.oas.length - b.covered - (a.oas.length - a.covered)) : filtradas;
+  const grupos = new Map<string, typeof shown>();
+  for (const r of shown) {
+    const key = r.curso + '|' + r.asignatura;
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key)!.push(r);
+  }
   const sinMaterial = new Set(shown.flatMap((r) => r.oas.filter((o) => !o.count).map((o) => o.id))).size;
 
   return (
     <section className="mt-page" aria-label="Cobertura OA y privacidad">
+      {aporte ? <AportarMaterial index={index} inicial={aporte} onClose={() => setAporte(null)} /> : null}
       <MtHead title="Cobertura Curricular OA y Preparación de Material" subtitle="Identifica rápidamente qué Objetivos de Aprendizaje aún no tienen guías o pruebas, y verifica tu archivo nuevo con la barrera de privacidad antes de subirlo a Drive." />
       {veApuntes(user, info.activeYear) ? <MtTabs label="Vista de cobertura" value={vista} onChange={setVista} tabs={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
@@ -69,7 +84,7 @@ export function Cobertura() {
         <>
           <div className="mt-cov-cards">
             {summary.map((s) => (
-              <button key={s.ciclo} className={`mt-panel mt-cov-card ${ciclo === s.ciclo ? 'active' : ''}`} aria-pressed={ciclo === s.ciclo} onClick={() => (setCiclo(ciclo === s.ciclo ? '' : s.ciclo), setCurso(''))}>
+              <button key={s.ciclo} className={`mt-panel mt-cov-card ${ciclo === s.ciclo ? 'active' : ''}`} aria-pressed={ciclo === s.ciclo} onClick={() => (setCiclo(ciclo === s.ciclo ? '' : s.ciclo), setCurso(''), setAsignatura(''), setLimit(PAGE))}>
                 <span className="mt-cov-card-top">
                   <strong>{s.ciclo}</strong>
                   <span className="mono tabular">{fmtPct(s.pct)}</span>
@@ -90,7 +105,7 @@ export function Cobertura() {
           <div className="mt-panel mt-list-panel">
             <div className="mt-panel-head">
               <div className="mt-panel-tools left mt-cov-tools">
-                <select aria-label="Ciclo" value={ciclo} onChange={(e) => (setCiclo(e.target.value), setCurso(''), setLimit(PAGE))}>
+                <select aria-label="Ciclo" value={ciclo} onChange={(e) => (setCiclo(e.target.value), setCurso(''), setAsignatura(''), setLimit(PAGE))}>
                   <option value="">Todos los ciclos</option>
                   {CICLOS_COV.map((c) => (
                     <option key={c} value={c}>
@@ -98,13 +113,17 @@ export function Cobertura() {
                     </option>
                   ))}
                 </select>
-                <select aria-label="Curso" value={curso} onChange={(e) => (setCurso(e.target.value), setLimit(PAGE))}>
+                <select aria-label="Curso" value={curso} onChange={(e) => (setCurso(e.target.value), setAsignatura(''), setLimit(PAGE))}>
                   <option value="">Todos los cursos</option>
                   {cursos.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
                     </option>
                   ))}
+                </select>
+                <select aria-label="Asignatura" value={asignatura} onChange={(e) => { setAsignatura(e.target.value); setLimit(PAGE); }}>
+                  <option value="">Todas las asignaturas</option>
+                  {opciones.map((id) => <option key={id} value={id}>{index.asigName(id)}</option>)}
                 </select>
                 <label className="mt-check">
                   <input type="checkbox" checked={onlyGaps} onChange={(e) => (setOnlyGaps(e.target.checked), setLimit(PAGE))} /> Solo unidades con OA faltantes
@@ -113,6 +132,9 @@ export function Cobertura() {
                   <input type="checkbox" checked={porBrecha} onChange={(e) => (setPorBrecha(e.target.checked), setLimit(PAGE))} /> Mayor brecha primero
                 </label>
               </div>
+              <label className="mt-check">
+                <input type="checkbox" checked={detalle} onChange={(e) => setDetalle(e.target.checked)} /> Ver todas las unidades en detalle
+              </label>
               <span className="mt-summary" role="status">
                 Mostrando {fmtN(shown.length)} unidades · {fmtN(sinMaterial)} OA sin material
               </span>
@@ -125,14 +147,30 @@ export function Cobertura() {
                   <thead>
                     <tr>
                       <th>Curso / Asignatura</th>
-                      <th>Unidad</th>
-                      <th>Avance OA</th>
-                      <th>OA cubiertos y brechas (clic para copiar OA)</th>
-                      <th className="right">Acción</th>
+                      {detalle ? <>
+                        <th>Unidad</th>
+                        <th>Avance OA</th>
+                        <th>OA cubiertos y brechas (clic para copiar OA)</th>
+                        <th className="right">Acción</th>
+                      </> : <th colSpan={4}>OA sin material por unidad · Elige una para ver el detalle</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {shown.slice(0, limit).map((r) => {
+                    {(detalle ? shown.slice(0, limit).map((r) => [r.key, [r]] as const) : [...grupos.entries()].slice(0, limit)).map(([key, unidades]) => {
+                      const primera = unidades[0]!;
+                      const rotulo = `${index.cursoName(primera.curso)} · ${index.asigName(primera.asignatura)}`;
+                      return <Fragment key={key}>
+                        {!detalle ? <tr className="mt-cov-grupo">
+                          <th scope="row">{rotulo}</th>
+                          <td colSpan={4}>
+                            {unidades.map((u) => (
+                              <button key={u.key} type="button" className="mt-btn sm" aria-expanded={unidadAbierta === u.key} aria-label={`${rotulo} · ${u.etiqueta} · ${u.oas.length - u.covered} OA sin material`} onClick={() => setUnidadAbierta(unidadAbierta === u.key ? '' : u.key)}>
+                                {u.etiqueta} · {u.oas.length - u.covered}
+                              </button>
+                            ))}
+                          </td>
+                        </tr> : null}
+                        {unidades.filter((r) => detalle || r.key === unidadAbierta).map((r) => {
                       const label = `${index.cursoName(r.curso)} · ${index.asigName(r.asignatura)}`;
                       return (
                         <tr key={r.key}>
@@ -170,6 +208,9 @@ export function Cobertura() {
                               <button className="mt-btn sm" onClick={() => openBancoWith({ curso: r.curso, asignatura: r.asignatura, unidad: r.unidad })} aria-label={`Explorar ${label} ${r.etiqueta}`}>
                                 Explorar <ArrowRight size={12} aria-hidden="true" />
                               </button>
+                              {(planifica || can(user, 'material.relocate')) && r.covered < r.oas.length ? (
+                                <button className="mt-btn sm" aria-label={`Aportar a los OA sin material de ${label} ${r.etiqueta}`} onClick={() => setAporte({ curso: r.curso, asignatura: r.asignatura, unidad: r.unidad, oas: r.oas.filter((o) => !o.count).map((o) => o.id) })}>Aportar</button>
+                              ) : null}
                               {planifica ? (
                                 <button className="mt-btn sm" onClick={() => openPlanificadorWith({ curso: r.curso, asignatura: r.asignatura, unidad: r.unidad, title: `${index.asigName(r.asignatura)} · ${r.etiqueta}`, oas: r.oas.map((o) => o.id) })} aria-label={`Planificar ${label} ${r.etiqueta}`}>
                                   Planificar
@@ -184,14 +225,16 @@ export function Cobertura() {
                           </td>
                         </tr>
                       );
+                        })}
+                      </Fragment>;
                     })}
                   </tbody>
                 </table>
               </div>
             )}
-            {shown.length > limit ? (
+            {(detalle ? shown.length : grupos.size) > limit ? (
               <button className="mt-btn sm mt-center" onClick={() => setLimit((n) => n + PAGE)}>
-                Mostrar más unidades ({fmtN(shown.length - limit)} restantes)
+                Mostrar más {detalle ? 'unidades' : 'asignaturas'} ({fmtN((detalle ? shown.length : grupos.size) - limit)} restantes)
               </button>
             ) : null}
           </div>
@@ -213,14 +256,9 @@ function Verificador() {
   const readFile = async (file: File | undefined) => {
     if (!file) return;
     setFileName(file.name);
-    if (!/\.(txt|csv|md)$/i.test(file.name) && !file.type.startsWith('text/')) {
-      setText('');
-      setFileNotice(`Se revisó el nombre «${file.name}». Para Word o PDF, pegue además el texto del documento.`);
-      setChecked(true);
-      return;
-    }
-    setFileNotice('');
-    setText(await file.text());
+    const leido = await textoDeArchivo(file);
+    setText(leido ?? '');
+    setFileNotice(leido === null ? `Se revisó el nombre «${file.name}». De un PDF o una imagen no se lee el contenido: pegue además el texto del documento.` : `Se revisó el nombre y el texto de «${file.name}».`);
     setChecked(true);
   };
   return (
@@ -248,7 +286,7 @@ function Verificador() {
             </button>
             <label className="mt-btn">
               Elegir archivo
-              <input type="file" accept=".txt,.csv,.md,.docx,.doc,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
+              <input type="file" accept=".txt,.csv,.md,.docx,.xlsx,.pptx,.pdf,text/plain" className="sr-only" onChange={(e) => void readFile(e.target.files?.[0])} />
             </label>
           </div>
           {checked ? (

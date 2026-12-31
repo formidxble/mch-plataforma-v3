@@ -53,7 +53,7 @@
 }
 .adh-nota small {
   display: block;
-  color: #475569;
+  color: var(--muted);
   font-weight: 400;
 }
 .adh-nota small.tarde {

@@ -7,10 +7,12 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { fileKind } from '../../lib/banco';
 import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, driveUrls, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
+import { onLogout } from '../../lib/vista';
 import type { Rec } from '../../lib/sync';
 import { useApp } from '../../ui/context';
 import { Status } from '../../ui/kit';
-import { MtHead, useBanco } from './bancoComun';
+import { useRecordado } from '../../ui/recordar';
+import { VistasBanco, MtHead, useBanco } from './bancoComun';
 import { CardGrid, Ordenar } from './BancoCiclo';
 import { FileBadge, oaChips, SourceBadge, usePlanToggle } from './MaterialCard';
 import { ReubicarModal } from './ReubicarModal';
@@ -22,6 +24,9 @@ const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undef
 const fmt = (n: number) => n.toLocaleString('es-CL');
 const STATUS_LABEL: Record<string, string> = { pendiente: 'Por revisar', archivado: 'Archivado', cuarentena: 'Cuarentena' };
 
+let vistaBuscador: 'cards' | 'table' = 'table';
+onLogout(() => { vistaBuscador = 'table'; });
+
 export function Buscador() {
   const { user } = useApp();
   const data = useBanco();
@@ -30,18 +35,23 @@ export function Buscador() {
   const canPropose = can(user, 'material.plan_edit') || curator;
   const plan = usePlan();
   const togglePlan = usePlanToggle(data);
-  const [view, setView] = useState<'cards' | 'table'>('cards');
-  const [f, setF] = useState<BoardFilters>({ ...EMPTY_BOARD_FILTERS });
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [asig, setAsig] = useState('');
-  const [unidad, setUnidad] = useState('');
-  const [mine, setMine] = useState(false);
-  const [more, setMore] = useState(false);
-  const [page, setPage] = useState(1);
+  const [view, cambiarVista] = useState<'cards' | 'table'>(vistaBuscador);
+  const setView = (v: 'cards' | 'table') => {
+    vistaBuscador = v;
+    cambiarVista(v);
+  };
+  const [f, setF] = useRecordado<BoardFilters>('material/Buscador.f', { ...EMPTY_BOARD_FILTERS });
+  const [ciclo, setCiclo] = useRecordado('material/Buscador.ciclo', '');
+  const [curso, setCurso] = useRecordado('material/Buscador.curso', '');
+  const [asig, setAsig] = useRecordado('material/Buscador.asig', '');
+  const [unidad, setUnidad] = useRecordado('material/Buscador.unidad', '');
+  const [mine, setMine] = useRecordado('material/Buscador.mine', false);
+  const [more, setMore] = useRecordado('material/Buscador.more', false);
+  const [page, setPage] = useRecordado('material/Buscador.page', 1);
   const [preview, setPreview] = useState<{ m: Rec; versions: Rec[] } | null>(null);
   const [relocating, setRelocating] = useState<Rec | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [anterior, setAnterior] = useState<{ ciclo: string; curso: string; asig: string; unidad: string; mine: boolean; f: BoardFilters } | null>(null);
   const q = useDeferredValue(f.q);
   const pageSize = view === 'cards' ? 24 : 35;
 
@@ -58,7 +68,7 @@ export function Buscador() {
 
   const scoped = useMemo(() => base.filter((m) => (!ciclo || cicloOf(m) === ciclo) && (!curso || cursoKey(m) === curso) && (!asig || boardAsigKey(m) === asig) && (!unidad || unitKey(m) === unidad || data.unitOf(m) === unidad)), [base, ciclo, curso, asig, unidad, data]);
   const filtered = useMemo(() => filterBoard(scoped, { ...f, q }, data.versions, data.text), [scoped, f, q, data]);
-  const [orden, setOrden] = useState<OrdenMaterial>('recientes');
+  const [orden, setOrden] = useRecordado<OrdenMaterial>('material/Buscador.orden', 'recientes');
   const grouped = useMemo(() => ordenarGrupos(groupForDisplay(filtered, data.versions, data.byId, f.agrupar), orden), [filtered, data, f.agrupar, orden]);
   const multi = grouped.filter((g) => g.versions.length > 1).length;
   const pages = Math.max(1, Math.ceil(grouped.length / pageSize));
@@ -96,6 +106,7 @@ export function Buscador() {
           </>
         }
       />
+      <VistasBanco actual="buscar" />
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
       <div className="mt-panel mt-search-panel">
         <div className="mt-search-row">
@@ -180,6 +191,27 @@ export function Buscador() {
             ) : null}
           </div>
         ) : null}
+        {anterior ? (
+          <button className="mt-btn sm" onClick={() => reset(() => {
+            setCiclo(anterior.ciclo);
+            setCurso(anterior.curso);
+            setAsig(anterior.asig);
+            setUnidad(anterior.unidad);
+            setMine(anterior.mine);
+            setF(anterior.f);
+            setAnterior(null);
+          })}>Volver a los filtros anteriores</button>
+        ) : !items.length && (mine || ciclo || curso || asig || unidad || f.oa || f.tipo || f.origen || f.anio) ? (
+          <button className="mt-btn sm" onClick={() => reset(() => {
+            setAnterior({ ciclo, curso, asig, unidad, mine, f });
+            setCiclo('');
+            setCurso('');
+            setAsig('');
+            setUnidad('');
+            setMine(false);
+            setF({ ...EMPTY_BOARD_FILTERS, q: f.q });
+          })}>Buscar en todo el banco</button>
+        ) : null}
         <div className="mt-summary tabular">
           <strong>{fmt(grouped.length)}</strong> {f.agrupar ? 'materiales únicos' : 'archivos'} encontrados
           {f.agrupar && filtered.length > grouped.length ? (
@@ -197,7 +229,7 @@ export function Buscador() {
         <CardGrid groups={items} data={data} onPreview={(m, versions) => setPreview({ m, versions })} onRelocate={curator ? setRelocating : undefined} showCourse />
       ) : (
         <div className="mt-panel mt-table-wrap">
-          <table className="mt-table">
+          <table className="mt-table mt-tabla-banco">
             <thead>
               <tr>
                 <th>Archivo y encabezado</th>
@@ -218,6 +250,11 @@ export function Buscador() {
                       <div className="mt-badges">
                         <FileBadge m={m} />
                         <strong className="mt-title sm">{s(m.name)}</strong>
+                        {m.extracto ? (
+                          <span className="mt-muted small mt-1l mt-extracto" title={s(m.extracto).slice(0, 300)}>
+                            {s(m.extracto).slice(0, 160)}
+                          </span>
+                        ) : null}
                         {versions.length > 1 && info ? (
                           <span className="mt-badge versions">
                             <Layers size={11} aria-hidden="true" /> {versions.length} versiones ({info.years.join(' / ')})
@@ -234,11 +271,11 @@ export function Buscador() {
                           ))}
                         </div>
                       ) : null}
-                      {m.extracto ? <div className="mt-muted small">{s(m.extracto).slice(0, 125)}</div> : null}
                     </td>
                     <td>
-                      <strong>{labels.curso(cursoKey(m))}</strong>
-                      <div className="mt-muted small">{labels.asig(boardAsigKey(m))}</div>
+                      <div className="mt-1l mt-curso-asig" title={`${labels.curso(cursoKey(m))} · ${labels.asig(boardAsigKey(m))}`}>
+                        <strong>{labels.curso(cursoKey(m))}</strong> <span className="mt-muted small">{labels.asig(boardAsigKey(m))}</span>
+                      </div>
                     </td>
                     <td>
                       <div className="mt-chips">
@@ -254,8 +291,8 @@ export function Buscador() {
                       <div className="mt-chips">
                         <span className="mt-badge navy">{tipoOf(m)}</span>
                         <SourceBadge m={m} />
+                        <span className="mt-muted small mono">{s(m.anio)}</span>
                       </div>
-                      <div className="mt-muted small mono">{s(m.anio)}</div>
                     </td>
                     <td>
                       <div className="mt-row-actions">

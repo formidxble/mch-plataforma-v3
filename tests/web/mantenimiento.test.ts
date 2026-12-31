@@ -19,6 +19,7 @@ import {
   loadLists,
   multiWithoutFranja,
   parsePeriods,
+  textoSuperpuestos,
   pieLoads,
   pieRow,
   pieTotals,
@@ -387,5 +388,12 @@ describe('diagnóstico de correos, asistente 7+7+7 y copia selectiva', () => {
     expect(res2.sessionOps).toHaveLength(1);
     expect(String(res2.sessionOps[0]!.data!.unidad)).toMatch(/^A:sta_/);
     expect((res2.configOp.data!.cursos as { jefe: string; sin_clases: string[] }[])[0]!.sin_clases).toEqual(['4-7']);
+  });
+});
+
+describe('bloques que se pisan', () => {
+  it('avisa cada par; los bloques seguidos no se pisan', () => {
+    expect(textoSuperpuestos([['08:00', '08:45'], ['08:45', '09:30']])).toEqual([]);
+    expect(textoSuperpuestos([['08:00', '08:45'], ['08:30', '09:15']])).toEqual(['El bloque 1 (08:00–08:45) se pisa con el 2 (08:30–09:15).']);
   });
 });

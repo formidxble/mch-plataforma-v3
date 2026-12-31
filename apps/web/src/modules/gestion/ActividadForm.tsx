@@ -15,6 +15,7 @@ import { newId, type Rec } from '../../lib/sync';
 import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
+import { MoverActividad } from './MoverActividad';
 import './semana.css';
 
 export interface ActividadDefaults {
@@ -49,10 +50,12 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
   );
 }
 
-export function ActividadForm({ record, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
+export function ActividadForm({ record: original, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
   const { user, info, commit } = useApp();
   const core = useTables(['courses', 'spaces', 'users']);
   const ev = useTables(['evaluations'], { enabled: canAny(user, ['libro.course_events', 'libro.view_fichas']) });
+  const [copy, setCopy] = useState(false);
+  const record = copy ? null : original;
   const [f, setF] = useState(() => ({
     title: str(record?.title) || str(defaults.title),
     date: str(record?.date) || defaults.date,
@@ -67,6 +70,7 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
   const [rows, setRows] = useState<DetailRow[]>(() => parseDetail(record?.detail_lines));
   const [hours, setHours] = useState(false);
   const [tried, setTried] = useState(false);
+  const [moving, setMoving] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
   const courses = useMemo(() => (core.data.courses ?? []).slice().sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)), [core.data.courses]);
@@ -82,7 +86,7 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
   const deferredRows = useDeferredValue(rows);
 
   const data = () => ({
-    ...(record ?? defaults.extra ?? {}),
+    ...(copy ? {} : record ?? defaults.extra ?? {}),
     title: f.title.trim(),
     date: f.date,
     time: f.time.trim(),
@@ -105,7 +109,7 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
       courses: core.data.courses ?? [],
     };
     const e = {
-      ...(record ?? defaults.extra ?? {}),
+      ...(copy ? {} : record ?? defaults.extra ?? {}),
       id: record?.id ?? '',
       rev: record?.rev ?? 0,
       title: deferredTitle.trim(),
@@ -115,7 +119,7 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
       detail_lines: serializeDetail(deferredRows),
     } as Rec;
     return { place: placeClashes(e, input), evals: evaluationClashes(e, input) };
-  }, [record, defaults.extra, deferredTitle, deferredDate, deferredTime, deferredSection, deferredRows, g.data, ev.data, core.data]);
+  }, [copy, record, defaults.extra, deferredTitle, deferredDate, deferredTime, deferredSection, deferredRows, g.data, ev.data, core.data]);
   const closed = isClosedDate(f.date, info.activeYear);
   const valid = f.title.trim() !== '' && !closed && /^\d{4}-\d{2}-\d{2}$/.test(f.date);
   const save = async () => {
@@ -124,10 +128,12 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     commit([{ table: 'calendar_events', op: 'upsert', id: record?.id ?? newId('cal_'), expectedRev: record?.rev ?? 0, data: data() }], record ? 'Actividad guardada.' : 'Actividad agregada.');
     onClose();
   };
-  const duplicate = async () => {
+  const duplicate = () => {
+    setTried(true);
     if (!valid) return;
-    commit([{ table: 'calendar_events', op: 'upsert', id: newId('cal_'), expectedRev: 0, data: { ...data(), date: addDays(f.date, 7) } }], `Duplicada para el ${dayMonth(addDays(f.date, 7))}.`);
-    onClose();
+    setCopy(true);
+    setTried(false);
+    setF({ ...f, date: addDays(f.date, 7), web: false, public_detail: '' });
   };
   const remove = async () => {
     if (!record || !window.confirm('¿Eliminar esta actividad?')) return;
@@ -145,8 +151,9 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
     });
 
   return (
-    <Modal title={record ? 'Editar evento' : 'Nuevo evento'} onClose={onClose} wide>
+    <Modal title={copy ? 'Revisar copia' : record ? 'Editar evento' : 'Nuevo evento'} onClose={onClose} wide>
       <div className="act-form">
+        {copy ? <p role="status">Copia para el {dayMonth(f.date)} · {f.web ? 'Se publicará en la web' : 'Solo uso interno'}. La actividad original queda intacta.</p> : null}
         <label className="fld">
           <span className="fld-l">Actividad</span>
           <input autoFocus value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Ej.: Ensayo SIMCE 4° básicos" aria-invalid={tried && !f.title.trim()} />
@@ -283,6 +290,9 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
             <button type="button" className="btn del-btn" onClick={remove}>
               Eliminar
             </button>
+            <button type="button" className="btn" onClick={() => setMoving(true)}>
+              Mover…
+            </button>
             <button type="button" className="btn" onClick={duplicate}>
               Duplicar +7 días
             </button>
@@ -290,9 +300,10 @@ export function ActividadForm({ record, defaults, onClose }: { record: Rec | nul
         ) : null}
         <span className="grow" />
         <button type="button" className="btn dark" onClick={save}>
-          Guardar
+          {copy ? 'Crear copia' : 'Guardar'}
         </button>
       </div>
+      {moving && record ? <MoverActividad e={record} onClose={() => setMoving(false)} onMoved={onClose} /> : null}
       {hours ? <HorariosCursos date={f.date} time={f.time} onClose={() => setHours(false)} /> : null}
     </Modal>
   );

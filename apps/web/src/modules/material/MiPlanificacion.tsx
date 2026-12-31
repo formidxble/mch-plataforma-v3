@@ -12,9 +12,9 @@ import { newId, type Rec } from '../../lib/sync';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal, Select } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { MtHead, useBanco, useCopy } from './bancoComun';
+import { MtHead, PasosPlan, useBanco, useCopy } from './bancoComun';
 import { VistaPrevia } from './VistaPrevia';
-import { usePlan } from './usePlan';
+import { setPlan, usePlan } from './usePlan';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -23,6 +23,7 @@ export function MiPlanificacion() {
   const { user, toast } = useApp();
   const data = useBanco();
   const { plan, update, clear } = usePlan();
+  const [anterior, setAnterior] = useState<typeof plan | null>(null);
   const copy = useCopy();
   const [preview, setPreview] = useState<Rec | null>(null);
   const [toUnit, setToUnit] = useState(false);
@@ -57,6 +58,7 @@ export function MiPlanificacion() {
   return (
     <section className="mt-page mt-plan" aria-label="Mi planificación de clase">
       <MtHead title="Mi Planificación de Clase" subtitle="Organiza tus materiales elegidos por momento de la clase, reúne automáticamente sus OA MINEDUC oficiales e imprime o comparte tu secuencia." />
+      {canPlan ? <PasosPlan actual="clase" /> : null}
       <div className="mt-toolbar no-print">
         <button className="mt-btn" disabled={empty} onClick={() => copy(text(), 'Planificación copiada para Classroom o correo')}>
           <Copy size={14} aria-hidden="true" /> Copiar para Classroom
@@ -76,6 +78,7 @@ export function MiPlanificacion() {
           <button
             className="mt-btn"
             onClick={() => {
+              setAnterior(plan);
               clear();
               toast('Planificación vaciada', 'info');
             }}
@@ -85,6 +88,11 @@ export function MiPlanificacion() {
         ) : null}
       </div>
 
+      {anterior ? <button className="mt-btn sm" onClick={() => {
+        if (!empty && !window.confirm('Se reemplazará la planificación actual por la anterior. ¿Continuar?')) return;
+        setPlan(anterior);
+        setAnterior(null);
+      }}>Deshacer vaciado</button> : null}
       <div className="mt-panel mt-plan-head">
         <div className="mt-plan-fields">
           {(
@@ -203,6 +211,7 @@ interface LessonLike {
 /** Lleva los materiales de Mi planificación a una clase (nueva o existente) de una unidad del Planificador. */
 function LlevarAlPlanificador({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const { user, sync, run } = useApp();
+  const { plan } = usePlan();
   const plans = useTables(['unit_plannings']);
   const data = useBanco();
   const curator = can(user, 'material.relocate');
@@ -223,6 +232,13 @@ function LlevarAlPlanificador({ ids, onClose }: { ids: string[]; onClose: () => 
   return (
     <Modal title={`Llevar al Planificador (${ids.length})`} onClose={onClose} wide>
       <div className="form">
+        <p>Se agregarán los recursos a la clase elegida. El orden, los momentos y las notas se conservan en Mi planificación.</p>
+        <ol>
+          {ids.map((id) => {
+            const item = plan.items.find((x) => x.materialId === id);
+            return <li key={id}><strong>{str(data.byId.get(id)?.name)}</strong> · {item?.moment} {item?.note ? ' · ' + item.note : ''}</li>;
+          })}
+        </ol>
         {mine.length === 0 ? (
           <p className="muted small">
             Aún no tiene planificaciones. <a href={`#/planificador/${newId('upl_')}`}>Crear una unidad</a>

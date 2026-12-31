@@ -1,7 +1,7 @@
 /** Ficha de un curso por grupos de secciones, con los datos de la plataforma al lado. Sirve también para un curso nuevo. */
 import { Download, Printer, RotateCcw, UserPlus, Wand } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { avanceDe, dataDe, encargados, esCierre, GRUPOS, opBorrador, plazoDe, SECCION, seccionesDe, tieneContenido, type Grupo, type SeccionDef } from '../../../../lib/libroTraspaso';
+import { avanceDe, dataDe, encargados, esCierre, estadoDe, GRUPOS, opBorrador, plazoDe, SECCION, seccionesDe, tieneContenido, type Grupo, type SeccionDef } from '../../../../lib/libroTraspaso';
 import { borradorDatos, datosEnTexto } from '../../../../lib/libroTraspasoDatos';
 import { nombresOcultos, pedidoSeccion } from '../../../../lib/libroTraspasoIa';
 import type { MutateOp, Rec } from '../../../../lib/sync';
@@ -52,6 +52,17 @@ export function Ficha({ t, det, course, ficha, filas, students, titulo }: { t: F
   const redactar = (def: SeccionDef, texto: string) => ia(pedidoSeccion(def.titulo, def.ayuda, `Datos del año:\n${datosEnTexto(datos)}\n\nApuntes para la sección:\n${texto || '(sin apuntes)'}`, nombres), 'traspaso_seccion');
 
   const activo = grupos.includes(grupo) ? grupo : grupos[0]!;
+  // La siguiente que esta persona puede escribir: primero lo asignado a ella, luego lo que falta.
+  const porHacer = defs.filter((d) => puede(d.key) && estadoDe(filas.get(d.key)) !== 'lista');
+  const mias = porHacer.filter((d) => encargados(filas.get(d.key)).includes(user.id));
+  const siguiente = mias.find((d) => estadoDe(filas.get(d.key)) === 'en_proceso') ?? mias[0] ?? porHacer.find((d) => estadoDe(filas.get(d.key)) === 'en_proceso') ?? porHacer[0];
+  const irA = (d: SeccionDef) => {
+    setGrupo(d.grupo);
+    setTimeout(() => {
+      const el = document.getElementById(`sec-${course.id}-${d.key}`) ?? document.querySelector('.tra-lista');
+      el?.scrollIntoView({ block: 'start' });
+    }, 60);
+  };
   const comun = { ficha, course, filas, avance, datos, hoy: t.hoy, nombres, puede: { sugerencias: puede('sugerencias'), conclusion: puede('conclusion') } };
   return (
     <>
@@ -83,6 +94,17 @@ export function Ficha({ t, det, course, ficha, filas, students, titulo }: { t: F
       </div>
       {t.cerrado ? <p className="alert info">Ficha de {t.year}: el año está cerrado y solo se consulta.</p> : null}
       {esCierre(course) && !nuevo ? <p className="alert info">Cierre de ciclo: el curso egresa, así que la ficha pide menos secciones y su conclusión resume toda la trayectoria.</p> : null}
+      {siguiente ? (
+        <div className="lib-card tra-sig" role="note">
+          <span>
+            <strong>{mias.length ? 'Su siguiente sección' : 'Siguiente sección'}: {siguiente.titulo}</strong>
+            <span className="muted small">
+              {estadoDe(filas.get(siguiente.key)) === 'en_proceso' ? 'En curso' : 'Sin empezar'} · {porHacer.length === 1 ? 'es la única que falta' : `quedan ${porHacer.length} por completar`}
+            </span>
+          </span>
+          <button className="lib-btn sm" onClick={() => irA(siguiente)}>Ir a la sección</button>
+        </div>
+      ) : null}
       <div className="lib-seg tra-grupos" role="group" aria-label="Grupos de la ficha">
         {grupos.map((g) => (
           <button key={g} className={g === activo ? 'on' : ''} aria-pressed={g === activo} onClick={() => setGrupo(g)}>

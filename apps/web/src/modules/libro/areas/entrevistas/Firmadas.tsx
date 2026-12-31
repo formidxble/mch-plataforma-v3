@@ -9,6 +9,7 @@ import { displayName } from '../../../../lib/session';
 import { newId, type Rec } from '../../../../lib/sync';
 import { personName, str, useApp } from '../../../../ui/context';
 import { downloadBase64, fileToBase64, MAX_UPLOAD_BYTES, Table } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import { EnlaceEstudiante, href, SelectCurso, veTodas, type Datos } from './datos';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -30,9 +31,9 @@ export function Firmadas({ d }: { d: Datos }) {
   const { user, call, run, sync, toast } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [cola, setCola] = useState<Pendiente[]>([]);
-  const [curso, setCurso] = useState('');
-  const [ver, setVer] = useState<'sin' | 'con'>('sin');
-  const [n, setN] = useState(100);
+  const [curso, setCurso] = useRecordado('entrevistas/Firmadas.curso', '');
+  const [ver, setVer] = useRecordado<'sin' | 'con'>('entrevistas/Firmadas.ver', 'sin');
+  const [n, setN] = useRecordado('entrevistas/Firmadas.n', 100);
   const [busy, setBusy] = useState(false);
   const puede = can(user, 'libro.create_events');
   const area = areasDe(user, TIPO.entrevista)[0] ?? '';

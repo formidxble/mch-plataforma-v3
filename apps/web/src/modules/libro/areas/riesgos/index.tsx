@@ -1,11 +1,12 @@
 /** Riesgos del curso: `/libro/riesgos` (todos los cursos), `/curso/<id>/<año>` e `/imprimir/<id|todos>/<año>`. */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { AMBITO, fichaRiesgos, NIVEL, nivelGeneral, resumenRiesgos, riesgosDe, type Ambito } from '../../../../lib/libroRiesgos';
 import { fechaCorta } from '../../../../lib/libroRegistro';
 import { estudiantesDe, filasCurso, filasDe } from '../../../../lib/libroTraspaso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp } from '../../../../ui/context';
 import { PrintDoc } from '../../../../ui/PrintDoc';
+import { useRecordado } from '../../../../ui/recordar';
 import { Badge, Empty, Page, Status } from '../../ui';
 import { useDetalle, useFichas } from '../traspaso/datos';
 import { Leer, RiesgosCurso } from './Curso';
@@ -17,11 +18,11 @@ export default function Riesgos({ path }: { path: string }) {
   const { info } = useApp();
   const [, , , vista = '', id = '', extra = ''] = path.split('/').map(decodeURIComponent);
   const anios = [info.activeYear, ...(info.archivedYears ?? [])];
-  const [elegido, setElegido] = useState(info.activeYear);
+  const [elegido, setElegido] = useRecordado('riesgos.elegido', info.activeYear);
   const year = vista && anios.includes(Number(extra)) ? Number(extra) : elegido;
   const t = useFichas(year);
   const det = useDetalle(year);
-  const [solo, setSolo] = useState('');
+  const [solo, setSolo] = useRecordado('riesgos.solo', '');
   const todas = useMemo(() => filasDe(t.rows, fichaRiesgos(year)), [t.rows, year]);
   const acuerdos = useMemo(() => byId(det.agreements), [det.agreements]);
   const course = t.todos.find((c) => c.id === id);
@@ -62,7 +63,9 @@ export default function Riesgos({ path }: { path: string }) {
       </Page>
     );
   }
-  const list = t.courses.map((c) => resumenRiesgos(c, todas, acuerdos)).filter((r) => (solo === 'sin' ? !r.revisado : solo ? r.nivel === solo : true));
+  const todos = t.courses.map((c) => resumenRiesgos(c, todas, acuerdos));
+  const sinRevisar = todos.filter((r) => !r.revisado);
+  const list = todos.filter((r) => (solo === 'sin' ? !r.revisado : solo ? r.nivel === solo : true));
   return (
     <Page
       title="Riesgos del curso"
@@ -87,6 +90,12 @@ export default function Riesgos({ path }: { path: string }) {
           <option value="bajo">Nivel bajo</option>
           <option value="sin">Sin revisar</option>
         </select>
+        <span className="muted small">{todos.length - sinRevisar.length} de {todos.length} cursos revisados</span>
+        {sinRevisar[0] && !t.cerrado ? (
+          <a className="lib-btn sm" href={`#${BASE}/curso/${sinRevisar[0].course.id}/${year}`}>
+            Seguir con {str(sinRevisar[0].course.name)}
+          </a>
+        ) : null}
       </div>
       {list.length === 0 ? <Empty>{t.loading ? 'Cargando…' : 'No hay cursos para mostrar.'}</Empty> : null}
       <ul className="tra-cursos">

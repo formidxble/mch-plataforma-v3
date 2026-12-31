@@ -4,12 +4,13 @@ import { useMemo, useState } from 'react';
 import { formatDate } from '../../../../lib/dates';
 import { rangoPeriodo, PERIODOS } from '../../../../lib/libroEntrevistas';
 import { armarInforme, informeRegistro, type Informe } from '../../../../lib/libroInformes';
-import { accionesDe, faltaDe, GRUPOS_ACCION, GRUPOS_FALTA, porCurso, type Accion, type Falta, type GrupoAccion } from '../../../../lib/libroMisAcciones';
+import { accionesDe, faltaDe, filtrarFalta, GRUPOS_ACCION, GRUPOS_FALTA, porCurso, type Accion, type Falta, type GrupoAccion } from '../../../../lib/libroMisAcciones';
 import { nombreLista, puedeEditarEvento } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
 import { displayName } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp } from '../../../../ui/context';
+import { useRecordado } from '../../../../ui/recordar';
 import { agruparAcuerdos, RegistroCard, type CardCtx } from '../../RegistroCard';
 import { useLibro } from '../../RegistroModal';
 import { Badge, Check, Empty, Page, Select, Status, TextInput } from '../../ui';
@@ -25,18 +26,25 @@ export default function Area({ path: _path }: { path: string }) {
   const { user, info } = useApp();
   const [year, setYear] = useState(info.activeYear);
   const { f, cursos, loading, error, refresh } = useFuentes(year);
-  const [grupo, setGrupo] = useState<GrupoAccion | ''>('');
-  const [periodo, setPeriodo] = useState('anio');
-  const [q, setQ] = useState('');
+  const [vista, setVista] = useRecordado<'cargo' | 'mias'>('mis-acciones.vista', 'cargo');
+  const [grupo, setGrupo] = useRecordado<GrupoAccion | ''>('mis-acciones.grupo', '');
+  const [periodo, setPeriodo] = useRecordado('mis-acciones.periodo', 'anio');
+  const [q, setQ] = useRecordado('mis-acciones.q', '');
   const [conSensibles, setConSensibles] = useState(false);
   const [hoja, setHoja] = useState<{ de: 'historial' } | { de: 'registro'; ev: Rec } | null>(null);
   const rapido = user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas');
   const [desde, hasta] = rangoPeriodo(year, periodo);
 
-  const acciones = useMemo(() => accionesDe(user.id, f), [user.id, f]);
+  const todas = useMemo(() => accionesDe(user.id, f), [user.id, f]);
+  const registre = useMemo(() => todas.filter((a) => a.mia), [todas]);
+  const aMiNombre = useMemo(() => todas.filter((a) => !a.mia), [todas]);
+  const acciones = vista === 'mias' ? registre : aMiNombre;
   // Lo pendiente es siempre del año elegido; un año cerrado no tiene nada por hacer.
   const falta = useMemo(() => (year === f.activeYear ? faltaDe(user.id, { ...f, cursos, rapido }) : []), [user.id, f, cursos, rapido, year]);
   const nombre = (id: string) => (id ? nombreLista(f.todos.get(id)) : '');
+  // «Todo el año» no recorta los plazos: lo vencido de antes o con plazo posterior sigue siendo suyo.
+  const faltaVista = filtrarFalta(falta, periodo === 'anio' ? { desde: '', hasta: '9999', q } : { desde, hasta, q }, nombre);
+  const quien = (id: string) => { const u = f.users.get(id); return u ? displayName(u as unknown as Parameters<typeof displayName>[0]) : 'otra persona'; };
   const nombreCurso = useMemo(() => new Map(cursos.map((c) => [c.id, str(c.name)])), [cursos]);
   const grupos = porCurso(acciones, { grupo, desde, hasta, q }, cursos, nombre);
   const total = grupos.reduce((n, g) => n + g.items.length, 0);
@@ -112,43 +120,52 @@ export default function Area({ path: _path }: { path: string }) {
   return (
     <Page
       title="Mis acciones"
-      subtitle="Lo que le falta por hacer y lo que ha registrado en el Libro"
+      subtitle="Lo que registró usted y lo que tiene a su cargo, por separado"
       actions={
-        <button className="lib-btn" disabled={cargando || !acciones.length} onClick={() => setHoja({ de: 'historial' })}>
+        <button className="lib-btn" disabled={cargando || !todas.length} onClick={() => setHoja({ de: 'historial' })}>
           <Printer size={16} aria-hidden="true" /> Imprimir mi historial
         </button>
       }
     >
       <Status loading={loading} error={error} onRetry={refresh} />
-      {year === f.activeYear ? <PorHacer falta={falta} nombre={nombre} curso={nombreCurso} cargando={cargando} /> : null}
-
-      <section className="lib-card inf-opciones" aria-label="Lo que he registrado">
-        <h2 className="lib-h2">Lo que he registrado</h2>
+      <section className="lib-card inf-opciones" aria-label="Qué mostrar">
+        <div className="lib-seg" role="group" aria-label="Autoría">
+          <button className={vista === 'cargo' ? 'on' : ''} aria-pressed={vista === 'cargo'} onClick={() => setVista('cargo')}>
+            A mi cargo ({falta.length + aMiNombre.length})
+          </button>
+          <button className={vista === 'mias' ? 'on' : ''} aria-pressed={vista === 'mias'} onClick={() => setVista('mias')}>
+            Registré ({registre.length})
+          </button>
+        </div>
         <div className="inf-campos">
-          <Select label="Tipo" value={grupo} onChange={(v) => setGrupo(v as GrupoAccion | '')} options={[{ value: '', label: `Todos (${acciones.length})` }, ...GRUPOS_ACCION.filter((g) => cuenta(g.id)).map((g) => ({ value: g.id, label: `${g.label} (${cuenta(g.id)})` }))]} />
-          <Select label="Período" value={periodo} onChange={setPeriodo} options={PERIODOS} />
+          {acciones.length ? <Select label="Tipo" value={grupo} onChange={(v) => setGrupo(v as GrupoAccion | '')} options={[{ value: '', label: `Todos (${acciones.length})` }, ...GRUPOS_ACCION.filter((g) => cuenta(g.id)).map((g) => ({ value: g.id, label: `${g.label} (${cuenta(g.id)})` }))]} /> : null}
+          <Select label="Período" value={periodo} onChange={setPeriodo} options={PERIODOS.map((p) => (year === f.activeYear && p.value === f.hoy.slice(5, 7) ? { ...p, label: `Este mes (${p.label.toLowerCase()})` } : p))} />
           <TextInput label="Buscar" type="search" placeholder="Estudiante o texto" value={q} onChange={setQ} />
           <Anios year={year} onChange={setYear} />
         </div>
         <p className="muted small" aria-live="polite">
-          {total === acciones.length ? `${total} en total` : `${total} de ${acciones.length}`}
+          {vista === 'mias'
+            ? `${total === registre.length ? total : `${total} de ${registre.length}`} ${registre.length === 1 ? 'registro creado' : 'registros creados'} por usted, del más reciente al más antiguo`
+            : `${faltaVista.length === falta.length ? falta.length : `${faltaVista.length} de ${falta.length}`} por hacer, lo vencido primero`}
         </p>
       </section>
+      {vista === 'cargo' && year === f.activeYear ? <PorHacer falta={faltaVista} filtrada={falta.length > 0} nombre={nombre} curso={nombreCurso} cargando={cargando} /> : null}
+      {vista === 'cargo' && grupos.length ? <h2 className="lib-h2">Registrado por otra persona a mi nombre</h2> : null}
       {grupos.length ? (
-        grupos.map((g) => <Curso key={`${g.course?.id ?? '-'}/${year}`} titulo={g.course ? str(g.course.name) : 'Sin curso'} items={g.items} abierto={grupos.length <= 3 || q.trim() !== ''} nombre={nombre} ctx={ctx} onImprimir={(ev) => setHoja({ de: 'registro', ev })} />)
-      ) : (
+        grupos.map((g) => <Curso key={`${g.course?.id ?? '-'}/${year}`} titulo={g.course ? str(g.course.name) : 'Sin curso'} items={g.items} abierto={grupos.length <= 3 || q.trim() !== ''} nombre={nombre} quien={quien} ctx={ctx} onImprimir={(ev) => setHoja({ de: 'registro', ev })} />)
+      ) : vista === 'cargo' ? null : (
         <Empty>{cargando ? 'Cargando los datos del Libro…' : acciones.length ? 'Ningún registro coincide con los filtros.' : 'Aún no ha registrado nada en este año.'}</Empty>
       )}
     </Page>
   );
 }
 
-function PorHacer({ falta, nombre, curso, cargando }: { falta: Falta[]; nombre: (id: string) => string; curso: Map<string, string>; cargando: boolean }) {
+function PorHacer({ falta, filtrada, nombre, curso, cargando }: { falta: Falta[]; filtrada: boolean; nombre: (id: string) => string; curso: Map<string, string>; cargando: boolean }) {
   const { user } = useApp();
   const [todo, setTodo] = useState<string[]>([]);
   const grupos = GRUPOS_FALTA.map((g) => ({ ...g, items: falta.filter((x) => x.grupo === g.id) })).filter((g) => g.items.length);
   if (cargando) return null;
-  if (!grupos.length) return <p className="lib-card">No tiene nada pendiente en el Libro.</p>;
+  if (!grupos.length) return <p className="lib-card">{filtrada ? 'Ningún pendiente coincide con los filtros.' : 'No tiene nada pendiente en el Libro.'}</p>;
   return (
     <div className="mis-pend">
       {grupos.map((g) => (
@@ -182,7 +199,7 @@ function PorHacer({ falta, nombre, curso, cargando }: { falta: Falta[]; nombre: 
   );
 }
 
-function Curso({ titulo, items, abierto, nombre, ctx, onImprimir }: { titulo: string; items: Accion[]; abierto: boolean; nombre: (id: string) => string; ctx: CardCtx; onImprimir: (ev: Rec) => void }) {
+function Curso({ titulo, items, abierto, nombre, quien, ctx, onImprimir }: { titulo: string; items: Accion[]; abierto: boolean; nombre: (id: string) => string; quien: (id: string) => string; ctx: CardCtx; onImprimir: (ev: Rec) => void }) {
   const { user } = useApp();
   const { editar } = useLibro();
   const [ver, setVer] = useState('');
@@ -200,6 +217,7 @@ function Curso({ titulo, items, abierto, nombre, ctx, onImprimir }: { titulo: st
               <span className="txt">
                 <strong>{a.label}</strong>
                 {a.studentId ? ` · ${nombre(a.studentId)}` : ''}
+                {a.cargoDe ? <span className="muted"> · a cargo de {quien(a.cargoDe)}</span> : null}
                 {a.sensible ? (
                   <span className="reg-sens" title="Registro sensible">
                     {' '}

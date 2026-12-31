@@ -1,45 +1,59 @@
 /** Cargas masivas (`/libro/cargas[/<carga>]`): el catálogo de todas las cargas y las que se hacen aquí mismo. */
-import { Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ChevronRight, Lock } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { useApp } from '../../../../ui/context';
 import { Empty, Page } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import '../../libro.css';
 import '../resultados/resultados.css';
 import './cargas.css';
 import { CARGAS, TENGO, type Carga } from './catalogo';
-import { Exportar } from './Exportar';
-import { Funcionarios } from './Funcionarios';
-import { Matricula } from './Matricula';
-import { Nomina } from './Nomina';
-import { Notas } from './Notas';
-import { SinCurso } from './SinCurso';
 
-const PANTALLAS: Record<string, () => React.ReactNode> = { nomina: () => <Nomina />, matricula: () => <Matricula />, notas: () => <Notas />, funcionarios: () => <Funcionarios />, 'sin-curso': () => <SinCurso />, exportar: () => <Exportar /> };
+/** Cada importador se descarga solo cuando lo abre quien puede usarlo. */
+const PANTALLAS: Record<string, ComponentType> = {
+  nomina: lazy(() => import('./Nomina').then((m) => ({ default: m.Nomina }))),
+  matricula: lazy(() => import('./Matricula').then((m) => ({ default: m.Matricula }))),
+  notas: lazy(() => import('./Notas').then((m) => ({ default: m.Notas }))),
+  funcionarios: lazy(() => import('./Funcionarios').then((m) => ({ default: m.Funcionarios }))),
+  'sin-curso': lazy(() => import('./SinCurso').then((m) => ({ default: m.SinCurso }))),
+  exportar: lazy(() => import('./Exportar').then((m) => ({ default: m.Exportar }))),
+};
 
 export default function Area({ path }: { path: string }) {
   const { user } = useApp();
   const id = path.split('/')[3] ?? '';
   const carga = CARGAS.find((c) => c.id === id);
-  const pantalla = PANTALLAS[id];
-  if (!carga || !pantalla) return <Catalogo />;
+  const Pantalla = PANTALLAS[id];
+  if (!carga || !Pantalla) return <Catalogo />;
   if (!carga.puede(user))
     return (
       <Page title={carga.titulo}>
         <Empty>Esta carga la hace: {carga.quien}.</Empty>
       </Page>
     );
-  return <>{pantalla()}</>;
+  return (
+    <Suspense fallback={<p className="muted">Cargando…</p>}>
+      <Pantalla />
+    </Suspense>
+  );
 }
 
 function Catalogo() {
   const { user } = useApp();
-  const [tengo, setTengo] = useState('');
+  const { info } = useApp();
+  const [tengo, setTengo] = useRecordado('cargas.tengo', '');
+  // Una sola carga abierta a la vez; las que el perfil no hace van aparte y plegadas.
+  const [abierta, setAbierta] = useRecordado('cargas.abierta', '');
+  const mias = CARGAS.filter((c) => c.puede(user));
+  const ajenas = CARGAS.filter((c) => !c.puede(user));
+  const ajenaElegida = ajenas.some((c) => c.id === tengo);
   useEffect(() => {
     if (tengo) document.getElementById(`carga-${tengo}`)?.scrollIntoView({ block: 'center' });
   }, [tengo]);
-  const grupos = [...new Set(CARGAS.map((c) => c.grupo))];
+  const grupos = [...new Set(mias.map((c) => c.grupo))];
+  const fila = (c: Carga, puede: boolean) => <Tarjeta key={c.id} c={c} puede={puede} elegida={c.id === tengo} abierta={c.id === abierta || c.id === tengo} onAbrir={(on) => (setAbierta(on ? c.id : ''), tengo && setTengo(''))} />;
   return (
-    <Page title="Cargas masivas" subtitle="Todas muestran lo que cambiaría antes de guardar.">
+    <Page title="Cargas masivas" subtitle={`Libro ${info.activeYear}. Todas muestran lo que cambiaría y los errores antes de guardar.`}>
       <div className="lib-card car-tengo">
         <label className="reg-fld">
           <span>Tengo este archivo</span>
@@ -56,30 +70,27 @@ function Catalogo() {
       {grupos.map((g) => (
         <section key={g} className="car-seccion" aria-label={g}>
           <h2 className="lib-ch">{g}</h2>
-          <div className="car-grid">
-            {CARGAS.filter((c) => c.grupo === g).map((c) => (
-              <Tarjeta key={c.id} c={c} puede={c.puede(user)} elegida={c.id === tengo} />
-            ))}
-          </div>
+          <div className="lib-card nopad car-filas">{mias.filter((c) => c.grupo === g).map((c) => fila(c, true))}</div>
         </section>
       ))}
+      {ajenas.length ? (
+        <details className="car-seccion" open={ajenaElegida || undefined}>
+          <summary>Otras cargas que hacen otros perfiles ({ajenas.length})</summary>
+          <div className="lib-card nopad car-filas">{ajenas.map((c) => fila(c, false))}</div>
+        </details>
+      ) : null}
     </Page>
   );
 }
 
-function Tarjeta({ c, puede, elegida }: { c: Carga; puede: boolean; elegida: boolean }) {
+function Tarjeta({ c, puede, elegida, abierta, onAbrir }: { c: Carga; puede: boolean; elegida: boolean; abierta: boolean; onAbrir: (on: boolean) => void }) {
   return (
-    <article id={`carga-${c.id}`} className={`lib-card car-tarjeta${elegida ? ' elegida' : ''}`} aria-label={c.titulo}>
-      <h3>{c.titulo}</h3>
-      <p>{c.sirve}</p>
-      <dl>
-        <dt>Archivo</dt>
-        <dd>{c.archivo}</dd>
-        <dt>Queda en</dt>
-        <dd>{c.queda}</dd>
-        <dt>La hace</dt>
-        <dd>{c.quien}</dd>
-      </dl>
+    <article id={`carga-${c.id}`} className={`car-tarjeta${elegida ? ' elegida' : ''}`} aria-label={c.titulo}>
+      <h3>
+        <button type="button" aria-expanded={abierta} onClick={() => onAbrir(!abierta)}>
+          <ChevronRight size={15} aria-hidden="true" /> {c.titulo}
+        </button>
+      </h3>
       {puede ? (
         <a className="lib-btn" href={`#${c.ruta}`}>
           {c.boton}
@@ -89,6 +100,19 @@ function Tarjeta({ c, puede, elegida }: { c: Carga; puede: boolean; elegida: boo
           <Lock size={14} aria-hidden="true" /> Su perfil no hace esta carga
         </span>
       )}
+      {abierta ? (
+        <div className="car-det">
+          <p>{c.sirve}</p>
+          <dl>
+            <dt>Archivo</dt>
+            <dd>{c.archivo}</dd>
+            <dt>Queda en</dt>
+            <dd>{c.queda}</dd>
+            <dt>La hace</dt>
+            <dd>{c.quien}</dd>
+          </dl>
+        </div>
+      ) : null}
     </article>
   );
 }

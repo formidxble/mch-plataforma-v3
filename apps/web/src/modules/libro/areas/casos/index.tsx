@@ -10,6 +10,7 @@ import { nombreLista } from '../../../../lib/libroRegistro';
 import { useApp } from '../../../../ui/context';
 import { Badge, Card, Empty, Page, Status, TextInput } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
+import { useRecordado } from '../../../../ui/recordar';
 import { Pestanas } from '../cartas/comun';
 import { VerCaso } from './Caso';
 import { useCasos } from './datos';
@@ -32,8 +33,8 @@ export default function Casos({ path }: { path: string }) {
 function Lista() {
   const { user, info, sync, run, toast } = useApp();
   const d = useCasos();
-  const [vista, setVista] = useState('abiertos');
-  const [q, setQ] = useState('');
+  const [vista, setVista] = useRecordado('casos.vista', 'abiertos');
+  const [q, setQ] = useRecordado('casos.q', '');
   const [nuevo, setNuevo] = useState(false);
   const hoy = todayIso();
   const nombres = (c: Caso) => c.participantes.map((p) => nombreLista(d.base.studentById.get(p.student_id)) || 'Estudiante');

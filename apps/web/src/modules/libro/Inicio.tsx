@@ -1,6 +1,6 @@
 /**
- * Inicio del Libro de Clases, como en la plataforma anterior: «Hola, <nombre>», Pendientes, Registros (30 días),
- * Registro rápido, la bandeja de acuerdos pendientes y los últimos registros propios.
+ * Inicio del Libro de Clases («Seguimiento del Libro»): lo que está a mi cargo, lo que registré (también lo que quedó
+ * a cargo de otras personas) y los cursos donde faltan registros.
  * «Alertas y agenda» conserva el panel con indicadores, alertas preventivas y la agenda de entrevistas.
  */
 import { Adhesivas } from '../../ui/Adhesivas';
@@ -13,10 +13,13 @@ import { can } from '../../lib/nav';
 import { estaActivo } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { displayName } from '../../lib/session';
-import { byId, str, studentName, useApp, useTables } from '../../ui/context';
+import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { esTramite, adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
 import { navigate } from '../../ui/router';
-import { agruparAcuerdos, RegistroCard } from './RegistroCard';
+import { sinReportes } from '../../lib/libroSinReportes';
+import { useParametro } from '../../ui/recordar';
+import { agruparAcuerdos } from './RegistroCard';
+import { RegistroLinea } from './RegistroLinea';
 import { useLibro } from './RegistroModal';
 import { Badge, Card, Empty, Page, Status, Table, Tabs } from './ui';
 import { Enfermeria } from './Registrar';
@@ -34,7 +37,7 @@ export function Inicio() {
 }
 
 function Hola() {
-  const { user, queue } = useApp();
+  const { user, info, sync, queue } = useApp();
   const { nuevo, puede } = useLibro();
   const libro = useTables(['student_events', 'agreements', 'attendance', 'evidences']);
   const studentsT = useTables(['students']);
@@ -53,18 +56,37 @@ function Hola() {
   const r30 = registros30(events, libro.data.attendance ?? [], today);
   const disponibles = tiposDisponibles(user).map((t) => t.id);
   const rapidos = RAPIDOS.filter((id) => disponibles.includes(id));
-  const mios = events
-    .filter((e) => e.author_id === user.id && e.status !== 'anulado' && !esTramite(e))
-    .sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev)
-    .slice(0, 6);
+  const mios = useMemo(() => events.filter((e) => e.author_id === user.id && e.status !== 'anulado' && !esTramite(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)) || b.rev - a.rev), [events, user.id]);
+  // Lo que registré y quedó a cargo de otra persona: se sigue desde aquí, pero no es una tarea propia.
+  const delegados = useMemo(() => {
+    const propios = new Set(mios.map((e) => e.id));
+    return agreements.filter((a) => isOpen(a) && a.kind !== 'entrevista' && a.responsible_id !== user.id && propios.has(str(a.event_id))).sort((a, b) => (str(a.due_date) || '9999').localeCompare(str(b.due_date) || '9999'));
+  }, [agreements, mios, user.id]);
+  const faltan = useMemo(() => {
+    const cursos = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') ? str(c.profesor_jefe_id) === user.id : user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0));
+    const activos = (studentsT.data.students ?? []).filter(estaActivo);
+    return sinReportes(cursos, activos, events, { desde: `${info.activeYear}-01-01`, hasta: `${info.activeYear}-12-31` }).filter((x) => x.sinRegistros.length);
+  }, [core.data.courses, studentsT.data.students, events, user, info.activeYear]);
   const firstName = user.nombres.trim().split(/\s+/)[0] || displayName(user);
   const n = user.courses.filter((c) => c !== '*').length;
   const alcance = user.courses.includes('*') ? 'todos los cursos' : n === 1 ? '1 curso' : `${n} cursos`;
+  const cumplir = (a: Rec) => {
+    const deshacer = () => {
+      const ahora = sync.get('agreements', a.id);
+      if (ahora?.status === 'cumplido') void queue([opAcuerdo(ahora, 'pendiente', user.id, Date.now())], { okText: 'Acuerdo reabierto.' });
+    };
+    void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.', deshacer });
+  };
+  const de = (a: Rec) => {
+    const st = students.get(str(a.scope_id));
+    return a.scope_type === 'student' && st ? <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{nombreLista(st)}</a> : <a href={`#/cursos/${encodeURIComponent(str(a.scope_id))}?ver=acuerdos`}>{str(ctx.courses.get(str(a.scope_id))?.name)}</a>;
+  };
+  const plazo = (a: Rec) => (a.due_date ? <span className={str(a.due_date) < today ? 'error-text' : ''}> · plazo {fechaCorta(a.due_date)}</span> : null);
 
   return (
     <Page
       title={`Hola, ${firstName}`}
-      subtitle={`${PERFIL[user.role] ?? user.role} · ${alcance}`}
+      subtitle={`Seguimiento del Libro · ${PERFIL[user.role] ?? user.role} · ${alcance}`}
       actions={
         puede ? (
           <button className="lib-primary" onClick={() => nuevo()}>
@@ -79,75 +101,100 @@ function Hola() {
         <CasosEnMano />
       </Suspense>
       <MuroNoticias />
-      <div className="lib-kpis">
-        <div className="lib-card lib-kpi">
-          <span>Pendientes</span>
-          <strong>{pendientes.length}</strong>
-          {vencidos ? <small className="error-text">{vencidos} con plazo vencido</small> : null}
-        </div>
-        <div className="lib-card lib-kpi">
-          <span>Registros (30 días)</span>
-          <strong>{r30.total}</strong>
-          <small className="muted">
-            {r30.atrasos} atraso · {r30.inasistencias} inasistencia · {r30.negativas} anotación negativa
-          </small>
-        </div>
+      <div className="lib-resumen">
+        <p>
+          <b>{pendientes.length}</b> a mi cargo{vencidos ? <span className="error-text"> ({vencidos} con plazo vencido)</span> : null} · <b>{r30.total}</b> registros en 30 días{' '}
+          <span className="muted">
+            ({r30.atrasos} atraso · {r30.inasistencias} inasistencia · {r30.negativas} anotación negativa)
+          </span>
+        </p>
         {rapidos.length ? (
-          <div className="lib-card lib-kpi">
-            <span>Registro rápido</span>
-            <div className="lib-rapidos">
-              {rapidos.map((id) => (
-                <button key={id} className="lib-btn sm" onClick={() => nuevo({ tipo: id })}>
-                  {TIPO[id].label}
-                </button>
-              ))}
-            </div>
+          <div className="lib-rapidos" role="group" aria-label="Registro rápido">
+            {rapidos.map((id) => (
+              <button key={id} className="lib-btn sm" onClick={() => nuevo({ tipo: id })}>
+                {TIPO[id].label}
+              </button>
+            ))}
           </div>
         ) : null}
       </div>
       <div className="lib-grid2">
         <section className="lib-card">
           <h2 className="lib-ch">
-            <CalendarClock size={18} aria-hidden="true" /> Pendientes
+            <CalendarClock size={18} aria-hidden="true" /> A mi cargo ({pendientes.length})
           </h2>
           {pendientes.length === 0 ? (
-            <p className="lib-vacio">No tiene acuerdos pendientes.</p>
+            <p className="muted">No tiene acuerdos pendientes.</p>
           ) : (
             <ul className="lib-pend">
-              {pendientes.slice(0, 30).map((a) => {
-                const st = students.get(str(a.scope_id));
-                const late = str(a.due_date) !== '' && str(a.due_date) < today;
-                return (
-                  <li key={a.id}>
-                    <button type="button" className="reg-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => void queue([opAcuerdo(a, 'cumplido', user.id, Date.now())], { okText: 'Acuerdo cumplido.' })}>
-                      <Circle size={18} aria-hidden="true" />
-                    </button>
+              {pendientes.slice(0, 12).map((a) => (
+                <li key={a.id}>
+                  <button type="button" className="reg-check-btn" aria-label="Marcar como cumplido" title="Marcar como cumplido" onClick={() => cumplir(a)}>
+                    <Circle size={18} aria-hidden="true" />
+                  </button>
+                  <span>
+                    {str(a.text)}
+                    <small className="muted">
+                      {de(a)}
+                      {plazo(a)}
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pendientes.length > 12 && can(user, 'libro.view_fichas') ? <a href="#/acuerdos">Ver los {pendientes.length} acuerdos a mi cargo</a> : null}
+          {faltan.length ? (
+            <>
+              <h2 className="lib-ch lib-falta">Faltan registros ({faltan.length === 1 ? '1 curso' : `${faltan.length} cursos`})</h2>
+              <ul className="lib-pend">
+                {faltan.slice(0, 8).map((x) => (
+                  <li key={x.course.id}>
                     <span>
-                      {str(a.text)}
+                      <a href={`#/cursos/${encodeURIComponent(x.course.id)}`}>{str(x.course.name)}</a>
                       <small className="muted">
-                        {a.scope_type === 'student' && st ? <a href={`#/estudiantes/${encodeURIComponent(st.id)}`}>{nombreLista(st)}</a> : str(ctx.courses.get(str(a.scope_id))?.name)}
-                        {a.due_date ? <span className={late ? 'error-text' : ''}> · plazo {fechaCorta(a.due_date)}</span> : null}
+                        {x.sinRegistros.length} de {x.matricula} estudiantes sin registros en {info.activeYear}
                       </small>
                     </span>
                   </li>
-                );
-              })}
-            </ul>
-          )}
+                ))}
+              </ul>
+              {can(user, 'libro.view_fichas') ? <a href="#/libro/sin-reportes">Ver quiénes faltan</a> : null}
+            </>
+          ) : null}
         </section>
         <section className="lib-card">
           <h2 className="lib-ch">
-            <CircleCheck size={18} aria-hidden="true" /> Sus últimos registros
+            <CircleCheck size={18} aria-hidden="true" /> Registré
           </h2>
           {mios.length === 0 ? (
-            <p className="lib-vacio">Aún no ha registrado nada.</p>
+            <p className="muted">Aún no ha registrado nada.</p>
           ) : (
-            <div className="reg-lista">
-              {mios.map((e) => (
-                <RegistroCard key={e.id} e={e} ctx={ctx} conEstudiante />
+            <div className="reg-lineas dos">
+              {mios.slice(0, 8).map((e) => (
+                <RegistroLinea key={e.id} e={e} ctx={ctx} anio={String(info.activeYear)} conEstudiante />
               ))}
             </div>
           )}
+          {mios.length > 8 ? <a href="#/libro/mis-acciones">Ver todo lo que he registrado</a> : null}
+          {delegados.length ? (
+            <>
+              <h2 className="lib-ch lib-falta">Acuerdos que registré a cargo de otras personas ({delegados.length})</h2>
+              <ul className="lib-pend">
+                {delegados.slice(0, 8).map((a) => (
+                  <li key={a.id}>
+                    <span>
+                      {str(a.text)}
+                      <small className="muted">
+                        {de(a)} · {personName(ctx.users.get(str(a.responsible_id))) || str(a.responsible_name) || 'Sin responsable'}
+                        {plazo(a)}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </section>
         <Adhesivas />
       </div>
@@ -158,7 +205,7 @@ function Hola() {
 /** Panel con indicadores, alertas preventivas y la agenda de entrevistas (función propia de la plataforma nueva). */
 export function Alertas() {
   const { user } = useApp();
-  const [tab, setTab] = useState('panel');
+  const [tab, setTab] = useParametro('ver', 'panel');
   const libro = useTables(['student_events', 'agreements', 'attendance']);
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
@@ -176,14 +223,16 @@ export function Alertas() {
   const nursing = nursingStats(events, today);
   const agenda = interviewAgenda(agreements, today);
   const seguimiento = events.filter((e) => seguimientoEv(e) && !anulado(e)).sort((a, b) => str(b.date).localeCompare(str(a.date)));
-  const who = (id: string) => {
+  // Cada alerta abre la pestaña donde se resuelve; al volver, la fila recupera el foco.
+  const who = (id: string, ver = '') => {
     const st = students.get(id);
     return (
-      <a href={`#/estudiantes/${encodeURIComponent(id)}`}>
+      <a href={`#/estudiantes/${encodeURIComponent(id)}${ver ? `?ver=${ver}` : ''}`}>
         {studentName(st) || 'Estudiante'} <span className="muted small">{str(courses.get(str(st?.course_id))?.name)}</span>
       </a>
     );
   };
+  const donde = (a: Rec) => (a.scope_type === 'student' ? who(str(a.scope_id), 'registros') : <a href={`#/cursos/${encodeURIComponent(str(a.scope_id))}?ver=acuerdos`}>{str(courses.get(str(a.scope_id))?.name)}</a>);
   const mine = events
     .filter((e) => e.author_id === user.id)
     .sort((a, b) => str(b.date).localeCompare(str(a.date)))
@@ -237,7 +286,7 @@ export function Alertas() {
                   <ul className="plain-list">
                     {seguimiento.slice(0, 8).map((e) => (
                       <li key={e.id}>
-                        <Badge tone="info">{formatDate(e.date)}</Badge> {etiquetaEvento(e).label} · {who(str(e.student_id))}
+                        <Badge tone="info">{formatDate(e.date)}</Badge> {etiquetaEvento(e).label} · {who(str(e.student_id), 'registros')}
                       </li>
                     ))}
                   </ul>
@@ -250,12 +299,12 @@ export function Alertas() {
                   <ul className="plain-list">
                     {overdue.slice(0, 8).map((a) => (
                       <li key={a.id}>
-                        <Badge tone="danger">{formatDate(a.due_date)}</Badge> {str(a.text)} · {a.scope_type === 'student' ? who(str(a.scope_id)) : str(courses.get(str(a.scope_id))?.name)}
+                        <Badge tone="danger">{formatDate(a.due_date)}</Badge> {str(a.text)} · {donde(a)}
                       </li>
                     ))}
                   </ul>
                   {overdue.length > 8 ? (
-                    <button className="link" onClick={() => navigate('/acuerdos')}>
+                    <button className="link" data-volver="acuerdos-vencidos" onClick={() => navigate('/acuerdos')}>
                       Ver los {overdue.length} acuerdos vencidos
                     </button>
                   ) : null}
@@ -267,7 +316,7 @@ export function Alertas() {
                   <ul className="plain-list">
                     {negatives.slice(0, 8).map((n) => (
                       <li key={n.studentId}>
-                        <Badge tone="warn">{n.count}</Badge> {who(n.studentId)}
+                        <Badge tone="warn">{n.count}</Badge> {who(n.studentId, 'registros')}
                       </li>
                     ))}
                   </ul>
@@ -279,7 +328,7 @@ export function Alertas() {
                   <ul className="plain-list">
                     {absences.slice(0, 8).map((a) => (
                       <li key={a.studentId}>
-                        <Badge tone="warn">{a.ausentes}</Badge> {who(a.studentId)} {a.justificados ? <span className="muted small">({a.justificados} justificadas)</span> : null}
+                        <Badge tone="warn">{a.ausentes}</Badge> {who(a.studentId, 'asistencia')} {a.justificados ? <span className="muted small">({a.justificados} justificadas)</span> : null}
                       </li>
                     ))}
                   </ul>
@@ -299,7 +348,7 @@ export function Alertas() {
                 ))}
                 {soon.slice(0, 6).map((a) => (
                   <li key={a.id}>
-                    <Badge tone="warn">{formatDate(a.due_date)}</Badge> {str(a.text)}
+                    <Badge tone="warn">{formatDate(a.due_date)}</Badge> {str(a.text)} · {donde(a)}
                   </li>
                 ))}
               </ul>

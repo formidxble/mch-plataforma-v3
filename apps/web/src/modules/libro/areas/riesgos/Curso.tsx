@@ -30,15 +30,24 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
   const [e, setE] = useState<Edicion | null>(null);
   const [propuesta, setPropuesta] = useState<{ ia: boolean; resumen: string; academico: Borrador[]; convivencia: Borrador[] } | null>(null);
   const [ocupado, setOcupado] = useState('');
+  /** Sugerencias aceptadas que todavía nadie confirma: no cuentan como conclusión ni se guardan. */
+  const [sug, setSug] = useState<string[]>([]);
   const acuerdos = useMemo(() => byId(det.agreements), [det.agreements]);
   const datos = useMemo(() => det.datos(course.id, students, t.hoy), [det, course.id, students, t.hoy]);
   const puede = !t.cerrado && can(user, 'libro.course_events') && (user.role === 'admin' || user.courses.includes('*') || user.courses.includes(course.id));
   const sin = filas.get('sintesis');
   const actual: Edicion = { academico: riesgosDe(filas.get('academico')), convivencia: riesgosDe(filas.get('convivencia')), resumen: str(sin?.texto), nivel: (str(dataDe(sin).nivel_general) as Nivel) || '', ia: false };
   const x = e ?? actual;
-  const general = e ? e.nivel || nivelMayor([...e.academico, ...e.convivencia]) : nivelGeneral(filas);
+  const general = e ? e.nivel || nivelMayor([...e.academico, ...e.convivencia].filter((r) => !sug.includes(r.id))) : nivelGeneral(filas);
   const revisado = dataDe(sin).revisado as { fecha?: string; por?: string } | undefined;
   const gente = asignables(t.users, course.id);
+  const porConfirmar = [...x.academico, ...x.convivencia].filter((r) => sug.includes(r.id));
+  const confirma = (id: string) => setSug((l) => l.filter((y) => y !== id));
+  const irAlPrimero = () => {
+    const el = document.getElementById(`riesgo-${porConfirmar[0]?.id}`);
+    el?.scrollIntoView({ block: 'center' });
+    el?.querySelector<HTMLElement>('[data-confirmar]')?.focus({ preventScroll: true });
+  };
   const vacio = !x.academico.length && !x.convivencia.length && !x.resumen;
   const set = (c: Partial<Edicion>) => setE({ ...x, ...c });
   const cambia = (k: Ambito, id: string, c: Partial<Riesgo>) => set({ [k]: x[k].map((r) => (r.id === id ? { ...r, ...c } : r)) });
@@ -66,6 +75,7 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
           <span className="tra-etq">
             Nivel general: {general ? <Badge tone={NIVEL[general].tone}>{NIVEL[general].label}</Badge> : <Badge>Sin definir</Badge>}
             {e ? <Badge tone="warn">Sin guardar</Badge> : null}
+            {porConfirmar.length ? <Badge tone="info">{porConfirmar.length === 1 ? '1 sugerencia por revisar' : `${porConfirmar.length} sugerencias por revisar`}</Badge> : null}
           </span>
           <p className="muted small">{revisado?.fecha ? `Revisado por ${str(revisado.por)} el ${fechaCorta(revisado.fecha)}` : 'Todavía no se revisa.'}</p>
           <p className="muted small">{contextoNivel(course)}</p>
@@ -74,8 +84,12 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
           <div className="tra-acts">
             {e ? (
               <>
-                <button className="ghost" onClick={() => setE(null)}>Descartar</button>
-                <button className="lib-primary" disabled={ocupado !== ''} onClick={() => void guarda()}>Guardar y marcar como revisado</button>
+                <button className="ghost" onClick={() => (setE(null), setSug([]))}>Descartar</button>
+                {porConfirmar.length ? (
+                  <button className="lib-primary" onClick={irAlPrimero}>{porConfirmar.length === 1 ? 'Revisar 1 sugerencia' : `Revisar ${porConfirmar.length} sugerencias`}</button>
+                ) : (
+                  <button className="lib-primary" disabled={ocupado !== ''} onClick={() => void guarda()}>Guardar y marcar como revisado</button>
+                )}
               </>
             ) : (
               <button className="lib-btn" onClick={() => setE(actual)}>{vacio ? 'Escribir riesgos' : 'Editar'}</button>
@@ -115,7 +129,7 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
         <section key={k} className="lib-card tra-sec" aria-label={`Riesgos: ${AMBITO[k]}`}>
           <h3>{k === 'academico' ? 'Riesgos académicos' : 'Riesgos de convivencia'}</h3>
           {x[k].length === 0 ? <p className="muted">Sin riesgos registrados.</p> : null}
-          {x[k].map((r) => (e ? <Editar key={r.id} r={r} gente={gente} acuerdos={acuerdos} onChange={(c) => cambia(k, r.id, c)} onQuitar={() => set({ [k]: x[k].filter((y) => y.id !== r.id) })} /> : <Leer key={r.id} r={r} acuerdos={acuerdos} nombre={t.nombre} />))}
+          {x[k].map((r) => (e ? <Editar key={r.id} r={r} sugerencia={sug.includes(r.id)} onConfirmar={() => confirma(r.id)} gente={gente} acuerdos={acuerdos} onChange={(c) => cambia(k, r.id, c)} onQuitar={() => set({ [k]: x[k].filter((y) => y.id !== r.id) })} /> : <Leer key={r.id} r={r} acuerdos={acuerdos} nombre={t.nombre} />))}
           {e ? <p><button className="lib-btn sm" onClick={() => set({ [k]: [...x[k], nuevo()] })}><Plus size={14} aria-hidden="true" /> Agregar riesgo</button></p> : null}
         </section>
       ))}
@@ -124,7 +138,10 @@ export function RiesgosCurso({ t, det, course, students, filas }: { t: Fichas; d
           p={propuesta}
           onClose={() => setPropuesta(null)}
           onUsar={(a, c) => {
-            set({ academico: [...x.academico, ...a.map(nuevo)], convivencia: [...x.convivencia, ...c.map(nuevo)], resumen: x.resumen || propuesta.resumen, ia: x.ia || propuesta.ia });
+            const na = a.map(nuevo);
+            const nc = c.map(nuevo);
+            setSug((l) => [...l, ...na, ...nc].map((r) => (typeof r === 'string' ? r : r.id)));
+            set({ academico: [...x.academico, ...na], convivencia: [...x.convivencia, ...nc], resumen: x.resumen || propuesta.resumen, ia: x.ia || propuesta.ia });
             setPropuesta(null);
           }}
         />
@@ -155,10 +172,17 @@ export function Leer({ r, acuerdos, nombre }: { r: Riesgo; acuerdos: Map<string,
   );
 }
 
-function Editar({ r, gente, acuerdos, onChange, onQuitar }: { r: Riesgo; gente: Rec[]; acuerdos: Map<string, Rec>; onChange: (c: Partial<Riesgo>) => void; onQuitar: () => void }) {
+function Editar({ r, gente, acuerdos, sugerencia, onConfirmar, onChange, onQuitar }: { sugerencia: boolean; onConfirmar: () => void; r: Riesgo; gente: Rec[]; acuerdos: Map<string, Rec>; onChange: (c: Partial<Riesgo>) => void; onQuitar: () => void }) {
   const medida = (i: number, c: Partial<Riesgo['medidas'][number]>) => onChange({ medidas: r.medidas.map((m, n) => (n === i ? { ...m, ...c } : m)) });
   return (
-    <div className="rie-item" role="group" aria-label={r.texto || 'Riesgo nuevo'}>
+    <div id={`riesgo-${r.id}`} className={`rie-item${sugerencia ? ' sugerencia' : ''}`} role="group" aria-label={r.texto || 'Riesgo nuevo'}>
+      {sugerencia ? (
+        <div className="rie-sug">
+          <span>Sugerencia sin revisar: compruebe la evidencia y corrija lo que haga falta.</span>
+          <button className="lib-btn sm" data-confirmar="" onClick={onConfirmar}>Confirmar riesgo</button>
+          <button className="ghost small" onClick={onQuitar}>Descartar sugerencia</button>
+        </div>
+      ) : null}
       <div className="rie-cab">
         <input aria-label="Riesgo" placeholder="Riesgo, en una frase" value={r.texto} onChange={(e) => onChange({ texto: e.target.value })} />
         <select aria-label="Nivel" value={r.nivel} onChange={(e) => onChange({ nivel: e.target.value as Nivel })}>
@@ -193,7 +217,7 @@ function Elegir({ p, onClose, onUsar }: { p: { ia: boolean; resumen: string; aca
   const quedan = (k: Ambito) => p[k].filter((_, i) => !no.includes(`${k}${i}`));
   return (
     <Modal title={p.ia ? 'Propuesta de la IA' : 'Propuesta según los datos'} onClose={onClose} wide>
-      <p className="muted">Elija lo que corresponde. Después puede corregirlo antes de guardar.</p>
+      <p className="muted">Son sugerencias, no conclusiones. Elija las que corresponde revisar; después confirma o corrige cada una.</p>
       {p.resumen ? <p className="tra-texto">{p.resumen}</p> : null}
       {nada ? <p>{p.ia ? 'La respuesta no trajo una lista de riesgos; puede usar el texto como síntesis.' : 'Los datos cargados no muestran riesgos con las reglas de la plataforma.'}</p> : null}
       {(Object.keys(AMBITO) as Ambito[]).map((k) =>

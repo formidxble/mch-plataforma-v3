@@ -21,7 +21,7 @@ test.describe('pulido 2027', () => {
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
     expect(reqs.some((p) => p.includes('/ui/Shell.'))).toBe(false);
     await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-    await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
   });
 
   test.describe('flujos en día hábil', () => {
@@ -56,11 +56,17 @@ test.describe('pulido 2027', () => {
       await expect(firstAfe).toBeVisible();
 
       // 3 clics seguidos dentro de la ventana de coalescing (250 ms): asignar, quitar y dejar «No requiere».
-      await firstAfe.getByRole('button', { name: 'Inspectoría + Guía' }).click();
-      await expect(firstAfe.locator('.cubre')).toContainText('Inspectoría');
-      await firstAfe.getByRole('button', { name: 'Quitar reemplazo' }).click();
-      await firstAfe.getByRole('button', { name: 'No requiere' }).click();
-      await expect(firstAfe.locator('.cubre')).toContainText('No requiere reemplazo');
+      const opcion = firstAfe.getByLabel(/^Reemplazo para/);
+      const asignar = firstAfe.getByRole('button', { name: 'Asignar' });
+      await opcion.selectOption('@inspectoria');
+      await asignar.click();
+      await page.locator('.cubiertos summary').click();
+      await expect(page.locator('.cubiertos .cubre').first()).toContainText('Inspectoría');
+      await page.locator('.cubiertos').getByRole('button', { name: 'Quitar reemplazo' }).first().click();
+      await opcion.selectOption('@no_requiere');
+      await asignar.click();
+      await page.locator('.cubiertos summary').click();
+      await expect(page.locator('.cubiertos .cubre').first()).toContainText('No requiere reemplazo');
 
       // La UI ya refleja el estado final antes de que responda el servidor.
       expect(backend.rows('DB_GESTION', 'absences')[0]?.block_coverages).toEqual([]);
@@ -161,7 +167,7 @@ test.describe('pulido 2027', () => {
       await expect(page.getByRole('button', { name: 'Ingresar con Google (prueba)' })).toBeVisible();
       await page.evaluate((t) => ((window as unknown as { __e2eToken: string }).__e2eToken = t), idTokenFor('conv@example.cl'));
       await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
       await goTo(page, 'Mi día');
       await expect(page.getByText('Hoy cubres a otro docente')).toBeVisible();
       await expect(page.getByText('guia-clase.pdf')).toBeVisible();

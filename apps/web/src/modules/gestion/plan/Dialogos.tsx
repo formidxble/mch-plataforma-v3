@@ -1,7 +1,7 @@
 /** Diálogos cortos del tablero: tomar, delegar, dormir, avance, recordatorio, equipo y guía. */
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { addDays } from '../../../lib/dates';
-import { alTope, conDia, delegar, dormir, enCurso, type Equipo, EQUIPO_PARTES, fechaPreguntar, FUENTES, LIMITE, opcionesDormir, otrosEquipos, type PlanTask, recordatorio, sugerido, tomar } from '../../../lib/planUtp';
+import { alTope, anotarEntregas, conDia, entregasDe, faltanDe, delegar, dormir, enCurso, type Equipo, EQUIPO_PARTES, fechaPreguntar, FUENTES, LIMITE, opcionesDormir, otrosEquipos, type PlanTask, recordatorio, sugerido, tomar } from '../../../lib/planUtp';
 import { useApp } from '../../../ui/context';
 import { Modal } from '../../../ui/kit';
 import { Fld, ModalFoot } from '../ActForm';
@@ -89,14 +89,23 @@ export function Delegar({ task, tasks, equipo, week, cambiar, onClose }: Base & 
     return p && p !== owner && destinos.includes(p) ? p : primero(owner);
   });
   const [otra, setOtra] = useState('');
+  /** Más personas: cada una queda con su propia entrega. */
+  const [mas, setMas] = useState<string[]>([]);
   const [total, setTotal] = useState('');
   const [expected, setExpected] = useState(task.expected || task.product);
   const [ask, setAsk] = useState(() => fechaPreguntar(task, week));
-  const grupo = equipo.groups.includes(to);
+  const primera = (to === OTRA ? otra.trim() : to).replace(/;/g, ',');
+  const varias = [...new Set([primera, ...mas].filter((x) => x && x !== owner))];
+  const largo = varias.join('; ').length > 170;
+  const grupo = equipo.groups.includes(to) && varias.length < 2;
   const ok = () => {
     const quien = to === OTRA ? otra.trim() : to;
     if (!quien) return;
     onClose();
+    if (varias.length > 1) {
+      const d = delegar(task, { owner, to: quien, ask, expected: expected.trim(), total: '' });
+      return cambiar(`${varias.length} entregas. Preguntar ${conDia(ask)}`, [anotarEntregas(d, varias.map((persona) => ({ persona, lista: false })))]);
+    }
     cambiar(`Delegada a ${quien}. Preguntar ${conDia(ask)}`, [delegar(task, { owner, to: quien, ask, expected: expected.trim(), total: grupo && Number(total) ? Number(total) : '' })]);
   };
   return (
@@ -130,6 +139,16 @@ export function Delegar({ task, tasks, equipo, week, cambiar, onClose }: Base & 
         )}
       </Fld>
       {to === OTRA ? <Fld label="Nombre o cargo">{(id) => <input id={id} required maxLength={200} value={otra} onChange={(e) => setOtra(e.target.value)} />}</Fld> : null}
+      <Fld label="Sumar a otra persona (opcional)" hint={largo ? 'Son muchas para una tarea: use un grupo o divida la tarea.' : undefined}>
+        {(id) => (
+          <select id={id} value="" disabled={largo} onChange={(e) => e.target.value && setMas((l) => [...l, e.target.value])}>
+            <option value="">— Elegir —</option>
+            {destinos.filter((p) => p !== owner && !varias.includes(p)).map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        )}
+      </Fld>
       {grupo ? (
         <Fld label="Entregas esperadas (opcional)" hint="Para contar cuántas faltan.">
           {(id) => <input id={id} type="number" min={1} max={999} value={total} placeholder="Ej.: 24" onChange={(e) => setTotal(e.target.value)} />}
@@ -137,6 +156,26 @@ export function Delegar({ task, tasks, equipo, week, cambiar, onClose }: Base & 
       ) : null}
       <Fld label="Qué se espera recibir">{(id) => <textarea id={id} rows={2} maxLength={4000} value={expected} onChange={(e) => setExpected(e.target.value)} />}</Fld>
       <Fld label="Preguntar el">{(id) => <input id={id} type="date" required value={ask} onChange={(e) => setAsk(e.target.value)} />}</Fld>
+      <div className="note-box plan-previa" role="status">
+        <b>
+          {varias.length > 1 ? `${varias.length} entregas` : 'Una entrega'} · plazo {conDia(task.date_end)}
+        </b>
+        <ul>
+          {varias.map((p) => (
+            <li key={p}>
+              {p}
+              {mas.includes(p) ? (
+                <button type="button" className="lnk" aria-label={`Quitar a ${p}`} onClick={() => setMas((l) => l.filter((x) => x !== p))}>
+                  Quitar
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <span>
+          Responde {owner}, que pregunta {ask ? conDia(ask) : 'en la fecha que elija'}.
+        </span>
+      </div>
     </Dialogo>
   );
 }
@@ -175,7 +214,40 @@ export function Dormir({ task, week, cambiar, onClose }: Base & { week: string }
   );
 }
 
-export function Avance({ task, cambiar, onClose }: Base) {
+export function Avance(p: Base) {
+  return entregasDe(p.task).length > 1 ? <AvancePersonas {...p} /> : <AvanceNumero {...p} />;
+}
+
+/** Quién entregó, persona por persona. */
+function AvancePersonas({ task, cambiar, onClose }: Base) {
+  const [l, setL] = useState(() => entregasDe(task));
+  const faltan = l.filter((x) => !x.lista).length;
+  return (
+    <Dialogo
+      title="Avance de la entrega"
+      ok="Guardar"
+      onOk={() => {
+        onClose();
+        cambiar(faltan ? `Faltan ${faltan}` : 'Llegaron todas. Marca «Recibida» para revisarlas', [anotarEntregas(task, l)]);
+      }}
+      onClose={onClose}
+    >
+      <p className="note-box">{task.title}</p>
+      <fieldset className="tf-fld plan-entregas">
+        <legend>
+          Recibidas {l.length - faltan} de {l.length}
+        </legend>
+        {l.map((x, i) => (
+          <label key={x.persona}>
+            <input type="checkbox" checked={x.lista} onChange={(e) => setL((y) => y.map((z, j) => (j === i ? { ...z, lista: e.target.checked } : z)))} /> {x.persona}
+          </label>
+        ))}
+      </fieldset>
+    </Dialogo>
+  );
+}
+
+function AvanceNumero({ task, cambiar, onClose }: Base) {
   const total = Number(task.total);
   const [n, setN] = useState(String(task.count || 0));
   const ok = () => {
@@ -195,7 +267,7 @@ export function Avance({ task, cambiar, onClose }: Base) {
 
 export function Recordar({ task, onClose }: { task: PlanTask; onClose: () => void }) {
   return (
-    <Dialogo title={`Recordatorio para ${task.delegate_to}`} onClose={onClose}>
+    <Dialogo title={`Recordatorio para ${faltanDe(task)}`} onClose={onClose}>
       <Fld label="Copia este texto">{(id) => <textarea id={id} rows={5} readOnly value={recordatorio(task)} onFocus={(e) => e.target.select()} />}</Fld>
     </Dialogo>
   );

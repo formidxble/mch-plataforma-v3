@@ -1,7 +1,7 @@
 /** Ficha de una tarea del plan. `codigos` limita los que se pueden elegir (Plan de Gestión de la Convivencia). */
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { CHECKS, CODIGOS, codigoLabel, conDimension, DIMENSIONES, dimensionDe, errorDeFicha, FUENTES, KINDS, type Kind, ordenar, type PlanTask, PROYECTOS, STATUSES } from '../../../lib/planUtp';
+import { CHECKS, CODIGOS, codigoLabel, conDimension, DIMENSIONES, dimensionDe, entregasDe, errorDeFicha, FUENTES, KINDS, type Kind, ordenar, type PlanTask, PROYECTOS, STATUSES } from '../../../lib/planUtp';
 import { useApp } from '../../../ui/context';
 import { Modal } from '../../../ui/kit';
 import { Fld, ModalFoot, Seg } from '../ActForm';
@@ -78,7 +78,7 @@ export function Ficha({ task, personas, editable, codigos, onGuardar, onQuitar, 
         <Seg label="Estado" value={t.status} options={STATUSES} onChange={(status) => setT((x) => ({ ...x, status }))} />
         {t.lane ? (
           <p className="note-box">
-            {t.lane === 'espera' ? `Delegada a ${t.delegate_to}.` : `Recibida de ${t.delegate_to}, por revisar.`}
+            {t.lane === 'espera' ? `Delegada a ${entregasDe(t).map((x) => `${x.persona}${x.lista ? ' (entregó)' : ''}`).join(', ')}.` : `Recibida de ${entregasDe(t).map((x) => x.persona).join(', ')}, por revisar.`}
             {t.expected ? ` Se espera: ${t.expected}` : ''}
           </p>
         ) : null}

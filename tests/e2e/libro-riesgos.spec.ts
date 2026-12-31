@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { abrirPestana, expect, test } from './fixtures';
 
 test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los cursos', async ({ page, backend, login }) => {
   backend.seed('DB_LIBRO', 'grades', [{ id: 'grd_1', student_id: 'stu_1', course_id: 'crs_1a', period: 'S1', promedio_general: '3,2', asignaturas: [{ nombre: 'Lenguaje', final: '3,2' }] }]);
@@ -11,6 +11,9 @@ test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los 
   const r = page.getByRole('group', { name: 'Riesgo de repitencia' });
   await r.getByLabel('Responsable').first().selectOption({ label: 'Daniela Prueba' });
   await r.getByLabel('Plazo').first().fill(`${backend.year + 1}-03-31`);
+  // Una sugerencia no es una conclusión: hay que confirmarla antes de guardar.
+  await expect(page.getByRole('button', { name: 'Guardar y marcar como revisado' })).toHaveCount(0);
+  while (await page.getByRole('button', { name: 'Confirmar riesgo' }).count()) await page.getByRole('button', { name: 'Confirmar riesgo' }).first().click();
   await page.getByLabel('Síntesis de los riesgos').fill('Curso con apoyo en lectura.');
   await page.getByRole('button', { name: 'Guardar y marcar como revisado' }).click();
   await expect(page.getByText('Riesgos guardados y revisados.')).toBeVisible();
@@ -19,9 +22,9 @@ test('riesgos: propone con los datos, crea el acuerdo de la medida y resume los 
 
   // La misma información está en la ficha del curso.
   await page.evaluate(() => void (window.location.hash = '/cursos/crs_1a'));
-  await page.getByRole('tab', { name: 'Riesgos' }).click();
+  await abrirPestana(page, 'Riesgos');
   await expect(page.getByText('Curso con apoyo en lectura.')).toBeVisible();
-  await page.getByRole('tab', { name: 'Traspaso' }).click();
+  await abrirPestana(page, 'Traspaso');
   await expect(page.getByText('0 de 22 secciones listas')).toBeVisible();
 
   await page.evaluate(() => void (window.location.hash = '/libro/riesgos'));

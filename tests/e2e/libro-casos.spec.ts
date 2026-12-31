@@ -100,6 +100,7 @@ test.describe('casos de convivencia', () => {
     await dlg.getByRole('button', { name: /Ficticia Uno/ }).click();
     await dlg.getByLabel('Detalle').fill('Detalle inventado');
     await dlg.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('.reg-linea > summary').first().click();
     await expect(page.getByText('Grave · Falta dos')).toBeVisible();
   });
 

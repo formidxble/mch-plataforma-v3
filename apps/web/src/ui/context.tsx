@@ -16,6 +16,8 @@ export interface Toast {
   id: number;
   kind: 'ok' | 'error' | 'info';
   text: string;
+  /** Acción del aviso («Deshacer»). */
+  accion?: { label: string; hacer: () => void };
 }
 
 export interface AppCtx {
@@ -25,11 +27,11 @@ export interface AppCtx {
   user: SessionUser;
   info: BootstrapInfo;
   logout: (reason?: string) => void;
-  toast: (text: string, kind?: Toast['kind']) => void;
+  toast: (text: string, kind?: Toast['kind'], accion?: Toast['accion']) => void;
   /** Ejecuta una acción mostrando el error amigable si falla. Devuelve `undefined` en error. */
   run: <T>(fn: () => Promise<T>, okText?: string) => Promise<T | undefined>;
   /** Mutación optimista (0 ms percibidos) con rollback y toast si falla o hay conflicto `409`. */
-  queue: (ops: MutateOp[], opts?: { year?: number; okText?: string; delayMs?: number }) => Promise<MutateResultItem[] | undefined>;
+  queue: (ops: MutateOp[], opts?: { year?: number; okText?: string; delayMs?: number; deshacer?: () => void }) => Promise<MutateResultItem[] | undefined>;
   /**
    * Guarda desde un formulario que se cierra en el acto. Si el servidor lo rechaza, el contenido no se pierde: queda un
    * aviso con «Guardar mi versión» y «Descartar».
@@ -53,13 +55,14 @@ export function useApp(): AppCtx {
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seq = useRef(0);
-  const push = useCallback((text: string, kind: Toast['kind'] = 'info') => {
+  const push = useCallback((text: string, kind: Toast['kind'] = 'info', accion?: Toast['accion']) => {
     const id = ++seq.current;
     // El mismo aviso no se apila: reemplaza al anterior.
-    setToasts((t) => [...t.filter((x) => x.text !== text || x.kind !== kind).slice(-3), { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 4000);
+    setToasts((t) => [...t.filter((x) => x.text !== text || x.kind !== kind).slice(-3), { id, kind, text, ...(accion ? { accion } : {}) }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), accion ? 10_000 : kind === 'error' ? 8000 : 4000);
   }, []);
-  return { toasts, push };
+  const quitar = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  return { toasts, push, quitar };
 }
 
 export function makeRun(toast: AppCtx['toast']): AppCtx['run'] {

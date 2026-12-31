@@ -1,7 +1,7 @@
 /** Reuniones de curso: programar, escribir entre varios, asistencia con PIN, acuerdos, cierre y acta. */
 import type { Page } from '@playwright/test';
 import type { Backend } from './backend';
-import { expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test, todayParts } from './fixtures';
 
 const { today } = todayParts();
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -140,7 +140,7 @@ test('UTP reabre con motivo; desde la ficha del curso se abre la reunión', asyn
   backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r2', { closed_at: Date.now(), closed_by: 'usr_docente' })]);
   await login('utp');
   await page.goto('/#/cursos/crs_1a');
-  await page.getByRole('tab', { name: 'Paneo y reuniones' }).click();
+  await abrirPestana(page, 'Paneo y reuniones');
   await expect(page.getByText('[object Object]')).toHaveCount(0);
   await page.getByRole('link', { name: 'Abrir reunión' }).click();
   await page.getByRole('button', { name: 'Reabrir' }).click();

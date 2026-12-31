@@ -100,6 +100,8 @@ export function Lectura({ def, fila, porId }: Pick<SeccionProps, 'def' | 'fila' 
 function Editor(p: SeccionProps & { onCerrar: () => void }) {
   const { def, fila } = p;
   const [base, setBase] = useState(fila?.rev ?? 0);
+  /** La versión sobre la que se empezó a escribir, para compararla si otra persona guarda antes. */
+  const [anterior, setAnterior] = useState(fila);
   const inicial = () => ({ texto: str(fila?.texto), items: itemsDe(fila), ninguno: dataDe(fila).ninguno === true, ritmo: str(dataDe(fila).ritmo) });
   const [f, setF] = useState(inicial);
   const [guia, setGuia] = useState(false);
@@ -111,6 +113,7 @@ function Editor(p: SeccionProps & { onCerrar: () => void }) {
   if (propia && rev !== base) {
     setPropia(false);
     setBase(rev);
+    setAnterior(fila);
   }
   const g = guiaDe(def.key, p.config);
   const ajeno = rev !== base && !propia && ocupado === '';
@@ -139,11 +142,27 @@ function Editor(p: SeccionProps & { onCerrar: () => void }) {
   if (ajeno)
     return (
       <div className="alert warn">
-        <p>Esta sección cambió mientras la editaba. Lo guardado ahora es:</p>
-        <Lectura def={def} fila={fila} porId={p.porId} />
+        <p>Otra persona guardó esta sección mientras usted la editaba. Compare antes de decidir: nada se reemplaza solo.</p>
+        <div className="tra-versiones">
+          <section aria-label="Versión anterior">
+            <h4>Versión anterior</h4>
+            <Lectura def={def} fila={anterior} porId={p.porId} />
+          </section>
+          <section aria-label="Mi borrador">
+            <h4>Mi borrador</h4>
+            <Lectura def={def} fila={{ id: '', rev: 0, texto: f.texto, items: f.items, data: { ninguno: f.ninguno, ritmo: f.ritmo } }} porId={p.porId} />
+          </section>
+          <section aria-label="Versión vigente">
+            <h4>Versión vigente</h4>
+            <Lectura def={def} fila={fila} porId={p.porId} />
+          </section>
+        </div>
         <div className="row wrap">
-          <button className="lib-btn sm" onClick={() => (setBase(rev), setF(inicial()))}>Usar lo guardado</button>
-          <button className="lib-btn sm" onClick={() => setBase(rev)}>Seguir con mi texto</button>
+          <button className="lib-btn sm" onClick={() => (setBase(rev), setAnterior(fila), setF(inicial()))}>Usar lo guardado</button>
+          <button className="lib-btn sm" onClick={() => (setBase(rev), setAnterior(fila))}>Seguir con mi texto</button>
+          {def.tipo === 'texto' && f.texto.trim() && str(fila?.texto).trim() ? (
+            <button className="lib-btn sm" onClick={() => (setBase(rev), setAnterior(fila), setF((x) => ({ ...x, texto: `${str(fila?.texto).trim()}\n\n${x.texto.trim()}` })))}>Juntar los dos textos</button>
+          ) : null}
         </div>
       </div>
     );
