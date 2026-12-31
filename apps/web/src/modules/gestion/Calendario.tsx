@@ -16,6 +16,7 @@ import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice, YearPick } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { EventBubble } from './EventBubble';
@@ -48,8 +49,8 @@ export function Calendario() {
   const editable = canEdit && !isClosedYear(year, g.active);
   const weeksOf = (d: string) => g.book('school_weeks', yearOf(mondayOf(d)));
   const events = g.data.calendar_events ?? [];
-  const [section, setSection] = useState('');
-  const [routine, setRoutine] = useState(false);
+  const [section, setSection] = useRecordado('calendario.seccion', '');
+  const [routine, setRoutine] = useRecordado('calendario.rutina', false);
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
   const [fija, setFija] = useState<{ m: Rec; date: string } | null>(null);
   const [routineEdit, setRoutineEdit] = useState<{ date: string; record: Rec } | null>(null);
@@ -82,7 +83,8 @@ export function Calendario() {
   // Como en la plataforma anterior, el botón solo aparece cuando hay hitos del mensual repetidos en la semana.
   const repeated = useMemo(() => repeatedPairs(events.filter((e) => !isClosedDate(str(e.date), g.active))), [events, g.active]);
 
-  const counts = useMemo(() => monthCounts(events), [events]);
+  const todos = useMemo(() => monthCounts(events), [events]);
+  const counts = useMemo(() => monthCounts(events, section), [events, section]);
   const month = Number(ym.slice(5, 7)) - 1;
   const today = todayIso();
   const total = counts.get(ym) ?? 0;
@@ -117,7 +119,7 @@ export function Calendario() {
             {MONTHS[month]} {ym.slice(0, 4)}
           </h1>
           <p className="sub">
-            {consulted || total ? `${total} evento${total === 1 ? '' : 's'} este mes` : g.status(year) === 'loading' ? 'Cargando…' : `Sin datos de ${year}`}
+            {consulted || total ? `${section ? `${total} de ${todos.get(ym) ?? 0} eventos este mes · ${SECTION_LABEL[section as keyof typeof SECTION_LABEL]}` : `${total} evento${total === 1 ? '' : 's'} este mes`}` : g.status(year) === 'loading' ? 'Cargando…' : `Sin datos de ${year}`}
             {editable ? ' · arrastra un evento para cambiarlo de día' : ''}
           </p>
         </div>
@@ -142,7 +144,7 @@ export function Calendario() {
           const key = `${year}-${String(i + 1).padStart(2, '0')}`;
           const n = counts.get(key) ?? 0;
           // Enero y febrero solo aparecen si se están mirando, son el mes actual o tienen eventos.
-          if (i < 2 && !n && key !== ym && key !== today.slice(0, 7)) return null;
+          if (i < 2 && !todos.get(key) && key !== ym && key !== today.slice(0, 7)) return null;
           return (
             <button key={key} type="button" role="tab" aria-selected={key === ym} className={`pill sm${key === ym ? ' on' : ''}`} onClick={() => setYm(key)}>
               {name.slice(0, 3)}

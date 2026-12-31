@@ -1,13 +1,13 @@
 /**
- * Calendario Evaluaciones: se agenda en el formulario superior y se revisa en «Evaluaciones agendadas» como lista
- * o calendario del mes. A diferencia de la plataforma anterior (que lo guardaba en cada navegador), queda en el
+ * Calendario Evaluaciones: parte con lo agendado desde hoy, como lista o calendario del mes; el formulario se abre con
+ * «Agendar evaluación» o al pulsar un día y queda abierto para agendar varias seguidas. A diferencia de la plataforma anterior (que lo guardaba en cada navegador), queda en el
  * servidor y lo ven UTP y los docentes del curso. El máximo diario, la anticipación y los días bloqueados los define UTP
  * (`lib/reglasEvaluaciones.ts`): un docente no puede agendar fuera de las reglas; UTP sí, como excepción.
  */
 import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { addDays, formatDate, todayIso as today } from '../../lib/dates';
-import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, MAX_TITULO, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
+import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, excesos, MAX_TITULO, monthGrid, monthLabel, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
 import { enlacePublico } from '../../lib/publico';
 import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type ContextoReglas } from '../../lib/reglasEvaluaciones';
@@ -17,7 +17,8 @@ import { Modal, Select, Status, TextArea, TextInput } from '../../ui/kit';
 import { PrintDoc } from '../../ui/PrintDoc';
 import { useRecordado } from '../../ui/recordar';
 import './evaluaciones.css';
-import { MtField, MtHead, MtTabs, useCopy } from './bancoComun';
+import { MtField, MtHead, useCopy } from './bancoComun';
+import { Pestanas } from '../../ui/elegir';
 import { OaPicker } from './CurriculoFields';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 
@@ -77,15 +78,25 @@ export function Evaluaciones() {
   const users = byId(core.data.users ?? []);
   const [nueva, setNueva] = useState(() => blank(''));
   const fechaNueva = useRef<HTMLInputElement>(null);
+  const [abierto, setAbierto] = useState(false);
+  /** Cuántas veces se pidió agendar: lleva el foco a la fecha cuando el formulario ya está en pantalla. */
+  const [pedido, setPedido] = useState(0);
   const agendarDia = (date: string) => {
     const otroCurso = course && course !== (nueva.course_id || myCourses[0]?.id);
     if (otroCurso && nueva.oas.length && !window.confirm('El cambio de curso quitará los objetivos elegidos. ¿Continuar?')) return;
     setNueva((prev) => ({ ...prev, date, ...(otroCurso ? { course_id: course, asignatura: '', oas: [] } : {}) }));
+    setAbierto(true);
+    setPedido((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!pedido) return;
     fechaNueva.current?.focus();
     fechaNueva.current?.scrollIntoView({ block: 'center' });
-  };
+  }, [pedido]);
   const [view, setView] = useRecordado<'lista' | 'calendario'>('material/Evaluaciones.view', 'lista');
   const [month, setMonth] = useRecordado('material/Evaluaciones.month', '');
+  /** El calendario siempre está en un mes: va aparte del filtro de la lista. */
+  const [mesCal, setMesCal] = useRecordado('material/Evaluaciones.mesCal', () => today().slice(0, 7));
   const [course, setCourse] = useRecordado('material/Evaluaciones.course', '');
   const [editing, setEditing] = useState<Rec | null>(null);
 
@@ -96,15 +107,19 @@ export function Evaluaciones() {
   const byCourse = all.filter((e) => !course || e.course_id === course);
   const months = [...new Set([today().slice(0, 7), ...all.map((e) => str(e.date).slice(0, 7)).filter(Boolean)])].sort();
   const shown = byCourse.filter((e) => !month || str(e.date).startsWith(month));
-  const calMonth = month || today().slice(0, 7);
+  const calMonth = view === 'calendario' ? mesCal : month || today().slice(0, 7);
   const inCalMonth = byCourse.filter((e) => str(e.date).startsWith(calMonth));
-  const overloaded = overloadedDays(view === 'lista' ? shown : inCalMonth, maximo);
+  const exceso = excesos(view === 'lista' ? shown : inCalMonth, maximo);
+  const casosExceso = [...exceso].map(([k, n]) => ({ curso: k.split('|')[0]!, fecha: k.split('|')[1]!, n })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const diasExceso = new Set(casosExceso.map((x) => x.fecha));
   const days = byDate(inCalMonth);
   const canEdit = (e: Rec) => editor && (e.author_id === user.id || can(user, 'libro.edit_fichas') || user.role === 'admin');
   const list = shown.slice().sort((a, b) => str(a.date).localeCompare(str(b.date)) || courseName(str(a.course_id)).localeCompare(courseName(str(b.course_id)), 'es'));
 
-  // Por mes: queda abierto el vigente (o el próximo con evaluaciones); el resto se despliega.
-  const porMes = [...new Set(list.map((e) => str(e.date).slice(0, 7)))].map((m) => [m, list.filter((e) => str(e.date).startsWith(m))] as const);
+  // Sin elegir mes, la lista parte hoy y lo pasado queda plegado. Por mes, abierto el vigente (o el próximo con evaluaciones).
+  const pasadas = month ? [] : list.filter((e) => str(e.date) < today());
+  const desdeHoy = pasadas.length ? list.filter((e) => str(e.date) >= today()) : list;
+  const porMes = [...new Set(desdeHoy.map((e) => str(e.date).slice(0, 7)))].map((m) => [m, desdeHoy.filter((e) => str(e.date).startsWith(m))] as const);
   const mesHoy = today().slice(0, 7);
   const vigente = porMes.find(([m]) => m >= mesHoy)?.[0] ?? porMes[porMes.length - 1]?.[0] ?? '';
   const abiertos = new Set([mesHoy, vigente]);
@@ -136,32 +151,29 @@ export function Evaluaciones() {
             <button className="mt-btn sm" onClick={() => window.print()}>
               <Printer size={14} aria-hidden="true" /> Imprimir
             </button>
+            {editor && !abierto ? (
+              <button className="mt-btn primary" onClick={() => (setAbierto(true), setPedido((n) => n + 1))}>
+                <Plus size={15} aria-hidden="true" /> Agendar evaluación
+              </button>
+            ) : null}
           </>
         }
       />
-      <div className="mt-infobox">
-        <Info size={16} aria-hidden="true" />
-        <span>Guardado en la plataforma: UTP y los docentes del curso ven las mismas fechas. Cada curso puede tener hasta {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} por día{anticipacion ? `, agendadas con al menos ${anticipacion} ${anticipacion === 1 ? 'día' : 'días'} de anticipación` : ''}. Las formativas no cuentan.</span>
-      </div>
+      <p className="mt-muted small mt-eva-reglas">
+        <Info size={14} aria-hidden="true" />
+        <span>UTP y los docentes del curso ven las mismas fechas. Cada curso puede tener hasta {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} por día{anticipacion ? `, agendadas con al menos ${anticipacion} ${anticipacion === 1 ? 'día' : 'días'} de anticipación` : ''}. Las formativas no cuentan.</span>
+      </p>
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
 
-      {editor ? <Agendar f={nueva} setF={setNueva} fechaNueva={fechaNueva} courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} /> : null}
+      {editor && abierto ? <Agendar onCerrar={() => setAbierto(false)} f={nueva} setF={setNueva} fechaNueva={fechaNueva} courses={myCourses} ctx={ctx} listas={listas} autoriza={autoriza} index={index} /> : null}
 
+      <Pestanas label="Vista" value={view} onChange={setView} opciones={[{ id: 'lista', label: 'Lista' }, { id: 'calendario', label: 'Calendario' }]} />
       <div className="mt-panel mt-eva-list">
         <div className="mt-panel-head">
           <h2 className="mt-panel-title">
             <CalendarDays size={17} aria-hidden="true" /> Evaluaciones agendadas ({view === 'lista' ? list.length : inCalMonth.length})
           </h2>
           <div className="mt-panel-tools">
-            <MtTabs
-              label="Vista"
-              value={view}
-              onChange={setView}
-              tabs={[
-                { id: 'lista', label: 'Lista' },
-                { id: 'calendario', label: 'Calendario' },
-              ]}
-            />
             <select aria-label="Curso de las evaluaciones" value={course} onChange={(e) => setCourse(e.target.value)}>
               <option value="">Todos los cursos</option>
               {myCourses.map((c) => (
@@ -170,28 +182,30 @@ export function Evaluaciones() {
                 </option>
               ))}
             </select>
-            <select aria-label="Mes de las evaluaciones" value={month} onChange={(e) => setMonth(e.target.value)}>
-              <option value="">Todos los meses</option>
-              {months.map((m) => (
-                <option key={m} value={m}>
-                  {monthLabel(m)}
-                </option>
-              ))}
-            </select>
+            {view === 'lista' ? (
+              <select aria-label="Mes de las evaluaciones" value={month} onChange={(e) => setMonth(e.target.value)}>
+                <option value="">Todos los meses</option>
+                {months.map((m) => (
+                  <option key={m} value={m}>
+                    {monthLabel(m)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
         </div>
-        {overloaded.size ? <div className="mt-warnbox mt-eva-warn">Hay días con más de {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} en un mismo curso{view === 'calendario' ? ' (marcados en el calendario)' : ''}.</div> : null}
+        {casosExceso.length ? <div className="mt-warnbox mt-eva-warn">Hay días con más de {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} en un mismo curso: {casosExceso.slice(0, 4).map((x) => `${courseName(x.curso)} el ${ddmm(x.fecha)} (${x.n})`).join(', ')}{casosExceso.length > 4 ? ` y ${casosExceso.length - 4} más` : ''}.</div> : null}
         {porRevisar ? <div className="mt-warnbox mt-eva-warn">{porRevisar === 1 ? 'Hay 1 evaluación agendada' : `Hay ${porRevisar} evaluaciones agendadas`} en días sin clases o bloqueados: revise si se cambia de fecha.</div> : null}
 
         {view === 'lista' ? (
           list.length === 0 ? (
-            <p className="mt-muted center">Aún no hay evaluaciones registradas para este filtro.{editor ? ' Usa el formulario superior para agregar la primera.' : ''}</p>
+            <p className="mt-muted center">Aún no hay evaluaciones registradas para este filtro.{editor ? ' Usa «Agendar evaluación» para agregar la primera.' : ''}</p>
           ) : (
             <>
-              {porMes.map(([m, delMes]) => (
-                <details key={`${m}${course}${month}`} className="mt-eva-mes" data-imprime="" open={!!month || list.length <= 20 || abiertos.has(m)}>
+              {(pasadas.length ? [['', pasadas] as const, ...porMes] : porMes).map(([m, delMes]) => (
+                <details key={`${m}${course}${month}`} className="mt-eva-mes" data-imprime="" open={m ? !!month || desdeHoy.length <= 20 || abiertos.has(m) : !desdeHoy.length}>
                   <summary>
-                    <strong>{monthLabel(m)}</strong> <span className="mt-muted">{delMes.length} {delMes.length === 1 ? 'evaluación' : 'evaluaciones'}</span>
+                    <strong>{m ? monthLabel(m) : 'Anteriores'}</strong> <span className="mt-muted">{delMes.length} {delMes.length === 1 ? 'evaluación' : 'evaluaciones'}</span>
                   </summary>
                 <div className="mt-table-wrap">
                   <table className="mt-table">
@@ -207,7 +221,7 @@ export function Evaluaciones() {
                     </thead>
                     <tbody>
                       {delMes.map((e) => (
-                        <tr key={e.id} className={overloaded.has(str(e.date)) ? 'mt-row-warn' : ''}>
+                        <tr key={e.id} className={e.tipo !== 'formativa' && exceso.has(`${str(e.course_id)}|${str(e.date)}`) ? 'mt-row-warn' : ''}>
                           <td className="tabular">{ddmm(e.date)}</td>
                           <td>{courseName(str(e.course_id))}</td>
                           <td>{subjectName(str(e.asignatura))}</td>
@@ -238,11 +252,11 @@ export function Evaluaciones() {
         ) : (
           <div className="mt-eva-cal">
             <div className="mt-eva-month" role="group" aria-label="Mes">
-              <button className="mt-btn sm" onClick={() => setMonth(shiftMonth(calMonth, -1))} aria-label="Mes anterior">
+              <button className="mt-btn sm" onClick={() => setMesCal(shiftMonth(calMonth, -1))} aria-label="Mes anterior">
                 <ChevronLeft size={15} aria-hidden="true" />
               </button>
               <strong>{monthLabel(calMonth)}</strong>
-              <button className="mt-btn sm" onClick={() => setMonth(shiftMonth(calMonth, 1))} aria-label="Mes siguiente">
+              <button className="mt-btn sm" onClick={() => setMesCal(shiftMonth(calMonth, 1))} aria-label="Mes siguiente">
                 <ChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
@@ -261,7 +275,7 @@ export function Evaluaciones() {
                       const evs = cell.inMonth ? (days.get(cell.date) ?? []) : [];
                       const bloqueo = cell.inMonth ? motivoBloqueo(ctx, course, cell.date) : '';
                       return (
-                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${overloaded.has(cell.date) ? 'overloaded' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
+                        <div key={cell.date} role="cell" className={`eva-day ${cell.inMonth ? '' : 'out'} ${cell.date === today() ? 'today' : ''} ${diasExceso.has(cell.date) ? 'overloaded' : ''} ${bloqueo ? 'bloqueado' : ''}`} aria-label={`${cell.day}${evs.length ? `: ${evs.length} evaluaciones` : ''}${bloqueo ? `, sin evaluaciones: ${bloqueo}` : ''}`}>
                           <div className="eva-day-head">
                             {editor && cell.inMonth && course ? (
                               <button type="button" className="mt-link eva-num" aria-label={`Agendar el ${formatDate(cell.date)} en ${courseName(course)}`} onClick={() => agendarDia(cell.date)}>{cell.day}</button>
@@ -293,8 +307,8 @@ export function Evaluaciones() {
 /** `date` vacía: la primera fecha que cumple las reglas. */
 const blank = (course: string) => ({ date: '', course_id: course, asignatura: '', tipo: 'prueba', titulo: '', notas: '', oas: [] as string[] });
 
-/** Formulario superior «Agendar nueva evaluación». */
-function Agendar({ f, setF, fechaNueva, courses, ctx, listas, autoriza, index }: { f: ReturnType<typeof blank>; setF: Dispatch<SetStateAction<ReturnType<typeof blank>>>; fechaNueva: React.RefObject<HTMLInputElement | null>; courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null }) {
+/** Formulario «Agendar nueva evaluación». Sigue abierto al guardar y conserva el curso, para agendar varias seguidas. */
+function Agendar({ onCerrar, f, setF, fechaNueva, courses, ctx, listas, autoriza, index }: { onCerrar: () => void; f: ReturnType<typeof blank>; setF: Dispatch<SetStateAction<ReturnType<typeof blank>>>; fechaNueva: React.RefObject<HTMLInputElement | null>; courses: Rec[]; ctx: ContextoReglas; listas: boolean; autoriza: boolean; index: CatalogIndex | null }) {
   const { sync, run } = useApp();
   const courseId = f.course_id || str(courses[0]?.id);
   const course = courses.find((c) => c.id === courseId);
@@ -311,7 +325,12 @@ function Agendar({ f, setF, fechaNueva, courses, ctx, listas, autoriza, index }:
   };
   return (
     <div className="mt-panel mt-form-panel">
-      <div className="mt-step">Agendar nueva evaluación</div>
+      <div className="mt-eva-form-h">
+        <div className="mt-step">Agendar nueva evaluación</div>
+        <button type="button" className="mt-btn sm" onClick={onCerrar}>
+          Cerrar
+        </button>
+      </div>
       <div className="mt-form-grid c4">
         <MtField label="Fecha">
           <input ref={fechaNueva} type="date" value={date} onChange={(e) => set({ date: e.target.value })} />

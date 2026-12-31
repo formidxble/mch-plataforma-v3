@@ -222,7 +222,6 @@ function Fila({ a, t, date, data, users, courses, spaces, readOnly, lista, suger
           <button type="button" className="lnk" title="Ver qué tiene cada curso del ciclo a esa hora" onClick={() => setCiclo(true)}>
             ciclo
           </button>
-          {t.partial && !readOnly ? <span className="error-text" title="Una de las dos horas ya tiene reemplazo"> · en parte</span> : null}
         </small>
         {t.note ? (
           <span className="tag amber nota-t">
@@ -234,7 +233,7 @@ function Fila({ a, t, date, data, users, courses, spaces, readOnly, lista, suger
         {t.cover ? (
           <span className="cubre">{t.cover.special === 'no_requiere' ? 'No requiere reemplazo' : coverLabel(t.cover, (id) => shortName(users.get(id)))}</span>
         ) : readOnly ? (
-          <span className="error-text">{t.partial ? 'Cubierto en parte' : 'Sin reemplazo registrado'}</span>
+          <span className="error-text">Sin reemplazo registrado</span>
         ) : (
           <>
             <i className={actual ? GROUPS[actual.group].cls : ''} title={actual ? GROUPS[actual.group].hint : undefined} />

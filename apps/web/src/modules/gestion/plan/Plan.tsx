@@ -48,6 +48,7 @@ import type { PlanLeido } from '../../../lib/planUtpCarga';
 import { type MutateOp, newId } from '../../../lib/sync';
 import { buildXlsx } from '../../../lib/xlsx';
 import { useApp, useTables } from '../../../ui/context';
+import { Pestanas } from '../../../ui/elegir';
 import { Status } from '../../../ui/kit';
 import { useRecordado } from '../../../ui/recordar';
 import { Avance, Delegar, Dormir, EditarEquipo, Guia, Recordar, Tomar } from './Dialogos';
@@ -284,19 +285,8 @@ export function Plan() {
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
       {!editable && can(user, 'core.pme_edit') ? <div className="alert info">El plan de {year} es de un año cerrado: solo se consulta.</div> : null}
 
+      <Pestanas label="Vista" value={vista} onChange={setVista} opciones={[{ id: 'semana', label: 'Semana · Tablero' }, { id: 'anio', label: 'Año · Gantt' }]} />
       <div className="plan-top">
-        <div className="seg-act plan-vistas" role="group" aria-label="Vista">
-          {(
-            [
-              ['semana', 'Semana · Tablero'],
-              ['anio', 'Año · Gantt'],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" className={vista === k ? 'on' : ''} aria-pressed={vista === k} onClick={() => setVista(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
         <div className="pills scroll" role="toolbar" aria-label="Año del plan">
           {years.map((y) => (
             <button key={y} className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setElegido(y)}>

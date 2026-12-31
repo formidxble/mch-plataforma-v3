@@ -25,6 +25,7 @@ test.describe('reglas de evaluaciones', () => {
 
     // UTP puede, como excepción.
     await page.goto('/#/evaluaciones');
+    await page.getByRole('button', { name: 'Agendar evaluación' }).click();
     await page.getByLabel('Fecha', { exact: true }).fill('2027-03-15');
     await expect(page.getByText(/Consejo de profesores\..*como excepción de UTP/)).toBeVisible();
   });
@@ -38,6 +39,7 @@ test.describe('reglas de evaluaciones', () => {
     await login('docente');
     await goTo(page, 'Calendario Evaluaciones');
     await expect(page.getByRole('link', { name: 'Reglas y días bloqueados' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Agendar evaluación' }).click();
     const fecha = page.getByLabel('Fecha', { exact: true });
     // Sábado 13 → lunes 15 bloqueado → martes 16 completo → miércoles 17.
     await expect(fecha).toHaveValue('2027-03-17');

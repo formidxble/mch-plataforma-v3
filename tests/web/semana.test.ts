@@ -152,6 +152,7 @@ describe('calendario', () => {
 
   it('solo los hitos del mes, filtrables por sección, información primero', () => {
     expect(monthCounts(events).get('2026-10')).toBe(4);
+    expect(monthCounts(events, 'ESTUDIANTES').get('2026-10')).toBe(2);
     expect(monthDayEvents(events, '2026-10-14').map((e) => e.id)).toEqual(['cal_c1']);
     expect(monthDayEvents(events, '2026-10-13', 'ESTUDIANTES').map((e) => e.id)).toEqual(['cal_e2', 'cal_e1']);
     expect(monthDayEvents([...events, r('cal_i', { date: '2026-10-14', title: 'Plazo notas', section: 'INFO', monthly: true, time: '18:00' })], '2026-10-14').map((e) => e.id)).toEqual(['cal_i', 'cal_c1']);

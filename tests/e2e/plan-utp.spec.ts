@@ -87,7 +87,7 @@ test.describe('plan de trabajo UTP', () => {
     backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' })]);
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    await page.getByRole('tab', { name: 'Año · Gantt' }).click();
     const table = page.getByRole('table');
     await expect(page.getByText('1 acción · 2 fechas · 0 hechas · 2 por validar')).toBeVisible();
     await table.getByRole('button', { name: 'Ensayo SIMCE', exact: true }).click();
@@ -121,7 +121,7 @@ test.describe('plan de trabajo UTP', () => {
     backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' }), tarea('c', { codigo: '36', project: 'CON', action: 'Encuentro de cursos' })]);
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    await page.getByRole('tab', { name: 'Año · Gantt' }).click();
     const table = page.getByRole('table');
 
     // Los filtros están plegados; lo aplicado queda a la vista al cerrarlos.

@@ -772,6 +772,7 @@ test.describe('calendario de evaluaciones', () => {
     await expect(page.getByRole('cell', { name: `${day}: 2 evaluaciones` })).toBeVisible();
     await expect(page.getByText(/Hay días con más de 2 evaluaciones sumativas/)).toHaveCount(0);
 
+    await page.getByRole('button', { name: 'Agendar evaluación' }).click();
     await page.getByLabel('Fecha', { exact: true }).fill(date);
     await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await expect(page.getByText(/Ese día el curso ya tiene 2 evaluaciones sumativas \(máximo 2\)\. Puede guardarla igual, como excepción de UTP\./)).toBeVisible();

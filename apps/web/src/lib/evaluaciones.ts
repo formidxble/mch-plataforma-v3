@@ -77,11 +77,16 @@ export function summativeCount(evals: Rec[], courseId: string, date: string, exc
   return evals.filter((e) => e.course_id === courseId && e.date === date && e.id !== exceptId && e.tipo !== 'formativa').length;
 }
 
-/** Días del mes en que algún curso supera el máximo de evaluaciones sumativas. */
-export function overloadedDays(evals: Rec[], max = MAX_SUMMATIVE_PER_DAY): Set<string> {
+/** Curso y día (`curso|fecha`) en que se supera el máximo de evaluaciones sumativas, con cuántas hay. */
+export function excesos(evals: Rec[], max = MAX_SUMMATIVE_PER_DAY): Map<string, number> {
   const count = new Map<string, number>();
   for (const e of evals) if (e.tipo !== 'formativa') count.set(`${str(e.course_id)}|${str(e.date)}`, (count.get(`${str(e.course_id)}|${str(e.date)}`) ?? 0) + 1);
-  return new Set([...count].filter(([, n]) => n > max).map(([k]) => k.split('|')[1]!));
+  return new Map([...count].filter(([, n]) => n > max));
+}
+
+/** Días en que algún curso supera el máximo de evaluaciones sumativas. */
+export function overloadedDays(evals: Rec[], max = MAX_SUMMATIVE_PER_DAY): Set<string> {
+  return new Set([...excesos(evals, max).keys()].map((k) => k.split('|')[1]!));
 }
 
 /** Asignaturas del catálogo para un curso del colegio (todas si el nivel no se reconoce). */

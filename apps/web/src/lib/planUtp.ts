@@ -267,6 +267,8 @@ export interface Tablero {
   revisar: PlanTask[];
   dormidas: PlanTask[];
   hechas: PlanTask[];
+  /** De las hechas, las que correspondían a esta semana (las anteriores se conservan para poder reabrirlas). */
+  hechasSemana: number;
   /** Todo lo visible en la semana, para contar por persona. */
   activas: PlanTask[];
 }
@@ -293,6 +295,7 @@ export function tablero(visible: PlanTask[], week: string, actual: boolean): Tab
     revisar: col('revisar'),
     dormidas: pool.filter(dormida),
     hechas: col('hecha'),
+    hechasSemana: col('hecha').filter((t) => !atrasada(t)).length,
     activas: pool.filter((t) => !dormida(t) && t.status !== 'hecha'),
   };
 }
