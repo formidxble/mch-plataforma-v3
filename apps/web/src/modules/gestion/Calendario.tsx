@@ -22,6 +22,7 @@ import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { EventBubble } from './EventBubble';
 import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
+import { useActivaALaVista } from '../../ui/elegir';
 import './semana.css';
 
 const TABLES = ['calendar_events', 'weekly_matrix', 'school_weeks'];
@@ -111,6 +112,7 @@ export function Calendario() {
     return [...tal, ...fixed].sort((a, b) => str(a.start).localeCompare(str(b.start)));
   };
 
+  const meses = useActivaALaVista<HTMLDivElement>(ym);
   return (
     <section className="page cal-pg">
       <div className="phead">
@@ -139,21 +141,21 @@ export function Calendario() {
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
       <YearPick year={year} onChange={(y) => setYm(`${y}-${ym.slice(5, 7)}`)} />
-      <div className="pills scroll" role="tablist" aria-label="Mes">
+      <div ref={meses} className="pills scroll" role="group" aria-label="Mes">
         {MONTHS.map((name, i) => {
           const key = `${year}-${String(i + 1).padStart(2, '0')}`;
           const n = counts.get(key) ?? 0;
           // Enero y febrero solo aparecen si se están mirando, son el mes actual o tienen eventos.
           if (i < 2 && !todos.get(key) && key !== ym && key !== today.slice(0, 7)) return null;
           return (
-            <button key={key} type="button" role="tab" aria-selected={key === ym} className={`pill sm${key === ym ? ' on' : ''}`} onClick={() => setYm(key)}>
+            <button key={key} type="button" aria-pressed={key === ym} className={`pill sm${key === ym ? ' on' : ''}`} onClick={() => setYm(key)}>
               {name.slice(0, 3)}
               {n ? <i>{n}</i> : null}
             </button>
           );
         })}
       </div>
-      <div className="pills scroll" aria-label="Sección">
+      <div className="pills scroll" role="group" aria-label="Sección">
         <button type="button" className={`pill sm${section ? '' : ' on'}`} aria-pressed={!section} onClick={() => setSection('')}>
           Todas
         </button>
@@ -162,10 +164,9 @@ export function Calendario() {
             {SECTION_LABEL[id]}
           </button>
         ))}
-        <span className="sep" />
-        <button type="button" className={`pill sm${routine ? ' on' : ''}`} aria-pressed={routine} onClick={() => setRoutine(!routine)}>
-          {routine ? 'Ocultar' : 'Ver'} rutina
-        </button>
+        <label className="check">
+          <input type="checkbox" checked={routine} onChange={(e) => setRoutine(e.target.checked)} /> Ver rutina
+        </label>
       </div>
       <div className="card nopad">
         <div className="cal">

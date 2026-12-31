@@ -13,6 +13,7 @@ import { useCatalog } from '../../lib/useCatalog';
 import { AssignmentEditor, franjaParecida, type AssignmentPreset } from './editors';
 import { Chip, MantPage, Note, teacherOptions } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+import { Pestanas } from '../../ui/elegir';
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const TAB_KEY = 'mch.mant.asignacion';
@@ -62,6 +63,7 @@ export function Asignacion() {
 
   return (
     <MantPage
+      pestanas={<Pestanas label="Ciclo" opciones={tabs.map((t) => ({ id: t, label: t }))} value={tab} onChange={choose} />}
       title="Asignación de profesores"
       lede='Reemplaza la hoja SR: cada celda es una asignatura del curso con su docente y horas. Haga clic para editar; use "+" para dividir entre dos docentes o agregar horas SEP/PIE.'
     >
@@ -77,14 +79,6 @@ export function Asignacion() {
           <Plus size={16} aria-hidden="true" /> Nueva asignación
         </button>
       </div>
-      <div className="m-tabs" role="tablist" aria-label="Ciclo">
-        {tabs.map((t) => (
-          <button key={t} role="tab" className="m-tab" aria-selected={t === tab} onClick={() => choose(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-
       <div className="m-screen-only">{tab === FRANJAS_TAB ? <Franjas s={s} onEdit={(rec, preset) => setEdit({ rec, ...(preset ? { preset } : {}) })} /> : <Grid s={s} grid={cicloGrid(tab, plan, assignments, units)} onEdit={(rec, preset) => setEdit({ rec, ...(preset ? { preset } : {}) })} />}</div>
 
       {printing ? (

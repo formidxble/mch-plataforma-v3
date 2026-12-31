@@ -115,8 +115,8 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('heading', { name: /·/ })).toBeVisible();
 
     await goTo(page, 'Buscador global');
-    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tarjetas' }).click();
     const guia = page.getByRole('article', { name: 'Guía de fracciones' });
     await guia.getByRole('button', { name: 'Planificar' }).click();
     await expect(page.getByText('Agregado a Mi planificación (Guía)')).toBeVisible();
@@ -132,19 +132,20 @@ test.describe('clases y material: paridad', () => {
     await expect(page.getByRole('combobox', { name: 'Cambiar momento de clase' })).toHaveValue('evaluacion');
   });
 
-  test('Profesores, Resultados DIA y Buscador en tabla', async ({ page, login }) => {
+  test('Resultados DIA y Buscador en tabla', async ({ page, login }) => {
     await login('docente');
-    await goTo(page, 'Profesores');
-    // Sin material de formación docente en los datos de prueba: estado vacío del tablero.
-    await expect(page.getByRole('heading', { name: 'Banco docente', level: 1 })).toBeVisible();
+    // Un ciclo sin material (aquí, Profesores) no ocupa lugar entre los filtros del banco.
+    await goTo(page, 'Banco docente');
+    await expect(page.getByRole('group', { name: 'Ciclo', exact: true }).getByRole('button', { name: /^Profesores/ })).toHaveCount(0);
     await goTo(page, 'Resultados del colegio');
     await expect(page.getByRole('heading', { name: 'Resultados del colegio' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Panorama' })).toHaveAttribute('aria-selected', 'true');
     await goTo(page, 'Buscador global');
-    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
-    await expect(page.getByRole('heading', { name: 'Buscador Rápido (2 recursos)' })).toBeVisible();
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' }).click();
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tarjetas' }).click();
+    await expect(page.getByRole('heading', { name: 'Buscar en todo el banco' })).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(2);
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' }).click();
     await expect(page.getByRole('row', { name: /Guía de fracciones/ })).toBeVisible();
     await expect(page.getByRole('row', { name: /Lectura_comprensiva/ })).toBeVisible();
   });

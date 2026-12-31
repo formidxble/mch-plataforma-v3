@@ -28,6 +28,7 @@ import { agruparAcuerdos, RegistroCard, type CardCtx } from './RegistroCard';
 import { RegistroLinea } from './RegistroLinea';
 import { LibroProvider, useLibro } from './RegistroModal';
 import { Card, Empty, Modal, Page, Status, TextInput } from './ui';
+import { Pildoras, Pestanas } from '../../ui/elegir';
 import './libro.css';
 
 const AvisoLibro = lazy(() => import('./areas/entrevistas/Aviso').then((m) => ({ default: m.AvisoLibro })));
@@ -108,18 +109,6 @@ function NuevoBtn({ opts }: { opts?: Parameters<ReturnType<typeof useLibro>['nue
   );
 }
 
-function Seg({ tabs, value, onChange, label }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  return (
-    <div className="lib-seg" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={t.id === value} className={t.id === value ? 'on' : ''} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 interface Pestana {
   id: string;
   label: string;
@@ -155,9 +144,7 @@ function SegMas({ tabs, frecuentes, grupos, value, onChange, label }: { tabs: Pe
     </button>
   );
   return (
-    <div className="lib-seg" role="tablist" aria-label={label}>
-      {visibles.map(boton)}
-      {elegida ? boton(elegida) : null}
+    <Pestanas label={label} opciones={elegida ? [...visibles, elegida] : visibles} value={value} onChange={(id) => (onChange(id), setAbierto(false))}>
       {resto.length ? (
         <span className="mas" ref={caja}>
           <button type="button" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
@@ -178,7 +165,7 @@ function SegMas({ tabs, frecuentes, grupos, value, onChange, label }: { tabs: Pe
           ) : null}
         </span>
       ) : null}
-    </div>
+    </Pestanas>
   );
 }
 
@@ -719,9 +706,9 @@ function Estudiante({ id }: { id: string }) {
         <section className="lib-historial">
           <div>
           <div className="lib-filtros">
-            <Seg
+            <Pildoras
               label="Filtrar registros"
-              tabs={[{ id: 'todos', label: 'Todos' }, ...tiposPresentes.map((t) => ({ id: t, label: TIPO[t].grupo === 'Entrevistas' ? 'Entrevistas' : TIPO[t].label }))]}
+              opciones={[{ id: 'todos', label: 'Todos' }, ...tiposPresentes.map((t) => ({ id: t, label: TIPO[t].grupo === 'Entrevistas' ? 'Entrevistas' : TIPO[t].label }))]}
               value={filtro}
               onChange={(v) => setFiltro(v as 'todos' | TipoId)}
             />

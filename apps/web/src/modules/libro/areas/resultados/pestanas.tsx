@@ -7,21 +7,24 @@ import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Status } from '../../../../ui/kit';
 import { DelCurso } from './index';
-import { Seg, useDatos } from './comun';
+import { useDatos } from './comun';
 import { Importar, type Abrir } from './Importar';
 import { FichaPre } from './Prebasica';
+import { Pestanas } from '../../../../ui/elegir';
+import { useParametro } from '../../../../ui/recordar';
 import './resultados.css';
 
 export function ResultadosCurso({ course }: { course: Rec; students: Rec[] }) {
   const { info } = useApp();
   const d = useDatos(info.activeYear);
   const tipos = TIPOS.filter((t) => (t.id === 'prebasica' ? esPrebasica(course) : t.id === 'lector' ? esBasica(course) : !esPrebasica(course)));
-  const [tipo, setTipo] = useState<Tipo>(tipos[0]!.id);
+  const [pedido, setTipo] = useParametro('tipo', '');
+  const tipo: Tipo = (tipos.find((t) => t.id === pedido) ?? tipos[0]!).id;
   const [abrir, setAbrir] = useState<Abrir | null>(null);
   return (
     <>
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
-      {tipos.length > 1 ? <Seg label="Tipo de resultado" tabs={tipos} value={tipo} onChange={(t) => setTipo(t as Tipo)} /> : null}
+      {tipos.length > 1 ? <Pestanas menor label="Tipo de resultado" opciones={tipos} value={tipo} onChange={setTipo} /> : null}
       <DelCurso key={tipo} d={d} course={course} tipo={tipo} abrir={setAbrir} />
       {abrir ? <Importar abrir={abrir} d={d} onClose={() => setAbrir(null)} /> : null}
     </>

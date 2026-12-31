@@ -36,7 +36,7 @@ function SelectorAnio() {
   );
 }
 
-export function MantPage({ title, lede, actions, sinAnio, children }: { title: string; lede?: ReactNode; actions?: ReactNode; /** La página no trabaja sobre un año de la dotación. */ sinAnio?: boolean; children: ReactNode }) {
+export function MantPage({ title, lede, actions, sinAnio, pestanas, children }: { title: string; lede?: ReactNode; actions?: ReactNode; /** La página no trabaja sobre un año de la dotación. */ sinAnio?: boolean; /** Pestañas propias: van bajo el título, donde otras pantallas tienen las de su grupo. */ pestanas?: ReactNode; children: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <section className="page mant">
@@ -48,22 +48,10 @@ export function MantPage({ title, lede, actions, sinAnio, children }: { title: s
         {actions ? <div className="m-actions">{actions}</div> : null}
       </header>
       <VistasGrupo />
+      {pestanas}
       {sinAnio ? null : <SelectorAnio />}
       {children}
     </section>
-  );
-}
-
-/** Pestañas subrayadas en dorado, como en la plataforma anterior. */
-export function MTabs({ tabs, value, onChange, label }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  return (
-    <div className="m-tabs" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" className="m-tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

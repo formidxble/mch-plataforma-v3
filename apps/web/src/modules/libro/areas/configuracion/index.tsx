@@ -8,13 +8,14 @@ import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Empty, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
-import { Pestanas, useBase, type Base } from '../cartas/comun';
+import { useBase, type Base } from '../cartas/comun';
 import { Evaluaciones } from './Evaluaciones';
 import { Faltas } from './Faltas';
 import { Firmantes } from './Firmantes';
 import { Normativas } from './Normativas';
 import { PlantillasCartas } from './PlantillasCartas';
 import { Variables } from './Variables';
+import { Pestanas } from '../../../../ui/elegir';
 
 interface Apartado {
   id: string;
@@ -75,7 +76,7 @@ export default function Configuracion({ path }: { path: string }) {
   return (
     <Page title="Plantillas y configuración" subtitle="Lo que el Libro usa para cartas, firmas, planes y avisos">
       <Status loading={base.loading} error={base.error} onRetry={base.refresh} />
-      <Pestanas label="Secciones de configuración" tabs={GRUPOS} value={g.id} onChange={(id) => navigate(`/libro/configuracion/${id}`)} />
+      <Pestanas label="Secciones de configuración" opciones={GRUPOS} value={g.id} onChange={(id) => navigate(`/libro/configuracion/${id}`)} />
       {/* `clave`: el formulario se vuelve a montar si otra persona guardó, para no pisar su cambio. */}
       {base.configLista ? (
         <Suspense fallback={<p className="muted">Cargando…</p>}>

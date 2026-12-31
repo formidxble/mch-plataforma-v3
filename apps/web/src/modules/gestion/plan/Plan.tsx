@@ -287,13 +287,13 @@ export function Plan() {
 
       <Pestanas label="Vista" value={vista} onChange={setVista} opciones={[{ id: 'semana', label: 'Semana · Tablero' }, { id: 'anio', label: 'Año · Gantt' }]} />
       <div className="plan-top">
-        <div className="pills scroll" role="toolbar" aria-label="Año del plan">
+        <select aria-label="Año del plan" value={year} onChange={(e) => setElegido(Number(e.target.value))}>
           {years.map((y) => (
-            <button key={y} className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setElegido(y)}>
+            <option key={y} value={y}>
               {y}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
         <div className="plan-buscar">
           <input type="search" value={filtros.q} placeholder="Buscar tarea, producto o fuente…" aria-label="Buscar" onChange={(e) => setF('q')(e.target.value)} />
           <button type="button" className="btn" aria-expanded={verFiltros} aria-controls="plan-filtros" onClick={() => setVerFiltros((x) => !x)}>

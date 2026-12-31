@@ -16,8 +16,10 @@ import { Badge, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { PrintDoc } from '../../ui/PrintDoc';
 import './copias.css';
-import { MtField, MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
+import { MtField, MtHead, MtPills, useCopy } from './bancoComun';
 import { usePlan } from './usePlan';
+import { Pestanas } from '../../ui/elegir';
+import { useParametro, useRecordado } from '../../ui/recordar';
 
 let pendingMaterials: string[] | null = null;
 /** Abre «Enviar material a copiar» con una solicitud nueva para esos materiales del banco. */
@@ -49,8 +51,9 @@ export function Copias() {
     pendingMaterials = null;
     return m;
   });
-  const [tab, setTab] = useState<'solicitar' | 'cola'>(processor && !preselected.length ? 'cola' : 'solicitar');
-  const [filter, setFilter] = useState<QueueFilter>('activas');
+  const [ver, setTab] = useParametro('ver', processor && !preselected.length ? 'cola' : 'solicitar');
+  const tab = ver === 'cola' && processor ? 'cola' : 'solicitar';
+  const [filter, setFilter] = useRecordado<QueueFilter>('material/Copias.filtro', 'activas');
   const [editing, setEditing] = useState<Rec | null>(null);
   const users = byId(core.data.users ?? []);
   const courses = useMemo(() => (core.data.courses ?? []).filter((c) => c.status !== 'inactivo').sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name), 'es')), [core.data.courses]);
@@ -85,12 +88,11 @@ export function Copias() {
       />
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
       {processor ? (
-        <MtTabs
+        <Pestanas
           label="Secciones"
-          className="tabs"
           value={tab}
           onChange={setTab}
-          tabs={[
+          opciones={[
             { id: 'solicitar', label: 'Solicitar copias' },
             { id: 'cola', label: `Cola de impresión (${queue(all, 'activas').length})` },
           ]}

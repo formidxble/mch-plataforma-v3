@@ -2,13 +2,14 @@
 import { verAtenciones } from '../../../../lib/libroEnfermeria';
 import { useApp } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
-import { Page, Status, Tabs } from '../../ui';
+import { Page, Status } from '../../ui';
 import { Accidentes } from './Accidentes';
 import { Atenciones } from './Atenciones';
 import { useDatosEnf } from './comun';
 import { FichaSalud } from './FichaSalud';
 import { Estadisticas } from './Estadisticas';
 import { Seguro } from './Seguro';
+import { Pestanas } from '../../../../ui/elegir';
 
 const BASE = '/libro/enfermeria';
 
@@ -33,7 +34,7 @@ export default function Area({ path }: { path: string }) {
     <Page title={seguro ? 'Seguro escolar' : 'Enfermería'} subtitle={seguro ? 'Declaración de accidente escolar para imprimir y firmar' : 'Atenciones, accidentes escolares y estadísticas'}>
       {seguro ? null : (
         <div className="asis-np">
-          <Tabs tabs={tabs} value={tab} onChange={(t) => navigate(t === 'atenciones' ? BASE : `${BASE}/${t}`)} />
+          <Pestanas label="Secciones de enfermería" opciones={tabs} value={tab} onChange={(t) => navigate(t === 'atenciones' ? BASE : `${BASE}/${t}`)} />
         </div>
       )}
       <Status loading={d.loading} error={d.error} onRetry={() => void d.refresh()} />

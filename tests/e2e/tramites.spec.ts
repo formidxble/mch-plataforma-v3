@@ -10,7 +10,7 @@ async function goToMonth(page: Page, button: 'Mes siguiente' | 'Mes anterior', t
   await expect(sub).toContainText(title);
 }
 
-const verComo = (page: Page, vista: string) => page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: vista }).click();
+const verComo = (page: Page, vista: string) => page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: vista }).click();
 const dias = (page: Page) => verComo(page, 'Días por funcionario');
 const calendario = (page: Page) => verComo(page, 'Calendario');
 
@@ -232,14 +232,14 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     expect(before).toBeGreaterThan(0);
     await items.first().getByRole('button', { name: 'Ignorar' }).click();
     await expect(items).toHaveCount(before - 1);
-    await page.getByRole('button', { name: 'Ver ignoradas' }).click();
+    await page.getByRole('checkbox', { name: /Ver ignoradas/ }).check();
     await expect(items).toHaveCount(1);
     await items.first().getByRole('button', { name: 'Restaurar' }).click();
     await expect(items).toHaveCount(0);
     await expect(page.getByText('✓ Nada pendiente en esta selección.')).toBeVisible();
 
     // Con un indicador elegido, las pestañas por tipo de dato siguen mostrando el total.
-    await page.getByRole('button', { name: 'Ver pendientes' }).click();
+    await page.getByRole('checkbox', { name: /Ver ignoradas/ }).uncheck();
     const todo = page.getByRole('button', { name: /^Todo/ });
     const total = await todo.innerText();
     await page.getByRole('button', { name: /Errores\s+de datos/ }).click();

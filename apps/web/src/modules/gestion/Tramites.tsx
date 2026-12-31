@@ -39,6 +39,7 @@ import { Status } from '../../ui/kit';
 import { useParametro, useRecordado } from '../../ui/recordar';
 import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
+import { Pestanas, Pildoras } from '../../ui/elegir';
 import './tramites.css';
 
 const people = (n: number) => `${n} persona${n === 1 ? '' : 's'}`;
@@ -262,26 +263,13 @@ export function Ausencias() {
           Lo que sigue vigente o llega a {c.activeYear} sí se puede cambiar, y lo nuevo queda guardado en {c.activeYear}.
         </YearNotice>
       ) : null}
+      <Pestanas label="Vista" value={vista === 'dias' ? 'dias' : 'calendario'} onChange={setVista} opciones={[{ id: 'calendario', label: 'Calendario' }, { id: 'dias', label: 'Días por funcionario' }]} />
       <PendingRequests nameOf={c.nameOfId} />
-      <div className="row wrap tram-filtros">
-        <div className="pills" role="group" aria-label="Vista">
-          <button className={vista === 'dias' ? 'pill' : 'pill on'} aria-pressed={vista !== 'dias'} onClick={() => setVista('calendario')}>
-            Calendario
-          </button>
-          <button className={vista === 'dias' ? 'pill on' : 'pill'} aria-pressed={vista === 'dias'} onClick={() => setVista('dias')}>
-            Días por funcionario
-          </button>
+      {vista === 'dias' ? null : (
+        <div className="tram-filtros">
+          <Pildoras label="Tipo de ausencia" value={tipo} onChange={setTipo} opciones={(Object.keys(TIPOS) as Tipo[]).map((t) => ({ id: t, label: TIPOS[t].label }))} />
         </div>
-        {vista === 'dias' ? null : (
-          <div className="pills" role="group" aria-label="Tipo de ausencia">
-            {(Object.keys(TIPOS) as Tipo[]).map((t) => (
-              <button key={t} className={`pill${t === 'licencias' ? ' lic-p' : ''}${t === tipo ? ' on' : ''}`} aria-pressed={t === tipo} onClick={() => setTipo(t)}>
-                {TIPOS[t].label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
       {vista === 'dias' ? (
         <>
           <DiasAdministrativos c={c} />

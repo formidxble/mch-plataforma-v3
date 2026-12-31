@@ -10,6 +10,7 @@ import { newId, type Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../../../ui/context';
 import { Badge, Empty, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/kit';
 import { LineasFirma, Membrete, SelectCurso, useBase, useImprimir, type Base } from '../cartas/comun';
+import { useRecordado } from '../../../../ui/recordar';
 
 const SIN: Rec[] = [];
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -25,8 +26,8 @@ export default function Salidas({ path: _path }: { path: string }) {
   const ges = useTables(['class_suspensions']);
   const sal = useTables(['student_health'], { enabled: can(user, 'libro.view_fichas') });
   const salud = useMemo(() => byId(sal.data.student_health ?? []), [sal.data.student_health]);
-  const [curso, setCurso] = useState('');
-  const [anteriores, setAnteriores] = useState(false);
+  const [curso, setCurso] = useRecordado('salidas.curso', '');
+  const [anteriores, setAnteriores] = useRecordado('salidas.anteriores', false);
   const [abierta, setAbierta] = useState<{ rec?: Rec } | null>(null);
   const [lista, setLista] = useState('');
   const [resolver, setResolver] = useState<{ e: Rec; status: 'aprobada' | 'rechazada' } | null>(null);

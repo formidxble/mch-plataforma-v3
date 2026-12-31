@@ -228,6 +228,8 @@ export interface BoardFilters {
 export const EMPTY_BOARD_FILTERS: BoardFilters = { q: '', tipo: '', origen: '', anio: '', oa: '', agrupar: true };
 
 /** Cuántos filtros del panel «Filtros» están activos (para el punto del botón). */
+/** Años que tiene el material, del más reciente al más antiguo. */
+export const aniosDe = (pub: Rec[]): string[] => [...new Set(pub.map((m) => Number(m.anio)).filter((y) => y > 0))].sort((a, b) => b - a).map(String);
 export const activeFilterCount = (f: BoardFilters) => (f.tipo ? 1 : 0) + (f.origen ? 1 : 0) + (f.anio ? 1 : 0) + (f.agrupar ? 0 : 1);
 
 export function filterBoard(list: Rec[], f: BoardFilters, versions: VersionIndex, text: (m: Rec) => string): Rec[] {

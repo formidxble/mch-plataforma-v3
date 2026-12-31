@@ -16,12 +16,12 @@ import { buildXlsx } from '../../../../lib/xlsx';
 import { personName, str, useApp } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
 import { Check, Empty, Page, Select, Status, TextInput } from '../../ui';
-import { Pestanas } from '../cartas/comun';
 import { Anios } from '../reuniones';
 import { cursosDe, ElegirCursos, puedeAbrir } from './alcance';
 import { useFuentes } from './datos';
 import { Hoja } from './Hoja';
 import { Presentaciones } from './Presentaciones';
+import { Pestanas } from '../../../../ui/elegir';
 import './informes.css';
 
 const BASE = '/libro/informes';
@@ -40,7 +40,7 @@ export default function Area({ path }: { path: string }) {
     <Page title="Imprimir y reportes" subtitle="Elija un informe, revise cómo saldrá y luego imprímalo, guárdelo en PDF o llévelo a Excel">
       <Status loading={loading} error={error} onRetry={refresh} />
       <div className="inf-np">
-        <Pestanas label="Informes y presentaciones" tabs={[{ id: 'informes', label: 'Informes' }, { id: 'presentaciones', label: 'Presentaciones' }]} value={pres ? 'presentaciones' : 'informes'} onChange={(t) => navigate(t === 'informes' ? BASE : `${BASE}/presentaciones`)} />
+        <Pestanas label="Informes y presentaciones" opciones={[{ id: 'informes', label: 'Informes' }, { id: 'presentaciones', label: 'Presentaciones' }]} value={pres ? 'presentaciones' : 'informes'} onChange={(t) => navigate(t === 'informes' ? BASE : `${BASE}/presentaciones`)} />
       </div>
       {pres ? (
         <Presentaciones f={f} anios={<Anios year={year} onChange={setYear} />} cargando={loading && !f.students.length} emisor={displayName(user)} />

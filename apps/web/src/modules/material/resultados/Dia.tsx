@@ -8,12 +8,13 @@ import { downloadBytes, XLSX_MIME } from '../../../lib/descarga';
 import { buildXlsx } from '../../../lib/xlsx';
 import { useApp } from '../../../ui/context';
 import { useRecordado } from '../../../ui/recordar';
-import { MtDialog, MtField, MtPills, MtTabs, useCopy } from '../bancoComun';
+import { MtDialog, MtField, MtPills, useCopy } from '../bancoComun';
 import { openBancoWith } from '../BancoCiclo';
 import { openPlanificadorWith } from '../planTarget';
 import type { CatalogIndex } from '../../../lib/useCatalog';
 import { Mapa } from './Resumen';
 import { Niveles } from './Simce';
+import { Pestanas } from '../../../ui/elegir';
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
 const momento = (d: Pick<DiaReport, 'periodo' | 'anio'>) => periodoDia(d.periodo) + ' ' + d.anio;
@@ -48,9 +49,9 @@ function Selector({
 }
 
 function useFiltros(index: CatalogIndex, datos: Pick<DiaReport, 'curso' | 'asignatura'>[]) {
-  const [ciclo, setCiclo] = useState('');
-  const [curso, setCurso] = useState('');
-  const [asig, setAsig] = useState('');
+  const [ciclo, setCiclo] = useRecordado('material/Resultados.ciclo', '');
+  const [curso, setCurso] = useRecordado('material/Resultados.curso', '');
+  const [asig, setAsig] = useRecordado('material/Resultados.asig', '');
   const aplica = (x: Pick<DiaReport, 'curso' | 'asignatura'>) =>
     (!ciclo || cicloDeNivel(x.curso) === ciclo) && (!curso || x.curso === curso) && (!asig || x.asignatura === asig);
   const campos = (
@@ -320,9 +321,9 @@ function exportar(filas: PrioridadOa[], index: CatalogIndex) {
 export function Prioridades({ filas, index }: { filas: PrioridadOa[]; index: CatalogIndex }) {
   const { campos, aplica, elegir } = useFiltros(index, filas);
   const [vista, setVista] = useRecordado<'lista' | 'mapa'>('material/Resultados.prioridades', 'lista');
-  const [umbral, setUmbral] = useState(String(UMBRAL_CRITICO));
-  const [material, setMaterial] = useState('');
-  const [estandar, setEstandar] = useState(false);
+  const [umbral, setUmbral] = useRecordado('material/Resultados.umbral', String(UMBRAL_CRITICO));
+  const [material, setMaterial] = useRecordado('material/Resultados.material', '');
+  const [estandar, setEstandar] = useRecordado('material/Resultados.estandar', false);
   const [q, buscar] = useState('');
   const visibles = filas.filter(
     (x) =>
@@ -333,11 +334,12 @@ export function Prioridades({ filas, index }: { filas: PrioridadOa[]; index: Cat
       contiene([x.codigo, x.eje, x.info.descripcion].join(' '), q),
   );
   const selector = (
-    <MtTabs
+    <Pestanas
+      menor
       label="Cómo ver las prioridades"
       value={vista}
       onChange={setVista}
-      tabs={[
+      opciones={[
         { id: 'lista', label: 'Lista' },
         { id: 'mapa', label: 'Mapa' },
       ]}

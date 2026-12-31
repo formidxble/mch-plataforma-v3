@@ -135,7 +135,7 @@ test.describe('plan de trabajo UTP', () => {
     await expect(table.getByRole('button', { name: 'Ensayo SIMCE', exact: true })).toBeVisible();
 
     // Contraer un área, y todas.
-    await page.getByRole('button', { name: 'Por dimensión PME' }).click();
+    await page.getByRole('tab', { name: 'Por dimensión PME' }).click();
     const pedagogica = table.getByRole('button', { name: /^Gestión Pedagógica 1 acción · 0 de 2 fechas hechas/ });
     await pedagogica.click();
     await expect(pedagogica).toHaveAttribute('aria-expanded', 'false');

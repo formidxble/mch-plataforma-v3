@@ -1,5 +1,5 @@
 /** «Lo enseñado»: OA anotados en el leccionario, por curso y asignatura. El docente ve lo suyo; UTP, lo que le compartieron. */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { nombreAsignatura, TABLA } from '../../lib/apuntes';
 import { ensenado } from '../../lib/coberturaEnsenada';
 import { formatDate } from '../../lib/dates';
@@ -7,13 +7,14 @@ import { can } from '../../lib/nav';
 import { str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import type { CatalogIndex } from '../../lib/useCatalog';
+import { useRecordado } from '../../ui/recordar';
 
 export function Ensenado({ index }: { index: CatalogIndex }) {
   const { user, info } = useApp();
   const t = useTables([TABLA]);
   const core = useTables(['courses']);
-  const [sem, setSem] = useState('');
-  const [curso, setCurso] = useState('');
+  const [sem, setSem] = useRecordado('material/Ensenado.sem', '');
+  const [curso, setCurso] = useRecordado('material/Ensenado.curso', '');
   const y = info.activeYear;
   const periodo = sem === 's1' ? { desde: `${y}-01-01`, hasta: `${y}-07-31` } : sem === 's2' ? { desde: `${y}-08-01`, hasta: `${y}-12-31` } : { desde: `${y}-01-01`, hasta: `${y}-12-31` };
   const filas = useMemo(() => ensenado(index.cat, t.data[TABLA] ?? [], core.data.courses ?? [], periodo), [index, t.data, core.data, periodo.desde, periodo.hasta]);

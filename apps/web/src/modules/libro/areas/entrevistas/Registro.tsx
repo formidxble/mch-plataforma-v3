@@ -36,7 +36,7 @@ export function Registro({ d }: { d: Datos }) {
     recordar('entrevistas/Registro.copia', ['sin', 'con'].includes(p.get('copia') ?? '') ? p.get('copia') : '');
     recordar('entrevistas/Registro.periodo', 'anio');
     recordar('entrevistas/Registro.perfil', '');
-    recordar('entrevistas/Registro.curso', '');
+    recordar('entrevistas.curso', '');
     recordar('entrevistas/Registro.quien', todas && p.get('de') !== 'mias' ? '' : user.id);
   });
   const [para, setPara] = useState<string | null>(pedido.get('para'));
@@ -44,7 +44,7 @@ export function Registro({ d }: { d: Datos }) {
   const [periodo, setPeriodo] = useRecordado('entrevistas/Registro.periodo', 'anio');
   const [perfil, setPerfil] = useRecordado('entrevistas/Registro.perfil', '');
   const [quien, setQuien] = useRecordado('entrevistas/Registro.quien', todas ? '' : user.id);
-  const [curso, setCurso] = useRecordado('entrevistas/Registro.curso', '');
+  const [curso, setCurso] = useRecordado('entrevistas.curso', '');
   const [n, setN] = useRecordado('entrevistas/Registro.n', PAGINA);
   const { year, filas, papel } = useRegistro(d, periodo);
   const visibles = filas.filter((f) => (todas || f.userId === user.id) && (!perfil || f.estamento === perfil) && (!curso || f.courseId === curso));

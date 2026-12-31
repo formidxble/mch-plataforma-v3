@@ -34,7 +34,7 @@ export function Kpis({ t }: { t: Fichas }) {
       <div className="lib-card lib-kpi">
         <span>Plazo</span>
         <strong className="tra-fecha">{t.config.fecha_tope ? fechaCorta(t.config.fecha_tope) : 'Sin fecha'}</strong>
-        <small className={v?.vencido ? 'error-text' : 'muted'}>{t.cerrado ? 'Año cerrado' : (v?.texto ?? 'Defínala en «Plazo y guías»')}</small>
+        <small className={v?.vencido ? 'error-text' : 'muted'}>{t.cerrado ? 'Año cerrado' : (v?.texto ?? (t.utp ? 'Defínala en «Editar plazo y guías»' : 'Sin fecha límite'))}</small>
       </div>
     </div>
   );

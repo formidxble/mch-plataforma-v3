@@ -19,6 +19,7 @@ import { useFuentes } from '../informes/datos';
 import { Hoja } from '../informes/Hoja';
 import { Anios } from '../reuniones';
 import Pendientes from './Pendientes';
+import { Pildoras } from '../../../../ui/elegir';
 
 const POR_CURSO = 30;
 
@@ -127,14 +128,7 @@ export default function Area({ path: _path }: { path: string }) {
       {can(user, 'libro.view_fichas') || year !== f.activeYear ? null : <Pendientes />}
       <section className="lib-card inf-opciones" aria-label="Qué mostrar">
         {aMiNombre.length ? (
-          <div className="lib-seg" role="group" aria-label="Autoría">
-            <button className={vista === 'mias' ? 'on' : ''} aria-pressed={vista === 'mias'} onClick={() => setVista('mias')}>
-              Registré ({registre.length})
-            </button>
-            <button className={vista === 'nombre' ? 'on' : ''} aria-pressed={vista === 'nombre'} onClick={() => setVista('nombre')}>
-              A mi nombre, por otra persona ({aMiNombre.length})
-            </button>
-          </div>
+          <Pildoras label="Autoría" opciones={[{ id: 'mias', label: 'Registré', n: registre.length }, { id: 'nombre', label: 'A mi nombre, por otra persona', n: aMiNombre.length }]} value={vista} onChange={setVista} />
         ) : null}
         <div className="inf-campos">
           {acciones.length ? <Select label="Tipo" value={grupo} onChange={(v) => setGrupo(v as GrupoAccion | '')} options={[{ value: '', label: `Todos (${acciones.length})` }, ...GRUPOS_ACCION.filter((g) => cuenta(g.id)).map((g) => ({ value: g.id, label: `${g.label} (${cuenta(g.id)})` }))]} /> : null}

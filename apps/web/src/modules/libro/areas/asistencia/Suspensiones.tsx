@@ -8,6 +8,7 @@ import { newId, type Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Card, Check, Modal, Select, Table, TextArea, TextInput } from '../../ui';
 import { BuscarEstudiante, CursoSelect, type Datos } from './comun';
+import { useRecordado } from '../../../../ui/recordar';
 
 const det = (e: Rec) => (e.details ?? {}) as Record<string, unknown>;
 
@@ -15,7 +16,7 @@ export function Suspensiones({ d }: { d: Datos }) {
   const { user } = useApp();
   const libro = useTables(['student_events']);
   const users = byId(useTables(['users']).data.users ?? []);
-  const [curso, setCurso] = useState('');
+  const [curso, setCurso] = useRecordado('asistencia/Suspensiones.curso', '');
   const [nueva, setNueva] = useState(false);
   const [abierta, setAbierta] = useState<Rec | null>(null);
   const areas = areasDe(user, TIPO.suspension);

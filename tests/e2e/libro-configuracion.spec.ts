@@ -32,6 +32,7 @@ test.describe('plantillas y configuración', () => {
     expect(backend.rows('DB_CORE', 'libro_config').map((r) => r.id).sort()).toEqual(['lcf_firmantes', 'lcf_normativas', 'lcf_plantillas_cartas']);
 
     await page.goto('/#/libro/cartas/generar');
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await page.getByLabel('Plantilla').selectOption({ label: 'Puntualidad' });
     await page.getByRole('checkbox', { name: /Ficticia Uno Ana/ }).check();
     await page.getByRole('button', { name: 'Revisar la carta' }).click();

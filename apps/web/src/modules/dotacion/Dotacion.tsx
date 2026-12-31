@@ -34,6 +34,7 @@ import { AssignmentEditor, Dot, TeacherEditor } from './editors';
 import { LinkUsers } from './LinkUsers';
 import { MantPage, teacherOptions } from './parts';
 import { useStaffing } from './useStaffing';
+import { Pildoras } from '../../ui/elegir';
 import './mantenimiento.css';
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -106,26 +107,20 @@ export default function Dotacion() {
             <span className="m-field__label">Buscar</span>
             <input className="m-input" type="search" placeholder="Nombre, departamento, ciclo" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar docente" />
           </label>
-          <span className="m-segs" role="group" aria-label="Filtro">
-            {BOARD_FILTERS.map((f) => (
-              <button key={f.value || 'todos'} className="m-seg" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
-                {f.label}
-              </button>
-            ))}
-          </span>
+          <label className="m-field">
+            <span className="m-field__label">Ordenar por</span>
+            <select className="m-input" value={sort === 'apellido' || sort === 'nombre' ? sort : ''} onChange={(e) => sortBy(e.target.value as 'apellido' | 'nombre')}>
+              {sort === 'apellido' || sort === 'nombre' ? null : <option value="">Columna elegida</option>}
+              <option value="apellido">Apellido</option>
+              <option value="nombre">Nombre</option>
+            </select>
+          </label>
+          <Pildoras label="Filtro" value={filter} onChange={setFilter} opciones={BOARD_FILTERS.map((f) => ({ id: f.value, label: f.label }))} />
           {filter === 'sinCuenta' && rows.some((r) => !r.vacante && !str(r.teacher.user_id)) ? (
             <button className="m-btn m-btn--sm" onClick={() => setLinking(true)}>
               <Link2 size={15} aria-hidden="true" /> Vincular cuentas
             </button>
           ) : null}
-          <span className="m-segs" role="group" aria-label="Orden por nombre">
-            {(['apellido', 'nombre'] as const).map((o) => (
-              <button key={o} className="m-seg" aria-pressed={sort === o} onClick={() => sortBy(o)}>
-                {o === 'apellido' ? 'Por apellido' : 'Por nombre'}
-                {arrow(o)}
-              </button>
-            ))}
-          </span>
         </div>
 
         <PrintDoc title={`Docentes y carga ${anio}`} subtitle={`${subtitle ? `${subtitle} · ` : ''}${list.length} docentes`} landscape printOnlyHead>

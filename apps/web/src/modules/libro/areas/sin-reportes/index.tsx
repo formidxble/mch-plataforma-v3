@@ -13,7 +13,7 @@ import { Badge, Page, Status } from '../../../../ui/kit';
 import { useRecordado } from '../../../../ui/recordar';
 import { Anios } from '../reuniones';
 import { useBase } from '../reuniones/datos';
-import { Seg } from '../reuniones/piezas';
+import { Pildoras, Pestanas } from '../../../../ui/elegir';
 
 export default function SinReportes({ path: _path }: { path: string }) {
   const { info, user } = useApp();
@@ -68,7 +68,8 @@ export default function SinReportes({ path: _path }: { path: string }) {
       }
     >
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => void t.refresh()} />
-      <Seg
+      <Pestanas
+        menor
         label="Vista"
         opciones={[
           { id: 'falta', label: 'Estudiantes sin registros' },
@@ -88,7 +89,7 @@ export default function SinReportes({ path: _path }: { path: string }) {
         <Anios year={year} onChange={setYear} />
         {vista === 'falta' ? (
           <>
-            <Seg
+            <Pildoras
               label="Qué falta"
               opciones={[
                 { id: 'registros', label: 'Sin ningún registro' },

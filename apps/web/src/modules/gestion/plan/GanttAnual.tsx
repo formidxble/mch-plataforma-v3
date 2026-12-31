@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Trash2 } fro
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { type Accion, agrupar, barras, CHECKS, codigoLabel, conDimension, corta, DIMENSIONES, dimensionDe, dimensionLabel, divisiones, estadoDe, KINDS, labelIn, type Orden, type PlanTask, posicionHoy } from '../../../lib/planUtp';
 import type { Cambiar } from './Plan';
+import { Pestanas } from '../../../ui/elegir';
 
 interface Props {
   visible: PlanTask[];
@@ -165,18 +166,7 @@ export function GanttAnual({ visible, year, month, today, papelera, enPapelera, 
   return (
     <>
       <div className="plan-barra">
-        <div className="seg-act plan-orden" role="group" aria-label="Agrupar por">
-          {(
-            [
-              ['grupo', 'Por grupo de trabajo'],
-              ['pme', 'Por dimensión PME'],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" className={orden === k ? 'on' : ''} aria-pressed={orden === k} onClick={() => onOrden(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Pestanas menor className="en-fila" label="Agrupar por" value={orden} onChange={onOrden} opciones={[{ id: 'grupo', label: 'Por grupo de trabajo' }, { id: 'pme', label: 'Por dimensión PME' }]} />
         <button type="button" className="btn sm" disabled={!bloques.length} onClick={() => onContraer(new Set(todoContraido ? [] : todasLasAreas))}>
           {todoContraido ? <ChevronsUpDown size={14} aria-hidden="true" /> : <ChevronsDownUp size={14} aria-hidden="true" />}
           {todoContraido ? 'Expandir todo' : 'Contraer todo'}

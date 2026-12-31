@@ -18,6 +18,7 @@ import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { NavFecha } from '../../ui/Fecha';
 import { navigate } from '../../ui/router';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { activeOn } from './common';
@@ -241,17 +242,7 @@ export function Semana() {
           <label className="check" title="Todas las actividades de cada día por hora, sin separar por sección (también en PDF y boletín).">
             <input type="checkbox" checked={chrono} onChange={(e) => setChrono(e.target.checked)} /> Orden cronológico
           </label>
-          <div className="datenav">
-            <button type="button" className="ibtn" aria-label="Anterior" onClick={() => setDate(addDays(date, -7))}>
-              <ChevronLeft size={16} aria-hidden="true" />
-            </button>
-            <button type="button" className="pill-mid" onClick={() => setDate(nextWorkday())}>
-              Semana actual
-            </button>
-            <button type="button" className="ibtn" aria-label="Siguiente" onClick={() => setDate(addDays(date, 7))}>
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </div>
+          <NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={nextWorkday()} esHoy={mondayOf(date) === mondayOf(nextWorkday())}>{`${dayMonth(monday)} – ${dayMonth(addDays(monday, 4))}`}</NavFecha>
           {editable ? (
             <button type="button" className={`btn${edit ? ' on' : ''}`} aria-pressed={edit} onClick={() => setEditing(!edit)}>
               {edit ? <Check size={15} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />} {edit ? 'Terminar edición' : 'Modo edición'}

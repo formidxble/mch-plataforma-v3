@@ -124,20 +124,6 @@ export function MtField({ label, children, className }: { label: ReactNode; chil
   );
 }
 
-/** Pestañas segmentadas (fondo gris, la activa en blanco). */
-export function MtTabs<T extends string>({ label, value, tabs, onChange, className }: { label: string; value: T; tabs: { id: T; label: ReactNode; icon?: ReactNode }[]; onChange: (v: T) => void; className?: string }) {
-  return (
-    <div className={`mt-seg ${className ?? ''}`} role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={value === t.id} className={value === t.id ? 'active' : ''} onClick={() => onChange(t.id)}>
-          {t.icon}
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Botones tipo «píldora» para filtrar (uno activo). */
 export function MtPills<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: ReactNode; dot?: string; tone?: 'err' | 'warn' }[]; onChange: (v: T) => void }) {
   return (
@@ -155,7 +141,7 @@ export function MtPills<T extends string>({ label, value, options, onChange }: {
 /** El banco es uno: se mira por curso y unidad (con el ciclo como filtro) o se busca en todo. */
 export function VistasBanco({ actual, onCambiar }: { actual: 'unidad' | 'buscar'; /** Antes de pasar a la otra vista: le deja puestos los mismos filtros. */ onCambiar: () => void }) {
   return (
-    <nav className="mt-seg mt-vistas no-print" aria-label="Vistas del banco">
+    <nav className="vistas no-print" aria-label="Vistas del banco">
       <a href="#/banco" className={actual === 'unidad' ? 'active' : ''} aria-current={actual === 'unidad' ? 'page' : undefined} onClick={actual === 'unidad' ? undefined : onCambiar}>
         Por curso y unidad
       </a>

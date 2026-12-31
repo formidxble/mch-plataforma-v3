@@ -2,6 +2,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { can, type Grupo } from '../lib/nav';
 import { useApp } from './context';
+import { useActivaALaVista } from './elegir';
 
 const Actual = createContext<{ grupo: Grupo; path: string } | null>(null);
 
@@ -15,8 +16,9 @@ export function useTitulo(titulo: ReactNode): ReactNode {
 
 /** Enlaces a las otras vistas. `path` puede no estar en la lista (así se usa entre dos aplicaciones). */
 export function Vistas({ titulo, vistas, path }: { titulo: string; vistas: { path: string; label: string }[]; path: string }) {
+  const fila = useActivaALaVista<HTMLElement>(path);
   return (
-    <nav className="vistas no-print" aria-label={`Vistas de ${titulo}`}>
+    <nav ref={fila} className="vistas no-print" aria-label={`Vistas de ${titulo}`}>
       {vistas.map((v) => (
         <a key={v.path} href={`#${v.path}`} className={v.path === path ? 'active' : ''} aria-current={v.path === path ? 'page' : undefined}>
           {v.label}
@@ -34,14 +36,15 @@ export function VistasGrupo() {
 /** Los resultados están en dos lugares a propósito: con nombres en el Libro y por objetivo, sin nombres, en Material. */
 export function VistasResultados({ actual }: { actual: 'cursos' | 'colegio' }) {
   const { user } = useApp();
+  const fila = useActivaALaVista<HTMLElement>(actual);
   if (!can(user, 'libro.view_fichas') || !can(user, 'material.view')) return null;
   return (
-    <nav className="vistas no-print" aria-label="Resultados">
+    <nav ref={fila} className="vistas no-print" aria-label="Resultados">
       <a href="#/libro/resultados" className={actual === 'cursos' ? 'active' : ''} aria-current={actual === 'cursos' ? 'page' : undefined}>
-        De mis cursos, por estudiante
+        Por estudiante
       </a>
       <a href="#/resultados-dia" className={actual === 'colegio' ? 'active' : ''} aria-current={actual === 'colegio' ? 'page' : undefined}>
-        Del colegio, por objetivo y SIMCE
+        Por objetivo y SIMCE
       </a>
     </nav>
   );

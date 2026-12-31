@@ -5,14 +5,14 @@ test('Docente revisa SIMCE, abre DIA y filtra las preguntas', async ({ page, log
   await login('docente');
   await goTo(page, menu);
   await expect(page.getByRole('tab', { name: 'Importación' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'De mis cursos, por estudiante' })).toHaveAttribute('href', '#/libro/resultados');
+  await expect(page.getByRole('link', { name: 'Por estudiante' })).toHaveAttribute('href', '#/libro/resultados');
   await expect(page.getByText('12,5 %', { exact: true })).toBeVisible();
   const meta = page.getByRole('slider');
   await meta.press('ArrowRight');
   await page.getByRole('tab', { name: 'SIMCE', exact: true }).click();
   await page.getByLabel('Prueba SIMCE').selectOption('rpt_s1');
   await expect(page.getByRole('img', { name: /2023 colegio 254/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Niveles', exact: true }).click();
+  await page.getByRole('tab', { name: 'Niveles', exact: true }).click();
   await expect(page.getByRole('img', { name: /Adecuado 34,5/ })).toBeVisible();
   await page.getByRole('button', { name: /Ver DIA .* Básico A/ }).click();
   const dialog = page.getByRole('dialog');

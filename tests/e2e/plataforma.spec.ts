@@ -468,8 +468,8 @@ test.describe('material', () => {
   test('docente aporta material; UTP lo publica en el banco', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
-    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tarjetas' }).click();
     await expect(page.getByRole('article', { name: 'Guía de fracciones' })).toBeVisible();
     await page.getByRole('button', { name: 'Aportar material' }).click();
     const dialog = page.getByRole('dialog');
@@ -501,8 +501,8 @@ test.describe('material', () => {
     await login('docente');
     await goTo(page, 'Estándares SIMCE');
     await expect(page.getByRole('heading', { name: 'Estándares de Aprendizaje SIMCE × Objetivos de Aprendizaje' })).toBeVisible();
-    await page.getByRole('button', { name: /^2° Básico/ }).click();
-    await page.getByRole('button', { name: /^Lenguaje y Comunicación/ }).click();
+    await page.getByRole('combobox', { name: 'Curso' }).selectOption('2b');
+    await page.getByRole('combobox', { name: 'Asignatura' }).selectOption('lenguaje-y-comunicacion');
     await expect(page.getByRole('heading', { name: /Plan Anual por Estándares — 2° Básico · Lenguaje y Comunicación/ })).toBeVisible();
     // Los ejes parten plegados: la portada del plan muestra cuántos estándares tiene cada uno.
     await page.getByRole('button', { name: /^Abrir los \d+ ejes$/ }).click();
@@ -517,7 +517,8 @@ test.describe('material', () => {
     await expect(page.getByRole('article', { name: /^OA \d+ de Unidad 1$/ }).first()).toBeVisible();
 
     await page.getByRole('tab', { name: /^Por Documento/ }).click();
-    await page.getByRole('button', { name: /^2° Lectura/ }).click();
+    const documento = page.getByRole('combobox', { name: 'Documento oficial' });
+    await documento.selectOption((await documento.locator('option', { hasText: /^2° Lectura/ }).getAttribute('value'))!);
     await expect(page.getByRole('heading', { name: 'Estándares de Aprendizaje — Lectura 2° Básico' })).toBeVisible();
     const loc = page.getByRole('article', { name: /^L2-LOC-01 / });
     await loc.getByRole('button', { name: /^1° Básico · OA/ }).first().click();
@@ -546,8 +547,8 @@ test.describe('material', () => {
   test('banco visual: filtros, vista previa en Drive y Mi planificación hacia una clase del planificador', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
-    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tarjetas' }).click();
     const guia = page.getByRole('article', { name: 'Guía de fracciones' });
     const legado = page.getByRole('article', { name: '2023-05-02_Lectura_comprensiva.pdf' });
     await expect(guia).toBeVisible();
@@ -625,8 +626,8 @@ test.describe('impresión y copias', () => {
   test('el docente pide copias desde el banco y UTP las atiende en la cola', async ({ page, login, backend }) => {
     await login('docente');
     await goTo(page, 'Buscador global');
-    await expect(page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tabla' })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Tarjetas' }).click();
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tabla' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Tarjetas' }).click();
     await page.getByRole('article', { name: 'Guía de fracciones' }).getByRole('button', { name: 'Vista previa' }).click();
     await page.getByRole('dialog', { name: 'Vista previa del material' }).getByRole('button', { name: 'Solicitar copias' }).click();
     const form = page.getByRole('region', { name: 'Datos de la solicitud' });
@@ -716,13 +717,13 @@ test.describe('trayectorias SIMCE', () => {
     const primero = detalle.locator('.mt-timeline-step', { hasText: '1° Básico' });
     const oa5 = primero.locator('.mt-route-oa').filter({ has: page.getByText('OA 5', { exact: true }) });
     await expect(oa5.getByText('1 rec.')).toBeVisible();
-    await page.getByRole('tab', { name: /^Tramo inmediato/ }).click();
+    await page.getByRole('button', { name: /^Tramo inmediato/ }).click();
     await expect(primero).toHaveCount(0);
     await expect(detalle.locator('.mt-timeline-step', { hasText: '4° Básico' })).toBeVisible();
-    await page.getByRole('tab', { name: /^Cobertura completa/ }).click();
+    await page.getByRole('button', { name: /^Cobertura completa/ }).click();
 
     await page.getByRole('tab', { name: 'Escalera 2°B → 2°M' }).click();
-    await page.getByRole('tab', { name: 'Lectura', exact: true }).click();
+    await page.getByRole('button', { name: 'Lectura', exact: true }).click();
     await expect(page.getByRole('article', { name: /^Peldaño 1: SIMCE/ })).toBeVisible();
     await page.getByRole('article', { name: /^Peldaño 1: SIMCE/ }).getByRole('button', { name: /Malla/ }).click();
     await expect(page.getByRole('tab', { name: 'Hacia una prueba SIMCE' })).toHaveAttribute('aria-selected', 'true');
@@ -734,7 +735,7 @@ test.describe('trayectorias SIMCE', () => {
 
     await page.getByRole('tab', { name: 'Malla', exact: true }).click();
     await page.getByRole('tab', { name: 'Hacia una prueba SIMCE' }).click();
-    await page.getByRole('tab', { name: 'Matemática', exact: true }).click();
+    await page.getByRole('button', { name: 'Matemática', exact: true }).click();
     await page.getByRole('button', { name: /^SIMCE 4° Básico/ }).click();
     await page.getByRole('button', { name: /^M4-NUM-01 / }).click();
     await oa5.getByRole('button', { name: 'Ver en el banco' }).click();

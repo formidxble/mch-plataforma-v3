@@ -41,6 +41,7 @@ import { openBancoWith } from './BancoCiclo';
 import './caminoEstandar.css';
 import { openPlanificadorWith } from './planTarget';
 import type { CatalogIndex } from '../../lib/useCatalog';
+import { Pildoras } from '../../ui/elegir';
 
 type PaperScope = 'one' | 'all';
 
@@ -173,14 +174,15 @@ export function CaminoEstandar({ index, all, perOa, subject, setSubject, subject
     return (
       <section className="mt-ce" aria-label="Versión para imprimir de Camino al estándar">
         <div className="mt-ce-paper-bar no-print">
-          <div className="mt-ce-pick" role="group" aria-label="Qué imprimir">
-            <button type="button" aria-pressed={paper === 'one'} onClick={() => setPaper('one')}>
-              Solo {skill.shortLabel}
-            </button>
-            <button type="button" aria-pressed={paper === 'all'} onClick={() => setPaper('all')}>
-              Todas las habilidades
-            </button>
-          </div>
+          <Pildoras
+            label="Qué imprimir"
+            value={paper}
+            onChange={setPaper}
+            opciones={[
+              { id: 'one', label: `Solo ${skill.shortLabel}` },
+              { id: 'all', label: 'Todas las habilidades' },
+            ]}
+          />
           <div className="mt-ce-paper-actions">
             <button type="button" className="mt-btn sm primary" onClick={() => window.print()}>
               <Printer size={14} aria-hidden="true" /> Imprimir
@@ -272,24 +274,16 @@ export function CaminoEstandar({ index, all, perOa, subject, setSubject, subject
       <div className="mt-ce-hero">
         <div className="mt-ce-controls">
           <div className="mt-ce-controls-left">
-            <div className="mt-ce-pick" role="group" aria-label="Asignatura">
-              {orderedSubjects.map((s) => (
-                <button key={s} type="button" aria-pressed={s === activeSubject} onClick={() => selectSubject(s)}>
-                  {subjectShortName(s)}
-                </button>
-              ))}
-            </div>
-            <div className="mt-ce-pick" role="group" aria-label="Curso evaluado">
-              {tests.map((t) => {
-                const res = simceDeCurso(informes.simce, t.curso, t.asignatura);
-                return (
-                  <button key={t.id} type="button" aria-pressed={t.id === prueba.id} onClick={() => selectPrueba(t.id)}>
-                    <span>{index.cursoName(t.curso)}</span>
-                    {res?.niveles ? <small>{fmtPct(res.niveles.adecuado)}</small> : null}
-                  </button>
-                );
+            <Pildoras label="Asignatura" value={activeSubject} onChange={selectSubject} opciones={orderedSubjects.map((x) => ({ id: x, label: subjectShortName(x) }))} />
+            <Pildoras
+              label="Curso evaluado"
+              value={prueba.id}
+              onChange={selectPrueba}
+              opciones={tests.map((x) => {
+                const res = simceDeCurso(informes.simce, x.curso, x.asignatura);
+                return { id: x.id, label: res?.niveles ? <>{index.cursoName(x.curso)} <small>{fmtPct(res.niveles.adecuado)}</small></> : index.cursoName(x.curso) };
               })}
-            </div>
+            />
           </div>
           <button type="button" className="mt-btn sm" onClick={() => setPaper('one')}>
             <Printer size={14} aria-hidden="true" /> Versión para imprimir

@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { instalarImpresion } from './imprimirAbierto';
-import { APPS, appOf, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, searchNav, type AppId, type NavItem } from '../lib/nav';
+import { type AppId, appOf, APPS, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, type NavItem, nombreDe, searchNav } from '../lib/nav';
 import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
@@ -367,7 +367,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         </nav>
         <main className="content" id="contenido">
           <ErrorBoundary resetKey={path}>
-            <Volver items={menuItems} path={path} />
+            <Volver items={menuItems} path={path} profile={profile} />
             <VistasProvider grupo={grupo} path={path}>
               <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
             </VistasProvider>
@@ -382,11 +382,11 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
 }
 
 /** Quien llegó pulsando algo dentro de una pantalla vuelve a esa misma fila, con sus filtros. */
-function Volver({ items, path }: { items: NavItem[]; path: string }) {
+function Volver({ items, path, profile }: { items: NavItem[]; path: string; profile: 'utp' | 'docente' }) {
   const origen = useOrigen();
   if (!origen || origen === path) return null;
   const item = items.reduce<NavItem | undefined>((best, i) => ((origen === i.path || origen.startsWith(`${i.path}/`)) && i.path.length > (best?.path.length ?? 0) ? i : best), undefined);
-  const nombre = match('/cursos/:id', origen) ? 'la ficha del curso' : match('/estudiantes/:id', origen) ? 'la ficha del estudiante' : item?.label;
+  const nombre = match('/cursos/:id', origen) ? 'la ficha del curso' : match('/estudiantes/:id', origen) ? 'la ficha del estudiante' : item && nombreDe(item, items, profile);
   if (!nombre) return null;
   return (
     <button type="button" className="lnk volver" onClick={() => window.history.back()}>

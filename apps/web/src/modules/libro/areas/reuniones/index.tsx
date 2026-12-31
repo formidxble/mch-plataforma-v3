@@ -36,7 +36,8 @@ import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { Acta, CasosActa } from './Acta';
 import { useContenido, type Contenido } from './contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from './datos';
-import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, Seg, subtituloDe, Texto, usuariosActivos } from './piezas';
+import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from './piezas';
+import { Pildoras } from '../../../../ui/elegir';
 
 export default function Reuniones({ path }: { path: string }) {
   const m = match('/libro/reuniones/:id', path) ?? match('/libro/reuniones/:id/:vista', path);
@@ -106,7 +107,7 @@ function Lista() {
             <option value="reunion_apoderados">{KIND_LABEL.reunion_apoderados}</option>
             {consejos ? <option value="consejo_evaluacion">{KIND_LABEL.consejo_evaluacion}</option> : null}
           </select>
-          <Seg
+          <Pildoras
             label="Estado"
             opciones={[
               { id: 'todas', label: 'Todas' },

@@ -12,11 +12,12 @@ import { Card, downloadBase64, fileToBase64, MAX_UPLOAD_BYTES, Modal, Select, Ta
 import { cursoDe, type DatosEnf } from './comun';
 import { DetalleAtencion, EstadoSeguroBadge } from './Atenciones';
 import { FormAtencion } from './FormAtencion';
+import { useRecordado } from '../../../../ui/recordar';
 
 export function Accidentes({ d }: { d: DatosEnf }) {
   const { user, call, run } = useApp();
-  const [estado, setEstado] = useState('');
-  const [curso, setCurso] = useState('');
+  const [estado, setEstado] = useRecordado('enfermeria/Accidentes.estado', '');
+  const [curso, setCurso] = useRecordado('enfermeria/Accidentes.curso', '');
   const [modal, setModal] = useState<'nuevo' | 'subir' | ''>('');
   const [ver, setVer] = useState('');
   const area = areasDe(user, TIPO.accidente)[0] ?? '';

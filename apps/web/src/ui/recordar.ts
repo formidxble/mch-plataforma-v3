@@ -135,7 +135,7 @@ export function useHistorial(): void {
     };
     const alPulsar = (ev: MouseEvent) => {
       const t = ev.target instanceof Element ? ev.target : null;
-      ultimoClic = { en: Date.now(), contenido: !!t?.closest('#contenido, dialog'), marca: marcaDe(t) };
+      ultimoClic = { en: Date.now(), contenido: !!t?.closest('#contenido, dialog') && !t.closest('[role="tablist"], .vistas'), marca: marcaDe(t) };
       scroll = window.scrollY;
     };
     const alCambiar = () => {

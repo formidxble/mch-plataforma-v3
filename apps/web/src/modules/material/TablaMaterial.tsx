@@ -6,22 +6,14 @@ import type { Rec } from '../../lib/sync';
 import type { BancoData } from './bancoComun';
 import { FileBadge, oaChips, SourceBadge, usePlanToggle } from './MaterialCard';
 import { usePlan } from './usePlan';
+import { Pestanas } from '../../ui/elegir';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const STATUS_LABEL: Record<string, string> = { pendiente: 'Por revisar', archivado: 'Archivado', cuarentena: 'Cuarentena' };
 
 export type VistaMaterial = 'cards' | 'table';
 export function TarjetasOTabla({ vista, onChange }: { vista: VistaMaterial; onChange: (v: VistaMaterial) => void }) {
-  return (
-    <div className="mt-seg" role="group" aria-label="Vista">
-      <button className={vista === 'cards' ? 'active' : ''} onClick={() => onChange('cards')} aria-pressed={vista === 'cards'}>
-        <LayoutGrid size={14} aria-hidden="true" /> Tarjetas
-      </button>
-      <button className={vista === 'table' ? 'active' : ''} onClick={() => onChange('table')} aria-pressed={vista === 'table'}>
-        <List size={14} aria-hidden="true" /> Tabla
-      </button>
-    </div>
-  );
+  return <Pestanas menor className="en-fila" label="Vista" value={vista} onChange={onChange} opciones={[{ id: 'cards', label: 'Tarjetas', icon: <LayoutGrid size={14} aria-hidden="true" /> }, { id: 'table', label: 'Tabla', icon: <List size={14} aria-hidden="true" /> }]} />;
 }
 
 export function TablaMaterial({ groups, data, onPreview, onRelocate }: { groups: { primary: Rec; versions: Rec[] }[]; data: BancoData; onPreview: (m: Rec, versions: Rec[]) => void; onRelocate?: ((m: Rec) => void) | undefined }) {

@@ -105,7 +105,7 @@ export default function Riesgos({ path }: { path: string }) {
               <strong>{str(r.course.name)}</strong>
               <span className="muted small">{r.revisado ? `Revisado el ${fechaCorta(r.revisado)}` : 'Sin revisar'}</span>
             </a>
-            <span className="tra-etq">{r.nivel ? <Badge tone={NIVEL[r.nivel].tone}>Nivel {NIVEL[r.nivel].label.toLowerCase()}</Badge> : <Badge>Sin riesgos</Badge>}{r.altos ? <Badge tone="danger">{r.altos} de nivel alto</Badge> : null}</span>
+            <span className="tra-etq">{r.nivel ? <Badge tone={NIVEL[r.nivel].tone}>Nivel {NIVEL[r.nivel].label.toLowerCase()}</Badge> : <Badge>{r.revisado ? 'Sin riesgos' : 'Por revisar'}</Badge>}{r.altos ? <Badge tone="danger">{r.altos} de nivel alto</Badge> : null}</span>
             <span className="muted small">
               Académicos: {r.academicos} · Convivencia: {r.convivencia} · Medidas: {r.medidas}{r.pendientes ? ` (${r.pendientes} con acuerdo pendiente)` : ''}
             </span>

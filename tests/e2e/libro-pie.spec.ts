@@ -139,6 +139,7 @@ test.describe('PIE y planes', () => {
   test('UTP marca a un estudiante como PIE desde la vista por curso', async ({ page, login, backend }) => {
     await login('utp');
     await page.goto('/#/libro/pie');
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await page.getByLabel('Estudiante que ingresa al PIE').fill('bruno');
     await page.getByRole('button', { name: /Ficticio Dos Bruno/ }).click();
     await expect(page.getByRole('link', { name: 'Ficticio Dos Bruno' })).toBeVisible();

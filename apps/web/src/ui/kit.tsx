@@ -222,18 +222,6 @@ export function ExternalLink({ href, children }: { href: unknown; children: Reac
   );
 }
 
-export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
-  return (
-    <div className="tabs" role="tablist">
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={t.id === value} className={t.id === value ? 'tab active' : 'tab'} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Versión de la plataforma: la distingue de las anteriores. También va en `index.html` y `manifest.webmanifest`. */
 export const APP_VERSION = 'v3';
 

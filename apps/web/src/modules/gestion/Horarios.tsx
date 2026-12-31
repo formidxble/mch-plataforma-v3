@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { yearOf } from '../../lib/anios';
 import { eventCourses } from '../../lib/choques';
 import { BLOQUES, type CoverageData, coverLabel, suspensionFor } from '../../lib/cobertura';
-import { addDays, isoWeekday, todayIso } from '../../lib/dates';
+import { addDays, isoWeekday, mondayOf, todayIso } from '../../lib/dates';
 import {
   type Absent,
   absentBlocks,
@@ -41,8 +41,10 @@ import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { shortName } from '../../lib/semana';
-import { DateNav, PHead, Pill } from './PHead';
+import { PHead, Pill } from './PHead';
+import { NavFecha } from '../../ui/Fecha';
 import { BlockEditor, BlockInfo, type BlockDefaults } from './BlockEditor';
+import { Pestanas } from '../../ui/elegir';
 import './horarios.css';
 
 type Tab = 'curso' | 'docente' | 'sabana';
@@ -133,7 +135,7 @@ export function Horarios() {
         sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub}`}
         actions={
           <>
-            <DateNav label="Semana actual" prevLabel="Semana anterior" nextLabel="Semana siguiente" onPrev={() => setDate(addDays(date, -7))} onNext={() => setDate(addDays(date, 7))} onToday={() => setDate(todayIso())} />
+            <NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>
           </>
         }
       />
@@ -144,19 +146,7 @@ export function Horarios() {
           Esta semana cruza de año: cada día muestra el horario de su año. Para editar el de {g.active}, elige una semana completa de {g.active}.
         </p>
       ) : null}
-      <div className="vbar">
-        <div className="pills" role="group" aria-label="Vista">
-          <Pill on={tab === 'curso'} onClick={() => setTab('curso')}>
-            Por curso
-          </Pill>
-          <Pill on={tab === 'docente'} onClick={() => setTab('docente')}>
-            Por docente / PIE
-          </Pill>
-          <Pill on={tab === 'sabana'} onClick={() => setTab('sabana')}>
-            Sábana
-          </Pill>
-        </div>
-      </div>
+      <Pestanas label="Vista" value={tab} onChange={setTab} opciones={[{ id: 'curso', label: 'Por curso' }, { id: 'docente', label: 'Por docente / PIE' }, { id: 'sabana', label: 'Sábana' }]} />
       {tab === 'curso' && g.ready ? <PorCurso data={data} days={days} absent={absent} nameOf={nameOf} spaces={byId(core.data.spaces ?? [])} events={g.data.calendar_events ?? []} editing={editing} courseId={courseId} setCourseId={setCourseId} /> : null}
       {tab === 'docente' && g.ready ? <PorDocente hoursFrom={mixed ? g.book('schedule_blocks', yearOf(days[0]!)) : data.blocks} data={data} days={days} absent={absent} nameOf={nameOf} editing={editing} /> : null}
       {tab === 'sabana' && g.ready ? (
@@ -569,7 +559,8 @@ function Sabana({
             {DIAS[i + 1]} {Number(d.slice(8, 10))}
           </Pill>
         ))}
-        <span className="sep" aria-hidden="true" />
+      </div>
+      <div className="pills" role="group" aria-label="Jornada">
         <Pill on={jor === 'M'} onClick={() => setJor('M')}>
           Mañana
         </Pill>

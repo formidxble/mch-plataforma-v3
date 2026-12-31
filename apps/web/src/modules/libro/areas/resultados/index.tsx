@@ -12,10 +12,12 @@ import { Empty, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { VistasResultados } from '../../../../ui/vistas';
 import '../../libro.css';
-import { Cambio, Conclusiones, Eliminar, Informe, Kpis, Logro, Seg, useDatos, type Datos } from './comun';
+import { Cambio, Conclusiones, Eliminar, Informe, Kpis, Logro, useDatos, type Datos } from './comun';
 import { DetalleCondiciones, DetalleDia, DetalleLector } from './Dia';
 import { Importar, type Abrir } from './Importar';
 import { DetallePrebasica, NuevaPrebasica } from './Prebasica';
+import { Pildoras, Pestanas } from '../../../../ui/elegir';
+import { useRecordado } from '../../../../ui/recordar';
 import './resultados.css';
 
 const esTipo = (t: string | undefined): t is Tipo => TIPOS.some((x) => x.id === t);
@@ -29,9 +31,9 @@ export default function Area({ path }: { path: string }) {
 
 export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: string }) {
   const { info } = useApp();
-  const [year, setYear] = useState(info.activeYear);
+  const [year, setYear] = useRecordado('resultados.anio', info.activeYear);
   const d = useDatos(year);
-  const [asignatura, setAsignatura] = useState('');
+  const [asignatura, setAsignatura] = useRecordado('resultados.asignatura', '');
   const [abrir, setAbrir] = useState<Abrir | null>(null);
   const course = d.courses.find((c) => c.id === courseId);
   const t = TIPOS.find((x) => x.id === tipo)!;
@@ -88,7 +90,7 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
     >
       <VistasResultados actual="cursos" />
       {comun}
-      <Seg label="Tipo de resultado" tabs={TIPOS} value={tipo} onChange={(x) => navigate(`/libro/resultados/${x}`)} />
+      <Pestanas menor label="Tipo de resultado" opciones={TIPOS} value={tipo} onChange={(x) => navigate(`/libro/resultados/${x}`)} />
       <Resumen d={d} tipo={tipo} asignatura={asignatura} setAsignatura={setAsignatura} />
     </Page>
   );
@@ -114,7 +116,7 @@ function Resumen({ d, tipo, asignatura, setAsignatura }: { d: Datos; tipo: Tipo;
   return (
     <>
       {tipo === 'dia' || tipo === 'condiciones' ? <p className="muted">{tipo === 'dia' ? 'Orienta la planificación: no se usa para calificar ni para comparar cursos.' : 'Solo resultados del curso completo; nunca respuestas de una persona.'}</p> : null}
-      {asignaturas.length > 1 && tipo === 'dia' ? <Seg label="Asignatura" tabs={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null}
+      {asignaturas.length > 1 && tipo === 'dia' ? <Pildoras label="Asignatura" opciones={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null}
       <Kpis
         items={[
           ['Cursos con resultado', `${con.length} de ${cursos.length}`],
@@ -186,8 +188,8 @@ export function DelCurso({ d, course, tipo, inicial = '', abrir }: { d: Datos; c
   return (
     <div className="res-curso">
       <div className="lib-filtros">
-        {asignaturas.length ? tipo === 'dia' ? <Seg label="Asignatura" tabs={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null : null}
-        {serie.length ? <Seg label="Período" tabs={serie.map((x) => ({ id: str(x.periodo), label: periodoLabel(tipo, x.periodo) }))} value={str(r?.periodo)} onChange={setPeriodo} /> : null}
+        {asignaturas.length ? tipo === 'dia' ? <Pildoras label="Asignatura" opciones={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null : null}
+        {serie.length ? <Pildoras label="Período" opciones={serie.map((x) => ({ id: str(x.periodo), label: periodoLabel(tipo, x.periodo) }))} value={str(r?.periodo)} onChange={setPeriodo} /> : null}
         <span className="res-acciones">
           {d.puedeCargar ? (
             <>

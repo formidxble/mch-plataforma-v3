@@ -37,39 +37,6 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.org .datenav {
-  display: inline-flex;
-  align-items: center;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  overflow: hidden;
-}
-.org .datenav button {
-  min-height: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  box-shadow: none;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.org .datenav button:hover:not(:disabled) {
-  background: var(--soft);
-  border: 0;
-}
-.org .datenav .dn-ib {
-  width: 32px;
-  padding: 0;
-}
-.org .datenav .dn-pill,
-.org .datenav .dn-pill:hover:not(:disabled) {
-  padding: 0 12px;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-}
 
 /* ---------- píldoras ---------- */
 .org .vbar {

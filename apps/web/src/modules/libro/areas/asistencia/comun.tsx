@@ -8,6 +8,7 @@ import { estaActivo } from '../../../../lib/pasoCurso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Select } from '../../ui';
+import { onLogout } from '../../../../lib/vista';
 import './asistencia.css';
 
 export interface Datos {
@@ -70,6 +71,7 @@ export function useDatos(): Datos {
 
 /** Curso elegido, compartido entre las pestañas del área mientras la página siga abierta. */
 let ultimo = '';
+onLogout(() => void (ultimo = ''));
 export function useCurso(cursos: Rec[], inicial = ''): [string, (v: string) => void] {
   const [c, set] = useState(inicial || ultimo);
   const id = cursos.some((x) => x.id === c) ? c : cursos.length === 1 ? cursos[0]!.id : '';

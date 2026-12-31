@@ -205,7 +205,7 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
         ) : null}
       </div>
       <div className="plan-personas" role="group" aria-label="Personas">
-        {persona('', 'Todos los equipos', `${b.hechasSemana} de esta semana, hechas`)}
+        {persona('', 'Todos los equipos', `${b.hechasSemana} ${b.hechasSemana === 1 ? 'hecha' : 'hechas'} con plazo esta semana`)}
         {equipo.team.map((p) => persona(p, p, `${enCurso(tasks, p)} de ${LIMITE} en curso`, enCurso(tasks, p) >= LIMITE))}
         {otros.map(({ p, n }) => persona(p, p, `${n} esta semana`))}
         {editable ? (

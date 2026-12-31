@@ -11,9 +11,10 @@ import { courseRank, materialsPerOa, pruebas } from '../../lib/trayectorias';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { recordar, useRecordado } from '../../ui/recordar';
-import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
+import { MtHead, MtPills, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import { Pestanas, Pildoras } from '../../ui/elegir';
 
 type Tab = 'plan' | 'unidad' | 'documento';
 const fmtN = (n: number) => n.toLocaleString('es-CL');
@@ -108,67 +109,51 @@ function Estandares({ index, perOa }: { index: CatalogIndex; perOa: Map<string, 
         }
       />
 
-      <div className="mt-panel mt-std-top">
-        <MtTabs
-          label="Vista"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: 'plan', label: 'Plan Anual', icon: <CalendarRange size={14} aria-hidden="true" /> },
-            { id: 'unidad', label: 'Por Curso y Unidad', icon: <Target size={14} aria-hidden="true" /> },
-            { id: 'documento', label: `Por Documento (${docs.length} PDFs)`, icon: <FileText size={14} aria-hidden="true" /> },
-          ]}
-        />
-        <div className="mt-badges">
-          <span className="mt-badge warn">Elemental: Nivelación (25–30%)</span>
-          <span className="mt-badge ok">Adecuado: Meta (50–55%)</span>
-          <span className="mt-badge adv">Expectativa Curricular: Desafío (15–25%)</span>
-        </div>
-      </div>
+      <Pestanas
+        label="Vista"
+        value={tab}
+        onChange={setTab}
+        opciones={[
+          { id: 'plan', label: 'Plan Anual', icon: <CalendarRange size={14} aria-hidden="true" /> },
+          { id: 'unidad', label: 'Por Curso y Unidad', icon: <Target size={14} aria-hidden="true" /> },
+          { id: 'documento', label: 'Por Documento', n: docs.length, icon: <FileText size={14} aria-hidden="true" /> },
+        ]}
+      />
 
       {tab === 'documento' ? (
         <PorDocumento index={index} docs={docs} onOa={openPlan} />
       ) : (
         <>
           <div className="mt-selector mt-std-selector">
-            <div>
-              <div className="mt-step">1. Ciclo</div>
-              <div className="mt-pills">
-                {CICLOS.map((c) => (
-                  <button key={c.id} className={`mt-cycle ${ciclo === c.id ? 'active' : ''}`} aria-pressed={ciclo === c.id} onClick={() => (setCiclo(c.id), setCurso(''), setAsig(''))}>
-                    {c.id}
-                  </button>
-                ))}
-              </div>
+            <div className="mt-selector-row">
+              <Pildoras label="Ciclo" value={ciclo} onChange={(id) => (setCiclo(id), setCurso(''), setAsig(''))} opciones={CICLOS.filter((c) => c.id === ciclo || cursos.some((x) => x.ciclo === c.id)).map((c) => ({ id: c.id, label: c.id }))} />
+              {enCiclo.length === 0 ? (
+                <p className="mt-muted">Este ciclo no tiene cursos con estándares SIMCE.</p>
+              ) : (
+                <>
+                  <label className="mt-cfield grow">
+                    <span className="mt-clabel">Curso</span>
+                    <select value={curso?.curso ?? ''} onChange={(e) => (setCurso(e.target.value), setAsig(''))}>
+                      {enCiclo.map((c) => (
+                        <option key={c.curso} value={c.curso}>
+                          {c.nombre} · {cursoMeta(c)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="mt-cfield grow">
+                    <span className="mt-clabel">Asignatura</span>
+                    <select value={asig?.id ?? ''} onChange={(e) => setAsig(e.target.value)}>
+                      {asigs.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nombre} · {a.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
             </div>
-            {enCiclo.length === 0 ? (
-              <p className="mt-muted">{ciclo === 'Profesores' ? 'El banco de Profesores no tiene estándares SIMCE asociados.' : 'Este ciclo no tiene cursos con estándares SIMCE.'}</p>
-            ) : (
-              <>
-                <div>
-                  <div className="mt-step">2. Curso</div>
-                  <div className="mt-tiles">
-                    {enCiclo.map((c) => (
-                      <button key={c.curso} className={`mt-tile ${curso?.curso === c.curso ? 'active' : ''}`} aria-pressed={curso?.curso === c.curso} onClick={() => (setCurso(c.curso), setAsig(''))}>
-                        <span className="mt-tile-name">{c.nombre}</span>
-                        <span className="mt-tile-meta">{cursoMeta(c)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <div className="mt-step">3. Asignatura con estándares SIMCE</div>
-                  <div className="mt-pills">
-                    {asigs.map((a) => (
-                      <button key={a.id} className={`mt-subject ${asig?.id === a.id ? 'active' : ''}`} aria-pressed={asig?.id === a.id} onClick={() => setAsig(a.id)}>
-                        <span>{a.nombre}</span>
-                        <span className="mt-subject-count">{a.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
           </div>
           {curso && asig && plan ? tab === 'plan' ? <PlanAnual index={index} plan={plan} title={title} curso={curso.curso} asig={asig.id} perOa={perOa} /> : <PorUnidad key={`${curso.curso}|${asig.id}|${initialUnidad}`} index={index} curso={curso.curso} asig={asig.id} initialUnidad={initialUnidad} title={title} plan={plan} perOa={perOa} /> : null}
         </>
@@ -302,13 +287,11 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
         <span className="mt-badge ok">
           {plan.oaIds.length} OA del curso integrados ({plan.oaConMaterial} con material en banco)
         </span>
-      </div>
-      <div className="mt-badges">
         <Puntajes elemental={plan.puntajeElemental} adecuado={plan.puntajeAdecuado} />
       </div>
       <div className="mt-eje-grid" role="group" aria-label="Ejes">
         <button className={`mt-eje-card ${!eje ? 'active' : ''}`} aria-pressed={!eje} onClick={() => setEje('')}>
-          <span className="mt-eje-name">Año completo (Todos los ejes)</span>
+          <span className="mt-eje-name">Todos los ejes</span>
           <span className="mt-eje-meta">
             {plural(plan.standards, 'estándar', 'estándares')} · {plan.oaIds.length} OA únicos
           </span>
@@ -332,13 +315,13 @@ function PlanAnual({ index, plan, title, curso, asig, perOa }: { index: CatalogI
           <Search size={15} aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar estándar, tema o código OA..." aria-label="Buscar estándar, tema o código OA" />
         </label>
+        {shown.length && !eje && !q.trim() ? (
+          <button type="button" className="mt-btn sm no-print mt-abrir-todo" aria-pressed={todo} onClick={() => setAbiertos(todo ? [] : shown.map((e) => e.eje))}>
+            {todo ? 'Plegar todos los ejes' : `Abrir los ${shown.length} ejes`}
+          </button>
+        ) : null}
       </div>
       {shown.length === 0 ? <p className="mt-muted center">Ningún estándar coincide con los filtros.</p> : null}
-      {shown.length && !eje && !q.trim() ? (
-        <button type="button" className="mt-btn sm no-print mt-abrir-todo" aria-pressed={todo} onClick={() => setAbiertos(todo ? [] : shown.map((e) => e.eje))}>
-          {todo ? 'Plegar todos los ejes' : `Abrir los ${shown.length} ejes`}
-        </button>
-      ) : null}
       {shown.map((e) => (
         <details
           key={e.eje}
@@ -504,7 +487,7 @@ function PorUnidad({ index, curso, asig, initialUnidad, title, plan, perOa }: { 
 /* ---------- Por documento ---------- */
 
 function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: ReturnType<typeof pruebas>; onOa: (oa: CatOa) => void }) {
-  const [docId, setDoc] = useState(docs.find((d) => d.curso === '4b' && d.asignatura === 'Matemática')?.id ?? docs[0]?.id ?? '');
+  const [docId, setDoc] = useRecordado('material/Curriculo.doc', docs.find((d) => d.curso === '4b' && d.asignatura === 'Matemática')?.id ?? docs[0]?.id ?? '');
   const doc = docs.find((d) => d.id === docId) ?? docs[0];
   const [eje, setEje] = useState('');
   const [q, setQ] = useState('');
@@ -517,15 +500,16 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
   return (
     <>
       <div className="mt-selector">
-        <div className="mt-step">Selecciona uno de los {docs.length} documentos oficiales de estándares SIMCE</div>
-        <div className="mt-pills mt-doc-pills">
-          {docs.map((d) => (
-            <button key={d.id} className={`mt-subject ${d.id === doc.id ? 'active' : ''}`} aria-pressed={d.id === doc.id} onClick={() => (setDoc(d.id), setEje(''))}>
-              <span>{docShort(d.standards[0]!)}</span>
-              <span className="mt-subject-count tabular">{d.standards.length}</span>
-            </button>
-          ))}
-        </div>
+        <label className="mt-cfield">
+          <span className="mt-clabel">Documento oficial</span>
+          <select value={doc.id} onChange={(e) => (setDoc(e.target.value), setEje(''))}>
+            {docs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {docShort(d.standards[0]!)} · {d.standards.length} estándares
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="mt-panel mt-std-doc-head">
         <h2 className="mt-panel-title">{first.documento}</h2>
@@ -533,24 +517,27 @@ function PorDocumento({ index, docs, onOa }: { index: CatalogIndex; docs: Return
           Cobertura oficial: <strong>{doc.tramo}</strong>
         </p>
         <p className="mt-doc-focus">{summary.focusHighlight}</p>
-        <div className="mt-tiers four">
-          <div className="mt-tier ins">
-            <span className="mt-tier-label">Insuficiente ({insuficienteText(doc.puntajeElemental).toLowerCase()})</span>
-            <p>{summary.tiers.insuficiente}</p>
+        <details className="mt-niveles-doc">
+          <summary>Qué logra un estudiante en cada nivel</summary>
+          <div className="mt-tiers four">
+            <div className="mt-tier ins">
+              <span className="mt-tier-label">Insuficiente ({insuficienteText(doc.puntajeElemental).toLowerCase()})</span>
+              <p>{summary.tiers.insuficiente}</p>
+            </div>
+            <div className="mt-tier elem">
+              <span className="mt-tier-label">Elemental ({doc.puntajeElemental})</span>
+              <p>{summary.tiers.elemental}</p>
+            </div>
+            <div className="mt-tier adec">
+              <span className="mt-tier-label">Adecuado ({doc.puntajeAdecuado})</span>
+              <p>{summary.tiers.adecuado}</p>
+            </div>
+            <div className="mt-tier adv">
+              <span className="mt-tier-label">Sobre adecuado / Expectativa curricular</span>
+              <p>{summary.tiers.sobre}</p>
+            </div>
           </div>
-          <div className="mt-tier elem">
-            <span className="mt-tier-label">Elemental ({doc.puntajeElemental})</span>
-            <p>{summary.tiers.elemental}</p>
-          </div>
-          <div className="mt-tier adec">
-            <span className="mt-tier-label">Adecuado ({doc.puntajeAdecuado})</span>
-            <p>{summary.tiers.adecuado}</p>
-          </div>
-          <div className="mt-tier adv">
-            <span className="mt-tier-label">Sobre adecuado / Expectativa curricular</span>
-            <p>{summary.tiers.sobre}</p>
-          </div>
-        </div>
+        </details>
       </div>
       <div className="mt-std-filters">
         <MtPills label="Eje" value={eje} onChange={setEje} options={[{ value: '', label: `Todos los ejes (${doc.standards.length})` }, ...ejes.map((e) => ({ value: e, label: e }))]} />

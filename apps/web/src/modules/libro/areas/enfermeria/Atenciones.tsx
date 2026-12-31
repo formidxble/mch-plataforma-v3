@@ -8,6 +8,7 @@ import { personName, str, useApp } from '../../../../ui/context';
 import { Badge, Card, Modal, Select, Table, TextInput } from '../../ui';
 import { cursoDe, type DatosEnf } from './comun';
 import { FormAtencion } from './FormAtencion';
+import { useRecordado } from '../../../../ui/recordar';
 
 export const EstadoSeguroBadge = ({ e, d }: { e: Rec; d: DatosEnf }) => {
   const x = ESTADO_SEGURO[estadoSeguro(e, d.evidencias)];
@@ -17,7 +18,7 @@ export const EstadoSeguroBadge = ({ e, d }: { e: Rec; d: DatosEnf }) => {
 export function Atenciones({ d }: { d: DatosEnf }) {
   const { user } = useApp();
   const area = areasDe(user, TIPO.enfermeria)[0] ?? '';
-  const [f, setF] = useState({ q: '', curso: '', motivo: '', dias: '30' });
+  const [f, setF] = useRecordado('enfermeria/Atenciones', { q: '', curso: '', motivo: '', dias: '30' });
   const [ver, setVer] = useState('');
   const [max, setMax] = useState(50);
   const desde = f.dias === 'hoy' ? d.today : f.dias ? addDays(d.today, -Number(f.dias)) : '';

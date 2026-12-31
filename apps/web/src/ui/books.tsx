@@ -137,13 +137,16 @@ export function YearPick({ year, extra = [], onChange }: { year: number; extra?:
   const years = [...new Set([...(info.archivedYears ?? []), info.activeYear, year, ...extra])].sort((a, b) => a - b);
   if (years.length < 2) return null;
   return (
-    <div className="pills year-pick" role="group" aria-label="Año">
-      {years.map((y) => (
-        <button key={y} type="button" className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => onChange(y)}>
-          {y}
-        </button>
-      ))}
-    </div>
+    <label className="year-pick">
+      Año
+      <select value={year} onChange={(e) => onChange(Number(e.target.value))}>
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

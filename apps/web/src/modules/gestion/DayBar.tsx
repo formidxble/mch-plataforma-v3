@@ -1,9 +1,9 @@
-/** Barra del día (Hoy y Semana): «‹ Miércoles ›», la fecha con la semana de clases y las acciones del día. */
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+/** Barra del día (Hoy y Semana): ‹ Miércoles › Hoy, la fecha con la semana de clases y las acciones del día. */
 import type { ReactNode } from 'react';
 import { addDays, dayName, isoWeekday, todayIso } from '../../lib/dates';
 import { dayLine } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
+import { NavFecha } from '../../ui/Fecha';
 
 /** Día hábil siguiente o anterior (salta sábado y domingo). */
 export function stepWorkday(date: string, dir: 1 | -1): string {
@@ -18,25 +18,14 @@ export function nextWorkday(date: string = todayIso()): string {
 }
 
 export function DayBar({ date, onChange, weeks, children }: { date: string; onChange: (d: string) => void; weeks: Rec[]; children?: ReactNode }) {
-  const today = date === todayIso();
   const name = dayName(date);
+  const hoy = nextWorkday();
   return (
     <div className="daybar">
-      <div className="daybar-nav">
-        <button className="icon-sq" aria-label="Día anterior" onClick={() => onChange(stepWorkday(date, -1))}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </button>
-        <h1 className="daybar-title">
-          <button className="daybar-day" onClick={() => onChange(nextWorkday())} title="Ir a hoy">
-            {today ? 'Hoy' : `${name.charAt(0).toUpperCase()}${name.slice(1)}`}
-          </button>
-        </h1>
-        <button className="icon-sq" aria-label="Día siguiente" onClick={() => onChange(stepWorkday(date, 1))}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
-      </div>
+      <NavFecha className="daybar-nav" date={date} onChange={onChange} prev={{ label: 'Día anterior', date: stepWorkday(date, -1) }} next={{ label: 'Día siguiente', date: stepWorkday(date, 1) }} hoy={hoy} esHoy={date === hoy}>
+        <h1 className="daybar-title">{date === todayIso() ? 'Hoy' : `${name.charAt(0).toUpperCase()}${name.slice(1)}`}</h1>
+      </NavFecha>
       <p className="daybar-line">{dayLine(weeks, date)}</p>
-      <input className="daybar-fecha" type="date" aria-label="Ir a una fecha" title="Ir a una fecha" value={date} onChange={(e) => /^2\d{3}-\d{2}-\d{2}$/.test(e.target.value) && onChange(e.target.value)} />
       {children ? <div className="daybar-acts">{children}</div> : null}
     </div>
   );

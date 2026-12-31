@@ -6,7 +6,7 @@
 import { Award, BookMarked, ChevronDown, ChevronUp, Copy, ExternalLink, FolderOpen, LayoutGrid, Layers, Search, SlidersHorizontal, Sparkles, Target, Upload, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { recordar, useRecordado } from '../../ui/recordar';
-import { activeFilterCount, boardAsigKey, CICLOS, cicloCounts, cicloOf, cicloPath, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, ORDENES, oaInAsig, origenOf, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs, type BoardFilters, type OrdenMaterial, type Selection } from '../../lib/bancoCiclos';
+import { activeFilterCount, aniosDe, boardAsigKey, type BoardFilters, cicloCounts, cicloOf, cicloPath, CICLOS, courseOptions, cursoKey, defaultsForCiclo, defaultsForCurso, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, oaInAsig, ordenarGrupos, ORDENES, type OrdenMaterial, origenOf, type Selection, splitAsig, subjectOptions, tipoOf, unitInAsig, unitKey, unitTabs } from '../../lib/bancoCiclos';
 import { VINCULO_LABEL, type CatOa, type Vinculo } from '../../lib/catalog';
 import { saveCurriculoTarget } from '../../lib/estandares';
 import { can } from '../../lib/nav';
@@ -101,6 +101,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
   const visible = useMemo(() => filterBoard(inUnit, { ...f, q }, data.versions, data.text), [inUnit, f, q, data]);
   const [orden, setOrden] = useRecordado<OrdenMaterial>('material/Banco.orden', 'recientes');
   const groups = useMemo(() => ordenarGrupos(groupForDisplay(visible, data.versions, data.byId, f.agrupar), orden), [visible, data, f.agrupar, orden]);
+  const anios = useMemo(() => aniosDe(pub), [pub]);
   const tipos = useMemo(() => [...new Set(inUnit.map(tipoOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
   const origenes = useMemo(() => [...new Set(inUnit.map(origenOf))].sort((a, b) => a.localeCompare(b, 'es')), [inUnit]);
   const subject = subjects.find((x) => x.key === sel.asig);
@@ -204,7 +205,6 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
               </button>
             ) : null}
             <RevisarArchivo />
-            <TarjetasOTabla vista={vista} onChange={setVista} />
           </>
         }
       />
@@ -216,7 +216,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
       <Status loading={data.t.loading && !pub.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
 
       <div className="mt-selector">
-        <MtPills label="Ciclo" value={ciclo} onChange={pickCiclo} options={[{ value: '', label: `Todos los ciclos (${fmt(pub.length)})` }, ...CICLOS.map((c) => ({ value: c.id as string, label: `${c.id} (${fmt(counts.get(c.id) ?? 0)})` }))]} />
+        <MtPills label="Ciclo" value={ciclo} onChange={pickCiclo} options={[{ value: '', label: `Todos los ciclos (${fmt(pub.length)})` }, ...CICLOS.filter((c) => counts.get(c.id) || c.id === ciclo).map((c) => ({ value: c.id as string, label: `${c.id} (${fmt(counts.get(c.id) ?? 0)})` }))]} />
         <div className="mt-selector-row">
           <label className="mt-cfield">
             <span className="mt-clabel">Curso</span>
@@ -239,11 +239,6 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
               ))}
             </select>
           </label>
-          {subject && subject.pct !== null && subject.pct !== undefined ? (
-            <span className="mt-badge ok tabular" title="Porcentaje de OA MINEDUC cubiertos en esta asignatura">
-              {subject.pct}% OA
-            </span>
-          ) : null}
           <button className={`mt-btn sm ${visual ? 'primary' : ''}`} onClick={() => setVisual((v) => !v)} aria-expanded={visual}>
             <LayoutGrid size={13} aria-hidden="true" /> {visual ? 'Ocultar mapa' : 'Selector visual'}
             {visual ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
@@ -287,15 +282,28 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
       </div>
 
       <div className="mt-unitbar">
-        <div className="mt-units" role="group" aria-label="Unidades">
-          {tabs.map((u) => (
-            <button key={u.key || 'todas'} className={`mt-unit ${sel.unidad === u.key ? 'active' : ''}`} onClick={() => pickUnit(u.key)} aria-pressed={sel.unidad === u.key}>
-              <Layers size={13} aria-hidden="true" />
-              {u.label}
-              <span className="tabular dim">({u.key ? (unitCounts.get(u.key) ?? 0) : subjectMats.length})</span>
-            </button>
-          ))}
-        </div>
+        {tabs.length > 7 ? (
+          <label className="mt-cfield grow">
+            <span className="mt-clabel">Unidad</span>
+            <select aria-label="Unidad" value={sel.unidad} onChange={(e) => pickUnit(e.target.value)}>
+              {tabs.map((u) => (
+                <option key={u.key || 'todas'} value={u.key}>
+                  {u.label} ({u.key ? (unitCounts.get(u.key) ?? 0) : subjectMats.length})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="mt-units" role="group" aria-label="Unidades">
+            {tabs.map((u) => (
+              <button key={u.key || 'todas'} className={`mt-unit ${sel.unidad === u.key ? 'active' : ''}`} onClick={() => pickUnit(u.key)} aria-pressed={sel.unidad === u.key}>
+                <Layers size={13} aria-hidden="true" />
+                {u.label}
+                <span className="tabular dim">({u.key ? (unitCounts.get(u.key) ?? 0) : subjectMats.length})</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="mt-unitbar-tools">
           {aportando ? <AportarMaterial index={index} {...(sel.curso ? { inicial: { curso: sel.curso, asignatura: asigBase, unidad: sel.unidad } } : {})} onClose={() => setAportando(false)} /> : null}
           <label className="mt-search">
@@ -346,8 +354,11 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
               <span className="mt-step">Año / Versiones</span>
               <select value={f.anio} onChange={(e) => setFilter({ anio: e.target.value })} aria-label="Filtrar por año o versiones">
                 <option value="">Todos los años</option>
-                <option value="2026">Solo 2026</option>
-                <option value="2025">Solo 2025</option>
+                {anios.map((y) => (
+                  <option key={y} value={y}>
+                    Solo {y}
+                  </option>
+                ))}
                 <option value="__CROSS__">Versiones 2025 + 2026</option>
                 <option value="__MULTI__">Con varias versiones</option>
               </select>
@@ -578,6 +589,7 @@ export function BancoCiclo({ ciclo: cicloRuta }: { ciclo: string }) {
             <strong>{fmt(groups.length)}</strong> {groups.length === 1 ? 'material' : 'materiales'}
             {visible.length > groups.length ? ` (${fmt(visible.length)} archivos contando versiones)` : ''}
           </span>
+          <TarjetasOTabla vista={vista} onChange={setVista} />
           <Ordenar valor={orden} onChange={setOrden} />
         </div>
         {vista === 'table' ? (

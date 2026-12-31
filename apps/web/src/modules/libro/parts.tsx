@@ -8,6 +8,7 @@ import { can } from '../../lib/nav';
 import { newId, type Rec } from '../../lib/sync';
 import { personName, str, useApp } from '../../ui/context';
 import { Badge, downloadBase64, Empty, ExternalLink, fileToBase64, MAX_UPLOAD_BYTES, Modal, Select, Table, TextInput } from '../../ui/kit';
+import { Pildoras } from '../../ui/elegir';
 
 const CONF_TONE: Record<string, 'neutral' | 'warn' | 'danger'> = { area: 'warn', restricted: 'danger' };
 const CONF_LABEL: Record<string, string> = { area: 'Área', restricted: 'Restringido' };
@@ -19,16 +20,7 @@ export function Timeline({ scope, events, users }: { scope: Scope; events: Rec[]
   return (
     <div>
       {used.length > 1 ? (
-        <div className="chips-row" role="tablist" aria-label="Filtrar por área">
-          <button className={area === '' ? 'chip active' : 'chip'} onClick={() => setArea('')}>
-            Todas
-          </button>
-          {AREAS.filter((a) => used.includes(a.id)).map((a) => (
-            <button key={a.id} className={area === a.id ? 'chip active' : 'chip'} onClick={() => setArea(a.id)}>
-              {a.label}
-            </button>
-          ))}
-        </div>
+        <Pildoras label="Filtrar por área" opciones={[{ id: '', label: 'Todas' }, ...AREAS.filter((a) => used.includes(a.id)).map((a) => ({ id: a.id, label: a.label }))]} value={area} onChange={setArea} />
       ) : null}
       {list.length === 0 ? <Empty>Sin registros.</Empty> : null}
       <ol className="events">

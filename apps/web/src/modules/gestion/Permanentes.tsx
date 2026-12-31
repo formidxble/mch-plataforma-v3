@@ -18,6 +18,7 @@ import { usePedido, useRecordado } from '../../ui/recordar';
 import { DataTable } from './DataTable';
 import { MatrixEditor } from './MatrixEditor';
 import { PHead, Pill } from './PHead';
+import { Pestanas } from '../../ui/elegir';
 import './horarios.css';
 
 const ppm = 1.25;
@@ -29,7 +30,9 @@ export function Permanentes() {
   const [year, setYear] = useState(info.activeYear);
   const g = useBooks(['weekly_matrix'], [`${year}-06-15`]);
   const closed = isClosedYear(year, g.active);
+  const pedido = usePedido(() => undefined);
   const [vista, setVista] = useState<string>(() => {
+    if (pedido.get('vista') === 'tabla') return 'tabla';
     try {
       return sessionStorage.getItem('mch:mat-vista') ?? 'lista';
     } catch {
@@ -40,7 +43,7 @@ export function Permanentes() {
   const [onlyActive, setOnlyActive] = useRecordado('gestion/Permanentes.onlyActive', false);
   const [editing, setEditing] = useState<Rec | { day: number; category: string } | null>(null);
   // Desde la ficha de un taller («Cambiar horario o sala») se abre esa actividad.
-  const [pedida, setPedida] = useState(usePedido(() => undefined).get('abrir') ?? '');
+  const [pedida, setPedida] = useState(pedido.get('abrir') ?? '');
   const today = todayIso();
   const spaces = byId(core.data.spaces ?? []);
   const all = (g.data.weekly_matrix ?? []).filter((m) => !m.deleted_at);
@@ -89,19 +92,16 @@ export function Permanentes() {
           </span>
         </div>
       ) : null}
-      <div className="vbar">
-        <div className="pills" role="group" aria-label="Vista">
-          <Pill on={vista !== 'grid' && vista !== 'tabla'} onClick={() => setView('lista')}>
-            <FileText size={15} aria-hidden="true" /> Lista
-          </Pill>
-          <Pill on={vista === 'grid'} onClick={() => setView('grid')}>
-            <LayoutGrid size={15} aria-hidden="true" /> Semanal
-          </Pill>
-          <Pill on={vista === 'tabla'} onClick={() => setView('tabla')}>
-            <Table2 size={15} aria-hidden="true" /> Tabla
-          </Pill>
-        </div>
-      </div>
+      <Pestanas
+        label="Vista"
+        value={vista === 'grid' || vista === 'tabla' ? vista : 'lista'}
+        onChange={setView}
+        opciones={[
+          { id: 'lista', label: 'Lista', icon: <FileText size={15} aria-hidden="true" /> },
+          { id: 'grid', label: 'Semanal', icon: <LayoutGrid size={15} aria-hidden="true" /> },
+          { id: 'tabla', label: 'Tabla', icon: <Table2 size={15} aria-hidden="true" /> },
+        ]}
+      />
       <div className="pills scroll" role="group" aria-label="Categoría">
         <Pill on={!cat} onClick={() => setCat('')} count={base.length}>
           Todas
@@ -112,12 +112,9 @@ export function Permanentes() {
           </Pill>
         ))}
         {ended ? (
-          <>
-            <span className="sep" aria-hidden="true" />
-            <Pill on={onlyActive} onClick={() => setOnlyActive(!onlyActive)}>
-              Solo vigentes
-            </Pill>
-          </>
+          <label className="check">
+            <input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} /> Solo vigentes
+          </label>
         ) : null}
       </div>
       {vista === 'tabla' ? <Tabla ms={ms} place={place} onOpen={editable ? setEditing : undefined} /> : vista === 'grid' ? <WeekGrid ms={ms} today={today} place={place} open={open} /> : <DayColumns ms={ms} today={today} place={place} open={open} editable={editable} onAdd={(day) => setEditing({ day, category: cat || 'TALLER_ACLE' })} />}

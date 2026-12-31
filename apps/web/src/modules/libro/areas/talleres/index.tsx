@@ -11,7 +11,9 @@ import { buildXlsx } from '../../../../lib/xlsx';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../../../ui/context';
 import { Badge, Empty, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
-import { ElegirEstudiantes, Pestanas, SelectCurso, useBase, type Base } from '../cartas/comun';
+import { ElegirEstudiantes, SelectCurso, useBase, type Base } from '../cartas/comun';
+import { Pestanas } from '../../../../ui/elegir';
+import { useParametro } from '../../../../ui/recordar';
 
 const SIN: Rec[] = [];
 
@@ -99,7 +101,8 @@ const MARCAS: { id: Marca; label: string }[] = [
 function Taller({ w, m, base, gestiona }: { w: Rec; m: Rec | undefined; base: Base; gestiona: boolean }) {
   const { user, sync, run } = useApp();
   const hoy = todayIso();
-  const [tab, setTab] = useState<string>('asistencia');
+  const [pedida, setTab] = useParametro('ver', 'asistencia');
+  const tab = pedida === 'inscritos' || (pedida === 'datos' && gestiona) ? pedida : 'asistencia';
   const [fecha, setFecha] = useState(() => ultimaFecha(m, hoy));
   const [inscribe, setInscribe] = useState(false);
   const [busy, once] = useOnce();
@@ -123,7 +126,7 @@ function Taller({ w, m, base, gestiona }: { w: Rec; m: Rec | undefined; base: Ba
         label="Secciones del taller"
         value={tab}
         onChange={setTab}
-        tabs={[
+        opciones={[
           { id: 'asistencia', label: 'Asistencia' },
           { id: 'inscritos', label: `Inscritos (${activosDe(w).length})` },
           ...(gestiona ? [{ id: 'datos', label: 'Datos del taller' }] : []),

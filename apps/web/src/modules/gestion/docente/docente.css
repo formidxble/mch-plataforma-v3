@@ -546,3 +546,16 @@
   margin-left: auto;
   flex: none;
 }
+.pe-espacio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.pe-espacio select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}

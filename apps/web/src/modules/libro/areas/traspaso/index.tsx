@@ -16,6 +16,7 @@ import { Imprimir } from './Imprimir';
 import { MisSecciones } from './MisSecciones';
 import { FichaNuevo, Nuevos } from './Nuevos';
 import { Recibe } from './Recibe';
+import { Pestanas } from '../../../../ui/elegir';
 import './traspaso.css';
 
 const BASE = '/libro/traspaso';
@@ -75,26 +76,22 @@ function Vista({ t, vista, id, extra, anios, setAnio }: { t: Fichas; vista: stri
       title="Ficha de traspaso"
       subtitle={`Lo que el próximo equipo necesita saber de cada curso · ${t.year}`}
       actions={
-        anios.length > 1 ? (
-          <select aria-label="Año" value={t.year} onChange={(e) => setAnio(Number(e.target.value))}>
-            {anios.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-        ) : null
+        <>
+          {can(user, 'libro.edit_fichas') ? (
+            <a className="lib-btn" href="#/libro/configuracion/traspaso">
+              Editar plazo y guías
+            </a>
+          ) : null}
+          {anios.length > 1 ? (
+            <select aria-label="Año" value={t.year} onChange={(e) => setAnio(Number(e.target.value))}>
+              {anios.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          ) : null}
+        </>
       }
     >
       {estado}
-      <div className="lib-seg" role="group" aria-label="Vistas de la ficha de traspaso">
-        {tabs.map((x) => (
-          <button key={x.id} className={x.id === actual ? 'on' : ''} aria-pressed={x.id === actual} onClick={() => navigate(x.id ? `${BASE}/${x.id}` : BASE)}>
-            {x.label}
-          </button>
-        ))}
-        {can(user, 'libro.edit_fichas') ? (
-          <span className="ent-conf">
-            <a href="#/libro/configuracion/traspaso">Editar plazo y guías</a>
-          </span>
-        ) : null}
-      </div>
+      <Pestanas label="Vistas de la ficha de traspaso" opciones={tabs} value={actual} onChange={(x) => navigate(x ? `${BASE}/${x}` : BASE)} />
       {actual === '' ? (
         <>
           <Pendientes t={t} />

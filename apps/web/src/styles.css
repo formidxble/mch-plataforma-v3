@@ -864,36 +864,6 @@ ul.plain {
   padding: 0.35rem 0.5rem;
   text-decoration: none;
 }
-.tabs {
-  display: inline-flex;
-  max-width: 100%;
-  gap: 0.2rem;
-  padding: 0.25rem;
-  border-radius: 12px;
-  margin-bottom: 1.1rem;
-  overflow-x: auto;
-  background: none;
-}
-.tab {
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  box-shadow: none;
-  border-radius: 9px;
-  min-height: 34px;
-  white-space: nowrap;
-  font-weight: 600;
-}
-.tab:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--ink);
-  border-color: transparent;
-}
-.tab.active {
-  background: #fff;
-  color: var(--navy);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
-}
 .coverage-row {
   display: flex;
   justify-content: space-between;
@@ -1896,22 +1866,6 @@ button.cov-subject.on {
 .icon-sq:hover {
   background: var(--soft);
 }
-.daybar-day {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  padding: 0 4px;
-  min-height: 28px;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  color: var(--ink);
-}
-.daybar-day:hover {
-  background: none;
-  text-decoration: underline;
-}
 .daybar-line {
   margin: 1px 0 0;
   font-size: 13px;
@@ -2294,8 +2248,11 @@ h4.cob-g.g-gris {
 }
 .daybar-title {
   margin: 0;
-  font-size: inherit;
-  line-height: 1;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 /* Los botones de Actividades no heredan el azul del botón general al pasar el cursor. */
 .hoy button.chip:hover:not(:disabled) {
@@ -2303,12 +2260,8 @@ h4.cob-g.g-gris {
   border-color: var(--line);
   filter: brightness(0.96);
 }
-.hoy button.lnk:hover:not(:disabled),
-button.daybar-day:hover:not(:disabled) {
+.hoy button.lnk:hover:not(:disabled) {
   background: transparent;
-  border-color: transparent;
-}
-button.daybar-day {
   border-color: transparent;
 }
 button.icon-sq:hover:not(:disabled),
@@ -2405,7 +2358,7 @@ button.icon-sq:hover:not(:disabled),
   .app-actividades .g-card {
     padding: 14px;
   }
-  .app-actividades .daybar-day {
+  .app-actividades .daybar-title {
     font-size: 18px;
   }
   .app-actividades .daybar-line {

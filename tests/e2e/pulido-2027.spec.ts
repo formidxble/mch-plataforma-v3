@@ -241,8 +241,8 @@ test.describe('pulido 2027', () => {
     await pauta.click();
     await expect(page).toHaveURL(/#\/curriculo/);
     const curriculo = page.getByRole('region', { name: 'Estándares SIMCE' });
-    await expect(curriculo.getByRole('button', { name: /1° Básico/i })).toHaveAttribute('aria-pressed', 'true');
-    await expect(curriculo.getByRole('button', { name: /Matemática/i })).toHaveAttribute('aria-pressed', 'true');
+    await expect(curriculo.getByRole('combobox', { name: 'Curso' }).locator('option:checked')).toContainText('1° Básico');
+    await expect(curriculo.getByRole('combobox', { name: 'Asignatura' }).locator('option:checked')).toContainText('Matemática');
   });
 
   test.describe('nada de lo escrito se pierde', () => {

@@ -58,7 +58,7 @@ export function MiPlanificacion() {
   return (
     <section className="mt-page mt-plan" aria-label="Mi planificación de clase">
       <MtHead title="Mi Planificación de Clase" subtitle="Organiza tus materiales elegidos por momento de la clase, reúne automáticamente sus OA MINEDUC oficiales e imprime o comparte tu secuencia." />
-      <p className="mt-muted small no-print">
+      <p className="mt-muted small no-print mt-nota-plan">
         Esta clase se guarda solo en esta pestaña del navegador{canPlan ? ': para dejarla en la plataforma, use «Llevar al Planificador»' : ''}.
       </p>
       <div className="mt-toolbar no-print">
@@ -121,7 +121,7 @@ export function MiPlanificacion() {
         <div className="mt-panel mt-plan-empty">
           <h2>Tu bandeja de planificación está vacía</h2>
           <p>
-            Mientras exploras el <strong>Banco Docente</strong> o el <strong>Buscador Global</strong>, haz clic en <strong>"Planificar"</strong> en cualquier guía, presentación, lectura o prueba para armar tu clase aquí (se guarda automáticamente en esta pestaña del navegador).
+            Mientras exploras el <strong>Banco Docente</strong> o el <strong>buscador</strong>, haz clic en <strong>"Planificar"</strong> en cualquier guía, presentación, lectura o prueba para armar tu clase aquí (se guarda automáticamente en esta pestaña del navegador).
           </p>
           <button className="mt-btn primary" onClick={() => navigate('/banco')}>
             Explorar Banco Docente

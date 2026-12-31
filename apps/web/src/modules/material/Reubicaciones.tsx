@@ -17,6 +17,7 @@ import { leerInformes } from '../../lib/informesMaterial';
 import { Importacion } from './resultados/Resumen';
 import './resultados/resultados.css';
 import { VistaPrevia } from './VistaPrevia';
+import { Pestanas } from '../../ui/elegir';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const fecha = (iso: string) => {
@@ -65,13 +66,7 @@ export function Reubicaciones() {
     <section className="mt-page" aria-label="Aportes y reubicaciones">
       <MtHead title="Aportes y reubicaciones" subtitle="Los cambios que marcas con «Reubicar» se aplican de inmediato en el banco para todo el colegio. Desde aquí puedes revisarlos o deshacerlos, publicar los aportes de los docentes y devolver material archivado." />
       <Status loading={data.t.loading && !data.all.length} error={data.t.error} onRetry={() => void data.t.refresh()} />
-      <div className="mt-seg tabs" role="tablist" aria-label="Secciones">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Pestanas label="Secciones" opciones={tabs} value={tab} onChange={setTab} />
 
       {tab === 'importacion' ? (
         <div className="mt-rs">{reports.loading ? <p role="status">Cargando…</p> : <Importacion informe={importacion} />}</div>

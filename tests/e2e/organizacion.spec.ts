@@ -35,11 +35,11 @@ test.describe('organización académica', () => {
     await expect(grid.getByText('Ausente · sin cubrir')).toHaveCount(4);
     await expect(grid.getByText(/↪ Pamela/)).toHaveCount(1);
 
-    await page.getByRole('button', { name: 'Por docente / PIE' }).click();
+    await page.getByRole('tab', { name: 'Por docente / PIE' }).click();
     await page.getByLabel('Funcionario/a').selectOption('usr_educ');
     await expect(page.getByRole('table', { name: 'Horario semanal' }).getByText('Preparación').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Sábana', exact: true }).click();
+    await page.getByRole('tab', { name: 'Sábana', exact: true }).click();
     const sab = page.getByRole('table', { name: /Sábana del/ });
     await expect(sab.getByText('Pre Kínder A')).toBeVisible();
     await expect(sab.getByText('1° Medio A')).toBeVisible();
@@ -116,7 +116,7 @@ test.describe('organización académica', () => {
     const cats = page.getByRole('group', { name: 'Categoría' });
     await expect(cats.getByRole('button', { name: /Talleres ACLE/ })).toContainText('2');
     await expect(page.getByText(/Terminó/)).toBeVisible();
-    await page.getByRole('button', { name: 'Solo vigentes' }).click();
+    await page.getByRole('checkbox', { name: 'Solo vigentes' }).check();
     await expect(page.getByText('Fútbol')).toHaveCount(0);
     await expect(page.getByText(/No se hace/)).toBeVisible();
 
@@ -149,7 +149,7 @@ test.describe('organización académica', () => {
     await expect(page.getByText('Taller de robótica avanzada')).toHaveCount(0);
     expect(backend.rows('DB_GESTION', 'weekly_matrix').find((r) => r.id === created!.id)).toBeUndefined();
 
-    await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Semanal' }).click();
+    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Semanal' }).click();
     await expect(page.getByText('Ajedrez').first()).toBeVisible();
   });
 
@@ -247,7 +247,7 @@ test.describe('perfil docente', () => {
     await menu(page, 'Pedir espacio');
     await expect(page.getByRole('heading', { name: 'Pedir espacio' })).toBeVisible();
     for (let i = weekday; i > 5 && i <= 7; i++) await page.getByRole('button', { name: 'Día siguiente' }).click();
-    await page.getByRole('group', { name: 'Espacio' }).getByRole('button', { name: 'Gimnasio' }).click();
+    await page.getByRole('combobox', { name: 'Espacio' }).selectOption({ label: 'Gimnasio' });
     const t7 = page.locator('.pe-row').filter({ hasText: 'T7' });
     await t7.getByRole('button', { name: 'Libre · elegir' }).click();
     await page.getByLabel('Curso', { exact: true }).selectOption({ index: 1 });

@@ -81,18 +81,6 @@ export function Quien({ d, fila }: { d: Datos; fila: Fila }) {
   );
 }
 
-export function Seg({ tabs, value, onChange, label }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  return (
-    <div className="lib-seg" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={t.id === value} className={t.id === value ? 'on' : ''} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Porcentaje con barra; el color acompaña, el número informa. */
 export function Logro({ n, tipo }: { n: number | null; tipo: Tipo }) {
   if (n === null) return <span className="muted">—</span>;

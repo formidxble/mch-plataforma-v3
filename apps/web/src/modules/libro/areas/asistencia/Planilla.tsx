@@ -32,6 +32,7 @@ import { str, useApp } from '../../../../ui/context';
 import { useParametro } from '../../../../ui/recordar';
 import { Card, Check, Empty, Select } from '../../ui';
 import { CursoSelect, pctTexto, useCurso, type Datos } from './comun';
+import { onLogout } from '../../../../lib/vista';
 
 const PINCEL: { v: AttStatus | ''; tecla: string; label: string }[] = [
   { v: 'A', tecla: 'A', label: 'Inasistencia' },
@@ -44,6 +45,7 @@ const NOMBRE: Record<string, string> = { A: 'inasistencia', T: 'atraso', J: 'ina
 
 /** Borradores sin guardar por usuario, curso y mes: cambiar de curso no los pierde (solo en memoria). */
 const borradores = new Map<string, Borrador>();
+onLogout(() => borradores.clear());
 
 /** Con `fijo` (ficha del curso) no se elige curso; con `estudiante` queda solo su fila. */
 export function Planilla({ d, fijo = '', estudiante }: { d: Datos; fijo?: string; estudiante?: Rec }) {

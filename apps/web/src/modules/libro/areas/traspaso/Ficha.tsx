@@ -13,6 +13,7 @@ import { descargarFicha } from './exportar';
 import { Panel } from './Panel';
 import { Reiniciar } from './Reiniciar';
 import { Seccion } from './Seccion';
+import { Pestanas } from '../../../../ui/elegir';
 
 /** Cierre registrado de la ficha: por su id o, si la fila se rehízo, por el nombre de la ficha. */
 export function eventoDe(eventos: Rec[], courseId: string, ficha: string, filas: ReadonlyMap<string, Rec>): Rec | undefined {
@@ -105,13 +106,7 @@ export function Ficha({ t, det, course, ficha, filas, students, titulo }: { t: F
           <button className="lib-btn sm" onClick={() => irA(siguiente)}>Ir a la sección</button>
         </div>
       ) : null}
-      <div className="lib-seg tra-grupos" role="group" aria-label="Grupos de la ficha">
-        {grupos.map((g) => (
-          <button key={g} className={g === activo ? 'on' : ''} aria-pressed={g === activo} onClick={() => setGrupo(g)}>
-            {GRUPOS[g].titulo}
-          </button>
-        ))}
-      </div>
+      <Pestanas menor label="Grupos de la ficha" opciones={grupos.map((g) => ({ id: String(g), label: GRUPOS[g].titulo }))} value={String(activo)} onChange={(g) => setGrupo(grupos.find((x) => String(x) === g)!)} />
       <p className="muted">{GRUPOS[activo].ayuda}</p>
       <div className="tra-lista">
         {activo === 5 ? (
