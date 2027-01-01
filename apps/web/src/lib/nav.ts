@@ -21,16 +21,11 @@ export interface AppDef {
   /** Nombre breve para el selector del menú lateral. */
   corto?: string;
   subtitle: string;
-  /**
-   * Acción principal del menú lateral (botón destacado sobre las secciones). El Shell solo emite la
-   * petición (`lib/primaryAction.ts`); el módulo de la aplicación la atiende.
-   */
-  primaryAction?: { label: string; icon: string; visible: (u: Pick<SessionUser, 'role' | 'perms'>) => boolean };
 }
 
 export const APPS: AppDef[] = [
   { id: 'actividades', label: 'Actividades', subtitle: 'Operación diaria' },
-  { id: 'libro', label: 'Libro de Clases', corto: 'Libro', subtitle: 'Cursos · Estudiantes', primaryAction: { label: 'Nuevo registro', icon: 'nuevo-registro', visible: (u) => can(u, 'libro.create_events') } },
+  { id: 'libro', label: 'Libro de Clases', corto: 'Libro', subtitle: 'Cursos · Estudiantes' },
   { id: 'material', label: 'Clases y Material', corto: 'Material', subtitle: 'Planificación · Banco' },
   { id: 'admin', label: 'Mantenimiento', subtitle: 'Dotación · sedes · horarios' },
 ];

@@ -34,7 +34,7 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
   - tarjeta inferior con año escolar, perfil y acceso a Mantenimiento;
   - se puede contraer a 60 px.
 - Libro de Clases con el menú lateral de la versión v2 publicada (rama `feat/paridad-libro`):
-  - botón amarillo «Nuevo registro» sobre las secciones (acción principal por aplicación: `primaryAction` en `APPS`);
+  - el menú solo navega: «Nuevo registro» está en cada página (Seguimiento del Libro, curso y estudiante), no en el menú;
   - secciones «Principal» (Inicio y pendientes, Cursos, Estudiantes) y «Más herramientas» (Registrar, Alertas y agenda, Acuerdos);
   - pie «Libro de Clases · v3» con el nombre y el perfil del usuario.
 - Color por ciclo en todos los horarios y calendarios (`lib/secciones.ts`): primer ciclo celeste, segundo amarillo, media naranjo y varios ciclos azul; PIE rosado, externas y horas no lectivas gris, talleres verde. Aplica en Semana, Calendario, Horarios, Mi semana, Espacios, Evaluaciones, Cronograma, Entrevistas y los horarios de Mantenimiento.

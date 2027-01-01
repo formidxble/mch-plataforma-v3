@@ -2,7 +2,7 @@
  * Modal «Nuevo registro» del Libro de Clases, como en la plataforma anterior: tipo, fecha, estudiantes (hasta 8,
  * o 60 en asistencia con «Curso completo»), campos del tipo, acuerdos con responsable, archivo adjunto (a Drive),
  * «Marcar para seguimiento» y «Registro sensible».
- * Lo abren el botón amarillo del menú lateral, «Nuevo registro» de cada página y el «Registro rápido».
+ * Lo abren «Nuevo registro» de cada página y el «Registro rápido».
  */
 import { Flag, Lock, Paperclip, Plus, Trash2, Users, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -34,7 +34,6 @@ import {
 import { faltasDe, textoFalta } from '../../lib/libroConfig';
 import { can } from '../../lib/nav';
 import { estaActivo } from '../../lib/pasoCurso';
-import { onPrimaryAction } from '../../lib/primaryAction';
 import { displayName } from '../../lib/session';
 import { newId, type Rec } from '../../lib/sync';
 import { onLogout } from '../../lib/vista';
@@ -70,7 +69,6 @@ export function LibroProvider({ children }: { children: ReactNode }) {
     }),
     [puede, toast],
   );
-  useEffect(() => onPrimaryAction('libro', () => value.nuevo()), [value]);
   return (
     <Ctx.Provider value={value}>
       {children}

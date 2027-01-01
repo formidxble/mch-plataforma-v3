@@ -2,7 +2,6 @@ import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, Search, Shiel
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { instalarImpresion } from './imprimirAbierto';
 import { type AppId, appOf, APPS, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, type NavItem, nombreDe, searchNav } from '../lib/nav';
-import { requestPrimaryAction } from '../lib/primaryAction';
 import { useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import type { NavBadge } from '../modules/material/navBadges';
@@ -174,8 +173,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
   const [badges, setBadges] = useState<Record<string, NavBadge | undefined>>({});
   const grupo = useMemo(() => grupoDe(path, menuItems, viewProfile), [path, menuItems, viewProfile]);
-  const accion = corto ? APPS.find((a) => a.id === 'libro')!.primaryAction : appDef.primaryAction;
-  const accionApp: AppId = corto ? 'libro' : shownApp;
   const mainView = useMemo(() => routeView(path, items, viewProfile), [path, items, viewProfile]);
 
   return (
@@ -254,20 +251,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   </button>
                 ))}
               </div>
-            ) : null}
-            {accion?.visible(user) ? (
-              <button
-                className="side-primary"
-                title={accion.label}
-                onClick={() => {
-                  if (accionApp !== currentApp) navigate(firstOf(accionApp));
-                  setMenuOpen(false);
-                  requestPrimaryAction(accionApp);
-                }}
-              >
-                <NavIcon name={accion.icon} />
-                <span>{accion.label}</span>
-              </button>
             ) : null}
             {corto ? (
               <div className="nav-group">
