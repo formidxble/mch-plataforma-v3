@@ -33,7 +33,9 @@ import {
   puedeAprobar,
   puedeEditarPlan,
   TIPO_PLAN,
+  tiposDeEquipo,
   tiposPosibles,
+  type EquipoPlan,
   type Accion,
   type Antecedente,
   type EstadoAccion,
@@ -53,6 +55,8 @@ export interface TitularPlan {
   scope: 'student' | 'course';
   id: string;
   courseId: string;
+  /** Página desde la que se crea: solo ofrece los tipos de ese equipo. */
+  equipo?: EquipoPlan;
 }
 
 export function datosTitular(base: Base, t: TitularPlan): { nombre: string; detalle: string } {
@@ -81,8 +85,8 @@ type Seccion = 'plan' | 'acciones' | 'seguimiento' | 'firmas';
 export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan: Rec | null; titular: TitularPlan; onClose: () => void }) {
   const { user, sync, run, call } = useApp();
   const hoy = todayIso();
-  const tipos = tiposPosibles(user, titular.scope);
-  const inicial = tipos.find((t) => t.id === (user.role === 'pie' ? 'pai' : 'apoyo')) ?? tipos[0];
+  const tipos = titular.equipo ? tiposDeEquipo(user, titular.scope, titular.equipo) : tiposPosibles(user, titular.scope);
+  const inicial = tipos.find((t) => t.id === (titular.equipo === 'convivencia' ? 'convivencia' : user.role === 'pie' ? 'pai' : 'apoyo')) ?? tipos[0];
   const nuevo = (type: TipoPlanId) => firmasIniciales(base, titular, planNuevo(type, areaPlan(user, type), hoy));
   const [d, setD] = useState<PlanDatos>(() => (plan ? leerPlan(plan) : nuevo(inicial?.id ?? 'apoyo')));
   const [tocado, setTocado] = useState(false);

@@ -300,7 +300,7 @@ const OTROS: [string, string][] = [
   ['/libro/traspaso', 'Fichas de traspaso'],
   ['/libro/riesgos', 'Riesgos del curso'],
   ['/libro/resultados', 'Resultados DIA y otros'],
-  ['/libro/pie/planes', 'Planes individuales y de curso'],
+  ['/libro/planes/revision', 'Planes individuales y de curso'],
   ['/libro/entrevistas/ficha-en-blanco', 'Ficha de entrevista en blanco'],
   ['/libro/enfermeria', 'Declaración de accidente escolar'],
   ['/libro/sin-reportes', 'Registros por curso y estudiantes sin registros'],

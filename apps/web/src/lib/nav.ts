@@ -55,6 +55,8 @@ const all = () => true;
 /** Convivencia y PIE consultan el calendario y los horarios del colegio (docs/05); no los editan. */
 const veColegio = (u: Pick<SessionUser, 'role'>) => u.role === 'convivencia' || u.role === 'pie';
 
+const veGestionConvivencia = (u: Pick<SessionUser, 'role' | 'perms'>) => u.role === 'convivencia' || canAny(u, ['core.pme_view', 'core.pme_edit']);
+
 /** Notas de apoyo y leccionario parten con el libro de 2027: antes, lo de marzo quedaría en el libro 2026. */
 export const APUNTES_DESDE = 2027;
 export const veApuntes = (u: Pick<SessionUser, 'role' | 'perms'>, year: number) => can(u, 'libro.course_events') && (year >= APUNTES_DESDE || can(u, 'libro.edit_fichas'));
@@ -69,6 +71,7 @@ export const NAV: NavItem[] = [
   { path: '/horarios', label: 'Horarios', app: 'actividades', section: 'Organización académica', icon: 'horarios', keywords: 'horario bloques curso docente pie sábana grilla', profile: 'utp', visible: all },
   { path: '/permanentes', label: 'Actividades permanentes', app: 'actividades', section: 'Organización académica', icon: 'permanentes', keywords: 'matriz semanal talleres acle reforzamientos reuniones fijas', profile: 'utp', visible: all },
   { path: '/plan-utp', label: 'Plan de trabajo', app: 'actividades', section: 'Organización académica', icon: 'plan-utp', keywords: 'plan de trabajo carta gantt kanban tablero semana tareas delegar equipo utp pme dimensión proyectos planeación', profile: 'utp', visible: (u) => canAny(u, ['core.pme_view', 'core.pme_edit']) },
+  { path: '/plan-gestion', label: 'Plan de Gestión de Convivencia', app: 'actividades', section: 'Organización académica', icon: 'plan-gestion', keywords: 'plan de gestión convivencia consejo escolar acciones evidencias', profile: 'utp', visible: veGestionConvivencia },
   { path: '/permisos-adm', label: 'Ausencias', app: 'actividades', section: 'Ausencias y espacios', icon: 'permisos', keywords: 'permisos administrativos licencias médicas licencia ausencia solicitud días administrativos reemplazo contratado días corridos', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
   { path: '/espacios', label: 'Espacios', app: 'actividades', section: 'Ausencias y espacios', icon: 'espacios', keywords: 'salas reservas laboratorio', profile: 'utp', visible: all },
   { path: '/datos', label: 'Datos y nóminas', app: 'actividades', section: 'Administración', icon: 'datos', keywords: 'personal funcionarios cursos espacios semanas lectivas año escolar configuración conexión cumpleaños horario errores por revisar revisión de datos calidad', profile: 'utp', visible: (u) => canAny(u, ['core.gestion_edit', 'core.users']) },
@@ -78,6 +81,7 @@ export const NAV: NavItem[] = [
   { path: '/noticias', hidden: true, label: 'Noticias', app: 'actividades', section: 'Mi trabajo', icon: 'noticias', keywords: 'muro avisos internos comunicados personal', profile: 'docente', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events', 'libro.create_events', 'libro.attendance_edit']) },
   { path: '/calendario', label: 'Calendario del colegio', app: 'actividades', section: 'Colegio', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', profile: 'docente', visible: veColegio },
   { path: '/horarios', label: 'Horarios del colegio', app: 'actividades', section: 'Colegio', icon: 'horarios', keywords: 'horario curso docente pie sábana', profile: 'docente', visible: veColegio },
+  { path: '/plan-gestion', label: 'Plan de Gestión de Convivencia', app: 'actividades', section: 'Colegio', icon: 'plan-gestion', keywords: 'plan de gestión convivencia consejo escolar acciones evidencias', profile: 'docente', visible: veGestionConvivencia },
   { path: '/mi-perfil', label: 'Mi perfil', app: 'actividades', section: 'Mi trabajo', icon: 'permisos-docente', hidden: true, keywords: 'mis permisos administrativos día administrativo solicitar permiso reemplazo cuenta', visible: all },
   { path: '/pedir-espacio', label: 'Pedir espacio', app: 'actividades', section: 'Mi trabajo', icon: 'pedir', keywords: 'reservar sala laboratorio gimnasio biblioteca', profile: 'docente', visible: all },
   { path: '/libro', label: 'Seguimiento del Libro', app: 'libro', section: 'Principal', icon: 'inicio', keywords: 'inicio pendientes por hacer a mi cargo acuerdos últimos registros', visible: (u) => can(u, 'libro.view_fichas') },
@@ -94,10 +98,12 @@ export const NAV: NavItem[] = [
   { path: '/libro/retiros', label: 'Retiros', app: 'libro', section: 'Seguimiento', icon: 'retiros', keywords: 'retiro salida del colegio autorizados quién retira regreso inspectoría portería', visible: (u) => canAny(u, ['libro.attendance_edit', 'libro.edit_fichas']) },
   { path: '/libro/enfermeria', label: 'Enfermería', app: 'libro', section: 'Seguimiento', icon: 'enfermeria', keywords: 'enfermería atenciones accidente escolar seguro isl estadísticas declaración', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.quick_only']) },
   { path: '/libro/avisos', label: 'Avisos a familias', app: 'libro', section: 'Seguimiento', icon: 'avisos', keywords: 'avisar familias apoderados mensaje correo whatsapp comunicación', visible: (u) => can(u, 'libro.view_fichas') },
-  { path: '/libro/pie', label: 'PIE y planes', app: 'libro', section: 'Seguimiento', icon: 'pie', keywords: 'pie paci pai plan individual apoyo decreto 67 repitencia', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro/planes', label: 'Monitoreo', app: 'libro', section: 'Planes de Acompañamiento', icon: 'monitoreo', keywords: 'planes por curso revisión de planes aprobar pendientes vencimientos todos los planes', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro/pie', label: 'PIE', app: 'libro', section: 'Planes de Acompañamiento', icon: 'pie', keywords: 'pie y planes paci pai plan individual apoyo registro pie integración', visible: (u) => can(u, 'libro.view_fichas') },
+  { path: '/libro/convivencia', label: 'Convivencia', app: 'libro', section: 'Planes de Acompañamiento', icon: 'convivencia', keywords: 'planes de acompañamiento de convivencia orientación', visible: (u) => can(u, 'libro.view_fichas') },
   // Un caso compartido se abre desde el inicio del Libro: aquí solo lo ve quien los gestiona (ser administrador no basta).
-  { path: '/libro/casos', label: 'Casos de convivencia', app: 'libro', section: 'Convivencia', icon: 'casos', keywords: 'caso denuncia investigación expediente plazos medidas resguardo', visible: (u) => u.perms.includes('libro.protocolos') },
-  { path: '/plan-gestion', label: 'Plan de Gestión', app: 'libro', section: 'Convivencia', icon: 'plan-gestion', keywords: 'plan de gestión convivencia consejo escolar acciones evidencias', visible: (u) => u.role === 'convivencia' || canAny(u, ['core.pme_view', 'core.pme_edit']) },
+  { path: '/libro/casos', label: 'Casos de convivencia', app: 'libro', section: 'Planes de Acompañamiento', icon: 'casos', keywords: 'caso denuncia investigación expediente plazos medidas resguardo', visible: (u) => u.perms.includes('libro.protocolos') },
+  { path: '/libro/utp', label: 'UTP', app: 'libro', section: 'Planes de Acompañamiento', icon: 'utp', keywords: 'planes de utp decreto 67 repitencia apoyo académico plan de curso', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/traspaso', label: 'Ficha de traspaso', app: 'libro', section: 'Cursos', icon: 'traspaso', keywords: 'ficha traspaso curso nuevo cierre de ciclo cuarto medio observaciones secciones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/riesgos', label: 'Riesgos del curso', app: 'libro', section: 'Cursos', icon: 'riesgos', keywords: 'riesgos prevención académicos convivencia curso', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/resultados', label: 'Resultados de mis cursos', app: 'libro', section: 'Cursos', icon: 'resultados', keywords: 'dia diagnóstico integral condiciones dominio lector prebásica niveles de logro simce', visible: (u) => can(u, 'libro.view_fichas') },
@@ -172,6 +178,7 @@ export const GRUPOS: Grupo[] = [
   { titulo: 'Seguimiento del Libro', vistas: [{ path: '/libro', label: 'Por hacer' }, { path: '/acuerdos', label: 'Acuerdos' }, { path: '/libro/mis-acciones', label: 'Lo que registré' }, { path: '/libro/panel', label: 'Alertas de mis cursos' }] },
   { titulo: 'Cursos', vistas: [{ path: '/cursos', label: 'Lista' }, { path: '/libro/riesgos', label: 'Riesgos' }, { path: '/libro/sin-reportes', label: 'Registros' }] },
   { titulo: 'Retiros y enfermería', vistas: [{ path: '/libro/retiros', label: 'Retiros' }, { path: '/libro/enfermeria', label: 'Enfermería' }] },
+  { titulo: 'Convivencia', vistas: [{ path: '/libro/convivencia', label: 'Planes' }, { path: '/libro/casos', label: 'Casos' }] },
   { titulo: 'Mis apuntes', vistas: [{ path: '/libro/notas', label: 'Notas' }, { path: '/libro/leccionario', label: 'Leccionario' }] },
   { titulo: 'Reuniones', vistas: [{ path: '/libro/reuniones', label: 'Reuniones' }, { path: '/libro/consejo', label: 'Resumen de curso' }] },
   { titulo: 'Planificación', vistas: [{ path: '/cronograma', label: 'Año' }, { path: '/planificador', label: 'Unidades' }, { path: '/mi-planificacion', label: 'Clase' }, { path: '/historial-planificacion', label: 'Años anteriores' }] },
@@ -225,8 +232,8 @@ const PLANIFICACION = { path: '/cronograma', label: 'Planificación', icon: 'mip
 const ESPACIO = { path: '/pedir-espacio', label: 'Pedir espacio', icon: 'pedir' };
 const CORTO: Partial<Record<string, { path: string; label: string; icon: string }[]>> = {
   docente: [MI_DIA, { path: '/cursos', label: 'Mis cursos', icon: 'cursos' }, PLANIFICACION, { path: '/banco', label: 'Material', icon: 'ciclos' }, ESPACIO],
-  pie: [MI_DIA, { path: '/cursos', label: 'Mis cursos', icon: 'cursos' }, { path: '/libro/pie', label: 'PIE y planes', icon: 'pie' }, { path: '/libro/entrevistas', label: 'Entrevistas', icon: 'entrevistas' }, PLANIFICACION, ESPACIO],
-  convivencia: [MI_DIA, { path: '/libro/casos', label: 'Casos de convivencia', icon: 'casos' }, { path: '/libro/entrevistas', label: 'Entrevistas', icon: 'entrevistas' }, { path: '/estudiantes', label: 'Estudiantes', icon: 'estudiantes' }, { path: '/libro/asistencia', label: 'Asistencia', icon: 'asistencia' }, { path: '/plan-gestion', label: 'Plan de Gestión', icon: 'plan-gestion' }, ESPACIO],
+  pie: [MI_DIA, { path: '/cursos', label: 'Mis cursos', icon: 'cursos' }, { path: '/libro/pie', label: 'PIE', icon: 'pie' }, { path: '/libro/entrevistas', label: 'Entrevistas', icon: 'entrevistas' }, PLANIFICACION, ESPACIO],
+  convivencia: [MI_DIA, { path: '/libro/convivencia', label: 'Convivencia', icon: 'convivencia' }, { path: '/libro/entrevistas', label: 'Entrevistas', icon: 'entrevistas' }, { path: '/estudiantes', label: 'Estudiantes', icon: 'estudiantes' }, { path: '/libro/asistencia', label: 'Asistencia', icon: 'asistencia' }, { path: '/plan-gestion', label: 'Plan de Gestión de Convivencia', icon: 'plan-gestion' }, ESPACIO],
 };
 
 export interface MenuCorto {

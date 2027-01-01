@@ -12,7 +12,10 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados y suspensiones; el control está en `/control-asistencia` (vista de «Hoy») |
 | Enfermería | `/libro/enfermeria` | atención rápida, accidente escolar, declaraciones, estadísticas |
 | Cartas | `/libro/entrevistas/cartas` | formatos y cartas, como sección de Entrevistas |
-| PIE y planes | `/libro/pie` | planes individuales y de curso, PAI/PACI, Decreto 67, documentos PIE |
+| Monitoreo de planes | `/libro/planes` | planes de todos los equipos: por curso y revisión |
+| PIE | `/libro/pie` | PAI/PACI, documentos y atenciones por curso, Registro PIE |
+| Convivencia | `/libro/convivencia` | planes de acompañamiento de convivencia; los casos son su segunda vista |
+| UTP | `/libro/utp` | apoyo académico, Decreto 67 y planes de curso |
 | Ficha de traspaso | `/libro/traspaso` | ficha por secciones, asignaciones, plazo, curso nuevo, cierre de ciclo |
 | Riesgos | `/libro/riesgos` | riesgos académicos y de convivencia del curso |
 | Resultados | `/libro/resultados` | DIA, condiciones, dominio lector, prebásica |
@@ -61,7 +64,7 @@ Se guardan en `cases`, un registro por caso. La plataforma no es un canal de den
   no su id, para que cambiar el listado no altere lo ya registrado.
 - **IA:** nada de un caso se envía a IA.
 
-El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
+El **Plan de Gestión de Convivencia** (`/plan-gestion`, en el menú de gestión) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
 
 ## Funciones agregadas en las etapas 3 y 4
 

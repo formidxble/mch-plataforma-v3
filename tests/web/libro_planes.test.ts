@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anteriores, cartasDeActa, datosVersion, documentosDe, esActa, estudiantesDe, opsReemplazo, puedeEditarDoc, textoWord, tipoDocumento, vigentes, vistaDe } from '../../apps/web/src/lib/libroDocumentos';
-import { antecedentes, areaPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
+import { antecedentes, areaPlan, equipoPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposDeEquipo, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, data: Record<string, unknown> = {}): Rec => ({ id, rev: 2, ...data }) as Rec;
@@ -39,6 +39,19 @@ describe('planes', () => {
     expect(puedeEditarPlan(DOC, rec('p', { area: 'pie' }))).toBe(false);
     expect(puedeEditarPlan(PIE, rec('p', { area: 'pie' }))).toBe(true);
     expect(puedeEditarPlan(UTP, rec('p', { area: 'pie', restricted: true }))).toBe(false);
+  });
+  it('cada plan aparece en la página de un solo equipo, aunque sea reservado', () => {
+    const e = (data: Record<string, unknown>) => equipoPlan(rec('p', { scope_type: 'student', ...data }));
+    expect(e({ area: 'pie', restricted: true })).toBe('pie');
+    expect(e({ area: 'pie', type: 'apoyo' })).toBe('pie');
+    expect(e({ area: 'orientacion', type: 'apoyo' })).toBe('convivencia');
+    expect(e({ area: 'direccion', type: 'convivencia' })).toBe('convivencia');
+    expect(e({ area: 'utp', type: 'dec67' })).toBe('utp');
+    expect(e({ area: 'docente', type: 'apoyo' })).toBe('utp');
+    expect(e({ area: 'pie', type: 'curso', scope_type: 'course' })).toBe('utp');
+    const ids = (u: typeof PIE, equipo: 'pie' | 'convivencia' | 'utp') => tiposDeEquipo(u, 'student', equipo).map((t) => t.id);
+    expect([ids(PIE, 'pie'), ids(PIE, 'convivencia'), ids(PIE, 'utp')]).toEqual([['apoyo', 'pai', 'paci'], [], []]);
+    expect([ids(UTP, 'pie'), ids(UTP, 'convivencia'), ids(UTP, 'utp')]).toEqual([['pai', 'paci'], ['convivencia'], ['apoyo', 'dec67']]);
   });
   it('un plan PIE nace reservado y lo ven su equipo y sus responsables', () => {
     const d = planNuevo('pai', 'pie', HOY);

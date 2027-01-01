@@ -110,7 +110,7 @@ test.describe('casos de convivencia', () => {
     const base = { anio: 2027, status: 'pendiente', date_start: '2027-04-01', date_end: '2027-04-01', project: 'CON', kind: 'C', owner: 'UTP', source: 'INT', product: 'Acta' };
     backend.seed('DB_CORE', 'plan_tasks', [{ ...base, id: 'plt_ce', codigo: '50', title: 'Sesión del consejo', action: 'Sesión del consejo' }, { ...base, id: 'plt_utp', codigo: '24', title: 'Tarea ajena', action: 'Tarea ajena' }]);
     await login('conv');
-    await goTo(page, 'Plan de Gestión');
+    await goTo(page, 'Plan de Gestión de Convivencia');
     await expect(page.getByText('Sesión del consejo')).toBeVisible();
     await expect(page.getByText('Atrasada')).toBeVisible();
     await expect(page.getByText('Tarea ajena')).toHaveCount(0);

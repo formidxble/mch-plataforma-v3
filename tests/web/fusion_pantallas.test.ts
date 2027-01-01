@@ -45,6 +45,7 @@ describe('direcciones antiguas', () => {
   it('llevan a la vista que las reemplaza y conservan los datos de la dirección', () => {
     expect(atajo('/registro/asistencia')).toBe('/libro/asistencia');
     expect(atajo('/libro/cartas/certificados')).toBe('/libro/informes/certificados');
+    expect(atajo('/libro/pie/planes')).toBe('/libro/planes/revision');
     expect(atajo('/libro/cartas/actas')).toBe('/libro/entrevistas/cartas');
     expect(atajo('/libro/asistencia/control')).toBe('/control-asistencia');
     expect(atajo('/registro/enfermeria/seguro/sev_1')).toBe('/libro/enfermeria/seguro/sev_1');

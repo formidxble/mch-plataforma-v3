@@ -68,7 +68,7 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Cartas y plantillas | ✅ | Sección «Cartas» de Entrevistas (`/libro/entrevistas/cartas`), con plantillas editables y «Firmada en papel». Sin Word: impresión o PDF. Subir actas firmadas se retiró porque no se requiere (01-01-2027); las ya guardadas siguen a la vista. Los certificados están en Imprimir y reportes (`/libro/informes/certificados`) |
 | Acuerdos y alertas | ✅ | Aviso al entrar, marcado rápido e historial |
 | Reuniones y consejo de promoción | ✅ | `/libro/reuniones` y `/libro/consejo` (Decreto 67), con PIN, cierre en el servidor y acta. Los repitentes se marcan ahí o se acuerdan en consejo, y «Paso de curso» los propone |
-| PIE y planes | ✅ | `/libro/pie`: PAI, PACI, Decreto 67, apoyo, convivencia y de curso, con aprobación, seguimiento y versiones de documentos |
+| Planes de Acompañamiento (antes PIE y planes) | ✅ | Monitoreo (`/libro/planes`: por curso y revisión), PIE (`/libro/pie`), Convivencia (`/libro/convivencia`, con los casos) y UTP (`/libro/utp`): PAI, PACI, Decreto 67, apoyo, convivencia y de curso, con aprobación, seguimiento y versiones de documentos |
 | Traspaso de curso y cierre de ciclo | ✅ | `/libro/traspaso`: secciones con responsable y plazo, curso nuevo, 4° medio, conclusión con IA opcional |
 | Riesgos por curso, resumen y cursos sin reportes | ✅ | `/libro/riesgos` y `/libro/sin-reportes` |
 | Resultados: DIA, condiciones, dominio lector y prebásica | ✅ | `/libro/resultados`, con importador de Excel o CSV |

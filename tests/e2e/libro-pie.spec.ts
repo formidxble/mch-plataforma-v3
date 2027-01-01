@@ -1,11 +1,11 @@
-/** PIE y planes: editor, aprobación, avance de un responsable, vista por curso, reserva por área y documentos con versiones. */
-import { abrirPestana, expect, test } from './fixtures';
+/** Planes de Acompañamiento: editor, aprobación, avance de un responsable, vista por curso, reserva por área y documentos con versiones. */
+import { abrirPestana, expect, goTo, test } from './fixtures';
 
 /** Los plazos y vencimientos de estas pruebas se cuentan desde un día fijo, para que no cambien con el año. */
 const HOY = '2026-10-14';
 const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 
-test.describe('PIE y planes', () => {
+test.describe('Planes de Acompañamiento', () => {
   test.use({ momento: { today: HOY, activeYear: 2026 } });
 
   test('PIE crea un PAI con acciones y UTP lo aprueba', async ({ page, login, backend }) => {
@@ -43,7 +43,7 @@ test.describe('PIE y planes', () => {
 
     await page.getByRole('button', { name: 'Salir' }).click();
     await login('utp');
-    await page.goto('/#/libro/pie/planes');
+    await page.goto('/#/libro/planes/revision');
     await page.getByLabel('Estado del plan').selectOption('aprobar');
     await page.getByRole('button', { name: 'Imprimir estos planes' }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __impreso?: string }).__impreso ?? '')).toContain('Leer en voz alta');
@@ -52,6 +52,35 @@ test.describe('PIE y planes', () => {
     await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar plan' }).click();
     await expect.poll(() => plan()).toMatchObject({ status: 'vigente', approval: { estado: 'aprobado', by: 'usr_utp' } });
+  });
+
+  test('cada equipo tiene su página y Monitoreo los reúne', async ({ page, login, backend }) => {
+    const p = { scope_type: 'student', student_id: 'stu_1', scope_id: 'stu_1', course_id: 'crs_1a', status: 'vigente', author_id: 'usr_utp', confidentiality: 'normal', details: {}, strategies: [], signatures: [], actions: [], evaluation: [] };
+    backend.seed('DB_LIBRO', 'plans', [{ ...p, id: 'pln_67', area: 'utp', type: 'dec67', objective: 'Objetivo académico' }]);
+    await login('utp');
+    await goTo(page, 'Convivencia');
+    await expect(page.getByText('No hay planes con estos filtros.')).toBeVisible();
+    await page.getByRole('button', { name: 'Nuevo plan' }).click();
+    await page.getByLabel('Estudiante del plan').fill('bruno');
+    await page.getByRole('button', { name: /Ficticio Dos Bruno/ }).click();
+    const d = page.getByRole('dialog', { name: 'Nuevo plan' });
+    await expect(d.getByLabel('Tipo de plan')).toHaveValue('convivencia');
+    await expect(d.getByLabel('Tipo de plan').locator('option')).toHaveCount(1);
+    await d.getByLabel('Objetivo', { exact: true }).fill('Objetivo formativo');
+    await d.getByRole('button', { name: 'Guardar plan' }).click();
+    await expect.poll(() => backend.rows('DB_LIBRO', 'plans').map((x) => [x.type, x.area, x.scope_id])).toEqual([['dec67', 'utp', 'stu_1'], ['convivencia', 'convivencia', 'stu_2']]);
+    await goTo(page, 'UTP');
+    await expect(page.getByText('Objetivo académico')).toBeVisible();
+    await expect(page.getByText('Objetivo formativo')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Nuevo plan' }).click();
+    await page.getByRole('dialog').getByRole('combobox', { name: 'Curso' }).selectOption({ label: '1° Básico A' });
+    await expect(d.getByLabel('Tipo de plan')).toHaveValue('curso');
+    await d.getByRole('button', { name: 'Cerrar' }).first().click();
+    await goTo(page, 'Monitoreo');
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
+    await expect(page.getByRole('button', { name: 'Decreto 67 (vigente)' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Revisión de planes' }).click();
+    await expect(page.getByText('Objetivo académico')).toBeVisible();
   });
 
   test('un responsable solo actualiza su acción; lo reservado de PIE no se muestra a otras áreas', async ({ page, login, backend }) => {

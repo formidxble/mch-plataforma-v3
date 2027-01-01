@@ -62,8 +62,8 @@ export function apoyos(f: { students: Rec[]; plans: Rec[]; evidences: Rec[]; eve
   const l = filasPie(f.students, f, hoy, diasAviso);
   return [
     { label: 'Estudiantes PIE', valor: l.filter((x) => x.pie).length, href: '#/libro/pie' },
-    { label: 'Con planes o documentos por completar', valor: l.filter((x) => x.falta.length).length, href: '#/libro/pie', alerta: true },
-    { label: 'Con vencimientos próximos', valor: l.filter((x) => x.vence.length).length, href: '#/libro/pie', alerta: true },
+    { label: 'Con planes o documentos por completar', valor: l.filter((x) => x.falta.length).length, href: '#/libro/planes', alerta: true },
+    { label: 'Con vencimientos próximos', valor: l.filter((x) => x.vence.length).length, href: '#/libro/planes', alerta: true },
   ];
 }
 

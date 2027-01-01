@@ -208,6 +208,17 @@ export function tipoPlan(p: Rec): TipoPlanId {
   const areas = PLAN_AREAS[id];
   return id !== t && areas && !areas.includes(s(p.area)) ? 'apoyo' : id;
 }
+/** Equipo que lleva el plan: define en qué página de «Planes de Acompañamiento» aparece. Los de curso son de UTP. */
+export type EquipoPlan = 'pie' | 'convivencia' | 'utp';
+const AREAS_CONVIVENCIA = ['convivencia', 'orientacion', 'inspectoria'];
+export function equipoPlan(p: Rec): EquipoPlan {
+  if (p.scope_type === 'course') return 'utp';
+  const area = s(p.area);
+  if (area === 'pie') return 'pie';
+  if (AREAS_CONVIVENCIA.includes(area)) return 'convivencia';
+  const t = tipoPlan(p);
+  return t === 'pai' || t === 'paci' ? 'pie' : t === 'convivencia' ? 'convivencia' : 'utp';
+}
 /** Rótulo del plan: el de su tipo, o el texto que traía de la plataforma anterior. */
 export const nombrePlan = (p: Rec): string => (p.restricted === true ? 'Plan reservado' : s(p.type_label) ? s(p.type_label) : TIPOS_PLAN.some((t) => t.id === p.type) || !s(p.type) || ['pie', 'academico'].includes(s(p.type)) ? TIPO_PLAN[tipoPlan(p)].label : s(p.type));
 export const estadoPlan = (p: Rec): EstadoPlan => (p.status === 'borrador' ? 'borrador' : /cerrad|finaliz/i.test(s(p.status)) ? 'cerrado' : 'vigente');
@@ -279,6 +290,8 @@ export function areaPlan(u: User, type: TipoPlanId): string {
   return mia ?? (edita(u) ? (admitidas?.[0] ?? 'utp') : '');
 }
 export const tiposPosibles = (u: User, scope: 'student' | 'course'): TipoPlan[] => TIPOS_PLAN.filter((t) => (t.id === 'curso') === (scope === 'course') && areaPlan(u, t.id));
+/** Tipos que la persona puede crear y que quedarían en la página de ese equipo. */
+export const tiposDeEquipo = (u: User, scope: 'student' | 'course', equipo: EquipoPlan): TipoPlan[] => tiposPosibles(u, scope).filter((t) => equipoPlan({ id: '', rev: 0, scope_type: scope, type: t.id, area: areaPlan(u, t.id) } as Rec) === equipo);
 
 export function puedeEditarPlan(u: User, p: Rec): boolean {
   return p.restricted !== true && (edita(u) || (u.perms.includes('libro.create_events') && roleAreas(u.role).includes(s(p.area))));

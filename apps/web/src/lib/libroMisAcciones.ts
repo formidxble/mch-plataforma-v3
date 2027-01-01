@@ -115,7 +115,7 @@ export const GRUPOS_FALTA: { id: GrupoFalta; label: string; ruta: string; ver: s
   { id: 'entrevistas', label: 'Entrevistas y solicitudes', ruta: '/libro/entrevistas', ver: 'Ir a Entrevistas' },
   { id: 'traspaso', label: 'Secciones de la ficha de traspaso', ruta: '/libro/traspaso/mis', ver: 'Ver mis secciones' },
   { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/registro?copia=sin&de=mias', ver: 'Copias firmadas de entrevistas' },
-  { id: 'planes', label: 'Acciones de planes', ruta: '/libro/pie/planes', ver: 'Ver los planes' },
+  { id: 'planes', label: 'Acciones de planes', ruta: '/libro/planes/revision', ver: 'Ver los planes' },
 ];
 export interface Falta {
   id: string;
@@ -181,7 +181,7 @@ export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
   for (const p of f.plans) {
     if (p.restricted === true || anulado(p) || estadoPlan(p) === 'cerrado') continue;
     const d = leerPlan(p);
-    const ruta = rutaDe(p) || '/libro/pie/planes';
+    const ruta = rutaDe(p) || '/libro/planes/revision';
     if (responsable.has(p.id) && estadoPlan(p) === 'vigente' && d.signatures.some((x) => !x.fecha)) mas({ id: p.id, grupo: 'firmas', texto: `${nombrePlan(p)}: faltan firmas`, ...de(p), ruta });
     d.actions.forEach((a, i) => {
       if (a.responsable_id === userId && (a.estado === 'pendiente' || a.estado === 'en_proceso')) mas({ id: `${p.id}/${i}`, grupo: 'planes', texto: a.texto || nombrePlan(p), ...de(p), plazo: a.plazo, vencida: accionVencida(a, f.hoy), ruta });
