@@ -10,6 +10,7 @@ import {
   adminDatesText,
   adminDaysByUser,
   calendarDays,
+  ciclosPorPersona,
   currentAndUpcoming,
   dayMonth2,
   fmtDays,
@@ -25,12 +26,14 @@ import {
   periodText,
   phaseOf,
   replacementText,
-    surnameKey,
+  surnameKey,
   to,
+  TOPE_DIAS,
 } from '../../lib/ausencias';
 import { absenceKind } from '../../lib/cobertura';
 import { todayIso } from '../../lib/dates';
-import { shortName } from '../../lib/revisionDatos';
+import { estamentosOf, shortName } from '../../lib/revisionDatos';
+import { CICLOS } from '../../lib/secciones';
 import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
@@ -38,7 +41,8 @@ import { Status } from '../../ui/kit';
 import { useParametro, useRecordado } from '../../ui/recordar';
 import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
-import { Pestanas, Pildoras } from '../../ui/elegir';
+import { Pestanas } from '../../ui/elegir';
+import { Filtros } from '../../ui/Filtros';
 import './tramites.css';
 import { Encabezado } from '../../ui/Encabezado';
 import { NavMes } from '../../ui/Fecha';
@@ -51,6 +55,7 @@ const isOther = (a: Rec) => str(a.kind) !== LICENSE_KIND && !ADMIN_KINDS.include
 function useTramites() {
   const { info, sync } = useApp();
   const core = useTables(['users', 'courses']);
+  const horario = useTables(['schedule_blocks']);
   const today = todayIso();
   const activeYear = info.activeYear;
   // Parte en el mes de hoy: su año puede ser el activo o uno recién cerrado (28 al 31 de diciembre).
@@ -62,7 +67,6 @@ function useTramites() {
   /** Clave de orden: primero el tipo (administrativo, licencia, otra) y después el apellido. */
   const order = (a: Rec) => `${ADMIN_KINDS.includes(str(a.kind)) ? 0 : str(a.kind) === LICENSE_KIND ? 1 : 2} ${surnameKey(users.get(str(a.user_id)), str(a.name))}`;
   const courseName = (id: string) => str(courses.get(id)?.name);
-  const staff = { users: core.data.users ?? [], nameOf: nameOfId };
   /**
    * Los conteos siguen al año del mes que se está mirando. Una ausencia queda en el libro que estaba activo al
    * registrarla, así que se suman el libro de ese año, el anterior y el activo.
@@ -76,32 +80,32 @@ function useTramites() {
     if (g.status(year) === 'error') throw new Error('sin respuesta');
   };
 
-  const absences = g.data.absences ?? [];
+  const todas = g.data.absences ?? [];
   /** Un 0 solo se muestra si la nómina y los libros que hacen falta llegaron del servidor. */
   const consulted = sync.isSynced('users') && g.status(year) === 'ok' && !g.missing.length;
   const counts: 'ok' | 'loading' | 'none' = consulted ? 'ok' : ['none', 'error'].includes(g.status(year)) || g.error || core.error ? 'none' : 'loading';
-  return { core, g, today, year, activeYear, ym, setYm, staff, order, nameOf, nameOfId, courseName, absences, current: now.data.absences ?? [], counts, refreshAll };
+
+  // Filtros por persona: valen para el calendario, las listas y los conteos.
+  const [por, setPor] = useRecordado('gestion/Tramites.por', SIN_FILTRO);
+  const ciclos = useMemo(() => ciclosPorPersona(core.data.users ?? [], horario.data.schedule_blocks ?? [], core.data.courses ?? []), [core.data.users, core.data.courses, horario.data.schedule_blocks]);
+  // Sin los datos del año no se sabe cuántos días ha ocupado cada quien: ese filtro espera.
+  const sobre = por.dias && counts === 'ok' ? new Set(adminDaysByUser(todas, year, nameOf).rows.filter((r) => r.total > TOPE_DIAS).map((r) => r.userId || r.name)) : null;
+  const filtrado = !!(por.ciclo || por.estamento || sobre);
+  const pasa = (id: string, name: string) => {
+    const u = users.get(id);
+    return (!por.ciclo || (ciclos.get(id) ?? []).some((c) => c === por.ciclo)) && (!por.estamento || (!!u && estamentosOf(u).includes(por.estamento))) && (!sobre || sobre.has(id || name));
+  };
+  const deEllos = (l: Rec[]) => (filtrado ? l.filter((a) => pasa(str(a.user_id), str(a.name))) : l);
+  const absences = deEllos(todas);
+  const staff = { users: (core.data.users ?? []).filter((u) => !filtrado || pasa(u.id, '')), nameOf: nameOfId };
+  return { core, g, today, year, activeYear, ym, setYm, staff, order, nameOf, nameOfId, courseName, absences, current: deEllos(now.data.absences ?? []), counts, refreshAll, por, setPor, filtrado };
 }
+
+/** Filtros por persona. `dias`: solo quienes ocuparon más de `TOPE_DIAS` días administrativos en el año. */
+const SIN_FILTRO = { ciclo: '', estamento: '', dias: '' };
 
 type Ctx = ReturnType<typeof useTramites>;
-type Open = { kind: 'new'; date: string; defaultKind: string } | { kind: 'ficha'; absence: Rec } | null;
-
-function Head({ c, title, subtitle, action, onAdd }: { c: Ctx; title: string; subtitle: string; action?: string; onAdd?: () => void }) {
-  return (
-    <Encabezado
-      titulo={title}
-      tiempo={<NavMes ym={c.ym} onChange={c.setYm} />}
-      linea={subtitle}
-      acciones={
-        action && onAdd ? (
-          <button className="btn" onClick={onAdd}>
-            <Plus size={14} aria-hidden="true" /> {action}
-          </button>
-        ) : null
-      }
-    />
-  );
-}
+type Open = { kind: 'new'; date: string; defaultKind: string; titulo?: string } | { kind: 'ficha'; absence: Rec } | null;
 
 /** Calendario del mes con un chip por ausencia; clic en el chip abre su ficha y en el día vacío registra. */
 function MonthCalendar({ c, list, chipClass, label, onDayClick, onChip }: { c: Ctx; list: Rec[]; chipClass: (a: Rec) => string; label: (a: Rec) => string; onDayClick?: (date: string) => void; onChip: (a: Rec) => void }) {
@@ -173,7 +177,7 @@ function UpcomingRow({ c, a, onOpen }: { c: Ctx; a: Rec; onOpen: () => void }) {
 function Modals({ open, setOpen, c }: { open: Open; setOpen: (o: Open) => void; c: Ctx }) {
   const users = c.core.data.users ?? [];
   if (!open) return null;
-  if (open.kind === 'new') return <AbsenceEditor record={null} users={users} defaultDate={open.date} defaultKind={open.defaultKind} onClose={() => setOpen(null)} />;
+  if (open.kind === 'new') return <AbsenceEditor record={null} users={users} defaultDate={open.date} defaultKind={open.defaultKind} titulo={open.titulo} onClose={() => setOpen(null)} />;
   return <ReplacementModal absence={open.absence} users={users} onClose={() => setOpen(null)} />;
 }
 
@@ -221,6 +225,11 @@ const TIPOS = {
 } as const;
 type Tipo = keyof typeof TIPOS;
 
+const ESTAMENTOS = [
+  { value: 'Docente', label: 'Docentes' },
+  { value: 'Asistente', label: 'Asistentes' },
+];
+
 /** Todas las ausencias del personal: solicitudes por resolver, calendario del mes y días por funcionario. */
 export function Ausencias() {
   const c = useTramites();
@@ -236,7 +245,21 @@ export function Ausencias() {
   const defaultDate = c.ym === c.today.slice(0, 7) ? c.today : `${c.ym}-01`;
   return (
     <section className="page act tram-page">
-      <Head c={c} title="Ausencias" subtitle="Permisos administrativos, licencias médicas y reemplazos" action="Registrar ausencia" onAdd={() => add(defaultDate)} />
+      <Encabezado
+        titulo="Ausencias"
+        tiempo={<NavMes ym={c.ym} onChange={c.setYm} />}
+        linea="Permisos administrativos, licencias médicas y reemplazos"
+        acciones={
+          <>
+            <button className="btn" onClick={() => setOpen({ kind: 'new', date: defaultDate, defaultKind: LICENSE_KIND, titulo: 'Registrar licencia' })}>
+              <Plus size={14} aria-hidden="true" /> Registrar licencia
+            </button>
+            <button className="btn" onClick={() => setOpen({ kind: 'new', date: defaultDate, defaultKind: 'administrativo', titulo: 'Registrar permiso administrativo' })}>
+              <Plus size={14} aria-hidden="true" /> Registrar perm. administrativo
+            </button>
+          </>
+        }
+      />
       <Status loading={c.g.loading} error={c.g.error} onRetry={() => void c.g.refresh()} />
       {c.year < c.activeYear && c.counts === 'ok' ? (
         <YearNotice g={c.g}>
@@ -245,11 +268,16 @@ export function Ausencias() {
       ) : null}
       <Pestanas label="Vista" value={vista === 'dias' ? 'dias' : 'calendario'} onChange={setVista} opciones={[{ id: 'calendario', label: 'Calendario' }, { id: 'dias', label: 'Días por funcionario' }]} />
       <PendingRequests nameOf={c.nameOfId} />
-      {vista === 'dias' ? null : (
-        <div className="tram-filtros">
-          <Pildoras label="Tipo de ausencia" value={tipo} onChange={setTipo} opciones={(Object.keys(TIPOS) as Tipo[]).map((t) => ({ id: t, label: TIPOS[t].label }))} />
-        </div>
-      )}
+      <Filtros
+        filtros={[
+          ...(vista === 'dias' ? [] : [{ id: 'tipo' as const, label: 'Tipo de ausencia', todos: 'Todas', value: tipo === 'todas' ? '' : tipo, options: (Object.keys(TIPOS) as Tipo[]).filter((t) => t !== 'todas').map((t) => ({ value: t, label: TIPOS[t].label })) }]),
+          { id: 'ciclo' as const, label: 'Ciclo', todos: 'Todos', value: c.por.ciclo, options: CICLOS.map((x) => ({ value: x.id, label: x.label })) },
+          { id: 'estamento' as const, label: 'Estamento', todos: 'Todos', value: c.por.estamento, options: ESTAMENTOS },
+          { id: 'dias' as const, label: `Días administrativos ${c.year}`, todos: 'Todos', value: c.por.dias, options: [{ value: 'mas', label: `Más de ${TOPE_DIAS} días` }] },
+        ]}
+        onChange={(id, v) => (id === 'tipo' ? setTipo(v || 'todas') : c.setPor((x) => ({ ...x, [id]: v })))}
+        onLimpiar={() => (setTipo('todas'), c.setPor(SIN_FILTRO))}
+      />
       {vista === 'dias' ? (
         <>
           <DiasAdministrativos c={c} />
@@ -343,7 +371,7 @@ function DiasAdministrativos({ c }: { c: Ctx }) {
         {c.counts !== 'ok' ? (
           <YearGap c={c} kinds={ADMIN_KINDS} />
         ) : summary.rows.length === 0 ? (
-          <p className="muted sm">Aún no hay días administrativos registrados en {c.year}.</p>
+          <p className="muted sm">{c.filtrado ? 'Nadie cumple estos filtros.' : `Aún no hay días administrativos registrados en ${c.year}.`}</p>
         ) : (
           <div className="tbl-wrap">
             {summary.rows.length > 40 ? (
@@ -376,7 +404,7 @@ function DiasAdministrativos({ c }: { c: Ctx }) {
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">Total colegio</th>
+                  <th scope="row">{c.filtrado ? 'Total filtrado' : 'Total colegio'}</th>
                   <td className="num">{summary.full}</td>
                   <td className="num">{summary.half}</td>
                   <td className="num b">{fmtDays(summary.total)}</td>
@@ -410,7 +438,7 @@ function DiasLicencia({ c }: { c: Ctx }) {
         {c.counts !== 'ok' ? (
           <YearGap c={c} kinds={[LICENSE_KIND]} />
         ) : summary.rows.length === 0 ? (
-          <p className="muted sm">Aún no hay licencias médicas registradas en {c.year}.</p>
+          <p className="muted sm">{c.filtrado ? 'Nadie cumple estos filtros.' : `Aún no hay licencias médicas registradas en ${c.year}.`}</p>
         ) : (
           <div className="tbl-wrap">
             {summary.rows.length > 40 ? (
@@ -443,7 +471,7 @@ function DiasLicencia({ c }: { c: Ctx }) {
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">Total colegio</th>
+                  <th scope="row">{c.filtrado ? 'Total filtrado' : 'Total colegio'}</th>
                   <td className="num">{summary.count}</td>
                   <td className="num b">{summary.calendarDays}</td>
                   <td className="num">{summary.workDays}</td>

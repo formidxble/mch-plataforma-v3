@@ -1369,17 +1369,3 @@ dialog.modal:has(.tf-form) .tf-foot {
 /* Campo al que lleva «Corregir». */
 .por-corregir :is(input, select, textarea) { outline: 2px solid var(--accent, #174fc1); outline-offset: 1px; }
 .rev-n { margin: 0 0 6px; }
-
-/* La vista y el tipo de ausencia son dos preguntas distintas: van separadas. */
-.tram-filtros {
-  gap: 0 14px;
-}
-.tram-filtros > .pills {
-  flex-wrap: wrap;
-}
-@media (min-width: 720px) {
-  .tram-filtros > .pills + .pills {
-    padding-left: 14px;
-    border-left: 1px solid var(--line-strong);
-  }
-}

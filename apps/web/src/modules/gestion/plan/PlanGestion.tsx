@@ -1,6 +1,6 @@
 /**
  * Plan de Gestión de la Convivencia: las tareas de los códigos 36 (Convivencia escolar) y 50 (Consejo Escolar) del plan
- * de trabajo, con sus evidencias, para ver e imprimir. Son las mismas tareas de la Carta Gantt: nada se escribe dos veces.
+ * de trabajo, con sus evidencias, para ver e imprimir. Son las mismas tareas del plan de trabajo: nada se escribe dos veces.
  */
 import { Plus, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -66,7 +66,7 @@ export function PlanGestion() {
       <EnTitulo>
         <PeriodoAnio year={year} years={years} onChange={(y) => setElegido(String(y))} />
       </EnTitulo>
-      {!partes.length && !g.loading ? <Empty>Aún no hay acciones en {year}. Aquí aparecen también las que UTP registre en la Carta Gantt con los códigos 36 y 50.</Empty> : null}
+      {!partes.length && !g.loading ? <Empty>Aún no hay acciones en {year}. Aquí aparecen también las que se registren en el Plan de trabajo con los códigos 36 y 50.</Empty> : null}
       {partes.map((p) => (
         <Card key={p.codigo} title={codigoLabel(p.codigo).replace(/^\d+ · /, '')}>
           <ul className="ca-lista">
