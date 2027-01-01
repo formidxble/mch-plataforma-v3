@@ -126,18 +126,14 @@ export function Horarios() {
   /** Entre qué bloques se intercambia: los de la persona en su vista; los del curso en las demás. */
   const baseDe = (b: Rec) =>
     tab === 'docente' || !str(b.course_id) ? data.blocks.filter((x) => str(x.user_id) === str(b.user_id)) : data.blocks.filter((x) => x.course_id === b.course_id && (x.type === 'clase' || x.type === 'codocencia'));
-  const sub = [weekLabel(g.data.school_weeks ?? [], days[0]!), weekRange(days)].filter(Boolean).join(' · ');
+  const sub = [weekLabel(g.data.school_weeks ?? [], days[0]!)].filter(Boolean).join(' · ');
 
   return (
     <section className="page org">
       <PHead
         title="Horarios"
-        sub={`Horario base del año ${days[0]!.slice(0, 4)} · ${sub}`}
-        actions={
-          <>
-            <NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>
-          </>
-        }
+        sub={[`Horario base del año ${days[0]!.slice(0, 4)}`, sub].filter(Boolean).join(' · ')}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>}
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />

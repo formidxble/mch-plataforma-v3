@@ -6,8 +6,9 @@ import { nombreLista } from '../../../../lib/libroRegistro';
 import { estaActivo } from '../../../../lib/pasoCurso';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Compartir, ElegirCompartido, ElegirMateria, LETRERO, useApuntes, useCompartidos, useMateria } from '../../apuntes';
-import { Card, Empty, Select, Status } from '../../ui';
+import { Card, Empty, Status } from '../../ui';
 import { Planilla } from './Planilla';
+import { EnTitulo, Periodos } from '../../../../ui/Fecha';
 
 const SEMESTRE = { s1: '1° semestre', s2: '2° semestre' } as const;
 
@@ -29,13 +30,17 @@ export function Notas({ cursoFijo }: { cursoFijo?: string }) {
     <>
       <div className="alert info">{LETRERO}</div>
       <Status loading={a.cargando} error={a.error ?? st.error} onRetry={a.refresh} />
+      {ajena ? null : (
+        <EnTitulo>
+          <Periodos label="Semestre" value={periodo} onChange={setPeriodo} opciones={[{ id: 's1', label: SEMESTRE.s1 }, { id: 's2', label: SEMESTRE.s2 }]} />
+        </EnTitulo>
+      )}
       <Card>
         <div className="row wrap filters">
           {cursoFijo ? null : <ElegirCompartido a={a} c={c} propio="Mis notas" periodo={(p) => SEMESTRE[p as 's1'] ?? p} />}
           {ajena ? null : (
             <>
               <ElegirMateria a={a} m={m} fijo={!!cursoFijo} />
-              <Select label="Semestre" value={periodo} onChange={(v) => setPeriodo(v as 's1')} options={Object.entries(SEMESTRE).map(([value, label]) => ({ value, label }))} />
               {k.course_id && k.asignatura ? <Compartir a={a} k={k} /> : null}
             </>
           )}

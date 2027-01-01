@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { downloadBytes, XLSX_MIME } from '../../../../lib/descarga';
 import { formatDate } from '../../../../lib/dates';
-import { avanceMeta, conteosPapel, ESTAMENTOS, estamentoLabel, filasRegistro, firmadasPorEntrevista, metasDe, papelPorCurso, PERIODOS, rangoPeriodo, resumenPersonas, type FilaRegistro } from '../../../../lib/libroEntrevistas';
+import { avanceMeta, conteosPapel, ESTAMENTOS, estamentoLabel, filasRegistro, firmadasPorEntrevista, metasDe, papelPorCurso, MESES_ESCOLARES, PERIODOS, SEMESTRES_Y_ANIO, rangoPeriodo, resumenPersonas, type FilaRegistro } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
 import type { Rec } from '../../../../lib/sync';
 import { buildXlsx } from '../../../../lib/xlsx';
@@ -14,6 +14,7 @@ import { PrintDoc } from '../../../../ui/PrintDoc';
 import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { Barra, EnlaceEstudiante, href, SelectCurso, veTodas, type Datos } from './datos';
 import { SubirFirmadas } from './Firmadas';
+import { EnTitulo, Periodos } from '../../../../ui/Fecha';
 
 const PAGINA = 100;
 
@@ -81,14 +82,10 @@ export function Registro({ d }: { d: Datos }) {
 
   return (
     <>
+      <EnTitulo>
+        <Periodos label="Período" value={periodo} onChange={(p) => (setPeriodo(p), setN(PAGINA))} opciones={SEMESTRES_Y_ANIO} mas={{ label: 'Un mes', opciones: MESES_ESCOLARES }} />
+      </EnTitulo>
       <div className="lib-filtros filters">
-        <select aria-label="Periodo" value={periodo} onChange={(e) => (setPeriodo(e.target.value), setN(PAGINA))}>
-          {PERIODOS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
         <select aria-label="Perfil" value={perfil} onChange={(e) => setPerfil(e.target.value)}>
           <option value="">Todos los perfiles</option>
           {ESTAMENTOS.map((e) => (

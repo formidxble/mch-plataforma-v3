@@ -65,6 +65,7 @@ import { MtDialog, MtHead } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import { Pestanas } from '../../ui/elegir';
 import { useParametro, useRecordado } from '../../ui/recordar';
+import { EnTitulo, Periodos } from '../../ui/Fecha';
 
 type TabId = 'planificaciones' | 'cronograma' | 'brechas';
 
@@ -223,15 +224,10 @@ function FiltrosComunes({
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [items, curso, asignatura, catalogIndex]);
   return (
-    <div className="mt-form-grid c4">
-      <select aria-label="Año" value={anio} onChange={(e) => onChange({ anio: e.target.value })}>
-        <option value="">Todos los años</option>
-        {years.map((y) => (
-          <option key={y} value={String(y)}>
-            {y}
-          </option>
-        ))}
-      </select>
+    <div className="mt-form-grid c3">
+      <EnTitulo>
+        <Periodos label="Año" value={anio} onChange={(y) => onChange({ anio: y })} opciones={[{ id: '', label: 'Todos' }, ...[...years].reverse().map((y) => ({ id: String(y), label: String(y) }))]} />
+      </EnTitulo>
       <select aria-label="Ciclo" value={ciclo} onChange={(e) => onChange({ ciclo: e.target.value, curso: '', asignatura: '' })}>
         <option value="">Todos los ciclos</option>
         {CICLOS_HISTORIAL.map((c) => (

@@ -116,10 +116,6 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.plan-semana select {
-  width: auto;
-  font-weight: 600;
-}
 .plan-semana form {
   flex: 1 1 260px;
 }
@@ -664,13 +660,9 @@
   }
 }
 
-.pg-anio .field {
-  flex: 0 1 160px;
-}
 
 /* Delegar a varias personas: vista previa y quién entregó. */
 .plan-previa ul { margin: 4px 0; padding-left: 18px; }
 .plan-previa .lnk { margin-left: 6px; }
 .plan-entregas { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 .plan-entregas label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 500; }
-.plan-top > select { width: auto; min-width: 90px; }

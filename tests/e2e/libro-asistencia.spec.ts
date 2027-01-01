@@ -173,7 +173,7 @@ test('meses completados del sistema anterior: días, resto sin fecha y excedente
   await abrir(page);
   await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
   // Sin asistencia en el mes en curso, abre el último mes con datos.
-  await expect(page.getByLabel('Mes')).toHaveValue('2026-04');
+  await expect(page.getByLabel('Mes', { exact: true })).toHaveValue('2026-04');
   await expect(page.getByText('3 inasistencias sin fecha')).toBeVisible();
   await expect(page.getByText('La planilla anterior marcaba 1 día que no cabe en el total del mes')).toBeVisible();
   await page.getByRole('link', { name: 'Ficticia Uno Ana' }).click();

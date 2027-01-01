@@ -10,6 +10,7 @@ import { displayName } from '../../../../lib/session';
 import { newId, type Rec } from '../../../../lib/sync';
 import { personName, str, useApp } from '../../../../ui/context';
 import { Check, Empty, Page, Select, Status, TextArea, TextInput } from '../../../../ui/kit';
+import { usePedido } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { ApoyoPanel } from './Apoyo';
 import { ElegirPersonas, href, ruta, useDatos, type Datos } from './datos';
@@ -23,6 +24,7 @@ const NIVELES: { value: Nivel; label: string }[] = [
 
 export function Registrar({ citaId, studentId }: { citaId?: string; studentId?: string }) {
   const d = useDatos();
+  const fecha = usePedido(() => {}).get('fecha') ?? '';
   const cita = citaId ? d.agreements.find((a) => a.id === citaId) : undefined;
   const student = d.studentsById.get(str(cita?.scope_id) || studentId || '');
   const listo = !citaId || !!cita;
@@ -42,7 +44,7 @@ export function Registrar({ citaId, studentId }: { citaId?: string; studentId?: 
       </Page>
     );
   if (!student) return <ElegirEstudiante d={d} />;
-  return <Formulario key={cita?.id ?? student.id} d={d} student={student} cita={cita} />;
+  return <Formulario key={cita?.id ?? student.id} d={d} student={student} cita={cita} fecha={fecha} />;
 }
 
 function ElegirEstudiante({ d }: { d: Datos }) {
@@ -92,7 +94,7 @@ function ElegirEstudiante({ d }: { d: Datos }) {
   );
 }
 
-function Formulario({ d, student, cita: citaInicial }: { d: Datos; student: Rec; cita: Rec | undefined }) {
+function Formulario({ d, student, cita: citaInicial, fecha }: { d: Datos; student: Rec; cita: Rec | undefined; /** Día que se miraba en la agenda. */ fecha: string }) {
   const [cita, setCita] = useState(citaInicial);
   const { user, sync, run, call, toast } = useApp();
   const areas = areasDe(user, TIPO.entrevista);
@@ -100,7 +102,7 @@ function Formulario({ d, student, cita: citaInicial }: { d: Datos; student: Rec;
   const ap = apoderadoDe(student);
   const previsto = str(cita?.with).toLowerCase();
   const [f, setF] = useState({
-    date: todayIso(),
+    date: /^2\d{3}-\d{2}-\d{2}$/.test(fecha) && fecha < todayIso() ? fecha : todayIso(),
     hora: str(cita?.time),
     lugar: '',
     con: /apoderad/.test(previsto) && /estudiante/.test(previsto) ? 'Apoderado y estudiante' : /^estudiante/.test(previsto) ? 'Estudiante' : 'Apoderado',

@@ -1685,17 +1685,6 @@
 .mt-row-warn td {
   background: var(--warn-bg);
 }
-.mt-eva-month {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.mt-eva-month strong {
-  min-width: 140px;
-  text-align: center;
-  color: var(--navy);
-}
 
 /* Píldoras de filtro */
 .mt-fpills {

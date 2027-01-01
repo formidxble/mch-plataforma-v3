@@ -23,6 +23,7 @@ import { Hoja } from './Hoja';
 import { Presentaciones } from './Presentaciones';
 import { Pestanas } from '../../../../ui/elegir';
 import './informes.css';
+import { EnTitulo } from '../../../../ui/Fecha';
 
 const BASE = '/libro/informes';
 const ALCANCE: Record<Alcance, string> = { todos: 'Todos los cursos', ciclo: 'Un ciclo', curso: 'Un curso', estudiante: 'Un estudiante' };
@@ -39,11 +40,14 @@ export default function Area({ path }: { path: string }) {
   return (
     <Page title="Imprimir y reportes" subtitle="Elija un informe, revise cómo saldrá y luego imprímalo, guárdelo en PDF o llévelo a Excel">
       <Status loading={loading} error={error} onRetry={refresh} />
+      <EnTitulo>
+        <Anios year={year} onChange={setYear} />
+      </EnTitulo>
       <div className="inf-np">
         <Pestanas label="Informes y presentaciones" opciones={[{ id: 'informes', label: 'Informes' }, { id: 'presentaciones', label: 'Presentaciones' }]} value={pres ? 'presentaciones' : 'informes'} onChange={(t) => navigate(t === 'informes' ? BASE : `${BASE}/presentaciones`)} />
       </div>
       {pres ? (
-        <Presentaciones f={f} anios={<Anios year={year} onChange={setYear} />} cargando={loading && !f.students.length} emisor={displayName(user)} />
+        <Presentaciones f={f} cargando={loading && !f.students.length} emisor={displayName(user)} />
       ) : (
         <div className="inf-grid">
           <nav className="inf-lista inf-np" aria-label="Informes">
@@ -56,7 +60,7 @@ export default function Area({ path }: { path: string }) {
               )),
             ])}
           </nav>
-          <Uno key={`${def.id}/${quien}/${id}`} def={def} lista={lista} f={f} quien={quien} id={id} anios={<Anios year={year} onChange={setYear} />} cargando={loading && !f.students.length} />
+          <Uno key={`${def.id}/${quien}/${id}`} def={def} lista={lista} f={f} quien={quien} id={id} cargando={loading && !f.students.length} />
         </div>
       )}
     </Page>
@@ -85,7 +89,7 @@ function BuscarEstudiante({ f, onChange }: { f: FuentesPresentacion; onChange: (
   );
 }
 
-function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; lista: DefInforme[]; f: FuentesPresentacion; quien: string; id: string; anios: React.ReactNode; cargando: boolean }) {
+function Uno({ def, lista, f, quien, id, cargando }: { def: DefInforme; lista: DefInforme[]; f: FuentesPresentacion; quien: string; id: string; cargando: boolean }) {
   const { user } = useApp();
   const [alcance, setAlcance] = useState<Alcance>(def.alcances.includes(quien as Alcance) ? (quien as Alcance) : def.alcances[0]!);
   const [ciclo, setCiclo] = useState('');
@@ -197,7 +201,6 @@ function Uno({ def, lista, f, quien, id, anios, cargando }: { def: DefInforme; l
             </>
           ) : null}
           {def.filtro ? <Select label={def.filtro.label} value={filtro} onChange={setFiltro} options={def.filtro.opciones.map((x) => ({ value: x.id, label: x.label }))} /> : null}
-          {anios}
         </div>
         <div className="inf-checks">
           {def.sensibles ? <Check label="Incluir registros sensibles que puedo ver" checked={sensibles} onChange={setSensibles} /> : null}

@@ -21,12 +21,12 @@ test.describe('historial de planificaciones', () => {
     await expect(page.getByText('Falta instrumento de evaluación')).toHaveCount(0);
 
     // Filtro por año 2025 deja solo Lenguaje y Comunicación.
-    await page.getByLabel('Año', { exact: true }).selectOption('2025');
+    await page.getByRole('group', { name: 'Año' }).getByRole('button', { name: '2025' }).click();
     await expect(page.getByRole('button', { name: 'Leemos mensajes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Contamos y ordenamos' })).toHaveCount(0);
 
     // El filtro acompaña al cambiar de pestaña.
-    await page.getByLabel('Año', { exact: true }).selectOption('2026');
+    await page.getByRole('group', { name: 'Año' }).getByRole('button', { name: '2026' }).click();
     // Pestaña Por mes: muestra el cronograma oficial de Matemática 2026 y el detalle al elegir fila.
     await page.getByRole('tab', { name: 'Por mes' }).click();
     await expect(page.locator('tbody .mt-hp-pill.cronograma').first()).toBeVisible();

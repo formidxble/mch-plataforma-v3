@@ -57,6 +57,7 @@ import { GanttAnual } from './GanttAnual';
 import { Importar } from './Importar';
 import { TableroSemana } from './TableroSemana';
 import './plan.css';
+import { EnTitulo, PeriodoAnio, TituloTiempo } from '../../../ui/Fecha';
 
 /** Lote que admite el servidor en una solicitud, con margen. */
 const LOTE = 400;
@@ -260,7 +261,12 @@ export function Plan() {
     <section className="page act plan-page">
       <header className="page-head">
         <div>
-          <h1>Plan de trabajo UTP {year}</h1>
+          <TituloTiempo>
+            <h1>Plan de trabajo UTP</h1>
+          </TituloTiempo>
+          <EnTitulo>
+            <PeriodoAnio label="Año del plan" year={year} years={years} onChange={setElegido} />
+          </EnTitulo>
           <p className="muted">{enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : `Carta Gantt del año por ${orden === 'pme' ? 'dimensión del PME' : 'grupo de trabajo'} · rombo = un solo día`}</p>
         </div>
         <div className="page-actions">
@@ -287,13 +293,6 @@ export function Plan() {
 
       <Pestanas label="Vista" value={vista} onChange={setVista} opciones={[{ id: 'semana', label: 'Semana · Tablero' }, { id: 'anio', label: 'Año · Gantt' }]} />
       <div className="plan-top">
-        <select aria-label="Año del plan" value={year} onChange={(e) => setElegido(Number(e.target.value))}>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
         <div className="plan-buscar">
           <input type="search" value={filtros.q} placeholder="Buscar tarea, producto o fuente…" aria-label="Buscar" onChange={(e) => setF('q')(e.target.value)} />
           <button type="button" className="btn" aria-expanded={verFiltros} aria-controls="plan-filtros" onClick={() => setVerFiltros((x) => !x)}>

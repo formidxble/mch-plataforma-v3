@@ -15,7 +15,8 @@ test.describe('plan de trabajo UTP', () => {
     const file = { name: 'Code.gs', mimeType: 'text/plain', buffer: Buffer.from(`var SEMILLA = ['${b64}'];`) };
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await expect(page.getByRole('heading', { name: 'Plan de trabajo UTP 2027' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Plan de trabajo UTP', exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Año del plan' }).getByRole('button', { name: '2027' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('Aún no hay tareas en el plan 2027.')).toBeVisible();
     await page.getByRole('button', { name: 'Cargar plan' }).click();
     const dialog = page.getByRole('dialog', { name: 'Cargar plan' });

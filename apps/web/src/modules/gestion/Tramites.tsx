@@ -3,7 +3,7 @@
  * de lunes a viernes, vigentes y próximos, conteo anual por funcionario y la tabla de licencias del mes con sus
  * reemplazos. Gestión registra y edita las ausencias; el resto del personal pide los suyos en «Mi perfil».
  */
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   ADMIN_KINDS,
@@ -25,8 +25,7 @@ import {
   periodText,
   phaseOf,
   replacementText,
-  shiftMonth,
-  surnameKey,
+    surnameKey,
   to,
 } from '../../lib/ausencias';
 import { absenceKind } from '../../lib/cobertura';
@@ -41,6 +40,7 @@ import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
 import { Pestanas, Pildoras } from '../../ui/elegir';
 import './tramites.css';
+import { NavMes, TituloTiempo } from '../../ui/Fecha';
 
 const people = (n: number) => `${n} persona${n === 1 ? '' : 's'}`;
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
@@ -85,34 +85,17 @@ function useTramites() {
 type Ctx = ReturnType<typeof useTramites>;
 type Open = { kind: 'new'; date: string; defaultKind: string } | { kind: 'ficha'; absence: Rec } | null;
 
-/** Mes anterior, mes que se muestra (clic: vuelve al mes de hoy) y mes siguiente. */
-function MonthNav({ ym, today, setYm }: { ym: string; today: string; setYm: (v: string) => void }) {
-  return (
-    <div className="mnav" role="group" aria-label="Mes">
-      <button className="ibtn" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Mes anterior">
-        <ChevronLeft size={16} aria-hidden="true" />
-      </button>
-      <button className="mnav-l" title="Volver al mes actual" onClick={() => setYm(today.slice(0, 7))}>
-        {monthTitle(ym)}
-      </button>
-      <button className="ibtn" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="Mes siguiente">
-        <ChevronRight size={16} aria-hidden="true" />
-      </button>
-    </div>
-  );
-}
-
 function Head({ c, title, subtitle, action, onAdd }: { c: Ctx; title: string; subtitle: string; action?: string; onAdd?: () => void }) {
   return (
     <header className="page-head">
       <div>
-        <h1>{title}</h1>
-        <p className="muted">
-          {monthTitle(c.ym)} {c.ym.slice(0, 4)} · {subtitle}
-        </p>
+        <TituloTiempo>
+          <h1>{title}</h1>
+          <NavMes ym={c.ym} onChange={c.setYm} />
+        </TituloTiempo>
+        <p className="muted">{subtitle}</p>
       </div>
       <div className="row">
-        <MonthNav ym={c.ym} today={c.today} setYm={c.setYm} />
         {action && onAdd ? (
           <button className="btn sm dark" onClick={onAdd}>
             <Plus size={14} aria-hidden="true" /> {action}
@@ -256,7 +239,7 @@ export function Ausencias() {
   const defaultDate = c.ym === c.today.slice(0, 7) ? c.today : `${c.ym}-01`;
   return (
     <section className="page act tram-page">
-      <Head c={c} title="Ausencias" subtitle="permisos administrativos, licencias médicas y reemplazos" action="Registrar ausencia" onAdd={() => add(defaultDate)} />
+      <Head c={c} title="Ausencias" subtitle="Permisos administrativos, licencias médicas y reemplazos" action="Registrar ausencia" onAdd={() => add(defaultDate)} />
       <Status loading={c.g.loading} error={c.g.error} onRetry={() => void c.g.refresh()} />
       {c.year < c.activeYear && c.counts === 'ok' ? (
         <YearNotice g={c.g}>

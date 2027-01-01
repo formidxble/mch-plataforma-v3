@@ -10,7 +10,7 @@ import { displayName } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { Pestanas } from '../../../../ui/elegir';
-import { NavFecha } from '../../../../ui/Fecha';
+import { EnTitulo, NavFecha } from '../../../../ui/Fecha';
 import { Badge } from '../../../../ui/kit';
 import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { CerrarCitaModal, CitaModal, useCalendario } from './Cita';
@@ -115,11 +115,10 @@ const VISTAS: { id: Vista; label: string }[] = [
 ];
 const DIAS_PROXIMAS = 30;
 
-export function Agenda({ d }: { d: Datos }) {
+export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: string) => void }) {
   const { user } = useApp();
   const cal = useCalendario();
   const hoy = todayIso();
-  const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', hoy);
   usePedido((p) => {
     if (VISTAS.some((v) => v.id === p.get('vista'))) recordar('entrevistas/Agenda.vista', p.get('vista'));
   });
@@ -145,9 +144,11 @@ export function Agenda({ d }: { d: Datos }) {
   return (
     <>
       <div className="ent-barra-sup">
+        <Pestanas menor className="en-fila" label="Vista" opciones={VISTAS} value={vista} onChange={setVista} />
         {vista === 'proximas' ? (
           <h2 className="ent-titulo">Próximos {DIAS_PROXIMAS} días</h2>
         ) : (
+        <EnTitulo>
         <NavFecha
           date={dia}
           onChange={setDia}
@@ -156,10 +157,10 @@ export function Agenda({ d }: { d: Datos }) {
           hoy={hoy}
           esHoy={dia === hoy}
         >
-          <h2 className="ent-titulo">{vista === 'mes' ? `${MONTHS[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}` : longDate(dia)}</h2>
+          {vista === 'mes' ? `${MONTHS[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}` : longDate(dia).replace(/ de \d{4}$/, '')}
         </NavFecha>
+        </EnTitulo>
         )}
-        <Pestanas menor className="en-fila" label="Vista" opciones={VISTAS} value={vista} onChange={setVista} />
         <select aria-label="Agenda de" value={quien} onChange={(e) => setQuien(e.target.value)}>
           <option value="todas">Todas las entrevistas</option>
           <option value={user.id}>Solo las mías</option>

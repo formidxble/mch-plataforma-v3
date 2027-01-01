@@ -13,6 +13,7 @@ import { PrintDoc } from '../../ui/PrintDoc';
 import { readChrono, useNames, WEEK_TABLES, workWeek } from './semanaComun';
 import { BirthdayCard, BlockCard, EventCard, LEGEND, Legend, RoutineCard, SinClasesCard } from './SemanaCards';
 import './semana.css';
+import { EnTitulo, NavFecha } from '../../ui/Fecha';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 
@@ -24,7 +25,7 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
   const chrono = readChrono();
   const model = weekModel({ monday, events: g.data.calendar_events ?? [], matrix: g.data.weekly_matrix ?? [], users: core.data.users ?? [], absences: g.data.absences ?? [], weeks: g.data.school_weeks ?? [] });
   const courses = byId(core.data.courses ?? []);
-  const go = (d: string) => navigate(`/semana/hoja/${d}`);
+  const go = (d: string) => navigate(`/semana/hoja/${mondayOf(d)}`);
   const card = (e: Rec, fixed: Rec | null) => <EventCard key={e.id} e={e} fixed={fixed} names={names} />;
   const suspensions = (d: WeekDay) => activeOn(g.data.class_suspensions ?? [], d.date).map((x) => <SinClasesCard key={x.id} x={x} courses={courses} />);
   const row = (cls: string, body: (d: WeekDay) => ReactNode) =>
@@ -51,8 +52,6 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
     <Page
       title="PDF carta"
       subtitle={`${model.title} · ${model.subtitle}`}
-      prev={{ label: 'Semana anterior', onClick: () => go(addDays(monday, -7)) }}
-      next={{ label: 'Semana siguiente', onClick: () => go(addDays(monday, 7)) }}
       actions={
         <div className="row wrap">
           <a className="button-like ghost" href="#/semana">
@@ -64,6 +63,9 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
     >
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
+      <EnTitulo>
+        <NavFecha date={monday} onChange={go} prev={{ label: 'Semana anterior', date: addDays(monday, -7) }} next={{ label: 'Semana siguiente', date: addDays(monday, 7) }} hoy={mondayOf(todayIso())} esHoy={monday === mondayOf(todayIso())}>{`${dayMonth(monday)} – ${dayMonth(addDays(monday, 4))}`}</NavFecha>
+      </EnTitulo>
       {g.ready ? <PrintDoc title="Actividades de la semana" subtitle={model.subtitle} right={model.title} landscape>
         <div className="card nopad semana hoja">
           <div className="wk2">

@@ -24,6 +24,7 @@ import { esperaA, faltanDe,
   tomar,
 } from '../../../lib/planUtp';
 import type { Cambiar, Dialogo } from './Plan';
+import { EnTitulo, NavLista } from '../../../ui/Fecha';
 
 const COLUMNAS: { id: Exclude<Columna, 'hecha'>; titulo: string; ayuda: string; vacio: string }[] = [
   { id: 'tomar', titulo: 'Por tomar', ayuda: 'Vence, parte o vuelve esta semana.', vacio: 'Nada por tomar esta semana.' },
@@ -56,7 +57,6 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
   const [sobre, setSobre] = useState<Columna | ''>('');
   const sun = addDays(week, 6);
   const b = tablero(visible, week, week === semanaActual);
-  const i = weeks.indexOf(week);
 
   const pedirTomar = (t: PlanTask) => {
     if (!roster(equipo).includes(t.owner)) return onAbrir({ tipo: 'tomar', task: t });
@@ -175,22 +175,16 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
   return (
     <>
       <div className="plan-semana">
-        <button type="button" className="ibtn" aria-label="Semana anterior" disabled={i === 0} onClick={() => onWeek(weeks[i - 1]!)}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </button>
-        <select aria-label="Semana" value={week} onChange={(e) => onWeek(e.target.value)}>
-          {weeks.map((d) => (
-            <option key={d} value={d}>
-              {corta(d)} – {corta(addDays(d, 4))} · vencen {tasks.filter((t) => !t.trashed && t.status !== 'hecha' && t.date_end >= d && t.date_end <= addDays(d, 6)).length}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="ibtn" aria-label="Semana siguiente" disabled={i === weeks.length - 1} onClick={() => onWeek(weeks[i + 1]!)}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
-        <button type="button" className="btn" disabled={week === semanaActual} onClick={() => onWeek(semanaActual)}>
-          Semana actual
-        </button>
+        <EnTitulo>
+          <NavLista
+            label="Semana"
+            pasos={['Semana anterior', 'Semana siguiente']}
+            value={week}
+            onChange={onWeek}
+            hoy={{ label: 'Semana actual', id: semanaActual }}
+            opciones={weeks.map((d) => ({ id: d, label: `${corta(d)} – ${corta(addDays(d, 4))} · vencen ${tasks.filter((t) => !t.trashed && t.status !== 'hecha' && t.date_end >= d && t.date_end <= addDays(d, 6)).length}` }))}
+          />
+        </EnTitulo>
         {editable ? (
           <form
             onSubmit={(e) => {

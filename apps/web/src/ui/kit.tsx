@@ -2,26 +2,17 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTitulo, VistasGrupo } from './vistas';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { TituloTiempo } from './Fecha';
 
-export function Page({ title, actions, children, subtitle, prev, next }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; prev?: { label: string; onClick: () => void }; next?: { label: string; onClick: () => void } }) {
+export function Page({ title, actions, children, subtitle }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <section className="page">
       <header className="page-head">
         <div>
-          <div className="title-nav">
-            {prev ? (
-              <button className="ghost step" aria-label={prev.label} onClick={prev.onClick}>
-                <ChevronLeft size={16} aria-hidden="true" />
-              </button>
-            ) : null}
+          <TituloTiempo>
             <h1>{titulo}</h1>
-            {next ? (
-              <button className="ghost step" aria-label={next.label} onClick={next.onClick}>
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
+          </TituloTiempo>
           {subtitle ? <p className="muted">{subtitle}</p> : null}
         </div>
         {actions ? <div className="page-actions">{actions}</div> : null}

@@ -4,10 +4,10 @@
  * servidor y lo ven UTP y los docentes del curso. El máximo diario, la anticipación y los días bloqueados los define UTP
  * (`lib/reglasEvaluaciones.ts`): un docente no puede agendar fuera de las reglas; UTP sí, como excepción.
  */
-import { CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, CalendarOff, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { addDays, formatDate, todayIso as today } from '../../lib/dates';
-import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, excesos, MAX_TITULO, monthGrid, monthLabel, shiftMonth, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
+import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, excesos, MAX_TITULO, monthGrid, monthLabel, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
 import { enlacePublico } from '../../lib/publico';
 import { cambioPorRevisar, faltasDe, motivoBloqueo, primeraFecha, reglasDe, type ContextoReglas } from '../../lib/reglasEvaluaciones';
@@ -21,6 +21,8 @@ import { MtField, MtHead, useCopy } from './bancoComun';
 import { Pestanas } from '../../ui/elegir';
 import { OaPicker } from './CurriculoFields';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import { EnTitulo, NavLista, NavMes } from '../../ui/Fecha';
+import { nextWorkday } from '../gestion/DayBar';
 
 const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const ddmm = (d: unknown) => `${str(d).slice(8, 10)}/${str(d).slice(5, 7)}`;
@@ -93,6 +95,13 @@ export function Evaluaciones() {
     fechaNueva.current?.focus();
     fechaNueva.current?.scrollIntoView({ block: 'center' });
   }, [pedido]);
+  /** La evaluación nueva parte en el mes que se mira: su primer día hábil, si es un mes que viene. */
+  const agendar = () => {
+    const mes = view === 'calendario' ? mesCal : month;
+    if (mes > today().slice(0, 7) && !nueva.date.startsWith(mes)) setNueva((prev) => ({ ...prev, date: nextWorkday(`${mes}-01`) }));
+    setAbierto(true);
+    setPedido((n) => n + 1);
+  };
   const [view, setView] = useRecordado<'lista' | 'calendario'>('material/Evaluaciones.view', 'lista');
   const [month, setMonth] = useRecordado('material/Evaluaciones.month', '');
   /** El calendario siempre está en un mes: va aparte del filtro de la lista. */
@@ -152,13 +161,20 @@ export function Evaluaciones() {
               <Printer size={14} aria-hidden="true" /> Imprimir
             </button>
             {editor && !abierto ? (
-              <button className="mt-btn primary" onClick={() => (setAbierto(true), setPedido((n) => n + 1))}>
+              <button className="mt-btn primary" onClick={agendar}>
                 <Plus size={15} aria-hidden="true" /> Agendar evaluación
               </button>
             ) : null}
           </>
         }
       />
+      <EnTitulo>
+        {view === 'calendario' ? (
+          <NavMes ym={calMonth} onChange={setMesCal} />
+        ) : (
+          <NavLista label="Mes de las evaluaciones" pasos={['Mes anterior', 'Mes siguiente']} value={month} onChange={setMonth} hoy={{ label: 'Este mes', id: mesHoy }} opciones={[{ id: '', label: 'Todos los meses' }, ...months.map((m) => ({ id: m, label: monthLabel(m) }))]} />
+        )}
+      </EnTitulo>
       <p className="mt-muted small mt-eva-reglas">
         <Info size={14} aria-hidden="true" />
         <span>UTP y los docentes del curso ven las mismas fechas. Cada curso puede tener hasta {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} por día{anticipacion ? `, agendadas con al menos ${anticipacion} ${anticipacion === 1 ? 'día' : 'días'} de anticipación` : ''}. Las formativas no cuentan.</span>
@@ -182,16 +198,6 @@ export function Evaluaciones() {
                 </option>
               ))}
             </select>
-            {view === 'lista' ? (
-              <select aria-label="Mes de las evaluaciones" value={month} onChange={(e) => setMonth(e.target.value)}>
-                <option value="">Todos los meses</option>
-                {months.map((m) => (
-                  <option key={m} value={m}>
-                    {monthLabel(m)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
           </div>
         </div>
         {casosExceso.length ? <div className="mt-warnbox mt-eva-warn">Hay días con más de {maximo} {maximo === 1 ? 'evaluación sumativa' : 'evaluaciones sumativas'} en un mismo curso: {casosExceso.slice(0, 4).map((x) => `${courseName(x.curso)} el ${ddmm(x.fecha)} (${x.n})`).join(', ')}{casosExceso.length > 4 ? ` y ${casosExceso.length - 4} más` : ''}.</div> : null}
@@ -251,15 +257,6 @@ export function Evaluaciones() {
           )
         ) : (
           <div className="mt-eva-cal">
-            <div className="mt-eva-month" role="group" aria-label="Mes">
-              <button className="mt-btn sm" onClick={() => setMesCal(shiftMonth(calMonth, -1))} aria-label="Mes anterior">
-                <ChevronLeft size={15} aria-hidden="true" />
-              </button>
-              <strong>{monthLabel(calMonth)}</strong>
-              <button className="mt-btn sm" onClick={() => setMesCal(shiftMonth(calMonth, 1))} aria-label="Mes siguiente">
-                <ChevronRight size={15} aria-hidden="true" />
-              </button>
-            </div>
             <PrintDoc title="Calendario de evaluaciones" subtitle={`${monthLabel(calMonth)} · ${course ? courseName(course) : 'Todos los cursos'}`} printOnlyHead>
               <div className="eva-grid" role="table" aria-label={`Evaluaciones de ${monthLabel(calMonth)}`}>
                 <div className="eva-row eva-head" role="row">

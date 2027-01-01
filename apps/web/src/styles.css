@@ -314,20 +314,6 @@ input[type='search'] {
   font-size: 0.98rem;
   max-width: 80ch;
 }
-.title-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.title-nav .step {
-  width: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-radius: 8px;
-  background: #fff;
-  border: 1px solid var(--line);
-  color: var(--navy);
-}
 .app-libro .page-head {
   border-bottom: 0;
   padding-bottom: 0;
@@ -1844,11 +1830,6 @@ button.cov-subject.on {
   border-bottom: 2px solid var(--gold);
   border-color: var(--line) !important;
   box-shadow: none !important;
-}
-.daybar-nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .icon-sq {
   width: 28px;

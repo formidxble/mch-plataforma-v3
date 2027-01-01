@@ -18,6 +18,7 @@ import { useRecordado } from '../../ui/recordar';
 import { MtField, MtHead } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import { Pestanas } from '../../ui/elegir';
+import { EnTitulo, PeriodoAnio } from '../../ui/Fecha';
 
 const SIN: Rec[] = [];
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
@@ -88,16 +89,10 @@ export function Cronograma() {
             ]}
           />
       ) : null}
+      <EnTitulo>
+        <PeriodoAnio year={anio} years={[info.activeYear, info.activeYear + 1]} onChange={(y) => mover(() => (setVer(null), setAnio(y)))} />
+      </EnTitulo>
       <div className="mt-cro-filtros no-print">
-          <MtField label="Año">
-            <select value={anio} onChange={(e) => mover(() => (setVer(null), setAnio(Number(e.target.value))))}>
-              {[info.activeYear, info.activeYear + 1].map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </MtField>
           {vista === 'mio' ? (
             <>
               <MtField label="Curso">

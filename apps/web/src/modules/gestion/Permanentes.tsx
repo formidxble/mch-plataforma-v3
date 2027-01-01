@@ -11,7 +11,7 @@ import { todayIso } from '../../lib/dates';
 import { dayNum, DIAS, lanes, MATRIX_CATS, matrixClass, matrixEnded, vigencia } from '../../lib/horarios';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
-import { useBooks, YearNotice, YearPick } from '../../ui/books';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { usePedido, useRecordado } from '../../ui/recordar';
@@ -20,6 +20,7 @@ import { MatrixEditor } from './MatrixEditor';
 import { PHead, Pill } from './PHead';
 import { Pestanas } from '../../ui/elegir';
 import './horarios.css';
+import { EnTitulo, PeriodoAnio } from '../../ui/Fecha';
 
 const ppm = 1.25;
 const hh = (n: number) => String(n).padStart(2, '0');
@@ -84,7 +85,9 @@ export function Permanentes() {
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
-      <YearPick year={year} onChange={setYear} />
+      <EnTitulo>
+        <PeriodoAnio year={year} years={[...(info.archivedYears ?? []), info.activeYear]} onChange={setYear} />
+      </EnTitulo>
       {canEdit && !closed && g.ready && !all.length && (info.archivedYears ?? []).length ? (
         <div className="alert info">
           <span>

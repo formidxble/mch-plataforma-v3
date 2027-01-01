@@ -56,8 +56,8 @@ export function MiSemana() {
     <section className="page org docente">
       <PHead
         title="Mi semana"
-        sub={[w, weekRange(days), person ? shortName(person) : ''].filter(Boolean).join(' · ')}
-        actions={<NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>}
+        sub={[w, person ? shortName(person) : ''].filter(Boolean).join(' · ')}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
@@ -242,7 +242,7 @@ export function PedirEspacio() {
       <PHead
         title="Pedir espacio"
         sub="Elige el día, el espacio y los bloques que necesitas"
-        actions={<NavFecha date={date} onChange={setDate} prev={{ label: 'Día anterior', date: addDays(date, -1) }} next={{ label: 'Día siguiente', date: addDays(date, 1) }} hoy={today} esHoy={date === today}>{longDate(date).replace(/ de \d{4}$/, '')}</NavFecha>}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Día anterior', date: addDays(date, -1) }} next={{ label: 'Día siguiente', date: addDays(date, 1) }} hoy={today} esHoy={date === today}>{longDate(date).replace(/ de \d{4}$/, '')}</NavFecha>}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
@@ -444,7 +444,9 @@ export function PermisoDocente() {
   const { user, sync, run, call, toast, queue } = useApp();
   const { me } = useMe();
   const today = todayIso();
-  const next = stepWorkday(today, 1);
+  // El permiso parte en el día que se estaba mirando, si todavía no llega.
+  const [dia] = useSelectedDay();
+  const next = dia > today && isoWeekday(dia) < 6 ? dia : stepWorkday(today, 1);
   const [f, setF] = useState({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
   const d = useDocenteData([today, f.date, f.to].filter(isDay));
   const courses = byId(d.courses);

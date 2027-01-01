@@ -20,7 +20,7 @@
   border-bottom: 0;
 }
 .mant .m-head h1 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--ink);
@@ -28,6 +28,9 @@
 }
 .mant .m-head h1::after {
   display: none;
+}
+.mant .m-head .tit-fila {
+  margin-bottom: 6px;
 }
 .m-lede {
   margin: 0;
@@ -211,33 +214,6 @@
   flex: 1 1 260px;
   max-width: 360px;
 }
-.m-segs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--seg);
-}
-.mant .m-seg,
-.m-seg {
-  height: 30px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: none;
-}
-.m-seg[aria-pressed='true'] {
-  background: var(--card);
-  color: var(--navy);
-  box-shadow: var(--sh);
-}
 
 /* Año de trabajo: actual o proyección */
 .m-anio {
@@ -246,14 +222,6 @@
   align-items: center;
   gap: 6px 12px;
   margin: 0 0 16px;
-}
-.m-anio .m-seg[aria-pressed='true'] {
-  background: var(--navy);
-  color: #fff;
-}
-.m-anio--otro .m-seg[aria-pressed='true'] {
-  background: var(--gold);
-  color: var(--navy);
 }
 .m-anio__txt {
   color: var(--muted);
@@ -823,9 +791,6 @@
 .mant .m-sr__mas:hover:not(:disabled) {
   border-color: transparent;
   background: none;
-}
-.mant .m-seg[aria-pressed='true']:hover {
-  background: var(--card);
 }
 .mant .m-icon-btn:hover:not(:disabled) {
   border-color: var(--danger-bd);

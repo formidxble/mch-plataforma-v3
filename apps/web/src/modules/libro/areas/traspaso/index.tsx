@@ -18,6 +18,7 @@ import { FichaNuevo, Nuevos } from './Nuevos';
 import { Recibe } from './Recibe';
 import { Pestanas } from '../../../../ui/elegir';
 import './traspaso.css';
+import { EnTitulo, PeriodoAnio } from '../../../../ui/Fecha';
 
 const BASE = '/libro/traspaso';
 
@@ -82,15 +83,13 @@ function Vista({ t, vista, id, extra, anios, setAnio }: { t: Fichas; vista: stri
               Editar plazo y guías
             </a>
           ) : null}
-          {anios.length > 1 ? (
-            <select aria-label="Año" value={t.year} onChange={(e) => setAnio(Number(e.target.value))}>
-              {anios.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          ) : null}
         </>
       }
     >
       {estado}
+      <EnTitulo>
+        <PeriodoAnio year={t.year} years={anios} onChange={setAnio} />
+      </EnTitulo>
       <Pestanas label="Vistas de la ficha de traspaso" opciones={tabs} value={actual} onChange={(x) => navigate(x ? `${BASE}/${x}` : BASE)} />
       {actual === '' ? (
         <>

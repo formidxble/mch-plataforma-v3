@@ -2,9 +2,11 @@
 import { useEffect } from 'react';
 import { ClipboardPlus, Printer } from 'lucide-react';
 import { solicitudesDe } from '../../../../lib/libroEntrevistas';
+import { todayIso } from '../../../../lib/dates';
 import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Page, Status } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Solicitudes } from './Acceso';
 import { Agenda } from './Agenda';
@@ -35,6 +37,7 @@ function AConfiguracion({ id }: { id: string }) {
 function Secciones({ seccion, id }: { seccion: string; id: string }) {
   const { user } = useApp();
   const d = useDatos();
+  const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', () => todayIso());
   const pendientes = solicitudesDe(d.events).filter((x) => x.estado === 'pendiente').length;
   const directivo = can(user, 'libro.edit_fichas');
   const tabs = [
@@ -60,7 +63,7 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
             </>
           ) : null}
           {can(user, 'libro.create_events') ? (
-            <a className="button-like" href={href('registrar')}>
+            <a className="button-like" href={`${href('registrar')}${tab === '' && dia < todayIso() ? `?fecha=${dia}` : ''}`}>
               <ClipboardPlus size={16} aria-hidden="true" /> Registrar entrevista
             </a>
           ) : null}
@@ -69,7 +72,7 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
     >
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <Pestanas label="Secciones de entrevistas" opciones={tabs} value={tab} onChange={(t) => navigate(t ? ruta(t) : ruta())} />
-      {tab === '' ? <Agenda d={d} /> : null}
+      {tab === '' ? <Agenda d={d} dia={dia} setDia={setDia} /> : null}
       {tab === 'registro' ? <Registro d={d} /> : null}
       {tab === 'jefes' ? <Jefes d={d} courseId={id} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}

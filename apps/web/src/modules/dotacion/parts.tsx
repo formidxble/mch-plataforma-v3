@@ -6,6 +6,7 @@ import { nameParts } from '../../lib/dotacion';
 import { useApp } from '../../ui/context';
 import { useAnioMant, type Staffing } from './useStaffing';
 import type { TeacherOption } from './editors';
+import { EnTitulo, Periodos, TituloTiempo } from '../../ui/Fecha';
 
 /** Qué dotación se está viendo: la del año en curso o la que se proyecta para el próximo. Vale para todo Mantenimiento. */
 function SelectorAnio() {
@@ -15,14 +16,10 @@ function SelectorAnio() {
   const anios = [...new Set([actual, actual + 1, anio, ...conDatos])].sort((a, b) => a - b);
   const rotulo = (y: number) => (y === actual ? 'Actual' : y > actual ? 'Proyección' : 'Anterior');
   return (
-    <div className={`m-anio no-print${anio === actual + 1 ? '' : ' m-anio--otro'}`}>
-      <span className="m-segs" role="group" aria-label="Año de trabajo">
-        {anios.map((y) => (
-          <button key={y} type="button" className="m-seg" aria-pressed={y === anio} onClick={() => setYear(y)}>
-            {y} · {rotulo(y)}
-          </button>
-        ))}
-      </span>
+    <div className="m-anio no-print">
+      <EnTitulo>
+        <Periodos label="Año de trabajo" opciones={anios.map((y) => ({ id: String(y), label: `${y} · ${rotulo(y)}` }))} value={String(anio)} onChange={(y) => setYear(Number(y))} />
+      </EnTitulo>
       <span className="m-anio__txt">
         {listo && !conDatos.includes(anio)
           ? `Todavía no hay dotación de ${anio}: impórtela, o cópiela desde otro año en «Año, respaldo y plataforma».`
@@ -42,7 +39,9 @@ export function MantPage({ title, lede, actions, sinAnio, pestanas, children }: 
     <section className="page mant">
       <header className="m-head">
         <div>
-          <h1>{titulo}</h1>
+          <TituloTiempo>
+            <h1>{titulo}</h1>
+          </TituloTiempo>
           {lede ? <p className="m-lede">{lede}</p> : null}
         </div>
         {actions ? <div className="m-actions">{actions}</div> : null}

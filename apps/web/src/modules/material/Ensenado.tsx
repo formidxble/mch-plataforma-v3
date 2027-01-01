@@ -8,6 +8,7 @@ import { str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import type { CatalogIndex } from '../../lib/useCatalog';
 import { useRecordado } from '../../ui/recordar';
+import { EnTitulo, Periodos } from '../../ui/Fecha';
 
 export function Ensenado({ index }: { index: CatalogIndex }) {
   const { user, info } = useApp();
@@ -23,13 +24,11 @@ export function Ensenado({ index }: { index: CatalogIndex }) {
   return (
     <div className="mt-panel mt-list-panel">
       <Status loading={t.loading} error={t.error ?? core.error} onRetry={() => void t.refresh()} />
+      <EnTitulo>
+        <Periodos label="Período" value={sem} onChange={setSem} opciones={[{ id: '', label: `Todo ${y}` }, { id: 's1', label: '1° semestre' }, { id: 's2', label: '2° semestre' }]} />
+      </EnTitulo>
       <div className="mt-panel-head">
         <div className="mt-panel-tools left mt-cov-tools">
-          <select aria-label="Período" value={sem} onChange={(e) => setSem(e.target.value)}>
-            <option value="">Todo el año {y}</option>
-            <option value="s1">Primer semestre</option>
-            <option value="s2">Segundo semestre</option>
-          </select>
           <select aria-label="Curso" value={curso} onChange={(e) => setCurso(e.target.value)}>
             <option value="">Todos los cursos</option>
             {cursos.map((c) => (

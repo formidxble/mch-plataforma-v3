@@ -80,6 +80,10 @@ export const PERIODOS: { value: string; label: string }[] = [
   ...['Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'].map((label, i) => ({ value: String(i + 3).padStart(2, '0'), label })),
 ];
 
+/** Para los botones junto al título: el año y sus semestres; los meses van en una lista. */
+export const SEMESTRES_Y_ANIO = PERIODOS.slice(0, 3).map((p) => ({ id: p.value, label: p.label.replace('Primer', '1°').replace('Segundo', '2°') }));
+export const MESES_ESCOLARES = PERIODOS.slice(3).map((p) => ({ id: p.value, label: p.label }));
+
 /** Desde y hasta (inclusive) de un periodo del año. El primer semestre termina en julio. */
 export function rangoPeriodo(year: number, p: string): [string, string] {
   if (p === 's1') return [`${year}-01-01`, `${year}-07-31`];

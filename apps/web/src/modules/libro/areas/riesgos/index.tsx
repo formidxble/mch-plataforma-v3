@@ -11,6 +11,7 @@ import { Badge, Empty, Page, Status } from '../../ui';
 import { useDetalle, useFichas } from '../traspaso/datos';
 import { Leer, RiesgosCurso } from './Curso';
 import '../traspaso/traspaso.css';
+import { EnTitulo, PeriodoAnio } from '../../../../ui/Fecha';
 
 const BASE = '/libro/riesgos';
 
@@ -72,16 +73,14 @@ export default function Riesgos({ path }: { path: string }) {
       subtitle={`Riesgos académicos y de convivencia con sus medidas · ${year}`}
       actions={
         <>
-          {anios.length > 1 ? (
-            <select aria-label="Año" value={year} onChange={(e) => setElegido(Number(e.target.value))}>
-              {anios.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          ) : null}
           <a className="button-like ghost" href={`#${BASE}/imprimir/todos/${year}`}>Imprimir todos</a>
         </>
       }
     >
       {estado}
+      <EnTitulo>
+        <PeriodoAnio year={year} years={anios} onChange={setElegido} />
+      </EnTitulo>
       <div className="lib-filtros">
         <select aria-label="Filtrar cursos" value={solo} onChange={(e) => setSolo(e.target.value)}>
           <option value="">Todos los cursos</option>

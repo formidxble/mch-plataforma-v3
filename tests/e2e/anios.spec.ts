@@ -48,7 +48,7 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     const before = abs(backend, 2026);
     await login('utp');
     await nextDays(page, 5);
-    await expect(page.locator('.daybar-line')).toContainText('4 de enero');
+    await expect(page.locator('.tit-fila')).toContainText('4 de enero');
     const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
     await expect(card).toContainText('Lenguaje');
     await expect(card).not.toContainText('Historia');
@@ -119,14 +119,14 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     seed2026(backend);
     await login('utp');
     await goTo(page, 'Calendario');
-    await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Mes' })).toHaveValue('2026-12');
     await expect(page.getByRole('button', { name: 'Evento', exact: true })).toHaveCount(0);
     await page.locator('.cal').getByText('Cierre de libros').click();
     await expect(page.getByRole('dialog')).toContainText('Cierre de libros');
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Guardar' })).toHaveCount(0);
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('combobox', { name: 'Año' }).selectOption('2027');
-    await expect(page.getByRole('heading', { name: 'Diciembre 2027' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Mes' }).selectOption('2027-12');
+    await expect(page.locator('.cal [data-date="2027-12-15"]')).toBeAttached();
     await expect(page.getByRole('button', { name: 'Evento', exact: true })).toBeVisible();
 
     await goTo(page, 'Horarios');

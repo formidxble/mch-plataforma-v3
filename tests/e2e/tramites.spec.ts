@@ -3,10 +3,10 @@ import { expect, goTo, test, todayParts } from './fixtures';
 
 const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const year = () => todayParts().today.slice(0, 4);
-/** Avanza o retrocede hasta el mes pedido («Enero 2027»), según el subtítulo de la página. */
+/** Avanza o retrocede hasta el mes pedido («Enero 2027»), según la fecha junto al título. */
 async function goToMonth(page: Page, button: 'Mes siguiente' | 'Mes anterior', title: string) {
-  const sub = page.locator('.page-head p').first();
-  for (let i = 0; i < 24 && !(await sub.innerText()).startsWith(title); i++) await page.getByRole('button', { name: button }).click();
+  const sub = page.locator('.nf-centro');
+  for (let i = 0; i < 24 && !(await sub.innerText()).includes(title); i++) await page.getByRole('button', { name: button }).click();
   await expect(sub).toContainText(title);
 }
 
@@ -109,13 +109,13 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(table.locator('tr.cero').first()).toBeVisible();
     await expect(card.locator('.tbl-note')).toContainText('sin días administrativos');
 
-    // Mes siguiente dos veces; el nombre del mes vuelve al actual.
-    const month = page.locator('.mnav-l');
+    // Mes siguiente dos veces; «Hoy» vuelve al actual.
+    const month = page.locator('.nf-centro');
     const current = await month.innerText();
     await page.getByRole('button', { name: 'Mes siguiente' }).click();
     await page.getByRole('button', { name: 'Mes siguiente' }).click();
     await expect(month).not.toHaveText(current);
-    await month.click();
+    await page.getByRole('button', { name: 'Hoy', exact: true }).click();
     await expect(month).toHaveText(current);
     await calendario(page);
     await page.getByRole('group', { name: 'Tipo de ausencia' }).getByRole('button', { name: 'Días administrativos' }).click();
@@ -140,7 +140,7 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await expect(page.getByText(`No hay datos de ${y + 1}.`)).toBeVisible();
     // La licencia registrada en el año activo que cruza a enero se sigue viendo.
     await expect(page.locator('.cal5-d:not(.out) .lic-chip.lic').first()).toHaveText('Daniela Prueba');
-    await page.locator('.mnav-l').click();
+    await page.getByRole('button', { name: 'Hoy', exact: true }).click();
     await dias(page);
     await expect(page.locator('.tbl-note').last()).toContainText(`en ${y}`);
   });

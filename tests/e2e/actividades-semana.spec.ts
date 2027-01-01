@@ -172,7 +172,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     await expect(page.getByRole('button', { name: /Unir repetidos/ })).toHaveCount(0);
 
     await goTo(page, 'Calendario');
-    await expect(page.getByRole('heading', { level: 1, name: /^[A-Z][a-z]+ \d{4}$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Calendario', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Revisar y unir repetidos/ })).toHaveCount(0);
   });
 

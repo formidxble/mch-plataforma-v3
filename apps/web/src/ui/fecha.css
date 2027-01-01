@@ -1,5 +1,6 @@
 .navfecha {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   max-width: 100%;
@@ -90,5 +91,97 @@
   }
   .navfecha button.nf-paso {
     width: 40px;
+  }
+}
+
+/* ---------- el tiempo junto al título ---------- */
+.tit-fila {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.tit-fila > h1 {
+  margin: 0;
+}
+.tit-tiempo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tit-tiempo:empty {
+  display: none;
+}
+.navfecha select.nf-lista,
+.periodos select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  height: 32px;
+  margin: 0;
+  padding-block: 0;
+  border-color: var(--line);
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.periodos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+.periodos button {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.periodos button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--ink);
+}
+.periodos button.on,
+.periodos button.on:hover:not(:disabled),
+.periodos select.on {
+  border-color: var(--navy);
+  background-color: var(--sel);
+  color: var(--navy);
+  font-weight: 600;
+}
+.navfecha button.nf-paso:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (max-width: 900px) {
+  .navfecha select.nf-lista,
+  .periodos select,
+  .periodos button {
+    min-height: 40px;
+    height: 40px;
+  }
+}
+@media print {
+  .periodos select:not(.on),
+  .periodos button:not(.on) {
+    display: none !important;
+  }
+  .periodos button.on {
+    display: inline-flex !important;
+    border: 0;
+    padding: 0;
+    background: none;
   }
 }

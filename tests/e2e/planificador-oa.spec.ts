@@ -93,7 +93,7 @@ test.describe('planificar con los OA del catálogo, el historial y el DIA', () =
   test('el cronograma anual trae los meses del año anterior y se revisan antes de guardar', async ({ page, login, backend }) => {
     await login('docente');
     await page.goto('#/cronograma');
-    await page.getByRole('combobox', { name: 'Año' }).selectOption('2027');
+    await page.getByRole('group', { name: 'Año' }).getByRole('button', { name: '2027' }).click();
     await page.getByRole('combobox', { name: 'Curso' }).selectOption('1b');
     await page.getByRole('combobox', { name: 'Asignatura' }).selectOption('matematica');
     await page.getByRole('button', { name: 'Traer meses de 2026' }).click();
