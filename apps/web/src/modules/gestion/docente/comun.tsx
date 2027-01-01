@@ -2,13 +2,12 @@
  * Estado y componentes compartidos del portal docente (Mi día, Mi semana, Inicio, Pedir espacio, Permisos).
  * Separado de `Docente.tsx` para evitar importaciones estáticas desde `Hoy.tsx` o `Datos.tsx`.
  */
-import { useSyncExternalStore } from 'react';
 import { itemText, parseDetail, sectionRank, startMinutes } from '../../../lib/detalle';
 import { can } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import type { Rec } from '../../../lib/sync';
-import { onLogout, useViewProfile } from '../../../lib/vista';
+import { useVerComo, useViewProfile } from '../../../lib/vista';
 import { useBooks } from '../../../ui/books';
 import { str, useApp, useTables } from '../../../ui/context';
 import { navigate } from '../../../ui/router';
@@ -16,40 +15,10 @@ import { useClase } from '../semanaComun';
 
 // ---------- quién soy (o a quién ve UTP) ----------
 
-const VER_COMO = 'mch:ver-como';
-let verComo = (() => {
-  try {
-    return sessionStorage.getItem(VER_COMO) ?? '';
-  } catch {
-    return '';
-  }
-})();
-const listeners = new Set<() => void>();
-export function setVerComo(id: string) {
-  verComo = id;
-  try {
-    sessionStorage.setItem(VER_COMO, id);
-  } catch {
-    /* sin sessionStorage */
-  }
-  for (const l of listeners) l();
-}
-
-onLogout(() => {
-  verComo = '';
-  for (const l of listeners) l();
-});
-
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
-const snapshot = () => verComo;
-
 /** Funcionario cuya vista se muestra: el propio o, para UTP, el elegido en «Ver como». */
 export function useMe(): { me: string; preview: boolean } {
   const { user } = useApp();
-  const current = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const [current] = useVerComo();
   const preview = can(user, 'core.gestion_edit');
   return { me: preview ? current || user.id : user.id, preview };
 }
@@ -58,6 +27,7 @@ export function useMe(): { me: string; preview: boolean } {
 export function VerComo({ users }: { users: Rec[] }) {
   const { me, preview } = useMe();
   const [, setProfile] = useViewProfile();
+  const [, setVerComo] = useVerComo();
   if (!preview) return null;
   const list = users.filter((u) => u.status !== 'inactive').sort((a, b) => shortName(a).localeCompare(shortName(b), 'es'));
   return (

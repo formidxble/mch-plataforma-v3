@@ -1,18 +1,31 @@
-/** Suspensiones: registro con fechas, días hábiles y su efecto en la planilla (inasistencia aparte, nunca injustificada). */
-import { Plus } from 'lucide-react';
+/** Suspensiones, en un diálogo que se abre con un botón: registro con fechas, días hábiles y su efecto en la planilla (inasistencia aparte, nunca injustificada). */
+import { Plus, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDate } from '../../../../lib/dates';
 import { fechasTexto, MEDIDAS, medidaAusenta, opsAnularSuspension, opsSuspension, rangoDeClases, suspensionSinMarcar } from '../../../../lib/libroAsistencia';
 import { anulado, areasDe, nombreLista, opAnular, puedeEditarEvento, TIPO } from '../../../../lib/libroRegistro';
 import { newId, type Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../../../ui/context';
-import { Badge, Card, Check, Modal, Select, Table, TextArea, TextInput } from '../../ui';
+import { Badge, Check, Modal, Select, Table, TextArea, TextInput } from '../../ui';
 import { BuscarEstudiante, CursoSelect, type Datos } from './comun';
 import { useRecordado } from '../../../../ui/recordar';
 
 const det = (e: Rec) => (e.details ?? {}) as Record<string, unknown>;
 
-export function Suspensiones({ d }: { d: Datos }) {
+/** Botón del encabezado. Con `pedido` (enlace directo) el diálogo parte abierto. */
+export function BotonSuspensiones({ d, pedido, onCerrar }: { d: Datos; pedido?: boolean; onCerrar?: () => void }) {
+  const [ver, setVer] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => setVer(true)}>
+        <UserX size={15} aria-hidden="true" /> Suspensiones
+      </button>
+      {ver || pedido ? <Suspensiones d={d} onClose={() => (setVer(false), onCerrar?.())} /> : null}
+    </>
+  );
+}
+
+function Suspensiones({ d, onClose }: { d: Datos; onClose: () => void }) {
   const { user } = useApp();
   const libro = useTables(['student_events']);
   const users = byId(useTables(['users']).data.users ?? []);
@@ -33,8 +46,11 @@ export function Suspensiones({ d }: { d: Datos }) {
         .sort((a, b) => b.ini.localeCompare(a.ini)),
     [libro.data.student_events, curso, d],
   );
+  // Un solo diálogo a la vez: al registrar o abrir una, la lista vuelve al cerrarla.
+  if (nueva) return <Nueva d={d} areas={areas} onClose={() => setNueva(false)} />;
+  if (abierta) return <Detalle d={d} x={lista.find((y) => y.e.id === abierta.id)} autor={personName(users.get(str(abierta.author_id)))} onClose={() => setAbierta(null)} />;
   return (
-    <>
+    <Modal title={lista.length ? `Suspensiones (${lista.length})` : 'Suspensiones'} onClose={onClose} wide>
       <div className="row wrap filters">
         <CursoSelect cursos={d.cursos} value={curso} onChange={setCurso} todos />
         {areas.length ? (
@@ -44,30 +60,26 @@ export function Suspensiones({ d }: { d: Datos }) {
         ) : null}
       </div>
       <p className="muted small">Los días de suspensión cuentan como inasistencia para el porcentaje, pero se muestran aparte y no como injustificados.</p>
-      <Card title={`Suspensiones (${lista.length})`}>
-        <Table
-          empty="Sin suspensiones registradas."
-          head={['Estudiante', 'Medida', 'Periodo', 'Días hábiles', 'En la planilla', '']}
-          rows={lista.map((x) => [
-            <span>
-              {nombreLista(d.student.get(str(x.e.student_id))) || 'Estudiante'}
-              <span className="muted small block">{str(d.course.get(str(x.e.course_id))?.name)}</span>
-            </span>,
-            x.e.restricted === true ? <span className="muted">Registro reservado</span> : str(det(x.e).tipo_medida) || 'Suspensión',
-            x.e.restricted === true ? formatDate(x.e.date) : `${formatDate(x.ini)}${x.fin !== x.ini ? ` al ${formatDate(x.fin)}` : ''}`,
-            x.e.restricted === true ? '' : x.habiles.length,
-            x.e.restricted === true ? '' : !medidaAusenta(str(det(x.e).tipo_medida)) ? <span className="muted">Asiste parcialmente</span> : x.faltan.length ? <Badge tone="warn">{x.faltan.length === 1 ? 'Falta 1 día' : `Faltan ${x.faltan.length} días`}</Badge> : <Badge tone="ok">Al día</Badge>,
-            x.e.restricted === true ? null : (
-              <button type="button" className="lib-btn sm" onClick={() => setAbierta(x.e)}>
-                Abrir
-              </button>
-            ),
-          ])}
-        />
-      </Card>
-      {nueva ? <Nueva d={d} areas={areas} onClose={() => setNueva(false)} /> : null}
-      {abierta ? <Detalle d={d} x={lista.find((y) => y.e.id === abierta.id)} autor={personName(users.get(str(abierta.author_id)))} onClose={() => setAbierta(null)} /> : null}
-    </>
+      <Table
+        empty="Sin suspensiones registradas."
+        head={['Estudiante', 'Medida', 'Periodo', 'Días hábiles', 'En la planilla', '']}
+        rows={lista.map((x) => [
+          <span>
+            {nombreLista(d.student.get(str(x.e.student_id))) || 'Estudiante'}
+            <span className="muted small block">{str(d.course.get(str(x.e.course_id))?.name)}</span>
+          </span>,
+          x.e.restricted === true ? <span className="muted">Registro reservado</span> : str(det(x.e).tipo_medida) || 'Suspensión',
+          x.e.restricted === true ? formatDate(x.e.date) : `${formatDate(x.ini)}${x.fin !== x.ini ? ` al ${formatDate(x.fin)}` : ''}`,
+          x.e.restricted === true ? '' : x.habiles.length,
+          x.e.restricted === true ? '' : !medidaAusenta(str(det(x.e).tipo_medida)) ? <span className="muted">Asiste parcialmente</span> : x.faltan.length ? <Badge tone="warn">{x.faltan.length === 1 ? 'Falta 1 día' : `Faltan ${x.faltan.length} días`}</Badge> : <Badge tone="ok">Al día</Badge>,
+          x.e.restricted === true ? null : (
+            <button type="button" className="lib-btn sm" onClick={() => setAbierta(x.e)}>
+              Abrir
+            </button>
+          ),
+        ])}
+      />
+    </Modal>
   );
 }
 

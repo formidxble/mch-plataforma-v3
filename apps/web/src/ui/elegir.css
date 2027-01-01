@@ -176,3 +176,9 @@
     right: 0;
   }
 }
+
+/* La fila de pestañas ya separa: la primera tarjeta no repite la línea. */
+.vistas + .card {
+  border-top: 0;
+  padding-top: 0;
+}

@@ -40,7 +40,7 @@ export function Evaluaciones({ base }: { base: Base }) {
       </p>
       <h2 className="lib-h2">Días bloqueados</h2>
       <p className="muted small">
-        Los feriados y días sin clases ya cuentan como bloqueados: se cargan en <a href="#/libro/asistencia/control">Asistencia → Control</a>. Lo que ya esté agendado no se borra; queda marcado para revisarlo.
+        Los feriados y días sin clases ya cuentan como bloqueados: se cargan en <a href="#/control-asistencia">Hoy → Control de asistencia</a>. Lo que ya esté agendado no se borra; queda marcado para revisarlo.
       </p>
       {bloqueos.length === 0 ? <Empty>No hay días bloqueados por UTP.</Empty> : null}
       {bloqueos.map((b, i) => (

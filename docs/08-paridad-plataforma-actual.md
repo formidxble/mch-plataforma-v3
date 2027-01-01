@@ -36,6 +36,10 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
   - se puede contraer a 60 px.
 - Libro de Clases con el menú lateral de la versión v2 publicada (rama `feat/paridad-libro`):
   - el menú solo navega: «Nuevo registro» está en cada página (Seguimiento del Libro, curso y estudiante), no en el menú;
+  - al pie, «UTP | Docente» como en Actividades: muestra el Libro con el menú, los cursos y los permisos de un docente elegido en «Ver como», sin guardar nada. Aplica a la copia local las políticas de lectura del servidor (`lib/verComo.ts`); solo para quien ve todo el Libro;
+  - «Cursos» de un docente: Jefatura, Clases por ciclo (según el horario) y el resto del nivel si el curso rinde Simce (4°, 6° y 8° Básico, 2° Medio). Ver el curso no da acceso a sus fichas: eso lo deciden los cursos asignados (`lib/misCursos.ts`);
+  - «Estudiantes» no lista a nadie sin buscar, salvo la jefatura de quien mira, y no muestra el RUN; «Acuerdos» es una vista de «Seguimiento del Libro»;
+  - «Entrevistas»: «+ Agendar», «+ Registrar» e «Imprimir» (agenda o ficha en blanco); metas y correos se editan en «Plantillas y configuración»;
   - secciones «Principal» (Inicio y pendientes, Cursos, Estudiantes) y «Más herramientas» (Registrar, Alertas y agenda, Acuerdos);
   - pie «Libro de Clases · v3» con el nombre y el perfil del usuario.
 - Color por ciclo en todos los horarios y calendarios (`lib/secciones.ts`): primer ciclo celeste, segundo amarillo, media naranjo y varios ciclos azul; PIE rosado, externas y horas no lectivas gris, talleres verde. Aplica en Semana, Calendario, Horarios, Mi semana, Espacios, Evaluaciones, Cronograma, Entrevistas y los horarios de Mantenimiento.
@@ -58,8 +62,8 @@ Es el módulo más grande de la plataforma actual: unas 80 piezas.
 | Cursos y ficha de curso | ✅ | Tarjetas con estudiantes y profesor jefe; tabla con A+ / A− / Atr. / Ina. / Ent., «Pasar inasistencias» y «Registrar atrasos» (solo `libro.attendance_edit`) y «Últimos registros del curso». Pestañas extra para conservar asistencia, paneo, acuerdos y documentos |
 | Ficha del estudiante | ✅ | Resumen, Registros, Apoyos, Documentos, Asistencia, Notas, Ficha, Entrevistas, Reuniones y consejo, Resultados y Años anteriores |
 | Registro rápido por lista | ✅ | «Registrar → Registro rápido» y «Nuevo registro» para varios estudiantes |
-| Asistencia: mensual, rápida, panel, justificada, control | ✅ | `/libro/asistencia`: planilla del mes, porcentaje real y con justificados, certificados, suspensiones y control. Los días de clases tienen una sola fuente (Asistencia → Control) |
-| Enfermería y seguro escolar | ✅ | `/libro/enfermeria`: atenciones, accidentes con declaración completada, en blanco o firmada, y estadísticas |
+| Asistencia: mensual, rápida, panel, justificada, control | ✅ | `/libro/asistencia`: Panel (porcentaje real y con justificados), Planilla del mes y Justificaciones; «Suspensiones» es un botón que abre su lista. El control (días sin tomar, calendario de clases y cargas desde Excel) es la segunda vista de «Hoy» en gestión (`/control-asistencia`); Convivencia e inspectoría lo abren con el botón «Control» de Asistencia. Los días de clases tienen una sola fuente, ese control |
+| Enfermería y seguro escolar | ✅ | Vista de «Retiros y enfermería», junto a Retiros. `/libro/enfermeria`: atenciones, accidentes con declaración completada, en blanco o firmada, y estadísticas |
 | Entrevistas | ✅ | `/libro/entrevistas`: agenda, registro, profesores jefes, firmadas, conteo en papel, metas, correos (borrador que envía la persona) y solicitud de acceso a lo reservado |
 | Cartas, plantillas y actas firmadas | ✅ | `/libro/cartas`, con plantillas editables. Sin Word: impresión o PDF |
 | Acuerdos y alertas | ✅ | Aviso al entrar, marcado rápido e historial |
@@ -170,4 +174,4 @@ Lo que sigue manda sobre las secciones anteriores cuando nombran una pantalla qu
 | Dotación de un solo año a la vista | Selector «Actual» y «Proyección» en Mantenimiento |
 | Tabla 65/35 y reglas PIE siempre visibles | Botón «Corregir tabla 65/35 y reglas PIE…», solo administración |
 
-Semana y Calendario siguen separadas a propósito. Los feriados aún se cargan en dos lugares (Asistencia y año escolar).
+Semana y Calendario siguen separadas a propósito. Los feriados aún se cargan en dos lugares (Control de asistencia y año escolar).

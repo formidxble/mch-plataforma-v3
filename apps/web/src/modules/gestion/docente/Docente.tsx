@@ -25,12 +25,12 @@ import { GrillaHorario } from '../GrillaHorario';
 import { PHead } from '../PHead';
 import { NavFecha } from '../../../ui/Fecha';
 import { workdays } from '../common';
-import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, setVerComo, StatusTag, useDocenteData, useMe, VerComo } from './comun';
+import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import { MiDia } from './MiDia';
 import './docente.css';
 import '../horarios.css';
 
-export { MiDia, setVerComo, useMe };
+export { MiDia, useMe };
 
 // ---------- mi semana ----------
 

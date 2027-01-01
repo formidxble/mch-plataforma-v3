@@ -88,7 +88,9 @@ test.describe('libro de clases', () => {
   test('estudiantes: búsqueda por nombre y filtro por curso', async ({ page, login }) => {
     await login('utp');
     await goTo(page, 'Estudiantes');
-    await expect(page.getByText('3 resultados')).toBeVisible();
+    // Sin buscar no se lista a nadie, y el RUN no se muestra.
+    await expect(page.getByText('Escriba un nombre o elija un curso.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Ficticia/ })).toHaveCount(0);
     await page.getByLabel('Buscar estudiante').fill('carla');
     await expect(page.getByText('1 resultado', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Ficticia Tres Carla/ })).toBeVisible();

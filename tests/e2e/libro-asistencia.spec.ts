@@ -13,7 +13,7 @@ test('la planilla se marca con un clic, guarda en lote y descuenta lo que no ten
   backend.seed('DB_LIBRO', 'attendance', [{ id: 'att_migrado_202605', course_id: 'crs_1a', student_id: 'stu_1', month: '2026-05', days: {}, totals: { ausentes: 3 } }]);
   backend.seed('DB_CORE', 'variables', [{ id: 'var_dias_sin_clases', value: { '2026-05-21': 'Feriado de prueba' } }]);
   await login('para');
-  await abrir(page);
+  await abrir(page, '/planilla');
   await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
   await expect(page.getByText('3 inasistencias sin fecha')).toBeVisible();
   await page.getByRole('gridcell', { name: 'Ficticia Uno Ana, 18: sin marca' }).click();
@@ -115,6 +115,34 @@ test('suspensión: marca los días aparte y al anular dejan de contar como suspe
   expect(backend.rows('DB_LIBRO', 'attendance')[0]).toMatchObject({ days: { '19': { st: 'A' } } });
 });
 
+test('tres pestañas con el Panel primero; Suspensiones es un botón y el control está en Hoy', async ({ page, login }) => {
+  await login('utp');
+  await abrir(page);
+  const pestanas = page.getByRole('tablist', { name: 'Secciones de asistencia' }).getByRole('tab');
+  await expect(pestanas).toHaveText(['Panel', 'Planilla', 'Justificaciones']);
+  await expect(pestanas.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Control', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Suspensiones' }).click();
+  await expect(page.getByRole('dialog', { name: 'Suspensiones' })).toContainText('Sin suspensiones registradas.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // En Hoy, el control es la segunda vista y también tiene el botón.
+  await page.goto('/#/hoy');
+  await page.getByRole('navigation', { name: 'Vistas de Hoy' }).getByRole('link', { name: 'Control de asistencia' }).click();
+  await expect(page.getByRole('heading', { name: 'Días sin tomar asistencia' })).toBeVisible();
+  await page.getByRole('button', { name: 'Suspensiones' }).click();
+  await expect(page.getByRole('dialog', { name: 'Suspensiones' })).toBeVisible();
+});
+
+test('quien toma asistencia sin gestionar el día abre el control desde Asistencia', async ({ page, login }) => {
+  await login('para');
+  await abrir(page);
+  await expect(page.getByRole('button', { name: 'Suspensiones' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Control', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Días sin tomar asistencia' })).toBeVisible();
+  await expect(page.getByLabel('Archivo de inasistencias')).toBeAttached();
+});
+
 test('control: días sin tomar y carga desde Excel con contradicciones a la vista', async ({ page, backend, login }) => {
   backend.seed('DB_LIBRO', 'attendance', [
     { id: 'att_a', course_id: 'crs_1a', student_id: 'stu_1', month: '2026-03', days: {}, totals: { ausentes: 5 } },
@@ -152,7 +180,7 @@ test('control: días sin tomar y carga desde Excel con contradicciones a la vist
 
 test('la planilla se imprime sin controles y se descarga en Excel', async ({ page, login }) => {
   await login('para');
-  await abrir(page);
+  await abrir(page, '/planilla');
   await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Excel' }).click();
@@ -170,7 +198,7 @@ test('meses completados del sistema anterior: días, resto sin fecha y excedente
     { id: 'att_c2', course_id: 'crs_1a', student_id: 'stu_2', month: '2026-04', days: { '09': { st: 'A' } }, totals: { ausentes: 1, justificados: 0, atrasos: 0, presentes: 0, registrados: 1 }, planilla_excedente: { ausentes: [29] }, source: 'planilla_asistencia' },
   ]);
   await login('utp');
-  await abrir(page);
+  await abrir(page, '/planilla');
   await page.getByLabel('Curso').selectOption({ label: '1° Básico A' });
   // Sin asistencia en el mes en curso, abre el último mes con datos.
   await expect(page.getByLabel('Mes', { exact: true })).toHaveValue('2026-04');

@@ -33,7 +33,7 @@ export function Variables({ base }: { base: Base }) {
         ))}
       </div>
       <p className="muted small">
-        El porcentaje de asistencia se calcula sobre {v.dias_clases} días de clases. Se cambian en <a href="#/libro/asistencia/control">Asistencia → Control</a>.
+        El porcentaje de asistencia se calcula sobre {v.dias_clases} días de clases. Se cambian en <a href="#/control-asistencia">Hoy → Control de asistencia</a>.
       </p>
       <h2 className="lib-h2">Tipos de documento</h2>
       <p className="muted small">Además de los predeterminados: {TIPOS_DOCUMENTO.map((t) => t.label.toLowerCase()).join(', ')}.</p>

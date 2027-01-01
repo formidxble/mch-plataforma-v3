@@ -925,3 +925,43 @@
 a.user-chip {
   text-decoration: none;
 }
+
+/* Tarjeta «Vista previa · Ver como», en Actividades y en el Libro. */
+.dc-prev {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.dc-prev .tag {
+  margin-bottom: 9px;
+}
+.dc-prev .fld {
+  max-width: none;
+}
+.dc-prev .btn {
+  min-height: var(--h-input);
+}
+/* En el Libro va sobre cada página: una sola fila. */
+.dc-prev.fila {
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 12px;
+}
+.dc-prev.fila .tag {
+  margin: 0;
+}
+.dc-prev.fila label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.dc-prev.fila select {
+  width: auto;
+}
+.dc-prev.fila .btn {
+  margin-left: auto;
+}

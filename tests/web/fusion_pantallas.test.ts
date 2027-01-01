@@ -3,7 +3,7 @@ import { atajo } from '../../apps/web/src/lib/atajos';
 import { opCitaEnPapel, estadoCita, puedeReabrirCita, opReabrirCita } from '../../apps/web/src/lib/libroEntrevistas';
 import { enLista, informesDe } from '../../apps/web/src/lib/libroInformes';
 import { filtrar } from '../../apps/web/src/lib/libroReuniones';
-import { entradaDe, entradasDe, forProfile, GRUPOS, grupoDe, NAV, navFor } from '../../apps/web/src/lib/nav';
+import { entradaDe, entradasDe, forProfile, GRUPOS, grupoDe, NAV, navFor, vistaDe } from '../../apps/web/src/lib/nav';
 import type { SessionUser } from '../../apps/web/src/lib/session';
 import type { Rec } from '../../apps/web/src/lib/sync';
 import { effectivePerms, type Role } from '../../backends/shared/rbac';
@@ -11,10 +11,18 @@ import { effectivePerms, type Role } from '../../backends/shared/rbac';
 const user = (role: Role): SessionUser => ({ id: 'u', email: '', nombres: 'N', apellidos: 'A', role, courses: ['*'], perms: effectivePerms(role, [], []) }) as unknown as SessionUser;
 
 describe('páginas que comparten una entrada del menú', () => {
-  it('cada vista existe en el menú y pertenece a un solo grupo', () => {
-    const rutas = GRUPOS.flatMap((g) => g.vistas.map((v) => v.path));
-    for (const p of rutas) expect(NAV.some((i) => i.path === p), p).toBe(true);
-    expect(new Set(rutas).size).toBe(rutas.length);
+  it('cada vista existe en el menú y pertenece a un solo grupo en cada perfil', () => {
+    for (const profile of ['utp', 'docente'] as const) {
+      const rutas = GRUPOS.filter((g) => !g.profile || g.profile === profile).flatMap((g) => g.vistas.map((v) => v.path));
+      for (const p of rutas) expect(NAV.some((i) => i.path === p), p).toBe(true);
+      expect(new Set(rutas).size).toBe(rutas.length);
+    }
+  });
+
+  it('las secciones de Enfermería son la misma vista; la declaración del seguro, no', () => {
+    expect(vistaDe('/libro/enfermeria/accidentes')).toBe('/libro/enfermeria');
+    expect(vistaDe('/libro/enfermeria/seguro/sev_1')).toBe('/libro/enfermeria/seguro/sev_1');
+    expect(vistaDe('/libro/reuniones/sev_1')).toBe('/libro/reuniones/sev_1');
   });
 
   it('un grupo ocupa una entrada y solo ofrece las vistas que la persona puede abrir', () => {
@@ -36,6 +44,7 @@ describe('páginas que comparten una entrada del menú', () => {
 describe('direcciones antiguas', () => {
   it('llevan a la vista que las reemplaza y conservan los datos de la dirección', () => {
     expect(atajo('/registro/asistencia')).toBe('/libro/asistencia');
+    expect(atajo('/libro/asistencia/control')).toBe('/control-asistencia');
     expect(atajo('/registro/enfermeria/seguro/sev_1')).toBe('/libro/enfermeria/seguro/sev_1');
     expect(atajo('/libro/entrevistas/firmadas')).toBe('/libro/entrevistas/registro?copia=sin');
     expect(atajo('/libro/traspaso/plazo')).toBe('/libro/configuracion/traspaso');

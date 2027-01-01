@@ -1,22 +1,5 @@
 /* Perfil docente de Actividades (portal docente de la plataforma publicada). Todo bajo `.docente`. */
 
-.docente .dc-prev {
-  display: flex;
-  gap: 12px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  padding: 14px 16px;
-  margin-bottom: 14px;
-}
-.docente .dc-prev .tag {
-  margin-bottom: 9px;
-}
-.docente .dc-prev .fld {
-  max-width: none;
-}
-.docente .dc-prev .btn {
-  min-height: var(--h-input);
-}
 .docente .tag.blue {
   background: #e7efff;
   color: #1d4ed8;

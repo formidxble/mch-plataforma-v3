@@ -11,6 +11,7 @@ const ATAJOS: Record<string, string> = {
   '/sin-clases': '/mantenimiento/cursos?abrir=sin-clases',
   '/registro': '/libro',
   '/registro/asistencia': '/libro/asistencia',
+  '/libro/asistencia/control': '/control-asistencia',
   '/registro/enfermeria': '/libro/enfermeria',
   '/libro/entrevistas/acuerdos': '/acuerdos',
   '/libro/entrevistas/firmadas': '/libro/entrevistas/registro?copia=sin',

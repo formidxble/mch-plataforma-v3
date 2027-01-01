@@ -9,7 +9,7 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Área | Ruta | Reemplaza |
 |---|---|---|
 | Entrevistas | `/libro/entrevistas` | agenda, calendario, no asistió, registro por profesional, profesores jefes, metas, entrevistas previas y firmadas |
-| Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados, control |
+| Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados y suspensiones; el control está en `/control-asistencia` (vista de «Hoy») |
 | Enfermería | `/libro/enfermeria` | atención rápida, accidente escolar, declaraciones, estadísticas |
 | Cartas y actas | `/libro/cartas` | formatos, cartas, actas firmadas |
 | PIE y planes | `/libro/pie` | planes individuales y de curso, PAI/PACI, Decreto 67, documentos PIE |
@@ -69,7 +69,7 @@ El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tar
 - **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
 - **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
 - **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.
-- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Asistencia → Control (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
+- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Hoy → Control de asistencia (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
 - **Nombres:** en pantalla `nombreLista`; en un documento oficial `nombreLegal`.
 - **Una pantalla no mezcla libros** en un mismo `useTables`: falla completa. Lo revisa `tests/web/etapas_3_4.test.ts`.
 

@@ -1,15 +1,15 @@
-/** Área Asistencia del Libro: planilla mensual, panel, justificaciones, suspensiones y control. */
+/** Área Asistencia del Libro: panel, planilla mensual y justificaciones. Las suspensiones son un botón; el control está en Hoy. */
+import { ClipboardCheck } from 'lucide-react';
 import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { useParametro } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Page, Status } from '../../ui';
 import { useDatos } from './comun';
-import { Control } from './Control';
 import { Justificaciones } from './Justificaciones';
 import { Panel } from './Panel';
 import { Planilla } from './Planilla';
-import { Suspensiones } from './Suspensiones';
+import { BotonSuspensiones } from './Suspensiones';
 import { Pestanas } from '../../../../ui/elegir';
 
 const BASE = '/libro/asistencia';
@@ -19,26 +19,39 @@ export default function Area({ path }: { path: string }) {
   const d = useDatos();
   const fichas = can(user, 'libro.view_fichas');
   const tabs = [
-    { id: 'planilla', label: 'Planilla' },
     { id: 'panel', label: 'Panel' },
+    { id: 'planilla', label: 'Planilla' },
     ...(fichas || d.editable ? [{ id: 'justificaciones', label: 'Justificaciones' }] : []),
-    ...(fichas ? [{ id: 'suspensiones', label: 'Suspensiones' }] : []),
-    { id: 'control', label: 'Control' },
   ];
   const [curso] = useParametro('curso', '');
   const [, , , seg, id] = path.split('/');
-  const tab = tabs.some((t) => t.id === seg) ? seg! : d.editable || curso ? 'planilla' : 'panel';
+  // Un enlace con curso («Mi día») va directo a su planilla.
+  const tab = tabs.some((t) => t.id === seg) ? seg! : curso ? 'planilla' : 'panel';
+  // Quien gestiona el día tiene el control en Hoy; Convivencia e inspectoría lo abren desde aquí.
+  const conControl = d.editable && !can(user, 'core.gestion_edit');
   return (
-    <Page title="Asistencia" subtitle={d.editable ? 'Planilla del mes, justificaciones y control del 85 %' : 'Consulta de la asistencia de sus cursos'}>
+    <Page
+      title="Asistencia"
+      actions={
+        fichas || conControl ? (
+          <>
+            {fichas ? <BotonSuspensiones d={d} pedido={seg === 'suspensiones'} onCerrar={() => seg === 'suspensiones' && navigate(BASE)} /> : null}
+            {conControl ? (
+              <button type="button" className="btn" onClick={() => navigate('/control-asistencia')}>
+                <ClipboardCheck size={15} aria-hidden="true" /> Control
+              </button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
       <div className="asis-np">
         <Pestanas label="Secciones de asistencia" opciones={tabs} value={tab} onChange={(t) => navigate(`${BASE}/${t}`)} />
       </div>
       <Status loading={d.loading} error={d.error} onRetry={() => void d.refresh()} />
-      {tab === 'planilla' ? <Planilla d={d} /> : null}
       {tab === 'panel' ? <Panel d={d} studentId={id ? decodeURIComponent(id) : ''} /> : null}
+      {tab === 'planilla' ? <Planilla d={d} /> : null}
       {tab === 'justificaciones' ? <Justificaciones d={d} /> : null}
-      {tab === 'suspensiones' ? <Suspensiones d={d} /> : null}
-      {tab === 'control' ? <Control d={d} /> : null}
     </Page>
   );
 }

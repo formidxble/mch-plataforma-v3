@@ -1,5 +1,4 @@
 /** Agenda de entrevistas: mes y día, con feriados y cursos sin clases, y las citas pasadas que falta cerrar. */
-import { CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { isOpen } from '../../../../lib/libroDiario';
@@ -17,6 +16,7 @@ import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { CerrarCitaModal, CitaModal, useCalendario } from './Cita';
 import { CorreoModal } from './Correo';
 import { EnlaceEstudiante, href, SelectCurso, type Datos } from './datos';
+import { DIAS_PROXIMAS, type VistaAgenda } from './HojaAgenda';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 type Accion = { que: 'cambiar' | 'no_asistio' | 'cancelar' | 'correo'; cita: Rec };
@@ -108,13 +108,11 @@ export function CitaCard({ a, d, conFecha }: { a: Rec; d: Datos; conFecha?: bool
   );
 }
 
-type Vista = 'mes' | 'dia' | 'proximas';
-const VISTAS: { id: Vista; label: string }[] = [
+const VISTAS: { id: VistaAgenda; label: string }[] = [
   { id: 'mes', label: 'Mes' },
   { id: 'dia', label: 'Día' },
   { id: 'proximas', label: 'Próximas' },
 ];
-const DIAS_PROXIMAS = 30;
 
 export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: string) => void }) {
   const { user } = useApp();
@@ -123,10 +121,9 @@ export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: 
   usePedido((p) => {
     if (VISTAS.some((v) => v.id === p.get('vista'))) recordar('entrevistas/Agenda.vista', p.get('vista'));
   });
-  const [vista, setVista] = useRecordado<Vista>('entrevistas/Agenda.vista', 'mes');
+  const [vista, setVista] = useRecordado<VistaAgenda>('entrevistas/Agenda.vista', 'mes');
   const [quien, setQuien] = useRecordado('entrevistas/Agenda.quien', 'todas');
   const [curso, setCurso] = useRecordado('entrevistas.curso', '');
-  const [agendar, setAgendar] = useState(false);
   const mes = dia.slice(0, 7);
   const citas = citasDe(d.agreements, { userId: quien === 'todas' ? '' : quien, courseId: curso });
   const delDia = (x: string) => citas.filter((a) => a.due_date === x);
@@ -176,11 +173,6 @@ export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: 
           ))}
         </select>
         <SelectCurso d={d} value={curso} onChange={setCurso} />
-        {can(user, 'libro.create_events') ? (
-          <button className="lib-primary" onClick={() => setAgendar(true)}>
-            <CalendarPlus size={17} aria-hidden="true" /> Agendar entrevista
-          </button>
-        ) : null}
       </div>
       <div className={vista === 'mes' ? 'ent-agenda' : ''}>
         {vista === 'mes' ? (
@@ -266,7 +258,6 @@ export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: 
           Los feriados se editan en el <a href="#/calendario">Calendario</a> de Actividades{can(user, 'core.dotacion') ? <> y los <a href="#/sin-clases">cursos sin clases</a>, en Mantenimiento</> : null}.
         </p>
       ) : null}
-      {agendar ? <CitaModal fecha={dia >= hoy ? dia : hoy} onClose={() => setAgendar(false)} /> : null}
     </>
   );
 }

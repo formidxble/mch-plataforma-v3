@@ -1,17 +1,21 @@
 /** Área «Entrevistas» del Libro (docs/09): `/libro/entrevistas[/<sección>[/<id>]]`. */
-import { useEffect } from 'react';
-import { ClipboardPlus, Printer } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Printer } from 'lucide-react';
 import { solicitudesDe } from '../../../../lib/libroEntrevistas';
 import { todayIso } from '../../../../lib/dates';
 import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Page, Status } from '../../../../ui/kit';
+import { usePrintSheets } from '../../../../ui/hojas';
+import { MenuEnc } from '../../../../ui/MenuEnc';
 import { useRecordado } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Solicitudes } from './Acceso';
 import { Agenda } from './Agenda';
+import { CitaModal } from './Cita';
 import { href, ruta, useDatos } from './datos';
 import { FichaEnBlanco, FichaEntrevista, HistorialEstudiante } from './Ficha';
+import { HojaAgenda } from './HojaAgenda';
 import { Jefes } from './Jefes';
 import { Registrar } from './Registrar';
 import { Registro } from './Registro';
@@ -39,7 +43,10 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
   const d = useDatos();
   const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', () => todayIso());
   const pendientes = solicitudesDe(d.events).filter((x) => x.estado === 'pendiente').length;
-  const directivo = can(user, 'libro.edit_fichas');
+  const hoy = todayIso();
+  const crea = can(user, 'libro.create_events');
+  const [agendar, setAgendar] = useState(false);
+  const [hojas, imprimir] = usePrintSheets<string>((x) => <HojaAgenda d={d} dia={x} />);
   const tabs = [
     { id: '', label: 'Agenda' },
     { id: 'registro', label: 'Registro' },
@@ -50,22 +57,40 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
   return (
     <Page
       title="Entrevistas"
-      subtitle={<>Agenda, registro y copias firmadas. Los compromisos que salen de ellas están en <a href="#/acuerdos">Acuerdos</a>.</>}
       actions={
         <>
-          <a className="button-like ghost" href={href('ficha-en-blanco')}>
-            <Printer size={16} aria-hidden="true" /> Ficha en blanco
-          </a>
-          {directivo ? (
+          {crea ? (
             <>
-              <a className="button-like ghost" href="#/libro/configuracion/metas">Editar metas</a>
-              <a className="button-like ghost" href="#/libro/configuracion/correos">Editar correos</a>
+              <button className="btn" onClick={() => setAgendar(true)}>
+                <Plus size={15} aria-hidden="true" /> Agendar
+              </button>
+              <a className="btn" href={`${href('registrar')}${tab === '' && dia < hoy ? `?fecha=${dia}` : ''}`}>
+                <Plus size={15} aria-hidden="true" /> Registrar
+              </a>
             </>
           ) : null}
-          {can(user, 'libro.create_events') ? (
-            <a className="button-like" href={`${href('registrar')}${tab === '' && dia < todayIso() ? `?fecha=${dia}` : ''}`}>
-              <ClipboardPlus size={16} aria-hidden="true" /> Registrar entrevista
-            </a>
+          {/* Las otras pestañas imprimen su propia lista. */}
+          {tab === '' ? (
+            <MenuEnc
+              label="Imprimir"
+              derecha
+              rotulo={
+                <>
+                  <Printer size={15} aria-hidden="true" /> Imprimir
+                </>
+              }
+            >
+              {(cerrar) => (
+                <>
+                  <button type="button" disabled={d.loading} onClick={() => (cerrar(), imprimir([dia]))}>
+                    Agenda<small>Lo que se ve en pantalla</small>
+                  </button>
+                  <button type="button" onClick={() => (cerrar(), navigate(ruta('ficha-en-blanco')))}>
+                    Ficha en blanco<small>Para completar a mano</small>
+                  </button>
+                </>
+              )}
+            </MenuEnc>
           ) : null}
         </>
       }
@@ -76,6 +101,8 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
       {tab === 'registro' ? <Registro d={d} /> : null}
       {tab === 'jefes' ? <Jefes d={d} courseId={id} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}
+      {agendar ? <CitaModal fecha={dia >= hoy ? dia : hoy} onClose={() => setAgendar(false)} /> : null}
+      {hojas}
     </Page>
   );
 }

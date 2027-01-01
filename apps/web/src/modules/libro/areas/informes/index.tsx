@@ -263,7 +263,7 @@ const OTROS: [string, string][] = [
   ['/libro/reuniones', 'Actas de reuniones'],
   ['/libro/consejo', 'Resumen de curso y acta del consejo'],
   ['/libro/informe-hogar', 'Informe al hogar (Prekínder y Kínder, en vez de notas)'],
-  ['/libro/asistencia', 'Planilla de asistencia'],
+  ['/libro/asistencia/planilla', 'Planilla de asistencia'],
   ['/libro/cartas', 'Cartas de compromiso'],
   ['/libro/traspaso', 'Fichas de traspaso'],
   ['/libro/riesgos', 'Riesgos del curso'],

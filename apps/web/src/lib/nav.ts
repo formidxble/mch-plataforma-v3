@@ -61,6 +61,7 @@ export const veApuntes = (u: Pick<SessionUser, 'role' | 'perms'>, year: number) 
 
 export const NAV: NavItem[] = [
   { path: '/hoy', label: 'Hoy', app: 'actividades', section: 'Operación diaria', icon: 'hoy', keywords: 'inicio mi día horario bloques', profile: 'utp', visible: all },
+  { path: '/control-asistencia', label: 'Control de asistencia', app: 'actividades', section: 'Operación diaria', icon: 'asistencia', keywords: 'días sin tomar asistencia suspensiones calendario de clases feriados cargar inasistencias justificados', profile: 'utp', visible: (u) => can(u, 'libro.attendance_edit') || (can(u, 'core.gestion_edit') && can(u, 'libro.view_fichas')) },
   { path: '/semana', label: 'Semana', app: 'actividades', section: 'Operación diaria', icon: 'semana', keywords: 'calendario semanal agenda', profile: 'utp', visible: all },
   { path: '/calendario', label: 'Calendario', app: 'actividades', section: 'Operación diaria', icon: 'calendario', keywords: 'mensual mes hitos eventos fechas', profile: 'utp', visible: all },
   { path: '/panel-directivo', label: 'Panel directivo', app: 'actividades', section: 'Operación diaria', icon: 'panel', keywords: 'indicadores resumen dirección cifras rendimiento convivencia alertas', profile: 'utp', visible: (u) => can(u, 'core.gestion_edit') },
@@ -167,9 +168,11 @@ export interface Grupo {
 }
 
 export const GRUPOS: Grupo[] = [
+  { titulo: 'Hoy', tituloPropio: true, profile: 'utp', vistas: [{ path: '/hoy', label: 'Día' }, { path: '/control-asistencia', label: 'Control de asistencia' }] },
   { titulo: 'Mi día', tituloPropio: true, profile: 'docente', vistas: [{ path: '/hoy', label: 'Día' }, { path: '/mi-semana', label: 'Semana' }] },
-  { titulo: 'Seguimiento del Libro', vistas: [{ path: '/libro', label: 'Por hacer' }, { path: '/libro/mis-acciones', label: 'Lo que registré' }, { path: '/libro/panel', label: 'Alertas de mis cursos' }] },
+  { titulo: 'Seguimiento del Libro', vistas: [{ path: '/libro', label: 'Por hacer' }, { path: '/acuerdos', label: 'Acuerdos' }, { path: '/libro/mis-acciones', label: 'Lo que registré' }, { path: '/libro/panel', label: 'Alertas de mis cursos' }] },
   { titulo: 'Cursos', vistas: [{ path: '/cursos', label: 'Lista' }, { path: '/libro/riesgos', label: 'Riesgos' }, { path: '/libro/sin-reportes', label: 'Registros' }] },
+  { titulo: 'Retiros y enfermería', vistas: [{ path: '/libro/retiros', label: 'Retiros' }, { path: '/libro/enfermeria', label: 'Enfermería' }] },
   { titulo: 'Mis apuntes', vistas: [{ path: '/libro/notas', label: 'Notas' }, { path: '/libro/leccionario', label: 'Leccionario' }] },
   { titulo: 'Reuniones', vistas: [{ path: '/libro/reuniones', label: 'Reuniones' }, { path: '/libro/consejo', label: 'Resumen de curso' }] },
   { titulo: 'Planificación', vistas: [{ path: '/cronograma', label: 'Año' }, { path: '/planificador', label: 'Unidades' }, { path: '/mi-planificacion', label: 'Clase' }, { path: '/historial-planificacion', label: 'Años anteriores' }] },
@@ -178,6 +181,9 @@ export const GRUPOS: Grupo[] = [
   { titulo: 'Año, respaldo y plataforma', vistas: [{ path: '/admin/sistema', label: 'Año y respaldo' }, { path: '/admin/cierre', label: 'Cierre y paso de curso' }, { path: '/admin/estado', label: 'Estado de la plataforma' }] },
   { titulo: 'Usuarios y accesos', vistas: [{ path: '/admin/usuarios', label: 'Personas y permisos' }, { path: '/admin/ingresos', label: 'Ingresos' }, { path: '/admin/bitacora', label: 'Bitácora' }] },
 ];
+
+/** Las secciones de Enfermería tienen dirección propia, pero siguen siendo la misma vista; la declaración del seguro es una hoja aparte. */
+export const vistaDe = (path: string) => path.replace(/^(\/libro\/enfermeria)\/(?:atenciones|accidentes|estadisticas|salud)$/, '$1');
 
 /** Vistas que la persona puede abrir del grupo al que pertenece `path`; nada si es una sola. */
 export function grupoDe(path: string, items: NavItem[], profile: 'utp' | 'docente'): Grupo | null {

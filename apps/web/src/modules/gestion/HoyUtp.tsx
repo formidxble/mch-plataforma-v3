@@ -18,6 +18,7 @@ import type { Rec } from '../../lib/sync';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables, type TablesState } from '../../ui/context';
 import { Status } from '../../ui/kit';
+import { VistasGrupo } from '../../ui/vistas';
 import { DayBar } from './DayBar';
 import './hoy.css';
 import { PorCubrir } from './PorCubrir';
@@ -87,6 +88,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
           </>
         ) : null}
       </DayBar>
+      <VistasGrupo />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g}>
         Una ausencia de {date.slice(0, 4)} que falte se <a href="#/permisos-adm">registra en Ausencias</a> y queda guardada en {g.active}.

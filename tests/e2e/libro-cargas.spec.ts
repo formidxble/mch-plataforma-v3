@@ -18,7 +18,7 @@ test.describe('cargas masivas', () => {
     await page.getByLabel('Tengo este archivo').selectOption({ label: 'Excel de inasistencias por mes' });
     const tarjeta = page.getByRole('article', { name: 'Inasistencias del mes' });
     await expect(tarjeta).toHaveClass(/elegida/);
-    await expect(tarjeta.getByRole('link')).toHaveAttribute('href', '#/libro/asistencia');
+    await expect(tarjeta.getByRole('link')).toHaveAttribute('href', '#/control-asistencia');
     await page.getByText(/Otras cargas que hacen otros perfiles/).click();
     await expect(page.getByRole('article', { name: 'Notas por asignatura' })).toContainText('Su perfil no hace esta carga');
     await page.goto('/#/libro/cargas/notas');

@@ -221,6 +221,22 @@ a.lib-primary {
   font-size: 13px;
   color: var(--muted);
 }
+.lib-curso .lib-pill {
+  min-width: 0;
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.lib-curso.sin-acceso {
+  border-style: dashed;
+  background: var(--soft);
+  box-shadow: none;
+}
+.lib-curso.sin-acceso:hover {
+  border-color: var(--line);
+}
+.lib-cursos-grupo + .lib-cursos-grupo {
+  margin-top: 24px;
+}
 
 /* Ficha de curso */
 .lib-curso-grid {
@@ -405,9 +421,6 @@ a.lib-primary {
 .lib-est-lista .nom {
   flex: 1;
   min-width: 0;
-}
-.lib-est-lista .run {
-  font-variant-numeric: tabular-nums;
 }
 .lib-pill {
   display: inline-block;
@@ -886,9 +899,6 @@ a.lib-primary {
   .reg-campo {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
-  }
-  .lib-est-lista .run {
-    display: none;
   }
   .lib-kpi {
     min-height: 0;

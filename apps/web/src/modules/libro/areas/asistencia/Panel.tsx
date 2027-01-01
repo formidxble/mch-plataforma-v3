@@ -139,7 +139,7 @@ function PanelColegio({ d, porEst, abrir }: { d: Datos; porEst: Map<string, Rec[
 function NotaTotal({ anio }: { anio: Anio }) {
   return (
     <p className="muted small">
-      Porcentajes sobre {anio.total} días de clases del año{anio.definido ? '' : ` (valor por defecto, ${DIAS_POR_DEFECTO}; se define en Control)`}. Se puede faltar hasta {maximoInasistencias(anio.total)} días. La línea marca el {MINIMO} %.
+      Porcentajes sobre {anio.total} días de clases del año{anio.definido ? '' : ` (valor por defecto, ${DIAS_POR_DEFECTO}; se define en Hoy → Control de asistencia)`}. Se puede faltar hasta {maximoInasistencias(anio.total)} días. La línea marca el {MINIMO} %.
     </p>
   );
 }
