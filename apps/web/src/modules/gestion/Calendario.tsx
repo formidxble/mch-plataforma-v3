@@ -7,9 +7,10 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { isClosedDate, isClosedYear, yearOf } from '../../lib/anios';
 import { repeatedPairs } from '../../lib/choques';
 import { isoWeekday, mondayOf, todayIso } from '../../lib/dates';
-import { SECTION_CLASS, SECTION_LABEL } from '../../lib/detalle';
 import { can } from '../../lib/nav';
-import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MONTHS, overrideOf, routineOn, routineShortTitle, SECTION_IDS, sectionOf, staffBlocks, weekTag } from '../../lib/semana';
+import { monthCounts, monthDayEvents, monthGrid, MONTHS, overrideOf, routineOn, routineShortTitle, SECTION_IDS, staffBlocks, weekTag } from '../../lib/semana';
+import { LEYENDA, SECTION_LABEL } from '../../lib/secciones';
+import { matrixClass } from '../../lib/horarios';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
@@ -22,13 +23,13 @@ import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { EventBubble } from './EventBubble';
 import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
+import { useClase } from './semanaComun';
 import './semana.css';
 import { NavLista, TituloTiempo } from '../../ui/Fecha';
 
 const TABLES = ['calendar_events', 'weekly_matrix', 'school_weeks'];
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const BASE_LEGEND: [string, string][] = SECTION_IDS.map((id) => [SECTION_CLASS[id]!, SECTION_LABEL[id]!]);
 
 export function Calendario() {
   const { user, info, sync, queue } = useApp();
@@ -50,7 +51,10 @@ export function Calendario() {
   const editable = canEdit && !isClosedYear(year, g.active);
   const weeksOf = (d: string) => g.book('school_weeks', yearOf(mondayOf(d)));
   const events = g.data.calendar_events ?? [];
-  const [section, setSection] = useRecordado('calendario.seccion', '');
+  const clase = useClase();
+  const [guardada, setSection] = useRecordado('calendario.seccion', '');
+  // Un filtro recordado de una sección que ya no existe (UTP, PIE) no cuenta.
+  const section = (SECTION_IDS as readonly string[]).includes(guardada) ? guardada : '';
   const [routine, setRoutine] = useRecordado('calendario.rutina', false);
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
   const [fija, setFija] = useState<{ m: Rec; date: string } | null>(null);
@@ -204,7 +208,7 @@ export function Calendario() {
                   return (
                     <div
                       key={e.id}
-                      className={`ev ${SECTION_CLASS[sectionOf(e)] ?? 'k-est'}`}
+                      className={`ev ${clase(e)}`}
                       role="button"
                       tabIndex={0}
                       draggable={dayOpen(date)}
@@ -234,7 +238,7 @@ export function Calendario() {
                   <div className="rutbox" onClick={(x) => x.stopPropagation()}>
                     <span className="rutlbl">Rutina</span>
                     {rut.map((m) => {
-                      const cls = `ev rut ${m.category === 'REFORZAMIENTO' ? 'k-ref' : m.category === 'TALLER_ACLE' ? 'k-tal' : (SECTION_CLASS[MEETING_GROUPS[meetingKind(m.title)].section] ?? 'k-func')}`;
+                      const cls = `ev rut ${matrixClass(m)}`;
                       const label = (
                         <>
                           <span className="evh">{str(m.start)}</span>
@@ -258,7 +262,7 @@ export function Calendario() {
           })}
         </div>
       </div>
-      <Legend items={routine ? [...BASE_LEGEND, ['k-ref', 'Reforzamiento'], ['k-tal', 'Taller extraescolar']] : BASE_LEGEND} />
+      <Legend items={LEYENDA} />
       {undo ? (
         <div className="undo-bar" role="status">
           <span>{undo.text}</span>

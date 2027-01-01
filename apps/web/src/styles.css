@@ -2146,9 +2146,7 @@ h4.cob-g.g-gris {
 }
 /* Burbujas de actividades (mismo color por sección en Hoy, Semana y Calendario). */
 .ev.grp {
-  --bg: #e1eafa;
-  --bd: #2f62c4;
-  --tx: #18346e;
+  --ev-bg: var(--bg);
   display: block;
   margin: 0 0 6px;
   padding: 7px 12px;
@@ -2184,35 +2182,52 @@ h4.cob-g.g-gris {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+/* Color por sección y ciclo (ver lib/secciones.ts). Azul: colegio o más de un ciclo. */
 .k-nota {
   --bg: #fde6e6;
   --bd: #e05a5a;
   --tx: #8c1d1d;
 }
-.k-est {
+.k-est,
+.k-col {
   --bg: #e1eafa;
   --bd: #2f62c4;
   --tx: #18346e;
 }
-.k-func {
-  --bg: #fdf6d6;
-  --bd: #d6b43a;
+.k-c1 {
+  --bg: #def4fd;
+  --bd: #38b6e8;
+  --tx: #0d4f6b;
+}
+.k-c2 {
+  --bg: #fdf5cf;
+  --bd: #e6bf1f;
   --tx: #5f4b00;
+}
+.k-em {
+  --bg: #ffe6cd;
+  --bd: #f08a24;
+  --tx: #7a3b00;
 }
 .k-pie {
   --bg: #fde3ef;
   --bd: #e0559a;
   --tx: #7a1747;
 }
-.k-col {
-  --bg: #dff3e4;
-  --bd: #2f9e5b;
-  --tx: #14532d;
-}
 .k-ext {
   --bg: #eceef1;
   --bd: #8a919e;
   --tx: #3b414c;
+}
+.k-tal {
+  --bg: #e6f6ea;
+  --bd: #8fd0a3;
+  --tx: #1f5a35;
+}
+.k-cum {
+  --bg: #efe9fc;
+  --bd: #8b6fd6;
+  --tx: #4c1d95;
 }
 .ciclo-tbl tr.sel td {
   background: var(--gold-soft);
@@ -2327,7 +2342,7 @@ button.icon-sq:hover:not(:disabled),
 .app-actividades dialog.modal :is(input, select, textarea):not([type='checkbox'], [type='radio'], :focus, [aria-invalid='true']) {
   border-color: var(--line);
 }
-.app-actividades dialog.modal :is(.fld-l, .field-lbl, .webchk span) {
+.app-actividades dialog.modal :is(.fld-l, .field-lbl) {
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 500;
@@ -2347,7 +2362,7 @@ button.icon-sq:hover:not(:disabled),
   font-weight: 300;
   line-height: 1;
 }
-.app-actividades :is(.pchk, .webchk) input[type='checkbox'] {
+.app-actividades .pchk input[type='checkbox'] {
   width: 20px;
   height: 20px;
 }

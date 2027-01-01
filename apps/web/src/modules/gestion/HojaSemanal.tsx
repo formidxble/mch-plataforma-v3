@@ -39,7 +39,7 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
     ));
   const hasInfo = model.days.some((d) => d.info.length || d.birthdays.length || activeOn(g.data.class_suspensions ?? [], d.date).length);
   const hasRef = model.days.some((d) => d.ref.length);
-  const hasTal = model.days.some((d) => d.tal.length);
+  const hasTal = model.days.some((d) => d.tal.length || d.talleres.length);
   const info = (d: WeekDay) => (
     <>
       {d.info.map((e) => card(e, null))}
@@ -96,7 +96,12 @@ export function HojaSemanal({ lunes }: { lunes: string }) {
                 )}
                 {hasRef || hasTal ? <div className="secbar">Talleres y reforzamientos</div> : null}
                 {hasRef ? row('fila-tal', (d) => <RoutineCard kind="ref" items={d.ref} names={names} />) : null}
-                {hasTal ? row('fila-tal', (d) => <RoutineCard kind="tal" items={d.tal} names={names} />) : null}
+                {hasTal ? row('fila-tal', (d) => (
+                      <>
+                        <RoutineCard kind="tal" items={d.tal} names={names} />
+                        {d.talleres.map((e) => card(e, null))}
+                      </>
+                    )) : null}
               </>
             )}
           </div>

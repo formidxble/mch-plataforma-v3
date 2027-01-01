@@ -5,6 +5,7 @@
  */
 import { absenceKind, absenceOn, affectedBlocks, BLOQUES, blockCode, type Cover, type CoverageData, inJornada, jornadaText, suspensionFor, toMin } from './cobertura';
 import { addDays, isoWeekday, sameWeekday } from './dates';
+import { esPie } from './secciones';
 import { weekTitle } from './semana';
 import { dayMonth, schoolWeek } from './semanas';
 import type { Rec } from './sync';
@@ -221,9 +222,8 @@ export const MATRIX_CATS: [string, string][] = [
 /** Clase de color de cada categoría (punto de la píldora y borde de la tarjeta). */
 export function matrixClass(m: Rec): string {
   const c = s(m.category);
-  if (c === 'TALLER_ACLE') return 'k-tal';
-  if (c === 'REFORZAMIENTO') return 'k-ref';
-  if (c === 'REUNION_FIJA') return /pie/i.test(s(m.title)) ? 'k-pie' : /consejo/i.test(s(m.title)) ? 'k-col' : 'k-func';
+  if (c === 'TALLER_ACLE' || c === 'REFORZAMIENTO') return 'k-tal';
+  if (c === 'REUNION_FIJA') return esPie(m) ? 'k-pie' : 'k-col';
   return 'k-ext';
 }
 

@@ -6,11 +6,12 @@ import { Check as CheckIcon, Mail, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { absenceKind, type CoverageData, daySummary, jornadaText, weekDays } from '../../lib/cobertura';
 import { isClosedDate } from '../../lib/anios';
-import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
+import { itemText, parseDetail, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
 import { can, canAny } from '../../lib/nav';
 import { courseShort } from '../../lib/parteDiario';
 import { corta, dimensionDe, dimensionLabel, estadoDe, type PlanTask, tablero, terminar, toData, toTask } from '../../lib/planUtp';
+import { claseEvento } from '../../lib/secciones';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
@@ -318,7 +319,7 @@ function DayActivities({ date, events, suspensions, users, courses }: { date: st
             {list.map((e) => {
               const items = parseDetail(e.detail_lines).map((i) => ('sub' in i ? i.sub : `${i.hora ? `${i.hora} ` : ''}${itemText(i)}`));
               return (
-                <li key={e.id} className={SECTION_CLASS[str(e.section)] ?? 'k-est'}>
+                <li key={e.id} className={claseEvento(e, courses)}>
                   <time>{str(e.time).replace('-', '–') || 'Día'}</time>
                   <div>
                     {str(e.title)}

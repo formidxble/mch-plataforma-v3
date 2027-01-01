@@ -11,6 +11,7 @@
 import { activeOn } from './gestionDiaria';
 import { parseDetail } from './detalle';
 import { hasClasses, isMonthly, routineOn, sectionOf } from './semana';
+import { isTv } from './secciones';
 import { sameWeekday } from './dates';
 import type { Rec } from './sync';
 
@@ -238,12 +239,14 @@ export function mergePair(a: Rec, b: Rec): Rec {
   return {
     ...a,
     monthly: true,
+    weekly: true,
     time: s(a.time).trim() || s(b.time).trim(),
     detail_lines: lines,
     space_id: s(a.space_id) || s(b.space_id),
     courses: arr(a.courses).length ? a.courses : arr(b.courses),
-    section: sectionOf(a) === 'INFO' || sectionOf(b) === 'INFO' ? 'INFO' : sectionOf(b),
+    section: sectionOf(a) === 'INFO' || sectionOf(b) === 'INFO' ? 'INFO' : s(b.section) || sectionOf(b),
     web: a.web === true || b.web === true,
+    tv: isTv(a) || isTv(b),
     public_detail: s(a.public_detail) || s(b.public_detail),
     origin: 'Calendario anual + semanal',
   };

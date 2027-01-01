@@ -1,14 +1,17 @@
 /** Tarjetas de la Semana (pantalla y PDF carta): actividades, reuniones fijas agrupadas, talleres y cumpleaños. */
 import type { DragEvent, ReactNode } from 'react';
-import { itemText, parseDetail, SECTION_CLASS } from '../../lib/detalle';
+import { itemText, parseDetail } from '../../lib/detalle';
 import { courseNames, jornadaLabel, type Birthday } from '../../lib/gestionDiaria';
-import { meetingShortTitle, routineShortTitle, sectionOf, shortName, withFixedTime, type Block } from '../../lib/semana';
+import { meetingShortTitle, routineShortTitle, shortName, withFixedTime, type Block } from '../../lib/semana';
+import { LEYENDA } from '../../lib/secciones';
 import type { Rec } from '../../lib/sync';
 import { str } from '../../ui/context';
 
 export interface Names {
   space: (id: string) => string;
   course: (id: string) => string;
+  /** Clase de color de una actividad. */
+  clase: (e: Rec) => string;
 }
 
 const SHORT_DAY = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -31,7 +34,7 @@ function visibleTime(e: Rec): string {
   return own.replace('-', '–');
 }
 
-export function EventCard({ e, fixed = null, names, dup, compacta, tools, onOpen, draggable, onDragStart }: { e: Rec; fixed?: Rec | null; names: Names; dup?: boolean; /** Pantalla: el detalle de varios tramos queda plegado. */ compacta?: boolean; tools?: ReactNode; onOpen?: () => void; draggable?: boolean; onDragStart?: (ev: DragEvent) => void }) {
+export function EventCard({ e, fixed = null, names, compacta, onOpen, draggable, onDragStart }: { e: Rec; fixed?: Rec | null; names: Names; /** Pantalla: el detalle de varios tramos queda plegado. */ compacta?: boolean; onOpen?: () => void; draggable?: boolean; onDragStart?: (ev: DragEvent) => void }) {
   const ev = withFixedTime(e, fixed);
   const items = parseDetail(ev.detail_lines);
   const time = visibleTime(ev);
@@ -50,7 +53,7 @@ export function EventCard({ e, fixed = null, names, dup, compacta, tools, onOpen
   return (
     <div
       title={compacta ? [str(ev.title), time, extra].filter(Boolean).join(' · ') : undefined}
-      className={`ev grp evs ${SECTION_CLASS[sectionOf(ev)] ?? 'k-est'}${dup ? ' dup' : ''}${onOpen ? ' clic' : ''}`}
+      className={`ev grp evs ${names.clase(ev)}${onOpen ? ' clic' : ''}`}
       draggable={draggable}
       onDragStart={onDragStart}
       onClick={onOpen}
@@ -66,7 +69,6 @@ export function EventCard({ e, fixed = null, names, dup, compacta, tools, onOpen
           {extra ? <span className="lug">{time ? ` (${extra})` : extra}</span> : null}
         </div>
       ) : null}
-      {dup ? <i className="tag amber">¿duplicado?</i> : null}
       {items.length > 1 && compacta ? (
         <details className="det" onClick={(x) => x.stopPropagation()} onKeyDown={(x) => x.stopPropagation()}>
           <summary>{items.length} tramos</summary>
@@ -75,7 +77,6 @@ export function EventCard({ e, fixed = null, names, dup, compacta, tools, onOpen
       ) : items.length ? (
         <div className="det">{detalle}</div>
       ) : null}
-      {tools}
     </div>
   );
 }
@@ -119,7 +120,7 @@ function Lines({ items, names, title, onLine }: { items: Rec[]; names: Names; ti
 /** Reuniones fijas del mismo tipo en una sola tarjeta. */
 export function GroupCard({ b, names, onLine }: { b: Extract<Block, { kind: 'group' }>; names: Names; onLine?: (m: Rec) => void }) {
   return (
-    <div className={`ev grp lst ${SECTION_CLASS[b.section] ?? 'k-func'}`}>
+    <div className={`ev grp lst ${b.meeting === 'PIE' ? 'k-pie' : 'k-col'}`}>
       <b className="gt">{b.label}</b>
       <Lines items={b.items} names={names} title={b.meeting === 'GEN' ? (m) => str(m.title) : meetingShortTitle} onLine={onLine} />
     </div>
@@ -129,7 +130,7 @@ export function GroupCard({ b, names, onLine }: { b: Extract<Block, { kind: 'gro
 export function RoutineCard({ kind, items, names, onLine }: { kind: 'ref' | 'tal'; items: Rec[]; names: Names; onLine?: (m: Rec) => void }) {
   if (!items.length) return null;
   return (
-    <div className={`ev grp lst ${kind === 'ref' ? 'k-ref' : 'k-tal'}`}>
+    <div className="ev grp lst k-tal">
       <b className="gt">{kind === 'ref' ? 'Reforzamiento' : 'Talleres extraescolares'}</b>
       <Lines items={items} names={names} title={routineShortTitle} onLine={onLine} />
     </div>
@@ -170,17 +171,7 @@ export function BlockCard({ b, names, render, onLine }: { b: Block; names: Names
   return <RoutineCard kind={b.kind} items={b.items} names={names} onLine={onLine} />;
 }
 
-export const LEGEND: [string, string][] = [
-  ['k-nota', 'Información'],
-  ['k-cum', 'Cumpleaños'],
-  ['k-est', 'Estudiantes'],
-  ['k-func', 'UTP'],
-  ['k-pie', 'PIE'],
-  ['k-col', 'Colegio'],
-  ['k-ext', 'Externa'],
-  ['k-ref', 'Reforzamiento'],
-  ['k-tal', 'Taller extraescolar'],
-];
+export const LEGEND: [string, string][] = [...LEYENDA, ['k-cum', 'Cumpleaños']];
 
 export function Legend({ items }: { items: [string, string][] }) {
   return (

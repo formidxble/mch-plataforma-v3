@@ -463,16 +463,6 @@
 }
 
 /* ---------- actividades permanentes ---------- */
-.org .k-tal {
-  --bg: #e0f2fe;
-  --bd: #0ea5e9;
-  --tx: #075985;
-}
-.org .k-ref {
-  --bg: #ede9fe;
-  --bd: #8b5cf6;
-  --tx: #5b21b6;
-}
 .org .matg {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

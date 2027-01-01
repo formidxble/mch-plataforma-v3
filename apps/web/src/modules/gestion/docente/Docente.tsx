@@ -9,6 +9,7 @@ import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, mondayOf, sameWeekday, todayIso } from '../../../lib/dates';
 import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
+import { isWeekly } from '../../../lib/secciones';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
@@ -120,7 +121,7 @@ export function MiSemana() {
             <h3>Actividades de la semana</h3>
             <div className="dc-sem">
               {days.map((f, i) => {
-                const ev = d.events.filter((e) => e.date === f).sort(byEventOrder);
+                const ev = d.events.filter((e) => e.date === f && isWeekly(e)).sort(byEventOrder);
                 return (
                   <div key={f} className="dc-dia">
                     <h4>

@@ -4,8 +4,7 @@
  */
 import { useState } from 'react';
 import { mergePair } from '../../lib/choques';
-import { SECTION_LABEL } from '../../lib/detalle';
-import { sectionOf } from '../../lib/semana';
+import { SECTION_LABEL, sectionOf } from '../../lib/secciones';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { str, useApp } from '../../ui/context';

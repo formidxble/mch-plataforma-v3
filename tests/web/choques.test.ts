@@ -293,7 +293,7 @@ describe('cambiar una actividad fija en una fecha', () => {
       date: DAY,
       title: 'Reunión de Departamento Ciencias',
       time: '15:30-17:00',
-      section: 'UTP',
+      section: 'COLEGIO',
       monthly: false,
       space_id: 'spc_lab',
       fixed_override_id: 'mtx_1',
