@@ -89,7 +89,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       </DayBar>
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g}>
-        Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/permisos-adm">Ausencias</a>: queda guardada en {g.active}.
+        Una ausencia de {date.slice(0, 4)} que falte se <a href="#/permisos-adm">registra en Ausencias</a> y queda guardada en {g.active}.
       </YearNotice>
       <MuroNoticias />
       {g.ready ? (

@@ -61,7 +61,7 @@ export function PrepararAnio() {
                 {can(user, 'core.pme_edit') ? <Pme g={g} origen={origen} /> : null}
               </>
             ) : (
-              <YearNotice g={g} />
+              <YearNotice g={g} aqui />
             )}
           </section>
           <section className="card g-card prep-sec">

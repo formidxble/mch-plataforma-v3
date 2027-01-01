@@ -15,6 +15,9 @@ const config = (backend: { rows: (b: string, t: string) => Record<string, unknow
 const anioDe = (page: import('@playwright/test').Page, anio: number) => page.getByRole('group', { name: 'Año de trabajo' }).getByRole('button', { name: new RegExp(`^${anio} `) });
 
 test.describe('mantenimiento', () => {
+  // «Actual» y «Proyección» dependen de la fecha: se prepara 2027 durante 2026.
+  test.use({ momento: { today: '2026-10-14', activeYear: 2026 } });
+
   test('menú plano como la plataforma anterior y resumen del año', async ({ page, login }) => {
     await login('admin');
     await page.goto('./#/mantenimiento/resumen');
