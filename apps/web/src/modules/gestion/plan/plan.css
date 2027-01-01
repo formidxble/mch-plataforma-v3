@@ -37,70 +37,16 @@
 .plan-top {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
-.plan-top .pills {
-  margin: 0;
-  min-width: 0;
-}
-.plan-vistas button {
-  min-height: 32px;
-  padding: 4px 14px;
-  white-space: nowrap;
-}
-.plan-buscar {
-  display: flex;
-  gap: 8px;
-  flex: 1 1 280px;
-  justify-content: flex-end;
-}
-.plan-buscar input {
-  flex: 0 1 320px;
+.plan-top input[type='search'] {
+  flex: 1 1 260px;
   min-width: 0;
   height: var(--h-input);
   margin: 0;
   font-size: 13px;
-}
-.plan-buscar .btn {
-  flex: none;
-}
-.plan-filtros {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px 12px;
-  margin-bottom: 12px;
-  padding: 14px 16px;
-}
-.plan-filtros label {
-  min-width: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-.plan-filtros select {
-  width: 100%;
-  min-width: 0;
-  height: var(--h-input);
-  margin: 4px 0 0;
-  font-size: 13px;
-}
-.plan-filtros select.on {
-  border-color: var(--navy);
-  font-weight: 600;
-}
-.plan-activos {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.plan-activos .pill {
-  gap: 6px;
-  max-width: 100%;
 }
 .plan-vacio {
   padding: 36px 20px;
@@ -109,18 +55,12 @@
 }
 
 /* ---------- semana y personas ---------- */
-.plan-semana {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.plan-anotar {
   margin-bottom: 10px;
 }
-.plan-semana form {
-  flex: 1 1 260px;
-}
-.plan-semana form input {
+.plan-anotar input {
   width: 100%;
+  margin: 0;
 }
 .plan-personas {
   display: flex;
@@ -606,15 +546,6 @@
 }
 
 @media (max-width: 760px) {
-  .plan-vistas {
-    width: 100%;
-  }
-  .plan-buscar input {
-    flex: 1 1 auto;
-  }
-  .plan-filtros {
-    grid-template-columns: 1fr 1fr;
-  }
   .plan-tablero {
     grid-template-columns: repeat(4, 258px);
   }
@@ -663,3 +594,121 @@
 .plan-previa .lnk { margin-left: 6px; }
 .plan-entregas { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 .plan-entregas label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 500; }
+
+/* ---------- hojas para imprimir ---------- */
+.ph-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+.ph-tabla th,
+.ph-tabla td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ph-tabla thead th {
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.ph-tabla thead th:nth-child(2) {
+  width: 21%;
+}
+.ph-tabla thead th:nth-child(3) {
+  width: 17%;
+}
+.ph-tabla thead th:nth-child(4) {
+  width: 19%;
+}
+.ph-tabla tr {
+  break-inside: avoid;
+}
+.ph-tabla b {
+  font-weight: 600;
+}
+.ph-tabla small {
+  display: block;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+.ph-tabla .ph-grupo {
+  break-after: avoid;
+}
+.ph-tabla .ph-grupo th {
+  padding-top: 9px;
+  background: none;
+  color: var(--navy);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.ph-nota {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.ph-tablero {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3mm;
+  align-items: start;
+}
+.ph-tablero h3,
+.ph-lista h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--navy);
+  font-size: 12px;
+}
+.ph-tablero h4 {
+  margin: 6px 0 3px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.ph-card {
+  margin-bottom: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--k);
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1.25;
+  break-inside: avoid;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.ph-card b {
+  font-weight: 600;
+}
+.ph-card small {
+  display: block;
+  font-size: 9px;
+}
+.ph-card small:not(.p-mal) {
+  color: var(--muted);
+}
+.ph-lista {
+  margin-top: 4mm;
+}
+.ph-lista ul {
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: 6mm;
+  list-style: none;
+  font-size: 10px;
+}
+.ph-lista li {
+  padding: 1.5px 0;
+  break-inside: avoid;
+}
+.ph-lista small {
+  color: var(--muted);
+}

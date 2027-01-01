@@ -102,6 +102,28 @@
   font-size: 13.5px;
   cursor: pointer;
 }
+.enc-menu-l.der {
+  right: 0;
+  left: auto;
+}
+.enc.enc .enc-acts .enc-menu-l button,
+.enc.enc .enc-acts .enc-menu-l button:hover:not(:disabled) {
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.enc.enc .enc-acts .enc-menu-l button:hover:not(:disabled) {
+  background: var(--sel);
+}
+.enc-menu-l button small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
 .enc .nf-centro:hover {
   background: #fff;
 }
@@ -109,6 +131,10 @@
   background: none;
 }
 @media (max-width: 760px) {
+  .enc-menu-l.der {
+    right: auto;
+    left: 0;
+  }
   .enc {
     padding: 10px 12px;
   }

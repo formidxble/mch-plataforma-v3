@@ -21,18 +21,18 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     if (await toggle.isVisible()) await toggle.click();
     const nav = page.getByRole('navigation', { name: 'Navegación principal' });
     const labels = await nav.locator('.nav-group a').allInnerTexts();
-    const expected = ['Hoy', 'Semana', 'Calendario', 'Panel directivo', 'Horarios', 'Actividades permanentes', 'Carta Gantt (plan UTP)', 'Ausencias', 'Espacios', 'Datos y nóminas'];
+    const expected = ['Hoy', 'Semana', 'Calendario', 'Panel directivo', 'Horarios', 'Actividades permanentes', 'Plan de trabajo', 'Ausencias', 'Espacios', 'Datos y nóminas'];
     expect(labels.map((l) => l.trim())).toEqual(expected);
     expect(labels).not.toContain('Cursos sin clases');
     expect(labels).not.toContain('Personal');
     await expect(nav.locator('.nav-group h3')).toContainText(['Operación diaria', 'Organización académica', 'Ausencias y espacios', 'Administración']);
   });
 
-  test('la carta Gantt (PME) anterior ya no existe: su dirección abre el plan de trabajo UTP', async ({ page, login }) => {
+  test('la carta Gantt (PME) anterior ya no existe: su dirección abre el plan de trabajo', async ({ page, login }) => {
     await login('utp');
     await page.goto('/#/pme');
     await expect(page).toHaveURL(/#\/plan-utp/);
-    await expect(page.getByRole('heading', { name: /^Plan de trabajo UTP/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Plan de trabajo', exact: true })).toBeVisible();
   });
 
   test('Licencias médicas: registra una licencia y fija el reemplazo para todo el período', async ({ page, login, backend }) => {
@@ -40,9 +40,9 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await login('utp');
     await goTo(page, 'Ausencias');
     await expect(page.getByRole('heading', { name: 'Ausencias', exact: true })).toBeVisible();
-    await page.getByRole('group', { name: 'Tipo de ausencia' }).getByRole('button', { name: 'Licencias médicas' }).click();
-    await page.getByRole('button', { name: 'Registrar ausencia' }).click();
-    const form = page.getByRole('dialog', { name: 'Registrar ausencia' });
+    await expect(page.locator('.enc-acts button')).toHaveText(['Registrar licencia', 'Registrar perm. administrativo']);
+    await page.getByRole('button', { name: 'Registrar licencia' }).click();
+    const form = page.getByRole('dialog', { name: 'Registrar licencia' });
     await expect(form.getByLabel('Motivo')).toHaveValue('licencia');
     await form.getByLabel('Docente o funcionario/a').fill('Daniela Prueba');
     await form.getByLabel('Desde').fill(today);
@@ -74,9 +74,8 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await calendario(page);
 
     // Un nombre fuera de la nómina queda en `name`, sin `user_id`.
-    await page.getByRole('group', { name: 'Tipo de ausencia' }).getByRole('button', { name: 'Días administrativos' }).click();
-    await page.getByRole('button', { name: 'Registrar ausencia' }).click();
-    const other = page.getByRole('dialog', { name: 'Registrar ausencia' });
+    await page.getByRole('button', { name: 'Registrar perm. administrativo' }).click();
+    const other = page.getByRole('dialog', { name: 'Registrar permiso administrativo' });
     await other.getByLabel('Docente o funcionario/a').fill('Rosa Reemplazo');
     await expect(other).toContainText('Nombre libre');
     await other.getByRole('button', { name: 'Guardar' }).click();
@@ -118,9 +117,8 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await page.getByRole('button', { name: 'Hoy', exact: true }).click();
     await expect(month).toHaveText(current);
     await calendario(page);
-    await page.getByRole('group', { name: 'Tipo de ausencia' }).getByRole('button', { name: 'Días administrativos' }).click();
-    await page.getByRole('button', { name: 'Registrar ausencia' }).click();
-    const form = page.getByRole('dialog', { name: 'Registrar ausencia' });
+    await page.getByRole('button', { name: 'Registrar perm. administrativo' }).click();
+    const form = page.getByRole('dialog', { name: 'Registrar permiso administrativo' });
     await expect(form.getByLabel('Motivo')).toHaveValue('administrativo');
     await form.getByRole('button', { name: 'Cerrar' }).click();
   });
@@ -266,5 +264,40 @@ test.describe('actividades: Gantt, trámites, datos y revisión', () => {
     await page.getByRole('main').getByRole('link', { name: 'Ingresos' }).click();
     await expect(page).toHaveURL(/#\/admin\/ingresos/);
     await expect(page.getByText('admin@example.cl').first()).toBeVisible();
+  });
+});
+
+test.describe('filtros de Ausencias', () => {
+  test.use({ momento: { today: '2026-10-14', activeYear: 2026 } });
+
+  test('Ausencias: filtra por tipo, ciclo, estamento y más de 4 días administrativos', async ({ page, login, backend }) => {
+    const abs = (id: string, user_id: string, kind: string, d1: string, d2 = d1) => ({ id: `abs_${id}`, user_id, date_from: d1, date_to: d2, kind, jornada: 'completa', replacement_mode: 'blocks', block_coverages: [] });
+    const ficha = (id: string, over: Record<string, unknown>) => backend.edit('DB_CORE', 'users', id, { ...backend.rows('DB_CORE', 'users').find((u) => u.id === id), ...over });
+    ficha('usr_docente', { estamento: ['Docente'] });
+    ficha('usr_pie', { estamento: ['Asistente'], ciclos: ['Enseñanza media'] });
+    const today = '2026-10-14';
+    backend.seed('DB_GESTION', 'absences', [abs('1', 'usr_docente', 'administrativo', '2026-05-04', '2026-05-08'), abs('2', 'usr_docente', 'administrativo', today), abs('3', 'usr_pie', 'licencia', today), abs('4', 'usr_pie', 'administrativo', '2026-04-08')]);
+    await login('utp');
+    await goTo(page, 'Ausencias');
+    const filtros = page.getByRole('group', { name: 'Filtros', exact: true });
+    const proximas = page.locator('.lic-row');
+    await expect(proximas).toHaveCount(2);
+    await filtros.getByLabel('Tipo de ausencia').selectOption({ label: 'Licencias médicas' });
+    await expect(proximas).toHaveText([/Paula Prueba/]);
+    await filtros.getByRole('button', { name: 'Limpiar filtros' }).click();
+    await filtros.getByLabel('Ciclo').selectOption({ label: 'Primer ciclo' });
+    await expect(proximas).toHaveText([/Daniela Prueba/]);
+    await filtros.getByLabel('Ciclo').selectOption({ label: 'Media' });
+    await expect(proximas).toHaveText([/Paula Prueba/]);
+    await filtros.getByLabel('Estamento').selectOption({ label: 'Docentes' });
+    await expect(proximas).toHaveCount(0);
+    await filtros.getByRole('button', { name: 'Limpiar filtros' }).click();
+    await filtros.getByLabel(/^Días administrativos/).selectOption({ label: 'Más de 4 días' });
+    await expect(proximas).toHaveText([/Daniela Prueba/]);
+    // El filtro sigue en los conteos del año.
+    await dias(page);
+    const tabla = page.locator('.g-card').filter({ hasText: 'Días administrativos' }).locator('.adm-tbl');
+    await expect(tabla.locator('tbody tr')).toHaveText([/Daniela Prueba/]);
+    await expect(tabla.locator('tfoot')).toContainText('Total filtrado');
   });
 });

@@ -9,6 +9,7 @@ import { useApp } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal, VersionTag } from './kit';
+import { PieMenu } from './PieMenu';
 import { useHistorial, useOrigen } from './recordar';
 import { match, navigate, useRoute } from './router';
 import { VistasProvider } from './vistas';
@@ -333,6 +334,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
               ) : null}
             </div>
           </div>
+          <PieMenu />
           <div className="side-cuenta">
             <a className={path === '/mi-perfil' ? 'side-perfil active' : 'side-perfil'} href="#/mi-perfil" title={`Mi perfil: ${displayName(user)} · ${roleLabel}`} aria-label="Mi perfil" onClick={() => setMenuOpen(false)}>
             <span className="side-avatar" aria-hidden="true">

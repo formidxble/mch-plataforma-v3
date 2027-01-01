@@ -1,5 +1,5 @@
 /**
- * Plan de trabajo UTP (Actividades → Carta Gantt del plan): las mismas tareas en dos vistas, un tablero por semana
+ * Plan de trabajo (Actividades → Plan de trabajo): las mismas tareas en dos vistas, un tablero por semana
  * y una Gantt anual. Reglas del tablero, de la delegación y del equipo. Funciones puras, sin E/S.
  *
  * Las personas del plan son nombres o cargos escritos en «Equipo» (`plan_config`), no cuentas de la plataforma.
@@ -46,7 +46,7 @@ export const CHECKS = [
   { value: 'normativo', label: 'Fin normativo' },
   { value: 'validada', label: 'Validada' },
 ];
-export const labelIn = (list: { value: string; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? v;
+export const labelIn = (list: readonly { value: string; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? v;
 
 /** Tareas en curso a la vez por persona del equipo principal. */
 export const LIMITE = 3;
@@ -200,15 +200,12 @@ export interface Filtros {
   q: string;
   pme: string;
   grupo: string;
-  codigo: string;
-  project: string;
-  kind: string;
   owner: string;
-  month: string;
   status: string;
-  check: string;
+  /** Mes de la Gantt (su control de fecha, no un filtro a la vista). */
+  month: string;
 }
-export const SIN_FILTROS: Filtros = { q: '', pme: '', grupo: '', codigo: '', project: '', kind: '', owner: '', month: '', status: '', check: '' };
+export const SIN_FILTROS: Filtros = { q: '', pme: '', grupo: '', owner: '', status: '', month: '' };
 
 const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -228,12 +225,8 @@ export function filtrar(tasks: PlanTask[], f: Filtros, year: number): PlanTask[]
     (t) =>
       (!f.pme || dimensionDe(t) === f.pme) &&
       (!f.grupo || grupoDeCodigo(t.codigo) === f.grupo) &&
-      (!f.codigo || t.codigo === f.codigo) &&
-      (!f.project || t.project === f.project) &&
-      (!f.kind || t.kind === f.kind) &&
       (!f.owner || t.owner === f.owner || esperaA(t, f.owner)) &&
       (!f.status || t.status === f.status) &&
-      (!f.check || t.check === f.check) &&
       t.date_start <= to &&
       t.date_end >= from &&
       (!q || norm([t.action, t.title, codigoLabel(t.codigo), grupoLabel(grupoDeCodigo(t.codigo)), t.drive_ref, t.owner, t.delegate_to, t.product, t.source, t.note, proyecto(t.project)?.nombre ?? '', dimensionLabel(dimensionDe(t))].join(' ')).includes(q)),
@@ -268,7 +261,7 @@ export interface Tablero {
   dormidas: PlanTask[];
   hechas: PlanTask[];
   /** De las hechas, las que correspondían a esta semana (las anteriores se conservan para poder reabrirlas). */
-  hechasSemana: number;
+  hechasSemana: PlanTask[];
   /** Todo lo visible en la semana, para contar por persona. */
   activas: PlanTask[];
 }
@@ -295,9 +288,30 @@ export function tablero(visible: PlanTask[], week: string, actual: boolean): Tab
     revisar: col('revisar'),
     dormidas: pool.filter(dormida),
     hechas: col('hecha'),
-    hechasSemana: col('hecha').filter((t) => !atrasada(t)).length,
+    hechasSemana: col('hecha').filter((t) => !atrasada(t)),
     activas: pool.filter((t) => !dormida(t) && t.status !== 'hecha'),
   };
+}
+
+/** Las tareas de la semana por responsable, con el equipo principal primero. Lo hecho cuenta si su plazo era esta semana. */
+export function porResponsable(b: Tablero, team: string[]): { persona: string; tareas: PlanTask[] }[] {
+  const abiertas = [...b.tomar.flatMap((g) => g.tareas), ...b.curso, ...b.espera, ...b.revisar].sort(porPlazo);
+  const m = new Map<string, PlanTask[]>();
+  for (const t of [...abiertas, ...b.hechasSemana]) m.set(t.owner, [...(m.get(t.owner) ?? []), t]);
+  const lugar = (p: string) => (team.includes(p) ? team.indexOf(p) : team.length);
+  return [...m].map(([persona, tareas]) => ({ persona, tareas })).sort((x, y) => lugar(x.persona) - lugar(y.persona) || x.persona.localeCompare(y.persona, 'es'));
+}
+
+/** Año que se abre: el de hoy si tiene plan, el último planificado o el que viene a fin de año. */
+export const anioDelPlan = (conPlan: number[], today: string): number => {
+  const actual = Number(today.slice(0, 4));
+  return conPlan.includes(actual) ? actual : conPlan.length ? Math.max(...conPlan) : Number(addDays(today, 31).slice(0, 4));
+};
+
+/** Envía de a 400, lo que admite el servidor en una solicitud, con margen. Se detiene en el primer rechazo. */
+export async function enLotes<T>(ops: T[], enviar: (lote: T[]) => Promise<unknown>, lote = 400): Promise<boolean> {
+  for (let i = 0; i < ops.length; i += lote) if (!(await enviar(ops.slice(i, i + lote)))) return false;
+  return true;
 }
 
 /* ---------- cambios de una tarea ---------- */

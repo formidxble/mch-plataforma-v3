@@ -25,60 +25,65 @@ const reunion = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 const vigente = (b: Backend, id = 'cev_r2') => b.rows('DB_LIBRO', 'course_events').find((e) => e.id === id)!;
 
-test('el profesor jefe programa la reunión, usa los datos del curso, acuerda y cierra', async ({ page, login, backend }) => {
-  backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r1', { date: `${backend.year}-01-05`, title: 'Reunión de nivel 1' })]);
-  backend.seed('DB_LIBRO', 'agreements', [{ id: 'agr_viejo', scope_type: 'course', scope_id: 'crs_1a', course_id: 'crs_1a', event_id: 'cev_r1', text: 'Citar a las familias', due_date: `${backend.year}-02-01`, status: 'pendiente', responsible_id: 'usr_pie', responsible_name: 'Paula Prueba' }]);
-  await login('docente');
-  await page.goto('/#/libro/reuniones');
-  await page.getByRole('button', { name: 'Programar reunión' }).click();
-  const dialogo = page.getByRole('dialog', { name: 'Programar reunión' });
-  await expect(dialogo.getByLabel('Curso')).toHaveValue('crs_1a');
-  await expect(dialogo.getByLabel('Título')).toHaveValue('Reunión de nivel 2');
-  await expect(dialogo.getByText('queda 1 acuerdo por cumplir')).toBeVisible();
-  await expect(dialogo.getByRole('checkbox', { name: /Daniela Prueba/ })).toBeChecked();
-  await dialogo.getByLabel('Agregar funcionario').selectOption({ label: 'Paula Prueba' });
-  await dialogo.getByLabel('Lugar').fill('Sala 3');
-  await sinDesborde(page);
-  await dialogo.getByRole('button', { name: 'Programar', exact: true }).click();
+test.describe('con fecha fija', () => {
+  // El acuerdo pendiente vence el 1 de febrero: se mira desde octubre, sea cual sea la fecha real.
+  test.use({ momento: { today: '2026-10-14', activeYear: 2026 } });
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Reunión de nivel 2' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toContainText('Citar a las familias');
-  await page.getByLabel('Estado de «Citar a las familias»').selectOption('cumplido');
-  await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toHaveCount(0);
+  test('el profesor jefe programa la reunión, usa los datos del curso, acuerda y cierra', async ({ page, login, backend }) => {
+    backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r1', { date: `${backend.year}-01-05`, title: 'Reunión de nivel 1' })]);
+    backend.seed('DB_LIBRO', 'agreements', [{ id: 'agr_viejo', scope_type: 'course', scope_id: 'crs_1a', course_id: 'crs_1a', event_id: 'cev_r1', text: 'Citar a las familias', due_date: `${backend.year}-02-01`, status: 'pendiente', responsible_id: 'usr_pie', responsible_name: 'Paula Prueba' }]);
+    await login('docente');
+    await page.goto('/#/libro/reuniones');
+    await page.getByRole('button', { name: 'Programar reunión' }).click();
+    const dialogo = page.getByRole('dialog', { name: 'Programar reunión' });
+    await expect(dialogo.getByLabel('Curso')).toHaveValue('crs_1a');
+    await expect(dialogo.getByLabel('Título')).toHaveValue('Reunión de nivel 2');
+    await expect(dialogo.getByText('queda 1 acuerdo por cumplir')).toBeVisible();
+    await expect(dialogo.getByRole('checkbox', { name: /Daniela Prueba/ })).toBeChecked();
+    await dialogo.getByLabel('Agregar funcionario').selectOption({ label: 'Paula Prueba' });
+    await dialogo.getByLabel('Lugar').fill('Sala 3');
+    await sinDesborde(page);
+    await dialogo.getByRole('button', { name: 'Programar', exact: true }).click();
 
-  const vision = page.getByRole('region', { name: 'a) Visión general del curso' });
-  await vision.getByRole('button', { name: 'Insertar cifras' }).click();
-  await expect(vision.getByRole('textbox')).toHaveValue(/Matrícula: 2 · Con PIE: 1/);
-  await page.getByLabel('Agregar estudiante').selectOption({ label: 'Ficticio Dos Bruno' });
-  await page.getByRole('region', { name: 'Estudiantes tratados' }).getByLabel('Situación').fill('Faltan apoyos en lectura.');
-  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(page.getByText('Todo guardado')).toBeVisible();
-  await expect(vision).toContainText('Última edición: Daniela Prueba');
+    await expect(page.getByRole('heading', { level: 1, name: 'Reunión de nivel 2' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toContainText('Citar a las familias');
+    await page.getByLabel('Estado de «Citar a las familias»').selectOption('cumplido');
+    await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toHaveCount(0);
 
-  const acuerdos = page.getByRole('region', { name: 'Acuerdos', exact: true });
-  await acuerdos.getByLabel('Nuevo acuerdo').fill('Tutoría semanal');
-  await acuerdos.getByLabel('Responsable').selectOption('usr_pie');
-  await acuerdos.getByLabel('Plazo').fill(`${backend.year}-12-30`);
-  await acuerdos.getByRole('button', { name: 'Agregar acuerdo' }).click();
-  await expect(acuerdos.getByText('Tutoría semanal')).toBeVisible();
-  await page.getByLabel('Asistencia de Paula Prueba').selectOption('justificado');
-  await expect(page.getByLabel('Asistencia de Paula Prueba')).toHaveValue('justificado');
-  await sinDesborde(page);
+    const vision = page.getByRole('region', { name: 'a) Visión general del curso' });
+    await vision.getByRole('button', { name: 'Insertar cifras' }).click();
+    await expect(vision.getByRole('textbox')).toHaveValue(/Matrícula: 2 · Con PIE: 1/);
+    await page.getByLabel('Agregar estudiante').selectOption({ label: 'Ficticio Dos Bruno' });
+    await page.getByRole('region', { name: 'Estudiantes tratados' }).getByLabel('Situación').fill('Faltan apoyos en lectura.');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText('Todo guardado')).toBeVisible();
+    await expect(vision).toContainText('Última edición: Daniela Prueba');
 
-  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar reunión' }).click();
-  await expect(page.getByText(/^Cerrada el/)).toBeVisible();
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Reabrir' })).toHaveCount(0); // solo UTP o administración
-  await page.getByLabel('Estado de «Tutoría semanal»').selectOption('en_proceso');
-  await expect(page.getByText('Acuerdo actualizado.').last()).toBeVisible();
+    const acuerdos = page.getByRole('region', { name: 'Acuerdos', exact: true });
+    await acuerdos.getByLabel('Nuevo acuerdo').fill('Tutoría semanal');
+    await acuerdos.getByLabel('Responsable').selectOption('usr_pie');
+    await acuerdos.getByLabel('Plazo').fill(`${backend.year}-12-30`);
+    await acuerdos.getByRole('button', { name: 'Agregar acuerdo' }).click();
+    await expect(acuerdos.getByText('Tutoría semanal')).toBeVisible();
+    await page.getByLabel('Asistencia de Paula Prueba').selectOption('justificado');
+    await expect(page.getByLabel('Asistencia de Paula Prueba')).toHaveValue('justificado');
+    await sinDesborde(page);
 
-  await page.getByRole('link', { name: 'Acta', exact: true }).click();
-  const acta = page.getByRole('article');
-  await expect(acta).toContainText('Faltan apoyos en lectura.');
-  await expect(acta).toContainText('Tutoría semanal');
-  await expect(acta.getByRole('region', { name: 'Firmas' })).toContainText('Daniela Prueba');
-  await sinDesborde(page);
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar reunión' }).click();
+    await expect(page.getByText(/^Cerrada el/)).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reabrir' })).toHaveCount(0); // solo UTP o administración
+    await page.getByLabel('Estado de «Tutoría semanal»').selectOption('en_proceso');
+    await expect(page.getByText('Acuerdo actualizado.').last()).toBeVisible();
+
+    await page.getByRole('link', { name: 'Acta', exact: true }).click();
+    const acta = page.getByRole('article');
+    await expect(acta).toContainText('Faltan apoyos en lectura.');
+    await expect(acta).toContainText('Tutoría semanal');
+    await expect(acta.getByRole('region', { name: 'Firmas' })).toContainText('Daniela Prueba');
+    await sinDesborde(page);
+  });
 });
 
 test('dos personas a la vez: lo de otro bloque se une solo; en el mismo, se elige y nada se pierde', async ({ page, login, backend }) => {

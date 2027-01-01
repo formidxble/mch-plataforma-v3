@@ -6,7 +6,7 @@ import { Eye, Mail, Plus } from 'lucide-react';
 import { Encabezado } from '../../ui/Encabezado';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { estamentosOf, shortName } from '../../lib/revisionDatos';
-import { can } from '../../lib/nav';
+import { can, canAny } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useViewProfile } from '../../lib/vista';
 import { buildXlsx, type Sheet, tableRows } from '../../lib/xlsx';
@@ -21,6 +21,7 @@ import { readIgnored, RevisionDatos } from './RevisionDatos';
 import { EditorDato } from './EditorDato';
 import { useFindings } from './revisionHooks';
 import { Pestanas } from '../../ui/elegir';
+import { PlanArchivos } from './plan/PlanArchivos';
 import './tramites.css';
 
 type Tab = 'revisar' | 'funcionarios' | 'cursos' | 'anio' | 'respaldo';
@@ -196,8 +197,8 @@ const BASE_TABLES: [string, string][] = [
   ['space_bookings', 'Reservas de espacios'],
   ['pme_projects', 'Proyectos PME'],
   ['pme_tasks', 'Tareas PME'],
-  ['plan_config', 'Equipo plan UTP'],
-  ['plan_tasks', 'Plan UTP'],
+  ['plan_config', 'Equipo del plan'],
+  ['plan_tasks', 'Plan de trabajo'],
 ];
 
 function DatosConexion() {
@@ -284,6 +285,7 @@ function DatosConexion() {
           Importar agrega las filas nuevas y actualiza las que tienen el mismo id, también desde las planillas antiguas del colegio. <b>No borra nada</b>.{can(user, 'core.audit') ? <> Quién ha entrado y cuándo está en <a href="#/admin/ingresos">Ingresos</a>.</> : null}
         </p>
       </div>
+      {canAny(user, ['core.pme_view', 'core.pme_edit']) ? <PlanArchivos /> : null}
       <div className="card g-card">
         <div className="g-ch">
           <h3>Conexión</h3>
