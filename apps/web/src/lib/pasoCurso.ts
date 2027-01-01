@@ -1,4 +1,5 @@
 /** Paso de curso: propuesta de mapa por nombre de curso y armado del pedido a `admin.promoteStudents`. Lógica pura. */
+import { nivelDeNombre } from '../../../../backends/shared/niveles';
 import type { Rec } from './sync';
 
 export type Accion = 'promueve' | 'cambia' | 'repite' | 'egresa' | 'retira' | 'nuevo' | 'pendiente';
@@ -21,17 +22,9 @@ export const ACCION_LABEL: Record<Accion, string> = {
 };
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
-const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Nivel (0 Prekínder, 1 Kínder, 2–9 Básica, 10–13 Media) y letra de un curso, según su nombre. */
-export function nivelDe(c: Rec): { nivel: number; letra: string } | null {
-  const n = plain(str(c.name)).trim();
-  if (/^pre.?kinder/.test(n)) return { nivel: 0, letra: /\b([a-z])$/.exec(n)?.[1] ?? '' };
-  if (/^kinder/.test(n)) return { nivel: 1, letra: /\b([a-z])$/.exec(n)?.[1] ?? '' };
-  const m = /^(\d)\s*[°ºo]?\s*(?:ano\s+)?(basico|medio)\s*([a-z])?$/.exec(n);
-  if (!m) return null;
-  return { nivel: (m[2] === 'basico' ? 1 : 9) + Number(m[1]), letra: m[3] ?? '' };
-}
+export const nivelDe = (c: Rec): { nivel: number; letra: string } | null => nivelDeNombre(c.name);
 
 const activo = (c: Rec) => c.status !== 'inactivo';
 

@@ -60,3 +60,30 @@ test('una página que el docente no tiene lleva a su inicio del Libro; un docent
   await expect(page.getByRole('link', { name: /Ficticia Uno Ana/ })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Perfil de vista' })).toHaveCount(0);
 });
+
+test('quien hace clases en un curso con Simce lee las fichas de todo el nivel, sin poder registrar', async ({ page, login, backend }) => {
+  const core = backend.rows('DB_CORE', 'courses');
+  for (const [id, name] of [['crs_1a', '4° Básico A'], ['crs_2a', '4° Básico B']] as const) {
+    const { rev: _rev, id: _id, ...c } = core.find((x) => x.id === id)!;
+    backend.edit('DB_CORE', 'courses', id, { ...c, name });
+  }
+  backend.seed('DB_LIBRO', 'student_events', [
+    { id: 'sev_ajeno', student_id: 'stu_3', course_id: 'crs_2a', date: '2026-05-04', area: 'docente', kind: 'anotacion', author_id: 'usr_utp', confidentiality: 'normal', status: 'registrado', summary: 'Apoya a sus compañeros.', details: { polaridad: 'positiva' } },
+  ]);
+  await login('docente');
+  await page.goto('/#/cursos');
+  const simce = page.getByRole('region', { name: 'Simce · Resto del nivel' }).getByRole('link', { name: /4° Básico B/ });
+  await expect(simce).toContainText('Solo lectura');
+  await simce.click();
+  await expect(page.getByText('1 estudiantes · solo lectura')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Nuevo registro' })).toHaveCount(0);
+  await page.goto('/#/estudiantes/stu_3?ver=registros');
+  await expect(page.getByRole('heading', { name: 'Ficticia Tres Carla' })).toBeVisible();
+  await expect(page.getByText('Apoya a sus compañeros.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: /Nuevo registro|Agendar entrevista/ })).toHaveCount(0);
+  // Sus propias fichas siguen igual, y el curso ajeno no entra en sus formularios.
+  await page.goto('/#/estudiantes/stu_1');
+  await expect(page.getByRole('main').getByRole('button', { name: 'Nuevo registro' })).toBeVisible();
+  await page.goto('/#/libro/asistencia');
+  await expect(page.getByLabel('Curso', { exact: true }).locator('option')).not.toContainText(['4° Básico B']);
+});

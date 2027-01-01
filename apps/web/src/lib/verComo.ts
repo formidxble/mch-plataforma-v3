@@ -23,7 +23,7 @@ const conDependencias = (tables: string[]) => [...new Set(tables.flatMap((t) => 
 function claimsDe(u: SessionUser, cursosPorAnio: unknown, year: number | undefined, activeYear: number): SessionClaims {
   const antes = year !== undefined && year < activeYear ? (cursosPorAnio as Record<string, string[]> | undefined)?.[String(year)] : undefined;
   // Los cursos de un año cerrado son un dato interno: si no se recibieron, se usan los actuales.
-  return { sub: u.id, email: u.email, role: u.role, perms: u.perms, courses: antes ?? u.courses, replacesUserId: u.replacesUserId, sessionVer: 0, iss: '', iat: 0, exp: 0 };
+  return { sub: u.id, email: u.email, role: u.role, perms: u.perms, courses: antes ?? u.courses, ...(u.readCourses && !antes ? { readCourses: u.readCourses } : {}), replacesUserId: u.replacesUserId, sessionVer: 0, iss: '', iat: 0, exp: 0 };
 }
 
 /** Lo que `u` recibiría de una tabla. `lee` entrega las otras tablas que la regla necesite consultar. */

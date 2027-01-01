@@ -11,6 +11,7 @@ const USERS = [
   r({ id: 'ree', role: 'docente', status: 'active', nombres: 'Rene', apellidos: 'P', assigned_courses: [], replaces_user_id: 'doc' }),
   r({ id: 'fue', role: 'docente', status: 'inactive', nombres: 'Fue', apellidos: 'P', assigned_courses: ['a'] }),
 ];
+const CURSOS = [r({ id: 'a', name: '6° Básico A' }), r({ id: 'b', name: '5° Básico A' }), r({ id: 'c', name: '6° Básico B' })];
 const ev = (id: string, x: Record<string, unknown>) => r({ id, student_id: 's1', course_id: 'a', date: '2026-05-04', area: 'docente', kind: 'anotacion', author_id: 'utp', confidentiality: 'normal', summary: id, ...x });
 const TABLAS: Record<string, Rec[]> = {
   students: [r({ id: 's1', course_id: 'a', rut: '1-9' }), r({ id: 's2', course_id: 'b' })],
@@ -24,7 +25,7 @@ const base = () => {
   const sync = { select: (t: string) => TABLAS[t] ?? [], selectAll: (t: string) => TABLAS[t] ?? [], get: (t: string, id: string) => (TABLAS[t] ?? []).find((x) => x.id === id), mutate: escrito, queueMutate: escrito, sync: vi.fn(async () => {}), pendingWrites: () => 3 };
   return { escrito, sync: sync as unknown as SyncClient & { sync: ReturnType<typeof vi.fn> } };
 };
-const DOC = sesionDocente(USERS[2]!, USERS);
+const DOC = sesionDocente(USERS[2]!, USERS, CURSOS);
 
 describe('ver el Libro como un docente', () => {
   it('ofrece docentes activos y arma la sesión como el servidor', () => {
@@ -33,8 +34,9 @@ describe('ver el Libro como un docente', () => {
     expect(docenteElegido(d, 'ree')?.id).toBe('ree');
     expect(docenteElegido(d, 'utp')?.id).toBe('doc');
     expect(DOC).toMatchObject({ role: 'docente', courses: ['a'] });
+    expect(DOC.readCourses).toEqual(['c']);
     expect(DOC.perms).not.toContain('libro.edit_fichas');
-    expect(sesionDocente(USERS[3]!, USERS).courses).toEqual(['a']);
+    expect(sesionDocente(USERS[3]!, USERS, CURSOS).courses).toEqual(['a']);
   });
 
   it('entrega solo lo que el docente recibiría', () => {

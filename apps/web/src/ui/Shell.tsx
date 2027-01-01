@@ -112,12 +112,12 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const puedeVerLibro = canUtp && can(user, 'libro.edit_fichas') && user.courses.includes('*');
   const libroDocente = puedeVerLibro && viewProfile === 'docente';
   const [personaId, setPersona] = useVerComo();
-  const personas = useTables(['users'], { enabled: libroDocente });
+  const personas = useTables(['users', 'courses'], { enabled: libroDocente });
   const docentes = useMemo(() => docentesVigentes(personas.data.users ?? []), [personas.data.users]);
   const visto = useMemo(() => {
     const p = docenteElegido(docentes, personaId);
-    return p ? sesionDocente(p, personas.data.users ?? []) : null;
-  }, [docentes, personaId, personas.data.users]);
+    return p ? sesionDocente(p, personas.data.users ?? [], personas.data.courses ?? []) : null;
+  }, [docentes, personaId, personas.data.users, personas.data.courses]);
   const items = useMemo(
     () => (libroDocente ? [...propios.filter((i) => i.app !== 'libro'), ...navFor(visto ?? DOCENTE_BASE, info.activeYear).filter((i) => i.app === 'libro')] : propios),
     [propios, libroDocente, visto, info.activeYear],

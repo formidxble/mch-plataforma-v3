@@ -10,6 +10,7 @@
 import { ApiError } from '../../shared/errors';
 import { verifyGoogleIdToken } from '../../shared/google_auth';
 import { JWT_MAX_TTL_SECONDS, signJwt, type SessionClaims, type SessionInput } from '../../shared/jwt_auth';
+import { cursosDeLectura } from '../../shared/niveles';
 import { courseScope, effectivePerms, isRole } from '../../shared/rbac';
 import type { ActionContext, ActionDef, ApiSuccess } from '../../shared/router';
 import type { HeadlessRecord } from '../../shared/sheets_engine';
@@ -28,6 +29,8 @@ export interface PublicUser {
   role: string;
   perms: string[];
   courses: string[];
+  /** Cursos que solo puede leer (resto de un nivel que rinde Simce). */
+  readCourses?: string[];
   replacesUserId: string | null;
 }
 
@@ -39,12 +42,18 @@ function domainOf(ctx: ActionContext): string {
   return (ctx.deps.props.get('ALLOWED_DOMAIN') ?? DEFAULT_DOMAIN).trim().toLowerCase() || DEFAULT_DOMAIN;
 }
 
-function loadUsers(ctx: ActionContext): HeadlessRecord[] {
-  return ctx.openBook('DB_CORE').sync({ sinceRev: 0, tables: ['users'] }).changes.users?.upserts ?? [];
+interface Nomina {
+  users: HeadlessRecord[];
+  courses: HeadlessRecord[];
+}
+
+function loadNomina(ctx: ActionContext): Nomina {
+  const ch = ctx.openBook('DB_CORE').sync({ sinceRev: 0, tables: ['users', 'courses'] }).changes;
+  return { users: ch.users?.upserts ?? [], courses: ch.courses?.upserts ?? [] };
 }
 
 /** Claims de sesión desde el registro vigente; incluye los cursos heredados por reemplazo (docs/05 §3). */
-function sessionFor(user: HeadlessRecord, users: HeadlessRecord[]): SessionInput {
+function sessionFor(user: HeadlessRecord, { users, courses: todos }: Nomina): SessionInput {
   if (!isRole(user.role)) throw new ApiError('FORBIDDEN', 'Su cuenta no tiene un perfil válido. Contacte a administración.');
   const replaces = str(user.replaces_user_id) || null;
   const titular = replaces ? users.find((u) => u.id === replaces && u.status === 'active') : undefined;
@@ -54,6 +63,8 @@ function sessionFor(user: HeadlessRecord, users: HeadlessRecord[]): SessionInput
   ];
   const sessionVer = Number(user.session_ver ?? 0);
   const courses = courseScope(user.role, assigned);
+  // Quien hace clases en un curso que rinde Simce lee las fichas de todo el nivel (decisión del colegio, 01-01-2027).
+  const lectura = user.role === 'docente' ? cursosDeLectura(todos, courses) : [];
   const past = user.cursos_por_anio;
   return {
     sub: user.id,
@@ -61,14 +72,15 @@ function sessionFor(user: HeadlessRecord, users: HeadlessRecord[]): SessionInput
     role: user.role,
     perms: effectivePerms(user.role, user.perms, user.revoked_perms),
     courses,
+    ...(lectura.length ? { readCourses: lectura } : {}),
     ...(past && typeof past === 'object' && !Array.isArray(past) && !courses.includes('*') ? { coursesByYear: past as Record<string, string[]> } : {}),
     replacesUserId: replaces,
     sessionVer: Number.isInteger(sessionVer) && sessionVer >= 0 ? sessionVer : 0,
   };
 }
 
-function issue(ctx: ActionContext, user: HeadlessRecord, users: HeadlessRecord[]): ApiSuccess {
-  const session = sessionFor(user, users);
+function issue(ctx: ActionContext, user: HeadlessRecord, nomina: Nomina): ApiSuccess {
+  const session = sessionFor(user, nomina);
   const now = ctx.deps.clock.now();
   const token = signJwt(session, { secret: ctx.deps.props.get('JWT_SECRET') ?? '', hmac: ctx.deps.hmac, nowMs: now });
   const out: PublicUser = {
@@ -79,6 +91,7 @@ function issue(ctx: ActionContext, user: HeadlessRecord, users: HeadlessRecord[]
     role: session.role,
     perms: session.perms,
     courses: session.courses,
+    ...(session.readCourses ? { readCourses: session.readCourses } : {}),
     replacesUserId: session.replacesUserId,
   };
   return { ok: true, data: { token, expiresAt: (Math.floor(now / 1000) + JWT_MAX_TTL_SECONDS) * 1000, user: out } };
@@ -154,13 +167,14 @@ export function coreAuthActions(verifier: () => GoogleTokenInfo): Record<string,
           domain: domainOf(ctx),
           nowMs: ctx.deps.clock.now(),
         });
-        const users = loadUsers(ctx);
+        const nomina = loadNomina(ctx);
+        const { users } = nomina;
         let user = users.find((u) => str(u.email).toLowerCase() === identity.email) ?? null;
         if (!user) user = maybeCreateFirstAdmin(ctx, identity.email, identity.name, users);
         if (!user) denied(ctx, identity.email, 'no_registrado', 'Su cuenta no está habilitada en la plataforma. Contacte a administración.');
         if (user.status !== 'active') denied(ctx, identity.email, `estado=${str(user.status)}`, 'Su cuenta no está activa. Contacte a administración.', user.id);
         if (!isRole(user.role)) denied(ctx, identity.email, 'perfil_invalido', 'Su cuenta no tiene un perfil válido. Contacte a administración.', user.id);
-        const res = issue(ctx, user, users);
+        const res = issue(ctx, user, nomina);
         recordAccess(ctx, { userId: user.id, email: identity.email, ok: true });
         ctx.audit([{ user_id: user.id, email: identity.email, role: str(user.role), action: 'auth.login', table: 'users', record_id: user.id, summary: 'google' }]);
         return res;
@@ -170,12 +184,13 @@ export function coreAuthActions(verifier: () => GoogleTokenInfo): Record<string,
     'auth.refresh': {
       handler(ctx) {
         const session = ctx.user as SessionClaims;
-        const users = loadUsers(ctx);
+        const nomina = loadNomina(ctx);
+        const { users } = nomina;
         const user = users.find((u) => u.id === session.sub);
         const invalid = () => new ApiError('AUTH_INVALID', 'Su sesión ya no es válida. Vuelva a iniciar sesión.');
         if (!user || user.status !== 'active' || str(user.email).toLowerCase() !== session.email) throw invalid();
         if (Number(user.session_ver ?? 0) > session.sessionVer) throw invalid();
-        return issue(ctx, user, users);
+        return issue(ctx, user, nomina);
       },
     },
 

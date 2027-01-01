@@ -15,9 +15,10 @@ import { agruparCursos, jefaturasDe, rindeSimce, type GrupoCursos } from '../../
 import { aplicaDecreto } from '../../lib/libroConsejo';
 import { esPrebasica } from '../../lib/libroPlanillas';
 import { areaParaCrear } from '../../lib/libroReuniones';
+import { comoLector } from '../../lib/lectura';
 import { estaActivo, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
-import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
+import { AppProvider, byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
 import { useParametro, useRecordado } from '../../ui/recordar';
 import { areaDe, PESTANAS_CURSO, PESTANAS_ESTUDIANTE } from './areas';
@@ -77,9 +78,19 @@ function Vista({ path }: { path: string }) {
   const student = match('/estudiantes/:id', path);
   if (path === '/libro') return user.role !== 'admin' && user.perms.includes('libro.quick_only') && !can(user, 'libro.view_fichas') ? <AEnfermeria /> : <Inicio />;
   if (path === '/libro/panel') return <Alertas />;
-  if (course) return <Curso id={course.id!} />;
-  if (student) return <Estudiante id={student.id!} />;
-  if (path === '/estudiantes') return <Estudiantes />;
+  if (course)
+    return (
+      <Lectura activa={!!user.readCourses?.includes(course.id!)}>
+        <Curso id={course.id!} />
+      </Lectura>
+    );
+  if (student) return <FichaEstudiante key={student.id!} id={student.id!} />;
+  if (path === '/estudiantes')
+    return (
+      <Lectura activa={!!user.readCourses?.length}>
+        <Estudiantes />
+      </Lectura>
+    );
   const Area = path === '/acuerdos' ? Acuerdos : areaDe(path);
   if (Area)
     return (
@@ -88,6 +99,32 @@ function Vista({ path }: { path: string }) {
       </Suspense>
     );
   return <Cursos />;
+}
+
+/** Muestra lo de adentro como lector: incluye los cursos de solo lectura y quita todo lo que escribe. */
+function Lectura({ activa, children }: { activa: boolean; children: ReactNode }) {
+  const app = useApp();
+  const ctx = useMemo(() => ({ ...app, user: comoLector(app.user), lectura: true }), [app]);
+  if (!activa) return <>{children}</>;
+  return (
+    <AppProvider value={ctx}>
+      <LibroProvider>{children}</LibroProvider>
+    </AppProvider>
+  );
+}
+
+/** Si el estudiante es de un curso de solo lectura, su ficha se abre así; si no, como siempre. */
+function FichaEstudiante({ id }: { id: string }) {
+  const app = useApp();
+  const ajenos = app.user.readCourses;
+  const t = useTables(['students']);
+  const propio = !ajenos?.length || t.loading || (t.data.students ?? []).some((s) => s.id === id);
+  // Aquí `students` viene sin los cursos de solo lectura: si no está, se busca también en ellos.
+  return (
+    <Lectura activa={!propio}>
+      <Estudiante id={id} />
+    </Lectura>
+  );
 }
 
 const inScope = (courses: string[], id: string) => courses.includes('*') || courses.includes(id);
@@ -185,8 +222,9 @@ function Cursos() {
   const count = (id: string) => students.filter((s) => s.course_id === id).length;
   const tarjeta = (c: Rec) => {
     const jefe = personName(users.get(str(c.profesor_jefe_id)));
-    const abre = inScope(user.courses, c.id);
-    const detalle = [!abre ? 'Sin acceso a sus fichas' : students.length ? `${count(c.id)} ${count(c.id) === 1 ? 'estudiante' : 'estudiantes'}` : '', jefe].filter(Boolean).join(' · ');
+    const lee = !!user.readCourses?.includes(c.id);
+    const abre = lee || inScope(user.courses, c.id);
+    const detalle = [!abre ? 'Sin acceso a sus fichas' : lee ? 'Solo lectura' : students.length ? `${count(c.id)} ${count(c.id) === 1 ? 'estudiante' : 'estudiantes'}` : '', jefe].filter(Boolean).join(' · ');
     const contenido = (
       <>
         <strong>
@@ -230,7 +268,7 @@ function useCardCtx(agreements: Rec[], evidences: Rec[] = []): CardCtx {
 }
 
 function Curso({ id }: { id: string }) {
-  const { user, info, sync, run } = useApp();
+  const { user, info, sync, run, lectura } = useApp();
   const tables = visibleTables(user);
   const fichas = tables.includes('student_events');
   const [ver, setTab] = useParametro('ver', fichas ? 'resumen' : 'paneo');
@@ -278,7 +316,8 @@ function Curso({ id }: { id: string }) {
     ...(tables.includes('course_events') ? [{ id: 'paneo', label: 'Paneo y reuniones' }] : []),
     ...(tables.includes('agreements') ? [{ id: 'acuerdos', label: 'Acuerdos' }] : []),
     ...(tables.includes('evidences') && can(user, 'libro.view_fichas') ? [{ id: 'documentos', label: 'Documentos' }] : []),
-    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear, course)).map(({ id: t, label }) => ({ id: t, label })),
+    // El traspaso es de quienes trabajan con el curso.
+    ...PESTANAS_CURSO.filter((p) => p.visible(user, info.activeYear, course) && !(lectura && p.id === 'traspaso')).map(({ id: t, label }) => ({ id: t, label })),
   ];
   const Extra = PESTANAS_CURSO.find((p) => p.id === tab && p.visible(user, info.activeYear, course))?.Component;
 
@@ -301,7 +340,7 @@ function Curso({ id }: { id: string }) {
   return (
     <Page
       title={str(course?.name) || 'Curso'}
-      subtitle={`${students.length} estudiantes · su rol: ${rol}`}
+      subtitle={`${students.length} estudiantes · ${lectura ? 'solo lectura' : `su rol: ${rol}`}`}
       actions={
         <>
           {editaAsistencia && !modo ? (
@@ -534,7 +573,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 const ANTIGUAS: Record<string, string> = { entrevistas: 'registros', tramites: 'documentos' };
 
 function Estudiante({ id }: { id: string }) {
-  const { user, info, queue } = useApp();
+  const { user, info, queue, lectura } = useApp();
   const tables = visibleTables(user);
   const [ver, setTab] = useParametro('ver', 'resumen');
   const tab = ['resumen', 'registros', 'apoyos', 'documentos', 'asistencia', 'notas', 'ficha', 'historial', ...PESTANAS_ESTUDIANTE.map((p) => p.id)].includes(ver) ? ver : (ANTIGUAS[ver] ?? 'resumen');
@@ -643,7 +682,7 @@ function Estudiante({ id }: { id: string }) {
   return (
     <Page
       title={nombreLista(s)}
-      subtitle={[str(course?.name) || (s && !estaActivo(s) ? SITUACION[str(s.status)] : ''), s?.rut ? `RUN ${str(s.rut)}` : ''].filter(Boolean).join(' · ')}
+      subtitle={[str(course?.name) || (s && !estaActivo(s) ? SITUACION[str(s.status)] : ''), s?.rut ? `RUN ${str(s.rut)}` : '', lectura ? 'solo lectura' : ''].filter(Boolean).join(' · ')}
       actions={
         <>
           {!quick && can(user, 'libro.create_events') ? (

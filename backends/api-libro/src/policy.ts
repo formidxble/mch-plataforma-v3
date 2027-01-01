@@ -58,6 +58,7 @@ import { prepareTramite, soloRetiros, tramiteAuthorize } from './tramites_rules'
 import { prepareWorkshop, workshopAuthorize, workshopVisible } from './workshop_rules';
 import { validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import { TABLAS_LECTURA } from '../../shared/niveles';
 import { roleAreas } from '../../shared/rbac';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
@@ -88,6 +89,11 @@ export function courseOf(r: Record<string, unknown>): string {
 
 function inScope(u: SessionClaims, course: string): boolean {
   return course !== '' && (u.courses.includes('*') || u.courses.includes(course));
+}
+
+/** Alcance para leer: los cursos propios y, en las tablas de la ficha, los de solo lectura. Escribir siempre usa `inScope`. */
+function lee(u: SessionClaims, table: string, course: string): boolean {
+  return inScope(u, course) || (TABLAS_LECTURA.has(table) && !!u.readCourses?.includes(course));
 }
 
 const quick = (u: SessionClaims) => hasPerm(u, 'libro.quick_only') && !isAdmin(u);
@@ -178,7 +184,7 @@ export function libroPreFilter(u: SessionClaims): PreFilter | undefined {
   if (isAdmin(u) || u.courses.includes('*')) return undefined;
   return (table, getCol) => {
     if (!PREFILTER_COURSE_TABLES.has(table)) return true;
-    return inScope(u, str(getCol('course_id')));
+    return lee(u, table, str(getCol('course_id')));
   };
 }
 
@@ -193,7 +199,7 @@ export const libroSyncFilter: NonNullable<RouterConfig['syncFilter']> = (u, ctx)
   const missing: string[] = [];
   for (const r of agreements.values()) {
     const eventId = str(r.event_id);
-    if (eventId && !events.has(eventId) && r.responsible_id !== u.sub && r.scope_type !== 'course' && (isAdmin(u) || inScope(u, courseOf(r)))) missing.push(eventId);
+    if (eventId && !events.has(eventId) && r.responsible_id !== u.sub && r.scope_type !== 'course' && (isAdmin(u) || lee(u, 'agreements', courseOf(r)))) missing.push(eventId);
   }
   if (missing.length > 0) for (const [id, r] of ctx.currentByIds('student_events', missing)) events.set(id, r);
   return libroRecordFilter(u, (t) => (t === 'student_events' ? events : ctx.current(t)));
@@ -206,7 +212,7 @@ export function libroRecordFilter(u: SessionClaims, current?: AccessContext['cur
     if (table === 'workshops') return workshopVisible(u, r);
     if (table === 'evidences' && esDeCaso(r)) return adjuntoVisible(u, r, (id) => current?.('cases').get(id));
     if (table === 'course_sections' && esLectorDeNuevo(u.sub, r)) return r;
-    if (!isAdmin(u) && !inScope(u, courseOf(r)) && !porAsignar(u, table, r)) return null;
+    if (!isAdmin(u) && !lee(u, table, courseOf(r)) && !porAsignar(u, table, r)) return null;
     if (table === 'course_sections' && esNuevo(r) && !nuevoVisible(u.sub, u.courses.includes('*') || hasPerm(u, 'libro.edit_fichas'), r)) return null;
     if (table === 'course_events') {
       const { pin_hash: _pin, ...rest } = r;

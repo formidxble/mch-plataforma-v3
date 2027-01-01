@@ -1,14 +1,8 @@
 /** Cursos de un docente, agrupados: su jefatura, donde hace clases (por ciclo) y lo que falta de cada nivel que rinde Simce. */
-import { nivelDe } from './pasoCurso';
+import { nivelSimce } from '../../../../backends/shared/niveles';
 import { cicloDeCurso, CICLOS } from './secciones';
 import type { Rec } from './sync';
 
-/** Niveles que rinden Simce: 4°, 6° y 8° Básico y 2° Medio (en la escala de `nivelDe`, Kínder es 1 y 1° Medio es 10). */
-const NIVELES_SIMCE = new Set([5, 7, 9, 11]);
-const nivelSimce = (c: Rec): number | null => {
-  const n = nivelDe(c)?.nivel;
-  return n !== undefined && NIVELES_SIMCE.has(n) ? n : null;
-};
 export const rindeSimce = (c: Rec): boolean => nivelSimce(c) !== null;
 
 export interface GrupoCursos {

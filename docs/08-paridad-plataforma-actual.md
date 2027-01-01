@@ -37,7 +37,7 @@ La plataforma actual tiene una marca común definida en una sola hoja de variabl
 - Libro de Clases con el menú lateral de la versión v2 publicada (rama `feat/paridad-libro`):
   - el menú solo navega: «Nuevo registro» está en cada página (Seguimiento del Libro, curso y estudiante), no en el menú;
   - al pie, «UTP | Docente» como en Actividades: muestra el Libro con el menú, los cursos y los permisos de un docente elegido en «Ver como», sin guardar nada. Aplica a la copia local las políticas de lectura del servidor (`lib/verComo.ts`); solo para quien ve todo el Libro;
-  - «Cursos» de un docente: Jefatura, Clases por ciclo (según el horario) y el resto del nivel si el curso rinde Simce (4°, 6° y 8° Básico, 2° Medio). Ver el curso no da acceso a sus fichas: eso lo deciden los cursos asignados (`lib/misCursos.ts`);
+  - «Cursos» de un docente: Jefatura, Clases por ciclo (según el horario) y el resto del nivel si el curso rinde Simce (4°, 6° y 8° Básico, 2° Medio). Las fichas del resto del nivel se abren en solo lectura: el servidor las suma al ingresar (`readCourses`, `backends/shared/niveles.ts`; requiere API_CORE 0.19.0 y API_LIBRO 0.11.0) y no entran en sus listas, alertas ni formularios;
   - «Estudiantes» no lista a nadie sin buscar, salvo la jefatura de quien mira, y no muestra el RUN; «Acuerdos» es una vista de «Seguimiento del Libro»;
   - «Entrevistas»: «+ Agendar», «+ Registrar» e «Imprimir» (agenda o ficha en blanco); metas y correos se editan en «Plantillas y configuración»;
   - secciones «Principal» (Inicio y pendientes, Cursos, Estudiantes) y «Más herramientas» (Registrar, Alertas y agenda, Acuerdos);

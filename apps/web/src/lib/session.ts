@@ -10,6 +10,8 @@ export interface SessionUser {
   role: string;
   perms: string[];
   courses: string[];
+  /** Cursos que solo puede leer: los demás de un nivel que rinde Simce. */
+  readCourses?: string[];
   replacesUserId: string | null;
 }
 
