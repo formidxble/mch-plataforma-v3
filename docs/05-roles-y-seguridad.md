@@ -27,6 +27,8 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 
 > **Asistencia (decisión del colegio, diciembre de 2026):** la marcan y corrigen el equipo directivo (`admin`, `directivo_utp`, `convivencia`) y los paradocentes (`paradocente`). Los docentes solo la consultan.
 
+> **Nivel que rinde Simce (decisión del colegio, 01-01-2027):** el docente con un curso asignado de 4°, 6° u 8° Básico o 2° Medio **lee** las fichas de los otros cursos de ese nivel, sin registrar nada en ellos. Se calcula al ingresar (`readCourses` del token), solo en las tablas de la ficha (`TABLAS_LECTURA`): no incluye salud, traspaso, evaluaciones, apuntes ni casos, y lo reservado sigue reservado.
+
 > **Implementación:** los permisos por defecto de cada perfil están en `backends/shared/rbac.ts` (`ROLE_PERMS`) y la política de lectura/escritura de `API_CORE` en `backends/api-core/src/policy.ts`. Son una traducción de esta tabla y **deben validarse con el colegio**. `libro.protocolos` nunca viene por defecto con `admin`: se otorga explícitamente.
 
 ### Permisos atómicos verificados SIEMPRE en el servidor

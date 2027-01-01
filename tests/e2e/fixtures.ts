@@ -81,12 +81,14 @@ const APP_OF: Record<string, string> = {
   Cursos: 'Libro de Clases',
   Estudiantes: 'Libro de Clases',
   Acuerdos: 'Libro de Clases',
-  'Casos de convivencia': 'Libro de Clases',
-  'Plan de Gestión': 'Libro de Clases',
+  Monitoreo: 'Libro de Clases',
+  PIE: 'Libro de Clases',
+  Convivencia: 'Libro de Clases',
+  UTP: 'Libro de Clases',
+  'Plan de Gestión de Convivencia': 'Actividades',
   'Mis apuntes': 'Libro de Clases',
-  Retiros: 'Libro de Clases',
+  'Retiros, salidas y enfermería': 'Libro de Clases',
   'Avisos a familias': 'Libro de Clases',
-  'Salidas pedagógicas': 'Libro de Clases',
   Talleres: 'Libro de Clases',
   'Informe al hogar': 'Libro de Clases',
   'Panel directivo': 'Actividades',
@@ -123,6 +125,10 @@ const VISTA_DE: Record<string, [string, string]> = {
   'Mi semana': ['Mi día', 'Semana'],
   'Alertas de mis cursos': ['Seguimiento del Libro', 'Alertas de mis cursos'],
   'Lo que registré': ['Seguimiento del Libro', 'Lo que registré'],
+  'Casos de convivencia': ['Convivencia', 'Casos'],
+  Retiros: ['Retiros, salidas y enfermería', 'Retiros'],
+  'Salidas pedagógicas': ['Retiros, salidas y enfermería', 'Salidas pedagógicas'],
+  Enfermería: ['Retiros, salidas y enfermería', 'Enfermería'],
   'Mis notas': ['Mis apuntes', 'Notas'],
   Leccionario: ['Mis apuntes', 'Leccionario'],
   'Mi planificación': ['Planificación', 'Clase'],
@@ -182,7 +188,8 @@ export async function goTo(page: Page, seccion: string): Promise<void> {
   }
   if (label === 'Horarios de Mantenimiento') label = 'Horarios';
   label = await abrirMas(page, label);
-  await nav.getByRole('link', { name: label, exact: true }).click();
+  // Quien puede abrir una sola vista del grupo la ve en el menú con su propio nombre.
+  await nav.getByRole('link', { name: label, exact: true }).or(nav.getByRole('link', { name: seccion, exact: true })).first().click();
   if (vista) await elegirVista(page, vista);
 }
 

@@ -86,7 +86,6 @@ export default function Retiros({ path: _path }: { path: string }) {
   return (
     <Page
       title="Retiros"
-      subtitle="Salidas de estudiantes durante la jornada"
       actions={
         <>
           <button className="lib-btn" disabled={!vigentes.length} onClick={() => imprimir([hoja()])}>

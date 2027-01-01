@@ -91,7 +91,7 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
     setBusy(false);
     if (!ok) return;
     if (estado === 'impresa') imprimir(listas.map((c) => <HojaCarta key={c.s.id} titulo={c.titulo} cuerpo={c.cuerpo} firmas={c.firmas} />));
-    navigate('/libro/cartas');
+    navigate('/libro/entrevistas/cartas');
   };
 
   if (!p) return <p className="lib-vacio">No hay plantillas de cartas. Pida a UTP que agregue una en «Plantillas y configuración».</p>;

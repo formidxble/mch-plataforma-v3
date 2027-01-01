@@ -10,7 +10,7 @@ test.describe('resultados del curso', () => {
   test('DIA: planilla con revisión, reemplazo sin duplicar, conclusiones con IA e indicación de apoyo', async ({ page, login, backend }) => {
     await login('utp');
     await page.goto('/#/libro/resultados');
-    await expect(page.getByRole('heading', { name: 'Resultados de mis cursos' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Resultados' })).toBeVisible();
     await expect(page.getByText(/Aún no hay resultados cargados/)).toBeVisible();
     const planilla = (marca: string) =>
       archivo('DIA Lectura diagnóstico.xlsx', [

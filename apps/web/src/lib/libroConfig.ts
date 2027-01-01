@@ -21,7 +21,7 @@ export function opConfig(list: Rec[], clave: ClaveConfig, data: Record<string, u
 export const DIAS_CLASES = 180;
 
 /**
- * Días de clases del año, para todo el Libro: los de `lcf_calendario` (Asistencia → Control); si faltan, los de
+ * Días de clases del año, para todo el Libro: los de `lcf_calendario` (Hoy → Control de asistencia); si faltan, los de
  * `variables`; si tampoco están, 180. Es la única fuente: asistencia, cartas y consejo deben dar el mismo porcentaje.
  */
 export function diasTotales(config: Rec[] | undefined, variables: Rec[] = []): { n: number; definido: boolean } {

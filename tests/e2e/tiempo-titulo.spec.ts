@@ -31,13 +31,13 @@ test('la acción usa la fecha elegida: entrevista, registro y evaluación', asyn
   await page.goto('/#/libro/entrevistas');
   const fecha = page.getByRole('group', { name: 'Cambiar fecha' });
   await fecha.getByRole('button', { name: 'Mes siguiente' }).click();
-  await page.getByRole('button', { name: 'Agendar entrevista' }).click();
+  await page.getByRole('button', { name: 'Agendar', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Agendar entrevista' }).getByLabel('Fecha')).toHaveValue('2026-06-01');
   await page.keyboard.press('Escape');
 
   await fecha.getByRole('button', { name: 'Mes anterior' }).click();
   await fecha.getByRole('button', { name: 'Mes anterior' }).click();
-  await page.getByRole('link', { name: 'Registrar entrevista' }).first().click();
+  await page.getByRole('link', { name: 'Registrar', exact: true }).click();
   await page.getByLabel('Buscar por nombre o RUN').fill('bruno');
   await page.getByRole('link', { name: /Ficticio Dos Bruno/ }).click();
   await expect(page.getByLabel('Fecha', { exact: true })).toHaveValue('2026-04-01');

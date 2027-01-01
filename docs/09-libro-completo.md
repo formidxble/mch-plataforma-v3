@@ -9,14 +9,17 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Área | Ruta | Reemplaza |
 |---|---|---|
 | Entrevistas | `/libro/entrevistas` | agenda, calendario, no asistió, registro por profesional, profesores jefes, metas, entrevistas previas y firmadas |
-| Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados, control |
+| Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados y suspensiones; el control está en `/control-asistencia` (vista de «Hoy») |
 | Enfermería | `/libro/enfermeria` | atención rápida, accidente escolar, declaraciones, estadísticas |
-| Cartas y actas | `/libro/cartas` | formatos, cartas, actas firmadas |
-| PIE y planes | `/libro/pie` | planes individuales y de curso, PAI/PACI, Decreto 67, documentos PIE |
+| Cartas | `/libro/entrevistas/cartas` | formatos y cartas, como sección de Entrevistas |
+| Monitoreo de planes | `/libro/planes` | planes de todos los equipos: por curso y revisión |
+| PIE | `/libro/pie` | PAI/PACI, documentos y atenciones por curso, Registro PIE |
+| Convivencia | `/libro/convivencia` | planes de acompañamiento de convivencia; los casos son su segunda vista |
+| UTP | `/libro/utp` | apoyo académico, Decreto 67 y planes de curso |
 | Ficha de traspaso | `/libro/traspaso` | ficha por secciones, asignaciones, plazo, curso nuevo, cierre de ciclo |
 | Riesgos | `/libro/riesgos` | riesgos académicos y de convivencia del curso |
 | Resultados | `/libro/resultados` | DIA, condiciones, dominio lector, prebásica |
-| Reuniones | `/libro/reuniones` | reuniones de nivel con PIN, casos, acta, cierre |
+| Reuniones | `/libro/reuniones` | lineales, de apoderados y especiales: PIN, casos, acta, cierre |
 | Consejo | `/libro/consejo` | consejo de promoción (Decreto 67), informe y acta |
 | Cursos sin reportes | `/libro/sin-reportes` | estudiantes sin registros y resumen de cursos |
 | Informes | `/libro/informes` | imprimir y reportes, presentaciones, historial de funcionario |
@@ -26,7 +29,7 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Salidas pedagógicas | `/libro/salidas` | — solicitud, autorizaciones, acompañantes y aprobación |
 | Talleres | `/libro/talleres` | — inscripción con cupos y asistencia por sesión |
 | Informe al hogar | `/libro/informe-hogar` | — hoja semestral por estudiante |
-| Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
+| Cargas masivas (menú de Mantenimiento) | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
 | Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
 
 ## Apuntes del docente (`notas` y `leccionario`)
@@ -61,15 +64,15 @@ Se guardan en `cases`, un registro por caso. La plataforma no es un canal de den
   no su id, para que cambiar el listado no altere lo ya registrado.
 - **IA:** nada de un caso se envía a IA.
 
-El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
+El **Plan de Gestión de Convivencia** (`/plan-gestion`, en el menú de gestión) no tiene tabla propia: muestra las tareas del plan UTP con códigos 36 (Convivencia escolar) y 50 (Consejo Escolar).
 
 ## Funciones agregadas en las etapas 3 y 4
 
-- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Cartas y actas), plano de sala (curso), trámites (estudiante).
+- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Informes y certificados), plano de sala (curso), trámites (estudiante).
 - **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
 - **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
 - **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.
-- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Asistencia → Control (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
+- **Calendario oficial:** `lib/calendarioOficial.ts` trae las fechas del Biobío por año. Se cargan en Hoy → Control de asistencia (días sin clases) y en «Preparar año» (semanas). Cada año nuevo se agrega ahí, desde la resolución de la Seremi.
 - **Nombres:** en pantalla `nombreLista`; en un documento oficial `nombreLegal`.
 - **Una pantalla no mezcla libros** en un mismo `useTables`: falla completa. Lo revisa `tests/web/etapas_3_4.test.ts`.
 
@@ -106,7 +109,7 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función. 
   - Conclusiones: `conclusiones_detalle: { reforzar, enfatizar, diversidad, acuerdos }` y el mismo contenido como texto en `conclusiones`. El servidor anota `conclusiones_por` y `conclusiones_at`. Quien ve el curso y tiene `libro.course_events` puede escribir conclusiones y `atencion` en un resultado ajeno, nada más.
   - Al cargar una planilla, quien no tiene ficha queda como fila con `student_id: ''` y `nombre`, para vincularlo después desde «Corregir datos».
 - **Repitentes:** `course_events` `repitencia`, uno por curso y `anio`: `details.casos: [{ student_id, resolucion: repite | promueve, texto, by, at }]`. Es la marca directa, sin consejo; la escriben admin y UTP y el servidor sella `by` y `at`. Vale la decisión más reciente entre estas marcas y los consejos cerrados (`repitenciasAcordadas`), y «Paso de curso» la propone.
-- **Reunión y consejo:** `course_events` `reunion_lineal`, `reunion_apoderados` y `consejo_evaluacion`:
+- **Reunión y consejo:** `course_events` `reunion_lineal`, `reunion_apoderados`, `reunion_especial` y `consejo_evaluacion`:
   - `title`, `date`, `time`, `place`, `participants: [{ user_id, nombre, cargo }]` (`{ externo: true, nombre, cargo }` si no es funcionario), `attendees[]` (PIN, solo servidor) y `attendance_manual: { [user_id | "nombre:…"]: presente | justificado | ausente }`.
   - `details.bloques: { [clave]: texto }`, `details.bloques_por: { [clave]: { by, at } }` (última edición, la sella el servidor) y `details.proxima: { fecha, temas }`.
   - `details.casos: [{ student_id, texto, medidas_texto, … }]`. En el consejo, además: `motivos[]`, `promedio`, `asistencia` (foto de los datos), `progreso`, `brecha`, `socioemocional`, `vision_estudiante`, `vision_apoderado`, `fuentes`, `resolucion` (`promueve`, `repite` o vacío), `texto` (fundamento) y `medidas[]`.

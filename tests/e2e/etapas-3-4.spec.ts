@@ -88,7 +88,7 @@ test.describe('etapas 3 y 4', () => {
   test('certificado con folio: se emite, se reimprime y se anula', async ({ page, login, backend }) => {
     await sinImprimir(page);
     await login('utp');
-    await page.goto('/#/libro/cartas/certificados');
+    await page.goto('/#/libro/informes/certificados');
     await elegir(page, 'Buscar estudiante', 'Ana', /Ficticia Uno/);
     await page.getByLabel('Firma', { exact: true }).fill('Dirección Ficticia');
     await expect(page.locator('.ca-previa')).toContainText('Ana Ficticia Uno es estudiante regular de 1° Básico A');
@@ -274,9 +274,9 @@ test.describe('etapas 3 y 4', () => {
 
 test.describe('calendario oficial', () => {
   test.use({ momento: { today: HOY, activeYear: 2027 } });
-  test('UTP lo carga con un clic en Asistencia → Control y en Preparar año', async ({ page, login, backend }) => {
+  test('UTP lo carga con un clic en Hoy → Control de asistencia y en Preparar año', async ({ page, login, backend }) => {
     await login('utp');
-    await page.goto('./#/libro/asistencia/control');
+    await page.goto('./#/control-asistencia');
     await page.getByRole('button', { name: /Usar con jornada completa/ }).click();
     await expect(page.getByText('Calendario oficial guardado.')).toBeVisible();
     const cal = backend.rows('DB_CORE', 'libro_config').find((x) => x.id === 'lcf_calendario')!;

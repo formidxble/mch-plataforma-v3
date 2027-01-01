@@ -90,6 +90,9 @@ function inScope(u: SessionClaims, courseId: unknown): boolean {
   return u.courses.includes('*') || (typeof courseId === 'string' && u.courses.includes(courseId));
 }
 
+/** Para leer fichas de estudiantes también valen los cursos de solo lectura; para editarlas, no. */
+const leeFicha = (u: SessionClaims, courseId: unknown) => inScope(u, courseId) || (typeof courseId === 'string' && !!u.readCourses?.includes(courseId));
+
 function canReadStudents(u: SessionClaims): boolean {
   return anyPerm(u, ['libro.view_fichas', 'libro.quick_only', 'libro.attendance_edit', 'core.imports']);
 }
@@ -117,7 +120,7 @@ export function corePreFilter(u: SessionClaims): PreFilter | undefined {
   const gestion = anyPerm(u, ['core.gestion_edit']);
   if (allCourses && gestion) return undefined;
   return (table, getCol) => {
-    if (table === 'students' && !allCourses) return inScope(u, getCol('course_id'));
+    if (table === 'students' && !allCourses) return leeFicha(u, getCol('course_id'));
     if (table === 'leave_requests' && !gestion) return getCol('user_id') === u.sub;
     return true;
   };
@@ -134,7 +137,7 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
       case 'users':
         return userAdmin || r.id === u.sub ? r : omit(r, USER_INTERNAL_FIELDS);
       case 'students':
-        if (!admin && !inScope(u, r.course_id)) return null;
+        if (!admin && !leeFicha(u, r.course_id)) return null;
         return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
       case 'plan_tasks':
         return planCompleto || esPlanGestion(r) ? r : null;

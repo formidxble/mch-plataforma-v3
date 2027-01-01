@@ -71,7 +71,7 @@ export function accionesDe(userId: string, f: F): Accion[] {
     ...r.events.map((e): Accion => {
       const t = tipoDeEvento(e);
       const grupo = GRUPO_EVENTO[t ?? ''] ?? (e.area === 'enfermeria' ? 'enfermeria' : 'otros');
-      return { ...base, mia: e.author_id === userId, cargoDe: t === 'entrevista' ? otro(entrevistadorDe(e)) : '', id: e.id, grupo, label: etiquetaEvento(e).label, fecha: s(e.date), courseId: s(e.course_id), studentId: s(e.student_id), texto: t === 'carta' ? tituloCarta(e) : textoRegistro(e, 'resumen'), sensible: sensibleEv(e), rutaImprimir: t === 'entrevista' ? `/libro/entrevistas/ficha/${encodeURIComponent(e.id)}` : t === 'carta' ? '/libro/cartas' : '', ev: e };
+      return { ...base, mia: e.author_id === userId, cargoDe: t === 'entrevista' ? otro(entrevistadorDe(e)) : '', id: e.id, grupo, label: etiquetaEvento(e).label, fecha: s(e.date), courseId: s(e.course_id), studentId: s(e.student_id), texto: t === 'carta' ? tituloCarta(e) : textoRegistro(e, 'resumen'), sensible: sensibleEv(e), rutaImprimir: t === 'entrevista' ? `/libro/entrevistas/ficha/${encodeURIComponent(e.id)}` : t === 'carta' ? '/libro/entrevistas/cartas' : '', ev: e };
     }),
     ...r.plans.map((p): Accion => ({ ...base, mia: escribio(userId, p), cargoDe: otro(s(p.responsible_id)), id: p.id, grupo: 'planes', label: nombrePlan(p), fecha: s(p.desde) || s(p.date), courseId: cursoDe(p), studentId: p.scope_type === 'course' ? '' : s(p.scope_id), texto: s(p.objective), sensible: nivelReserva('plans', p, origen) !== 'normal', ruta: rutaDe(p) })),
     // Los adjuntos de un registro propio ya se ven al abrirlo.
@@ -115,7 +115,7 @@ export const GRUPOS_FALTA: { id: GrupoFalta; label: string; ruta: string; ver: s
   { id: 'entrevistas', label: 'Entrevistas y solicitudes', ruta: '/libro/entrevistas', ver: 'Ir a Entrevistas' },
   { id: 'traspaso', label: 'Secciones de la ficha de traspaso', ruta: '/libro/traspaso/mis', ver: 'Ver mis secciones' },
   { id: 'firmas', label: 'Firmas', ruta: '/libro/entrevistas/registro?copia=sin&de=mias', ver: 'Copias firmadas de entrevistas' },
-  { id: 'planes', label: 'Acciones de planes', ruta: '/libro/pie/planes', ver: 'Ver los planes' },
+  { id: 'planes', label: 'Acciones de planes', ruta: '/libro/planes/revision', ver: 'Ver los planes' },
 ];
 export interface Falta {
   id: string;
@@ -168,7 +168,7 @@ export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
     const t = tipoDeEvento(e);
     if (t === 'carta') {
       const estado = estadoCarta(e, actas.get(e.id) ?? []);
-      if (estado === 'borrador' || estado === 'impresa') mas({ id: e.id, grupo: 'firmas', texto: `${tituloCarta(e)}: ${estado === 'borrador' ? 'en borrador' : 'por firmar'}`, ...de(e), ruta: '/libro/cartas' });
+      if (estado === 'borrador' || estado === 'impresa') mas({ id: e.id, grupo: 'firmas', texto: `${tituloCarta(e)}: ${estado === 'borrador' ? 'en borrador' : 'por firmar'}`, ...de(e), ruta: '/libro/entrevistas/cartas' });
     } else if (t === 'accidente' && estadoSeguro(e, f.evidences) === 'firma_pendiente') {
       mas({ id: e.id, grupo: 'firmas', texto: 'Declaración de accidente por firmar', ...de(e), ruta: `/libro/enfermeria/seguro/${encodeURIComponent(e.id)}` });
     } else if (t === 'entrevista' && entrevistadorDe(e) === userId && !firmadas.has(e.id)) sinCopia++;
@@ -181,7 +181,7 @@ export function faltaDe(userId: string, f: FuentesFalta): Falta[] {
   for (const p of f.plans) {
     if (p.restricted === true || anulado(p) || estadoPlan(p) === 'cerrado') continue;
     const d = leerPlan(p);
-    const ruta = rutaDe(p) || '/libro/pie/planes';
+    const ruta = rutaDe(p) || '/libro/planes/revision';
     if (responsable.has(p.id) && estadoPlan(p) === 'vigente' && d.signatures.some((x) => !x.fecha)) mas({ id: p.id, grupo: 'firmas', texto: `${nombrePlan(p)}: faltan firmas`, ...de(p), ruta });
     d.actions.forEach((a, i) => {
       if (a.responsable_id === userId && (a.estado === 'pendiente' || a.estado === 'en_proceso')) mas({ id: `${p.id}/${i}`, grupo: 'planes', texto: a.texto || nombrePlan(p), ...de(p), plazo: a.plazo, vencida: accionVencida(a, f.hoy), ruta });

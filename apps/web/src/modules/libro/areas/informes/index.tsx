@@ -1,5 +1,5 @@
 /**
- * Imprimir y reportes: `/libro/informes[/<informe>[/<estudiante|curso>/<id>]]` y `/libro/informes/presentaciones`.
+ * Informes y certificados: `/libro/informes[/<informe>[/<estudiante|curso>/<id>]]` y `/libro/informes/presentaciones`.
  * Se elige el informe, de quién y con qué opciones; se ve tal como saldrá y se imprime, se guarda en PDF o va a Excel.
  */
 import { FileSpreadsheet, Printer } from 'lucide-react';
@@ -11,11 +11,13 @@ import type { FuentesPresentacion } from '../../../../lib/libroPresentaciones';
 import { esPrebasica } from '../../../../lib/libroPlanillas';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { displayName } from '../../../../lib/session';
+import { displayName, type SessionUser } from '../../../../lib/session';
 import { buildXlsx } from '../../../../lib/xlsx';
-import { personName, str, useApp } from '../../../../ui/context';
+import { personName, str, useApp, useTables } from '../../../../ui/context';
 import { navigate } from '../../../../ui/router';
 import { Check, Empty, Page, Select, Status, TextInput } from '../../ui';
+import { Certificados } from '../cartas/Certificados';
+import { useBase, useImprimir } from '../cartas/comun';
 import { Anios } from '../reuniones';
 import { cursosDe, ElegirCursos, puedeAbrir } from './alcance';
 import { useFuentes } from './datos';
@@ -28,7 +30,28 @@ import { EnTitulo } from '../../../../ui/Fecha';
 const BASE = '/libro/informes';
 const ALCANCE: Record<Alcance, string> = { todos: 'Todos los cursos', ciclo: 'Un ciclo', curso: 'Un curso', estudiante: 'Un estudiante' };
 
+const certifica = (u: SessionUser) => can(u, 'libro.edit_fichas');
+
 export default function Area({ path }: { path: string }) {
+  const { user } = useApp();
+  return path.split('/')[3] === 'certificados' && certifica(user) ? <PaginaCertificados /> : <Informes path={path} />;
+}
+
+/** Certificados con folio: se emiten en el año activo y no dependen de los datos de los informes. */
+function PaginaCertificados() {
+  const base = useBase();
+  const libro = useTables(['student_events']);
+  const [nodo, imprimir] = useImprimir();
+  return (
+    <Page title="Informes y certificados">
+      <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => (void libro.refresh(), base.refresh())} />
+      <Certificados base={base} eventos={libro.data.student_events ?? []} imprimir={imprimir} />
+      {nodo}
+    </Page>
+  );
+}
+
+function Informes({ path }: { path: string }) {
   const { user, info } = useApp();
   const [, , , pedido = '', quien = '', id = ''] = path.split('/').map(decodeURIComponent);
   const [year, setYear] = useState(info.activeYear);
@@ -36,16 +59,13 @@ export default function Area({ path }: { path: string }) {
   const lista = informesDe(user);
   const def = lista.find((x) => x.id === pedido) ?? lista.find((x) => x.id === 'curso')!;
   const pres = pedido === 'presentaciones';
-  if (!can(user, 'libro.reports')) return <Page title="Imprimir y reportes"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Lo que registré</a>.</Empty></Page>;
+  if (!can(user, 'libro.reports')) return <Page title="Informes y certificados"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Lo que registré</a>.</Empty></Page>;
   return (
-    <Page title="Imprimir y reportes" subtitle="Elija un informe, revise cómo saldrá y luego imprímalo, guárdelo en PDF o llévelo a Excel">
+    <Page title="Informes y certificados">
       <Status loading={loading} error={error} onRetry={refresh} />
       <EnTitulo>
         <Anios year={year} onChange={setYear} />
       </EnTitulo>
-      <div className="inf-np">
-        <Pestanas label="Informes y presentaciones" opciones={[{ id: 'informes', label: 'Informes' }, { id: 'presentaciones', label: 'Presentaciones' }]} value={pres ? 'presentaciones' : 'informes'} onChange={(t) => navigate(t === 'informes' ? BASE : `${BASE}/presentaciones`)} />
-      </div>
       {pres ? (
         <Presentaciones f={f} cargando={loading && !f.students.length} emisor={displayName(user)} />
       ) : (
@@ -263,12 +283,12 @@ const OTROS: [string, string][] = [
   ['/libro/reuniones', 'Actas de reuniones'],
   ['/libro/consejo', 'Resumen de curso y acta del consejo'],
   ['/libro/informe-hogar', 'Informe al hogar (Prekínder y Kínder, en vez de notas)'],
-  ['/libro/asistencia', 'Planilla de asistencia'],
-  ['/libro/cartas', 'Cartas de compromiso'],
+  ['/libro/asistencia/planilla', 'Planilla de asistencia'],
+  ['/libro/entrevistas/cartas', 'Cartas de compromiso'],
   ['/libro/traspaso', 'Fichas de traspaso'],
   ['/libro/riesgos', 'Riesgos del curso'],
   ['/libro/resultados', 'Resultados DIA y otros'],
-  ['/libro/pie/planes', 'Planes individuales y de curso'],
+  ['/libro/planes/revision', 'Planes individuales y de curso'],
   ['/libro/entrevistas/ficha-en-blanco', 'Ficha de entrevista en blanco'],
   ['/libro/enfermeria', 'Declaración de accidente escolar'],
   ['/libro/sin-reportes', 'Registros por curso y estudiantes sin registros'],

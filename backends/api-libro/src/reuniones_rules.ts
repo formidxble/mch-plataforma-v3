@@ -1,6 +1,6 @@
 /**
  * Reglas de las reuniones de curso y del consejo de promoción (`course_events` de tipo `reunion_lineal`,
- * `reunion_apoderados` y `consejo_evaluacion`), conectadas desde `policy.ts` y `actions.ts`:
+ * `reunion_apoderados`, `reunion_especial` y `consejo_evaluacion`), conectadas desde `policy.ts` y `actions.ts`:
  *
  * - Dirige quien la creó, admin o quien tiene `libro.edit_fichas`: cambia fecha, lugar, participantes y PIN, y la cierra.
  * - Quien figura en `participants[]` (con `libro.course_events` y el curso en su alcance) escribe solo el contenido
@@ -17,7 +17,7 @@ import type { HeadlessRecord, MutateOp } from '../../shared/sheets_engine';
 
 type Data = Record<string, unknown>;
 
-export const REUNION_KINDS = new Set(['reunion_lineal', 'reunion_apoderados', 'consejo_evaluacion']);
+export const REUNION_KINDS = new Set(['reunion_lineal', 'reunion_apoderados', 'reunion_especial', 'consejo_evaluacion']);
 const REPITENCIA = 'repitencia';
 const MAX_PARTICIPANTS = 80;
 /** Lo único que cambia en un acuerdo cuando su reunión ya se cerró. */

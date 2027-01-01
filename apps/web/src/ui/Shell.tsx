@@ -1,12 +1,12 @@
 import { ArrowLeft, ChevronDown, ChevronLeft, Cloud, LogOut, Menu, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { instalarImpresion } from './imprimirAbierto';
-import { type AppId, appOf, APPS, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, type NavItem, nombreDe, searchNav } from '../lib/nav';
-import { requestPrimaryAction } from '../lib/primaryAction';
-import { useViewProfile } from '../lib/vista';
+import { type AppId, appOf, APPS, appsFor, can, effectiveProfile, entradaDe, entradasDe, forProfile, grupoDe, menuCorto, navFor, type NavItem, nombreDe, searchNav, vistaDe } from '../lib/nav';
+import { DOCENTE_BASE, docenteElegido, docentesVigentes, sesionDocente } from '../lib/docenteVisto';
+import { useVerComo, useViewProfile } from '../lib/vista';
 import { displayName, firstLastName, IdleTracker, needsRefresh, type Session } from '../lib/session';
 import type { NavBadge } from '../modules/material/navBadges';
-import { useApp } from './context';
+import { useApp, useTables } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AppIcon, NavIcon } from './icons';
 import { Brand, Modal, VersionTag } from './kit';
@@ -36,6 +36,8 @@ const Semana = lazy(() => import('../modules/gestion/Semana').then((m) => ({ def
 const PanelDirectivo = lazy(() => import('../modules/gestion/PanelDirectivo').then((m) => ({ default: m.PanelDirectivo })));
 const Noticias = lazy(() => import('../modules/gestion/Noticias').then((m) => ({ default: m.Noticias })));
 const Libro = lazy(() => import('../modules/libro/Libro'));
+const ControlAsistencia = lazy(() => import('../modules/libro/areas/asistencia/PaginaControl'));
+const VistaDocente = lazy(() => import('../modules/libro/VistaDocente'));
 const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
 const Admin = lazy(() => import('../modules/admin/Admin'));
@@ -56,6 +58,7 @@ const ROLE_LABELS: Record<string, string> = {
 function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): ReactNode {
   const allowed = (p: string) => items.some((i) => i.path === p);
   if (path === '/hoy') return <Hoy />;
+  if (path === '/control-asistencia' && allowed(path)) return <ControlAsistencia />;
   if (path === '/semana') return <Semana />;
   if (path === '/calendario') return <Calendario />;
   const hoja = match('/semana/hoja/:lunes', path);
@@ -78,7 +81,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   // Casos: también entra quien recibió acceso a uno; la página muestra solo lo que el servidor le entrega.
   if ((path === '/libro/casos' || match('/libro/casos/:id', path)) && allowed('/libro')) return <Libro path={path} />;
   // Áreas del Libro: «/libro/<área>» y sus subrutas; el permiso es el del ítem del menú.
-  if (path.startsWith('/libro/') && items.some((i) => i.app === 'libro' && (path === i.path || path.startsWith(`${i.path}/`)) && i.path !== '/libro')) return <Libro path={path} />;
+  if (path.startsWith('/libro/') && items.some((i) => i.path.startsWith('/libro/') && (path === i.path || path.startsWith(`${i.path}/`)))) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
   if ((path === '/estudiantes' && allowed('/estudiantes')) || (match('/estudiantes/:id', path) && (allowed('/estudiantes') || allowed('/cursos')))) return <Libro path={path} />;
   // Clases y Material: cada ítem del menú abre su vista (el permiso lo decide `allowed`).
@@ -101,7 +104,24 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const path = useRoute();
   useHistorial();
   useEffect(instalarImpresion, []);
-  const items = useMemo(() => navFor(user, info.activeYear), [user, info.activeYear]);
+  const propios = useMemo(() => navFor(user, info.activeYear), [user, info.activeYear]);
+  const canUtp = can(user, 'core.gestion_edit');
+  const [profile, setProfile] = useViewProfile();
+  const viewProfile = effectiveProfile(user, profile);
+  // El Libro se puede mirar como un docente si se ve completo: con un alcance menor, la vista previa quedaría incompleta.
+  const puedeVerLibro = canUtp && can(user, 'libro.edit_fichas') && user.courses.includes('*');
+  const libroDocente = puedeVerLibro && viewProfile === 'docente';
+  const [personaId, setPersona] = useVerComo();
+  const personas = useTables(['users', 'courses'], { enabled: libroDocente });
+  const docentes = useMemo(() => docentesVigentes(personas.data.users ?? []), [personas.data.users]);
+  const visto = useMemo(() => {
+    const p = docenteElegido(docentes, personaId);
+    return p ? sesionDocente(p, personas.data.users ?? [], personas.data.courses ?? []) : null;
+  }, [docentes, personaId, personas.data.users, personas.data.courses]);
+  const items = useMemo(
+    () => (libroDocente ? [...propios.filter((i) => i.app !== 'libro'), ...navFor(visto ?? DOCENTE_BASE, info.activeYear).filter((i) => i.app === 'libro')] : propios),
+    [propios, libroDocente, visto, info.activeYear],
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('mch.menu') === 'contraido');
   useEffect(() => sessionStorage.setItem('mch.menu', collapsed ? 'contraido' : 'abierto'), [collapsed]);
@@ -143,8 +163,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const shownApp = menuOpen ? drawerApp : currentApp;
   const appDef = APPS.find((a) => a.id === shownApp) ?? APPS[0]!;
 
-  const [profile, setProfile] = useViewProfile();
-  const viewProfile = effectiveProfile(user, profile);
   const menuItems = useMemo(() => forProfile(items, viewProfile), [items, viewProfile]);
   const sections = useMemo(() => {
     const g = new Map<string, NavItem[]>();
@@ -170,13 +188,10 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
   const masAbierto = mas || enMas;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
-  const canUtp = can(user, 'core.gestion_edit');
   // Mantenimiento se abre solo desde el panel UTP de Actividades (o desde Actividades, si la persona no tiene ese panel).
   const showAdmin = shownApp === 'actividades' && (viewProfile === 'utp' || !canUtp) && items.some((i) => i.app === 'admin');
   const [badges, setBadges] = useState<Record<string, NavBadge | undefined>>({});
-  const grupo = useMemo(() => grupoDe(path, menuItems, viewProfile), [path, menuItems, viewProfile]);
-  const accion = corto ? APPS.find((a) => a.id === 'libro')!.primaryAction : appDef.primaryAction;
-  const accionApp: AppId = corto ? 'libro' : shownApp;
+  const grupo = useMemo(() => grupoDe(vistaDe(path), menuItems, viewProfile), [path, menuItems, viewProfile]);
   const mainView = useMemo(() => routeView(path, items, viewProfile), [path, items, viewProfile]);
 
   return (
@@ -242,7 +257,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
             <span className={appDef.id === 'material' || appDef.id === 'libro' ? 'side-icon' : 'side-icon crest'}>{appDef.id === 'material' || appDef.id === 'libro' ? <AppIcon app={appDef.id} size={18} /> : <Brand />}</span>
             <span className="side-title">
               <strong>{appDef.label}</strong>
-              <small>{appDef.id === 'actividades' && viewProfile === 'docente' ? 'Portal docente' : appDef.subtitle}</small>
+              <small>{(appDef.id === 'actividades' && viewProfile === 'docente') || (appDef.id === 'libro' && libroDocente) ? 'Portal docente' : appDef.subtitle}</small>
             </span>
           </div>
           <div className="side-body">
@@ -255,20 +270,6 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   </button>
                 ))}
               </div>
-            ) : null}
-            {accion?.visible(user) ? (
-              <button
-                className="side-primary"
-                title={accion.label}
-                onClick={() => {
-                  if (accionApp !== currentApp) navigate(firstOf(accionApp));
-                  setMenuOpen(false);
-                  requestPrimaryAction(accionApp);
-                }}
-              >
-                <NavIcon name={accion.icon} />
-                <span>{accion.label}</span>
-              </button>
             ) : null}
             {corto ? (
               <div className="nav-group">
@@ -321,7 +322,7 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                   </div>
                 </>
               )}
-              {shownApp === 'actividades' && canUtp ? (
+              {(shownApp === 'actividades' && canUtp) || (shownApp === 'libro' && puedeVerLibro) ? (
                 <div className="side-profile" role="group" aria-label="Perfil de vista">
                   {(['utp', 'docente'] as const).map((p) => (
                     <button
@@ -330,7 +331,10 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
                       aria-pressed={profile === p}
                       onClick={() => {
                         setProfile(p);
-                        navigate('/hoy');
+                        if (shownApp !== 'libro') return navigate('/hoy');
+                        // En el Libro se compara la misma página; si el docente no la tiene, se parte por su inicio.
+                        setMenuOpen(false);
+                        if (currentApp !== 'libro' || (p === 'docente' && !navFor(DOCENTE_BASE, info.activeYear).some((i) => i.path === activePath))) navigate('/libro');
                       }}
                     >
                       {p === 'utp' ? 'UTP' : 'Docente'}
@@ -370,8 +374,16 @@ export function Shell({ onSession }: { onSession: (s: Session) => void }) {
         <main className="content" id="contenido">
           <ErrorBoundary resetKey={path}>
             <Volver items={menuItems} path={path} profile={profile} />
-            <VistasProvider grupo={grupo} path={path}>
-              <Suspense fallback={<p className="muted">Cargando módulo…</p>}>{mainView}</Suspense>
+            <VistasProvider grupo={grupo} path={vistaDe(path)}>
+              <Suspense fallback={<p className="muted">Cargando módulo…</p>}>
+                {libroDocente && currentApp === 'libro' ? (
+                  <VistaDocente docentes={docentes} visto={visto} cargando={personas.loading} onElegir={setPersona} onSalir={() => setProfile('utp')}>
+                    {mainView}
+                  </VistaDocente>
+                ) : (
+                  mainView
+                )}
+              </Suspense>
             </VistasProvider>
           </ErrorBoundary>
         </main>

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { friendlyError, type ApiClient, type Service } from '../lib/api';
+import { sinSoloLectura } from '../lib/lectura';
 import type { Session, SessionUser } from '../lib/session';
 import { OPEN_FRESH_MS, type MutateOp, type MutateResultItem, type Rec, type SyncClient } from '../lib/sync';
 
@@ -25,6 +26,8 @@ export interface AppCtx {
   sync: SyncClient;
   session: Session;
   user: SessionUser;
+  /** La ficha abierta es de un curso que la persona solo puede leer. */
+  lectura?: boolean;
   info: BootstrapInfo;
   logout: (reason?: string) => void;
   toast: (text: string, kind?: Toast['kind'], accion?: Toast['accion']) => void;
@@ -108,7 +111,8 @@ export interface TablesState {
  * el polling de 2 minutos por libro entre todos los componentes montados.
  */
 export function useTables(tables: string[], opts: { year?: number; enabled?: boolean } = {}): TablesState {
-  const { sync } = useApp();
+  const { sync, user } = useApp();
+  const ajenos = user.readCourses;
   const enabled = opts.enabled ?? true;
   const key = tables.join(',');
   const tablesVersion = useSyncExternalStore(
@@ -146,12 +150,12 @@ export function useTables(tables: string[], opts: { year?: number; enabled?: boo
 
   const data = useMemo(() => {
     const out: Record<string, Rec[]> = {};
-    if (enabled && key) for (const t of key.split(',')) out[t] = sync.select(t, opts.year);
+    if (enabled && key) for (const t of key.split(',')) out[t] = sinSoloLectura(t, sync.select(t, opts.year), ajenos);
     else if (key) for (const t of key.split(',')) out[t] = [];
     return out;
     // `tablesVersion` cambia solo cuando cambia alguna tabla suscrita.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tablesVersion, key, opts.year, enabled, sync]);
+  }, [tablesVersion, key, opts.year, enabled, sync, ajenos]);
 
   return { data, loading, error, refresh };
 }

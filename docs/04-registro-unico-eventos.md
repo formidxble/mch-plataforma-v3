@@ -55,6 +55,7 @@ Aplicando la misma simetría que en estudiantes, todo lo que ocurre a nivel de *
 | --- | --- | --- |
 | `paneo_comentario` | Comentario continuo del curso en cualquier momento del año (clima, avances, foco pedagógico, convivencia, PIE) | `dimension` (`pedagogica`, `convivencia`, `asistencia`, `pie`, `socioemocional`, `ritmo`, `general`) |
 | `reunion_lineal` | Reunión lineal de gestión del curso (profesor jefe, UTP, convivencia, PIE, inspectoría) | `participants[]`, asistencia opcional con PIN, bloques temáticos, acuerdos del curso (`agreements`) |
+| `reunion_especial` | Reunión especial del curso, fuera de las lineales y de apoderados (desde API_LIBRO 0.11.0) | Igual que `reunion_lineal`, con motivo, desarrollo y cierre |
 | `reunion_apoderados` | Reunión de apoderados del curso | Tabla/resumen de asistencia de familias, temas tratados, acta adjunta, acuerdos |
 | `consejo_evaluacion` | Consejo de evaluación / promoción escolar (Decreto 67) | Snapshot de indicadores de riesgo del curso, resoluciones por estudiante, participantes/PIN, acta |
 | `acta_curso` | Acta formal o síntesis puntual de una instancia colectiva | Texto estructurado + adjunto firmado en Drive |

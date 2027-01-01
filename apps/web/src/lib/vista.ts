@@ -56,7 +56,14 @@ export function useSelectedDay(): [string, (d: string) => void] {
   return [v, day.set];
 }
 
-/** Perfil de vista de Actividades: «utp» (gestión del día) o «docente» (mi día). */
+/** Funcionario elegido en «Ver como» (vacío: nadie todavía). Lo comparten Actividades y el Libro. */
+const persona = store<string>('mch:ver-como', () => '');
+export function useVerComo(): [string, (id: string) => void] {
+  const v = useSyncExternalStore(persona.subscribe, persona.get, persona.get);
+  return [v, persona.set];
+}
+
+/** Perfil de vista de Actividades y del Libro: «utp» (gestión del día) o «docente» (mi día). */
 export function useViewProfile(): ['utp' | 'docente', (p: 'utp' | 'docente') => void] {
   const v = useSyncExternalStore(profile.subscribe, profile.get, profile.get);
   return [v, profile.set];

@@ -29,7 +29,7 @@ test('agenda: citar con aviso de feriado, no asistió con nueva fecha y correo e
   await expect(page.getByRole('button', { name: /21 de mayo de 2027, Feriado: Glorias Navales/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /18 de mayo de 2027, cursos sin clases/ })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Agendar entrevista' }).click();
+  await page.getByRole('button', { name: 'Agendar', exact: true }).click();
   const m = page.getByRole('dialog', { name: 'Agendar entrevista' });
   await m.getByLabel('Curso').selectOption('crs_1a');
   await m.getByLabel('Estudiante').selectOption('stu_2');
@@ -44,6 +44,12 @@ test('agenda: citar con aviso de feriado, no asistió con nueva fecha y correo e
   const dia = page.getByRole('region', { name: 'Entrevistas del día' });
   await expect(dia).toContainText('Avance del semestre');
   expect(backend.rows('DB_LIBRO', 'agreements').find((a) => a.motivo === 'Avance del semestre')).toMatchObject({ kind: 'entrevista', due_date: HOY, time: '16:00', participantes: ['usr_utp'], status: 'pendiente' });
+
+  // «Imprimir» arma la agenda que se mira, con sus citas por día.
+  await page.evaluate(() => (window.print = () => ((window as unknown as { __impreso: string }).__impreso = document.querySelector('.hojas')?.textContent ?? '')));
+  await page.getByRole('button', { name: 'Imprimir', exact: true }).click();
+  await page.getByRole('group', { name: 'Imprimir' }).getByRole('button', { name: /^Agenda/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __impreso?: string }).__impreso ?? '')).toMatch(/Agenda de entrevistas.*Mayo 2027.*16:00.*Avance del semestre/);
 
   // La de ayer quedó sin cerrar: no asistió y se reagenda.
   await page.getByRole('button', { name: 'No asistió' }).last().click();

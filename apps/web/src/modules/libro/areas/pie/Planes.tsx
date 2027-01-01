@@ -1,4 +1,4 @@
-/** Planes de un estudiante o de un curso: lista con lo que falta y vence, y el editor. Se usa en las fichas y en «PIE y planes». */
+/** Planes de un estudiante o de un curso: lista con lo que falta y vence, y el editor. Se usa en las fichas y en «Planes de Acompañamiento». */
 import { FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, todayIso } from '../../../../lib/dates';

@@ -6,6 +6,20 @@ const SIN_DESBORDE = () => document.documentElement.scrollWidth <= document.docu
 const at = (n: number, student: string, course: string, extra: Record<string, unknown> = {}) => ({ id: `sev_e${n}`, student_id: student, course_id: course, date: '2026-05-18', area: 'enfermeria', kind: 'atencion', status: 'registrado', summary: '', confidentiality: 'normal', flags: {}, author_id: 'usr_enf', details: { motivo: 'Dolor de cabeza', intervencion: 'Reposo breve', hora: '10:10' }, ...extra });
 const ACCIDENTE = at(9, 'stu_1', 'crs_1a', { flags: { seguro_escolar: true }, details: { motivo: 'Caída', intervencion: 'Frío local', hora_accidente: '10:15', lugar_accidente: 'Patio central', tipo_accidente: 'escolar', circunstancias: 'Tropieza al correr', seguro: { activado: true, testigos: [{ nombre: 'Persona Testigo' }] } } });
 
+test('Retiros y Enfermería son dos pestañas de la misma página, también en sus secciones', async ({ page, login }) => {
+  await login('utp');
+  await page.goto('/#/libro/retiros');
+  await expect(page.getByRole('heading', { level: 1, name: 'Retiros, salidas y enfermería' })).toBeVisible();
+  const vistas = page.getByRole('navigation', { name: 'Vistas de Retiros, salidas y enfermería' });
+  await vistas.getByRole('link', { name: 'Enfermería' }).click();
+  await page.getByRole('tab', { name: 'Accidentes' }).click();
+  await expect(page).toHaveURL(/enfermeria\/accidentes$/);
+  await expect(vistas.getByRole('link', { name: 'Enfermería' })).toHaveAttribute('aria-current', 'page');
+  await vistas.getByRole('link', { name: 'Retiros' }).click();
+  await expect(page.getByRole('button', { name: 'Registrar retiro' })).toBeVisible();
+  expect(await page.evaluate(SIN_DESBORDE)).toBe(true);
+});
+
 test('la enfermera registra un accidente, imprime la declaración y sube la firmada', async ({ page, backend, login }) => {
   await login('enf');
   await page.goto('/#/libro/enfermeria');

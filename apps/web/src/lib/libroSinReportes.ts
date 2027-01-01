@@ -89,7 +89,7 @@ export function resumenCursos(courses: Rec[], src: { students: Rec[]; events: Re
       atrasos: att.reduce((a, t) => a + t.atrasos, 0),
       planes: src.plans.filter((x) => x.scope_type !== 'course' && ids.has(s(x.scope_id)) && activos(x)).length,
       planesCurso: src.plans.filter((x) => x.scope_type === 'course' && x.scope_id === course.id && activos(x)).length,
-      reuniones: src.courseEvents.filter((e) => e.course_id === course.id && !anulado(e) && enPeriodo(e, p) && ['reunion_lineal', 'reunion_apoderados', 'consejo_evaluacion'].includes(s(e.kind))).length,
+      reuniones: src.courseEvents.filter((e) => e.course_id === course.id && !anulado(e) && enPeriodo(e, p) && ['reunion_lineal', 'reunion_apoderados', 'reunion_especial', 'consejo_evaluacion'].includes(s(e.kind))).length,
     };
   });
 }

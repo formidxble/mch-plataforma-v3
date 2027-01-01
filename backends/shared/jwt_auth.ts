@@ -24,6 +24,8 @@ export interface SessionClaims {
   perms: string[];
   /** Cursos asignados (ya incluye los heredados por reemplazo). `'*'` = todo el establecimiento. */
   courses: string[];
+  /** Cursos que solo lee: los demás del nivel cuando hace clases en uno que rinde Simce (`niveles.ts`). Nunca para escribir. */
+  readCourses?: string[];
   /** Cursos que tenía en cada año ya cerrado (se guardan al cerrar el año). Solo si su alcance no es todo el colegio. */
   coursesByYear?: Record<string, string[]>;
   replacesUserId: string | null;
@@ -122,7 +124,8 @@ export function canAccessCourse(claims: SessionClaims, courseId: string): boolea
  */
 export function claimsForYear(claims: SessionClaims, year: number, activeYear: number): SessionClaims {
   if (year >= activeYear || claims.courses.includes('*')) return claims;
-  return { ...claims, courses: claims.coursesByYear?.[String(year)] ?? [] };
+  const { readCourses: _ahora, ...rest } = claims;
+  return { ...rest, courses: claims.coursesByYear?.[String(year)] ?? [] };
 }
 
 // ───────────────────────────── Internos ─────────────────────────────
@@ -158,6 +161,7 @@ function assertClaimsShape(c: SessionClaims): void {
     c.role !== '' &&
     isStrArray(c.perms) &&
     isStrArray(c.courses) &&
+    (c.readCourses === undefined || isStrArray(c.readCourses)) &&
     (c.coursesByYear === undefined || (!!c.coursesByYear && typeof c.coursesByYear === 'object' && !Array.isArray(c.coursesByYear) && Object.values(c.coursesByYear).every(isStrArray))) &&
     (c.replacesUserId === null || typeof c.replacesUserId === 'string') &&
     Number.isInteger(c.sessionVer) &&

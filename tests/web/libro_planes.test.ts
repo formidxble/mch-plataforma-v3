@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { anteriores, asignacionActa, cartasDeActa, datosVersion, documentosDe, esActa, estudiantesDe, opReasignar, opsReemplazo, puedeEditarDoc, textoWord, tipoDocumento, vigentes, vistaDe } from '../../apps/web/src/lib/libroDocumentos';
-import { antecedentes, areaPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
+import { anteriores, cartasDeActa, datosVersion, documentosDe, esActa, estudiantesDe, opsReemplazo, puedeEditarDoc, textoWord, tipoDocumento, vigentes, vistaDe } from '../../apps/web/src/lib/libroDocumentos';
+import { antecedentes, areaPlan, equipoPlan, estadoPlan, faltaPlan, filasPie, leerPlan, leerPropuesta, logro, nombrePlan, opParticipante, opPlan, participaEnPlan, planNuevo, puedeEditarPlan, tipoPlan, tiposDeEquipo, tiposPosibles, vencePlan } from '../../apps/web/src/lib/libroPlanes';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const rec = (id: string, data: Record<string, unknown> = {}): Rec => ({ id, rev: 2, ...data }) as Rec;
@@ -39,6 +39,19 @@ describe('planes', () => {
     expect(puedeEditarPlan(DOC, rec('p', { area: 'pie' }))).toBe(false);
     expect(puedeEditarPlan(PIE, rec('p', { area: 'pie' }))).toBe(true);
     expect(puedeEditarPlan(UTP, rec('p', { area: 'pie', restricted: true }))).toBe(false);
+  });
+  it('cada plan aparece en la página de un solo equipo, aunque sea reservado', () => {
+    const e = (data: Record<string, unknown>) => equipoPlan(rec('p', { scope_type: 'student', ...data }));
+    expect(e({ area: 'pie', restricted: true })).toBe('pie');
+    expect(e({ area: 'pie', type: 'apoyo' })).toBe('pie');
+    expect(e({ area: 'orientacion', type: 'apoyo' })).toBe('convivencia');
+    expect(e({ area: 'direccion', type: 'convivencia' })).toBe('convivencia');
+    expect(e({ area: 'utp', type: 'dec67' })).toBe('utp');
+    expect(e({ area: 'docente', type: 'apoyo' })).toBe('utp');
+    expect(e({ area: 'pie', type: 'curso', scope_type: 'course' })).toBe('utp');
+    const ids = (u: typeof PIE, equipo: 'pie' | 'convivencia' | 'utp') => tiposDeEquipo(u, 'student', equipo).map((t) => t.id);
+    expect([ids(PIE, 'pie'), ids(PIE, 'convivencia'), ids(PIE, 'utp')]).toEqual([['apoyo', 'pai', 'paci'], [], []]);
+    expect([ids(UTP, 'pie'), ids(UTP, 'convivencia'), ids(UTP, 'utp')]).toEqual([['pai', 'paci'], ['convivencia'], ['apoyo', 'dec67']]);
   });
   it('un plan PIE nace reservado y lo ven su equipo y sus responsables', () => {
     const d = planNuevo('pai', 'pie', HOY);
@@ -121,17 +134,11 @@ describe('documentos', () => {
     // Si se elimina la nueva, la anterior vuelve a mostrarse.
     expect(vigentes([list[0]!]).map((e) => e.id)).toEqual(['ev_1']);
   });
-  it('actas de uno o varios estudiantes del mismo curso, con historial al cambiar', () => {
-    const uno = asignacionActa({ students: [{ id: 'stu_1', courseId: 'crs_1a' }], cartaIds: ['sev_1'] });
-    expect(uno).toMatchObject({ scope_type: 'student', student_id: 'stu_1', event_id: 'sev_1' });
-    const varios = asignacionActa({ students: [{ id: 'stu_1', courseId: 'crs_1a' }, { id: 'stu_2', courseId: 'crs_1a' }], cartaIds: ['sev_1', 'sev_2'] });
-    const acta = rec('ev_9', { kind: 'acta_firmada', ...varios });
+  it('las actas ya guardadas de varios estudiantes siguen a la vista de cada uno', () => {
+    const acta = rec('ev_9', { kind: 'acta_firmada', scope_type: 'course', student_ids: ['stu_1', 'stu_2'], carta_ids: ['sev_1', 'sev_2'] });
     expect(estudiantesDe(acta)).toEqual(['stu_1', 'stu_2']);
     expect(cartasDeActa(acta)).toEqual(['sev_1', 'sev_2']);
     expect(documentosDe([acta], 'stu_2')).toHaveLength(1);
-    expect(() => asignacionActa({ students: [{ id: 'stu_1', courseId: 'crs_1a' }, { id: 'stu_3', courseId: 'crs_2a' }], cartaIds: [] })).toThrow();
-    const op = opReasignar(acta, { students: [{ id: 'stu_3', courseId: 'crs_2a' }], cartaIds: [] }, 'usr_utp', 5);
-    expect(op.data).toMatchObject({ student_id: 'stu_3', course_id: 'crs_2a', student_ids: [], historial_asignacion: [{ at: 5, by: 'usr_utp', student_ids: ['stu_1', 'stu_2'], carta_ids: ['sev_1', 'sev_2'] }] });
     expect(esActa(rec('x', { kind: 'Acta o Compromiso Firmado' }))).toBe(true);
   });
   it('tipos, permisos y vista previa', () => {

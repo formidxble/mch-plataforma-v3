@@ -1,11 +1,11 @@
 /**
- * Libro de Clases con la estructura de la plataforma anterior: menú lateral con «Nuevo registro», Inicio y
+ * Libro de Clases con la estructura de la plataforma anterior: menú lateral solo para navegar, Inicio y
  * pendientes, fichas de curso y estudiante, modal de registro, anulación y acuerdos cumplidos.
  */
 import { expect, goTo, test, todayParts } from './fixtures';
 
 test.describe('libro de clases', () => {
-  test('menú lateral con «Nuevo registro»; registro rápido desde Seguimiento del Libro', async ({ page, login, backend, isMobile }) => {
+  test('menú lateral sin acciones; registro rápido desde Seguimiento del Libro', async ({ page, login, backend, isMobile }) => {
     await login('utp');
     await goTo(page, 'Seguimiento del Libro');
     await expect(page.getByRole('heading', { name: 'Seguimiento del Libro' })).toBeVisible();
@@ -14,8 +14,9 @@ test.describe('libro de clases', () => {
       await expect(nav).toContainText('Principal');
       await expect(nav).toContainText('Informes');
       await expect(page.locator('.side-quien small')).not.toBeEmpty();
-      // El botón del menú abre el mismo modal.
-      await page.locator('.side-primary').click();
+      // El menú solo navega: registrar se hace desde la página.
+      await expect(nav.getByRole('button', { name: 'Nuevo registro' })).toHaveCount(0);
+      await page.getByRole('main').getByRole('button', { name: 'Nuevo registro' }).click();
       await expect(page.getByRole('dialog', { name: 'Nuevo registro' })).toBeVisible();
       await page.getByRole('button', { name: 'Cancelar' }).click();
     }
@@ -87,7 +88,9 @@ test.describe('libro de clases', () => {
   test('estudiantes: búsqueda por nombre y filtro por curso', async ({ page, login }) => {
     await login('utp');
     await goTo(page, 'Estudiantes');
-    await expect(page.getByText('3 resultados')).toBeVisible();
+    // Sin buscar no se lista a nadie, y el RUN no se muestra.
+    await expect(page.getByText('Escriba un nombre o elija un curso.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Ficticia/ })).toHaveCount(0);
     await page.getByLabel('Buscar estudiante').fill('carla');
     await expect(page.getByText('1 resultado', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Ficticia Tres Carla/ })).toBeVisible();

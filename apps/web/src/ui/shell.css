@@ -314,30 +314,6 @@
 }
 
 
-/* Libro de Clases: acción principal del menú lateral («Nuevo registro») y pie con el usuario */
-.side-primary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 36px;
-  margin: 2px 0 4px;
-  border-radius: var(--r-ctl);
-  font-size: 13px;
-  font-weight: 700;
-  background: var(--navy) !important;
-  color: #fff !important;
-  border-color: var(--navy) !important;
-  box-shadow: none;
-}
-.side-primary:hover:not(:disabled) {
-  background: #facc15;
-  border-color: #facc15;
-}
-.collapsed .side-primary span {
-  display: none;
-}
 /* ---- Clases y Material: conteos del menú lateral (paridad) ---- */
 .sidebar .nav-group a .nav-badge {
   margin-left: auto;
@@ -423,9 +399,6 @@
 }
 .sidebar.side-material .side-body {
   padding-top: 0;
-}
-.sidebar.side-libro .side-primary {
-  margin: 8px 0 0;
 }
 .sidebar.side-material .nav-mas,
 .sidebar.side-libro .nav-mas,
@@ -654,15 +627,6 @@
   background: var(--warn-bg) !important;
   color: var(--warn) !important;
   border-color: var(--warn-bd) !important;
-}
-.sidebar .side-primary {
-  background: var(--navy) !important;
-  color: #fff !important;
-  border-color: var(--navy) !important;
-  box-shadow: none;
-}
-.side-primary * {
-  color: #fff !important;
 }
 .sidebar .nav-group a {
   min-height: 28px;
@@ -960,4 +924,44 @@
 }
 a.user-chip {
   text-decoration: none;
+}
+
+/* Tarjeta «Vista previa · Ver como», en Actividades y en el Libro. */
+.dc-prev {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.dc-prev .tag {
+  margin-bottom: 9px;
+}
+.dc-prev .fld {
+  max-width: none;
+}
+.dc-prev .btn {
+  min-height: var(--h-input);
+}
+/* En el Libro va sobre cada página: una sola fila. */
+.dc-prev.fila {
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 12px;
+}
+.dc-prev.fila .tag {
+  margin: 0;
+}
+.dc-prev.fila label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.dc-prev.fila select {
+  width: auto;
+}
+.dc-prev.fila .btn {
+  margin-left: auto;
 }
