@@ -1110,6 +1110,17 @@
 .m-doc-t--jornada td {
   text-align: right;
 }
+@media screen and (max-width: 760px) {
+  .m-dia-resto {
+    display: none;
+  }
+  .m-doc-t--jornada tbody th {
+    width: 84px;
+  }
+  .m-doc-t--jornada :is(th, td) {
+    padding-inline: 3px;
+  }
+}
 .m-doc__nota {
   margin: 2px 0 0;
   font-size: 0.7rem;

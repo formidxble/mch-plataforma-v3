@@ -1,8 +1,8 @@
 /** Elige quién cubre cada bloque usando `coverage.candidates` (cálculo en el servidor). */
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { toMin } from '../../lib/cobertura';
 import { formatDate } from '../../lib/dates';
-import { useApp } from '../../ui/context';
+import { str, useApp, useTables } from '../../ui/context';
 import { Empty } from '../../ui/kit';
 
 export interface Assignment {
@@ -28,8 +28,21 @@ interface BlockCandidates {
   candidates: Candidate[];
 }
 
-export function CoveragePicker({ userId, dates, value, onChange, jornada, onReady }: { jornada: string; onReady: (n: number | null) => void; userId: string; dates: string[]; value: Assignment[]; onChange: (a: Assignment[]) => void }) {
+export type Material = Record<string, unknown>;
+
+/** Une el material repetido en bloques seguidos de la misma clase. */
+export function sinRepetir(list: Material[]): Material[] {
+  const vistos = new Set<string>();
+  return list.filter((m) => {
+    const k = JSON.stringify([m.instructions ?? m.text ?? '', m.link ?? m.url ?? '', m.attachments ?? []]);
+    return !vistos.has(k) && !!vistos.add(k);
+  });
+}
+
+export function CoveragePicker({ userId, dates, value, onChange, jornada, onReady, materials, renderMaterial }: { materials: Material[]; renderMaterial: (m: Material) => ReactNode; jornada: string; onReady: (n: number | null) => void; userId: string; dates: string[]; value: Assignment[]; onChange: (a: Assignment[]) => void }) {
   const { call } = useApp();
+  const cursos = useTables(['courses']).data.courses ?? [];
+  const cursoDe = (id: string) => str(cursos.find((c) => c.id === id)?.name);
   const [separados, setSeparados] = useState<string[]>([]);
   const [data, setData] = useState<Record<string, BlockCandidates[]>>({});
   const [failed, setFailed] = useState<string[]>([]);
@@ -63,7 +76,29 @@ export function CoveragePicker({ userId, dates, value, onChange, jornada, onRead
 
   const entries = dates.map((date) => [date, data[date] ?? []] as const).filter(([, blocks]) => blocks.length);
   const loading = dates.some((date) => !data[date] && !failed.includes(date));
-  if (!loading && !failed.length && !entries.length) return <Empty>No hay bloques de clase que cubrir en esas fechas.</Empty>;
+  const materialDe = (date: string, blocks: BlockCandidates[]) => materials.filter((m) => (!str(m.date) || str(m.date) === date) && blocks.some((b) => b.blockId === str(m.block_id)));
+  // Material de un bloque que ya no está en el horario: se muestra igual, aparte.
+  const sueltos = loading ? [] : materials.filter((m) => !entries.some(([date, blocks]) => materialDe(date, blocks).includes(m)));
+  const otros = sueltos.length ? (
+    <details open>
+      <summary>Material de otros bloques ({sueltos.length})</summary>
+      <ul>
+        {sueltos.map((m, i) => (
+          <li key={i}>
+            {str(m.date) ? `${formatDate(m.date)} — ` : ''}
+            {renderMaterial(m)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  ) : null;
+  if (!loading && !failed.length && !entries.length)
+    return (
+      <>
+        <Empty>No hay bloques de clase que cubrir en esas fechas.</Empty>
+        {otros}
+      </>
+    );
 
   const pick = (date: string, blocks: BlockCandidates[], uid: string) => {
     const rest = value.filter((a) => !(a.date === date && blocks.some((b) => b.blockId === a.block_id)));
@@ -88,7 +123,7 @@ export function CoveragePicker({ userId, dates, value, onChange, jornada, onRead
         const current = value.find((a) => a.date === date && a.block_id === b.blockId)?.user_id ?? '';
         return (
           <div key={b.blockId} className="coverage-row">
-            <span>{b.start}–{tramo[tramo.length - 1]!.end} · {b.subject}
+            <span>{b.start}–{tramo[tramo.length - 1]!.end} · {cursoDe(b.courseId) ? <b>{cursoDe(b.courseId)} · </b> : null}{b.subject}
               {tramo.length > 1 ? <button type="button" className="lnk" onClick={() => setSeparados((prev) => [...prev, key])}>Separar {tramo.length} bloques</button> : null}
             </span>
             <select value={current} onChange={(e) => pick(date, tramo, e.target.value)} aria-label={`Cobertura ${b.start} · ${b.subject}`}>
@@ -97,6 +132,11 @@ export function CoveragePicker({ userId, dates, value, onChange, jornada, onRead
                 <option key={c.userId} value={c.userId}>{c.name} ({c.role}{c.coveragesToday ? `, ${c.coveragesToday} hoy` : ''})</option>
               ))}
             </select>
+            {sinRepetir(materialDe(date, tramo)).map((m, i) => (
+              <div key={i} className="coverage-mat">
+                <b>Material:</b> {renderMaterial(m)}
+              </div>
+            ))}
           </div>
         );
       });
@@ -113,6 +153,7 @@ export function CoveragePicker({ userId, dates, value, onChange, jornada, onRead
           {filas(date, blocks)}
         </div>
       ))}
+      {otros}
     </div>
   );
 }

@@ -78,6 +78,30 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
   const dates = workdays(reqFrom, reqTo);
   const materials = Array.isArray(request.block_materials) ? (request.block_materials as Record<string, unknown>[]) : [];
 
+  /** Al cubrir por bloques, cada material se ve junto a su clase; en los demás casos, en una lista. */
+  const porBloques = decision === 'aprobada' && mode === 'blocks';
+  const claseDe = (m: Record<string, unknown>) => {
+    const b = (g.data.schedule_blocks ?? []).find((x) => x.id === m.block_id);
+    if (!b) return '';
+    const curso = str((core.data.courses ?? []).find((c) => c.id === b.course_id)?.name);
+    return [`${str(b.start)}–${str(b.end)}`, curso, str(b.subject)].filter(Boolean).join(' · ');
+  };
+  const contenido = (m: Record<string, unknown>) => {
+    const lnk = m.link ?? m.url;
+    return (
+      <>
+        {str(m.instructions) || str(m.text) || 'Sin indicaciones'}
+        {lnk ? (
+          <>
+            {' · '}
+            <ExternalLink href={lnk}>Enlace</ExternalLink>
+          </>
+        ) : null}
+        <AttachmentChips items={attachmentsOf(m)} year={reqYear} />
+      </>
+    );
+  };
+
   const absences = g.data.absences ?? [];
   const userNameOf = (a: Rec) => shortName(usersMap.get(str(a.user_id))) || str(a.name) || 'Funcionario';
   const adminRow = useMemo(() => {
@@ -182,27 +206,15 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
             </span>
           </div>
         ) : null}
-        {materials.length ? (
+        {materials.length && !porBloques ? (
           <details open={materials.some((m) => attachmentsOf(m).length > 0)}>
             <summary>Material entregado ({materials.length} bloques)</summary>
             <ul>
-              {materials.map((m, i) => {
-                const txt = str(m.instructions) || str(m.text);
-                const lnk = m.link ?? m.url;
-                const atts = attachmentsOf(m);
-                return (
-                  <li key={i}>
-                    {formatDate(m.date)} — {txt || 'Sin indicaciones'}
-                    {lnk ? (
-                      <>
-                        {' · '}
-                        <ExternalLink href={lnk}>Enlace</ExternalLink>
-                      </>
-                    ) : null}
-                    <AttachmentChips items={atts} year={reqYear} />
-                  </li>
-                );
-              })}
+              {[...materials].sort((a, b) => `${str(a.date)}${claseDe(a)}`.localeCompare(`${str(b.date)}${claseDe(b)}`)).map((m, i) => (
+                <li key={i}>
+                  {[formatDate(m.date), claseDe(m)].filter(Boolean).join(' · ')} — {contenido(m)}
+                </li>
+              ))}
             </ul>
           </details>
         ) : null}
@@ -239,7 +251,7 @@ export function Resolve({ request, onClose }: { request: Rec; onClose: () => voi
                 ) : null}
               </>
             ) : null}
-            {mode === 'blocks' ? <CoveragePicker key={request.id} jornada={str(request.jornada)} onReady={setTotalBlocks} userId={str(request.user_id)} dates={dates} value={assign} onChange={setAssign} /> : null}
+            {mode === 'blocks' ? <CoveragePicker materials={materials} renderMaterial={contenido} key={request.id} jornada={str(request.jornada)} onReady={setTotalBlocks} userId={str(request.user_id)} dates={dates} value={assign} onChange={setAssign} /> : null}
           </>
         ) : null}
         <div className="row end">

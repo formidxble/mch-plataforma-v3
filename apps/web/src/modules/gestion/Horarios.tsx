@@ -188,6 +188,9 @@ interface GridProps {
   nameOf: (id: string) => string;
 }
 
+/** Con reemplazo va en verde y sin reemplazo en rojo, igual que en la Sábana. */
+const absentCls = (x: Absent, nameOf: (id: string) => string) => (coverLabel(x.cover, nameOf) ? 'aus cub' : 'aus');
+
 /** Marca de ausencia: «Ausente · sin cubrir» o «↪ quien cubre». */
 function AbsentMark({ x, nameOf }: { x: Absent; nameOf: (id: string) => string }) {
   const who = coverLabel(x.cover, nameOf);
@@ -396,7 +399,7 @@ function PorCurso({ data, days, absent, nameOf, spaces, events, editing, courseI
               );
             const x = absent[i]?.get(b.id);
             return (
-              <BlockBtn key={b.id} b={b} cell={cell} cls={x ? 'hb aus' : 'hb blue'} title={title} editable={editing.editable} onOpen={editing.open}>
+              <BlockBtn key={b.id} b={b} cell={cell} cls={x ? `hb ${absentCls(x, nameOf)}` : 'hb blue'} title={title} editable={editing.editable} onOpen={editing.open}>
                 <b>{str(b.subject)}</b>
                 <small>{isElectiveMark(b) ? 'ver electivos' : nameOf(str(b.user_id))}</small>
                 {x ? <AbsentMark x={x} nameOf={nameOf} /> : null}
@@ -482,7 +485,7 @@ function PorDocente({ hoursFrom, data, days, absent, nameOf, editing }: GridProp
             const x = b.type === 'clase' ? absent[i]?.get(b.id) : undefined;
             const course = courses.get(str(b.course_id));
             return (
-              <BlockBtn key={b.id} b={b} cell={cell} cls={`hb ${k.cls} ${x ? 'aus' : ''}`} title={`${k.label} · ${str(b.start)}–${str(b.end)}`} editable={editing.editable} onOpen={editing.open}>
+              <BlockBtn key={b.id} b={b} cell={cell} cls={`hb ${k.cls} ${x ? absentCls(x, nameOf) : ''}`} title={`${k.label} · ${str(b.start)}–${str(b.end)}`} editable={editing.editable} onOpen={editing.open}>
                 <b>{course ? str(course.name) : k.label}</b>
                 <small>{course ? str(b.subject) : str(b.subject) || str(b.detail)}</small>
                 {x ? <AbsentMark x={x} nameOf={nameOf} /> : null}
