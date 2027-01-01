@@ -1,39 +1,25 @@
-/** Encabezado de página de Organización académica (título azul, bajada y acciones a la derecha) y navegación por fecha. */
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+/** Encabezado de página de Organización académica (título azul, bajada y acciones a la derecha). */
 import type { ReactNode } from 'react';
 import { useTitulo, VistasGrupo } from '../../ui/vistas';
 import './phead.css';
+import { TituloTiempo } from '../../ui/Fecha';
 
-export function PHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+export function PHead({ title, tiempo, sub, actions }: { title: ReactNode; /** Control de fecha, junto al título. */ tiempo?: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <>
     <header className="phead">
       <div>
-        <h1>{titulo}</h1>
+        <TituloTiempo>
+          <h1>{titulo}</h1>
+          {tiempo}
+        </TituloTiempo>
         {sub ? <p className="sub">{sub}</p> : null}
       </div>
       {actions ? <div className="pacts">{actions}</div> : null}
     </header>
     <VistasGrupo />
     </>
-  );
-}
-
-/** «‹ Semana actual ›»: paso anterior y siguiente con un botón al centro para volver. */
-export function DateNav({ label, onPrev, onNext, onToday, prevLabel, nextLabel }: { label: string; onPrev: () => void; onNext: () => void; onToday: () => void; prevLabel: string; nextLabel: string }) {
-  return (
-    <div className="datenav">
-      <button className="dn-ib" aria-label={prevLabel} onClick={onPrev}>
-        <ChevronLeft size={16} aria-hidden="true" />
-      </button>
-      <button className="dn-pill" onClick={onToday}>
-        {label}
-      </button>
-      <button className="dn-ib" aria-label={nextLabel} onClick={onNext}>
-        <ChevronRight size={16} aria-hidden="true" />
-      </button>
-    </div>
   );
 }
 

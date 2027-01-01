@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Catalog } from '../../apps/web/src/lib/catalog';
-import { byDate, calendarText, catalogCourseFor, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, summativeCount, typeLabel } from '../../apps/web/src/lib/evaluaciones';
+import { byDate, calendarText, catalogCourseFor, excesos, monthGrid, monthLabel, overloadedDays, shiftMonth, subjectsForCourse, summativeCount, typeLabel } from '../../apps/web/src/lib/evaluaciones';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const e = (id: string, extra: Record<string, unknown>): Rec => ({ id, rev: 1, course_id: 'crs_1ba', asignatura: 'matematica', tipo: 'prueba', titulo: `Evaluación ${id}`, ...extra });
@@ -24,6 +24,8 @@ describe('calendario de evaluaciones', () => {
     expect(summativeCount(list, 'crs_1ba', '2026-05-12', 'a')).toBe(1);
     expect(overloadedDays(list).size).toBe(0);
     expect([...overloadedDays([...list, e('f', { date: '2026-05-12', tipo: 'control' })])]).toEqual(['2026-05-12']);
+    // El exceso es del curso que se pasó, no de todos los que evalúan ese día.
+    expect([...excesos([...list, e('f', { date: '2026-05-12', tipo: 'control' })])]).toEqual([['crs_1ba|2026-05-12', 3]]);
     expect(byDate(list).get('2026-05-12')).toHaveLength(4);
   });
 

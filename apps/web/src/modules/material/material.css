@@ -635,8 +635,8 @@
   background: #fff;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 14px 16px;
-  margin-bottom: 16px;
+  padding: 8px 14px;
+  margin-bottom: 14px;
 }
 .mt-collapsible {
   display: flex;
@@ -1246,9 +1246,6 @@
   color: var(--navy);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
 }
-.mt-seg.tabs {
-  margin-bottom: 14px;
-}
 .mt-search-panel {
   padding: 16px 18px;
   margin-bottom: 18px;
@@ -1688,17 +1685,6 @@
 .mt-row-warn td {
   background: var(--warn-bg);
 }
-.mt-eva-month {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.mt-eva-month strong {
-  min-width: 140px;
-  text-align: center;
-  color: var(--navy);
-}
 
 /* Píldoras de filtro */
 .mt-fpills {
@@ -1792,14 +1778,6 @@
 }
 
 /* Estándares SIMCE */
-.mt-std-top {
-  padding: 12px 16px;
-  margin-bottom: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-}
 .mt-page .mt-tile {
   display: flex;
   flex-direction: column;
@@ -1909,7 +1887,7 @@
 }
 .mt-eje-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
 }
 .mt-page .mt-eje-card {
@@ -2096,43 +2074,15 @@
 }
 
 /* Trayectorias: barra de pestañas oscura */
-.mt-tray-bar {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  background: var(--seg);
-  border-radius: 10px;
-  padding: 4px;
-  margin: 6px 0 18px;
-}
-.mt-page .mt-tray-bar button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 15px;
-  min-height: 0;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  box-shadow: none;
-  cursor: pointer;
-}
-.mt-page .mt-tray-bar button:hover:not(.active) {
-  background: var(--hover);
-}
-.mt-page .mt-tray-bar button.active {
-  background: #fff;
-  color: var(--navy-3);
-}
 .mt-tray-controls {
   display: flex;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+}
+.mt-tray-controls > div {
+  min-width: 0;
+  max-width: 100%;
 }
 .mt-tray-tools {
   display: flex;
@@ -2169,10 +2119,6 @@
   background: #eff6ff;
   border-color: #bfdbfe;
   color: var(--navy);
-}
-.mt-tray-page .mt-seg {
-  background: #ece9e0;
-  box-shadow: inset 0 0 0 1px #dfddd4;
 }
 .mt-tray-tools .mt-inline-field {
   flex: 0 1 auto;
@@ -3199,7 +3145,7 @@ i.gapdot {
 }
 .mt-cov-tools select {
   min-width: 0;
-  width: 175px;
+  width: 180px;
 }
 .mt-cov-cards .mt-progress,
 .mt-cov-table .mt-progress {
@@ -3310,8 +3256,7 @@ i.gapdot {
 }
 @media print {
   .mt-page .no-print,
-  .mt-menu,
-  .mt-tray-bar {
+.mt-menu {
     display: none !important;
   }
 }
@@ -4020,15 +3965,23 @@ i.gapdot {
 
 /* Cronograma anual */
 .mt-cro-filtros {
-  padding: 14px 18px;
-  margin-bottom: 16px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 14px;
 }
-.mt-cro-filtros .mt-form-grid {
-  width: 100%;
+.mt-cro-filtros .mt-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.mt-cro-filtros .mt-field,
+.mt-cro-filtros select {
+  max-width: 100%;
+}
+.mt-cro-filtros select {
+  width: auto;
+  min-width: 0;
 }
 .mt-cro-volver {
   margin-bottom: 10px;
@@ -4147,12 +4100,6 @@ i.gapdot {
 .mt-destino p { margin: 4px 0 0; }
 
 /* Vistas del banco y pasos de la planificación: enlaces con aspecto de pestaña. */
-.mt-page .mt-vistas a,
-.page .mt-vistas a { display: inline-flex; align-items: center; min-height: 30px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; }
-.mt-page .mt-vistas a.active,
-.page .mt-vistas a.active { background: #fff; color: var(--navy); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1); }
-.mt-vistas { margin-bottom: 10px; }
-.mt-selector > .mt-fpills { margin-bottom: 10px; }
 .mt-cro-mes.hoy { box-shadow: inset 0 -3px 0 var(--navy); }
 @media (max-width: 700px) {
   .mt-selector > .mt-fpills { flex-wrap: nowrap; overflow-x: auto; }
@@ -4306,3 +4253,8 @@ details.mt-comp-box > summary { cursor: pointer; }
     flex: 0 1 auto;
   }
 }
+.mt-page .mt-nota-plan { margin: 0 0 12px; }
+.mt-head-vista h2 { margin: 0; font-size: 18px; }
+.mt-niveles-doc > summary { padding: 6px 0; cursor: pointer; font-weight: 600; font-size: 13px; }
+.mt-orden-fila > .pestanas { margin-left: auto; }
+.mt-page .mt-collapsible-toggle { justify-content: flex-start; }

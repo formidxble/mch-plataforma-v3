@@ -11,6 +11,7 @@ import { Badge, Empty, Page, Status } from '../../ui';
 import { useDetalle, useFichas } from '../traspaso/datos';
 import { Leer, RiesgosCurso } from './Curso';
 import '../traspaso/traspaso.css';
+import { EnTitulo, PeriodoAnio } from '../../../../ui/Fecha';
 
 const BASE = '/libro/riesgos';
 
@@ -72,16 +73,14 @@ export default function Riesgos({ path }: { path: string }) {
       subtitle={`Riesgos académicos y de convivencia con sus medidas · ${year}`}
       actions={
         <>
-          {anios.length > 1 ? (
-            <select aria-label="Año" value={year} onChange={(e) => setElegido(Number(e.target.value))}>
-              {anios.map((y) => <option key={y} value={y}>{y}</option>)}
-            </select>
-          ) : null}
           <a className="button-like ghost" href={`#${BASE}/imprimir/todos/${year}`}>Imprimir todos</a>
         </>
       }
     >
       {estado}
+      <EnTitulo>
+        <PeriodoAnio year={year} years={anios} onChange={setElegido} />
+      </EnTitulo>
       <div className="lib-filtros">
         <select aria-label="Filtrar cursos" value={solo} onChange={(e) => setSolo(e.target.value)}>
           <option value="">Todos los cursos</option>
@@ -105,7 +104,7 @@ export default function Riesgos({ path }: { path: string }) {
               <strong>{str(r.course.name)}</strong>
               <span className="muted small">{r.revisado ? `Revisado el ${fechaCorta(r.revisado)}` : 'Sin revisar'}</span>
             </a>
-            <span className="tra-etq">{r.nivel ? <Badge tone={NIVEL[r.nivel].tone}>Nivel {NIVEL[r.nivel].label.toLowerCase()}</Badge> : <Badge>Sin riesgos</Badge>}{r.altos ? <Badge tone="danger">{r.altos} de nivel alto</Badge> : null}</span>
+            <span className="tra-etq">{r.nivel ? <Badge tone={NIVEL[r.nivel].tone}>Nivel {NIVEL[r.nivel].label.toLowerCase()}</Badge> : <Badge>{r.revisado ? 'Sin riesgos' : 'Por revisar'}</Badge>}{r.altos ? <Badge tone="danger">{r.altos} de nivel alto</Badge> : null}</span>
             <span className="muted small">
               Académicos: {r.academicos} · Convivencia: {r.convivencia} · Medidas: {r.medidas}{r.pendientes ? ` (${r.pendientes} con acuerdo pendiente)` : ''}
             </span>

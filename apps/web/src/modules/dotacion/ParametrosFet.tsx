@@ -17,6 +17,7 @@ import { TeacherEditor } from './editors';
 import { FileButton } from './Importar';
 import { MantPage, Note, PanelTitle } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+import { Pildoras } from '../../ui/elegir';
 
 const EXPORT_KEY = 'mch.mant.fet.exportado';
 const MAPA_KEY = (anio: number) => `mch.mant.fet.mapa.${anio}`;
@@ -99,9 +100,11 @@ export function ParametrosFet({ archivo = false }: { archivo?: boolean }) {
     <MantPage
       title="Parámetros de horario y FET"
       lede={
-        <>
-          Las condiciones que debe cumplir el horario. Se usan para exportar a <strong>FET</strong> (programa libre de horarios) y traer de vuelta el resultado; también las respeta la generación automática.
-        </>
+        archivo ? (
+          'Exporte a FET, el programa libre de horarios, y traiga de vuelta el resultado.'
+        ) : (
+          'Las condiciones que debe cumplir el horario. Las usan FET y la generación automática.'
+        )
       }
     >
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
@@ -166,14 +169,7 @@ export function ParametrosFet({ archivo = false }: { archivo?: boolean }) {
       <section className="m-panel">
         <PanelTitle icon={<UserCog size={18} aria-hidden="true" />}>Condiciones por docente</PanelTitle>
         <div className="m-toolbar">
-          <span className="m-segs" role="group" aria-label="Docentes a mostrar">
-            <button className="m-seg" aria-pressed={ver === 'excepciones'} onClick={() => setVer('excepciones')}>
-              Solo excepciones ({conExcepcion.length})
-            </button>
-            <button className="m-seg" aria-pressed={ver === 'todos'} onClick={() => setVer('todos')}>
-              Todos ({list.length})
-            </button>
-          </span>
+          <Pildoras label="Docentes a mostrar" value={ver} onChange={setVer} opciones={[{ id: 'excepciones', label: 'Solo excepciones', n: conExcepcion.length }, { id: 'todos', label: 'Todos', n: list.length }]} />
           <span className="small muted">
             {list.length - conExcepcion.length} {list.length - conExcepcion.length === 1 ? 'docente sigue' : 'docentes siguen'} la regla general.
           </span>

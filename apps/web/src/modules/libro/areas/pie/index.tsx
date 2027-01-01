@@ -11,12 +11,13 @@ import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Modal, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { useRecordado } from '../../../../ui/recordar';
-import { ElegirEstudiantes, Membrete, Pestanas, SelectCurso, useBase, useImprimir, type Base } from '../cartas/comun';
+import { ElegirEstudiantes, Membrete, SelectCurso, useBase, useImprimir, type Base } from '../cartas/comun';
 import Documentos from './Documentos';
 import { datosTitular, EditorPlan, type TitularPlan } from './EditorPlan';
 import { HojaPlan } from './HojaPlan';
 import { FilaPlan } from './Planes';
 import { RegistroOficial } from './RegistroOficial';
+import { Pestanas } from '../../../../ui/elegir';
 
 const SIN: Rec[] = [];
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -38,7 +39,7 @@ export default function Pie({ path }: { path: string }) {
         label="Secciones de PIE y planes"
         value={tab}
         onChange={(t) => navigate(t === 'curso' ? '/libro/pie' : `/libro/pie/${t}`)}
-        tabs={[
+        opciones={[
           { id: 'curso', label: 'PIE por curso' },
           { id: 'planes', label: 'Todos los planes' },
           { id: 'registro', label: 'Registro PIE' },
@@ -59,7 +60,7 @@ function PorCurso({ base, plans, evidences, events, abrir }: { base: Base; plans
   const [docs, setDocs] = useState<Rec | null>(null);
   const [nodo, imprimir] = useImprimir();
   const hoy = todayIso();
-  const courseId = curso || base.courses[0]?.id || '';
+  const courseId = curso || (base.courses.length === 1 ? base.courses[0]!.id : '');
   const course = base.courseById.get(courseId);
   const marca = can(user, 'libro.edit_fichas');
   const filas = filasPie(

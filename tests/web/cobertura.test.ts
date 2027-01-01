@@ -66,6 +66,21 @@ describe('bloques y tramos', () => {
     expect(s.needing.map((a) => a.id)).toEqual(['abs_1']);
     expect([s.affected, s.covered]).toEqual([2, 0]);
   });
+
+  it('una hora ya cubierta no deja pendiente a la siguiente ni se pierde al asignarla', () => {
+    const d = school();
+    const [m] = tramosOf(d, d.absences[0]!, DATE);
+    const con = (...ids: string[]) => ({ ...d.absences[0]!, block_coverages: ids.map((user_id, i) => ({ date: DATE, block_id: m!.blocks[i]!.id, start: m!.blocks[i]!.start, end: m!.blocks[i]!.end, user_id })) }) as unknown as Rec;
+    // Dos personas, una por hora: todo cubierto.
+    const dos = con('usr_x', 'usr_y');
+    expect(tramosOf({ ...d, absences: [dos] }, dos, DATE).slice(0, 2).map((t) => t.cover?.user_id)).toEqual(['usr_x', 'usr_y']);
+    expect(daySummary({ ...d, absences: [dos] }, DATE)).toMatchObject({ affected: 3, covered: 2 });
+    // Solo la primera hora: queda pendiente la segunda, y asignarla conserva la primera.
+    const una = con('usr_x');
+    const libre = tramosOf({ ...d, absences: [una] }, una, DATE)[1]!;
+    expect([libre.cover, libre.start, libre.end]).toEqual([null, '08:45', '09:30']);
+    expect(assignCover(una, DATE, libre.blocks, { user_id: 'usr_y' }).map((c) => c.user_id)).toEqual(['usr_x', 'usr_y']);
+  });
 });
 
 describe('propuestas de reemplazo', () => {

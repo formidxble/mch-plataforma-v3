@@ -31,18 +31,6 @@ export function useBase() {
 }
 export type Base = ReturnType<typeof useBase>;
 
-export function Pestanas({ tabs, value, onChange, label }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  return (
-    <div className="lib-seg" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === value} className={t.id === value ? 'on' : ''} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function SelectCurso({ courses, value, onChange, todos = 'Todos los cursos' }: { courses: Rec[]; value: string; onChange: (id: string) => void; todos?: string }) {
   return (
     <select aria-label="Curso" value={value} onChange={(e) => onChange(e.target.value)}>

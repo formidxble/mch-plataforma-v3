@@ -36,7 +36,9 @@ import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { Acta, CasosActa } from './Acta';
 import { useContenido, type Contenido } from './contenido';
 import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso, type Reunion } from './datos';
-import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, Seg, subtituloDe, Texto, usuariosActivos } from './piezas';
+import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, CamposReunion, ElegirParticipantes, EstadoReunion, ListaAcuerdos, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from './piezas';
+import { Pildoras } from '../../../../ui/elegir';
+import { EnTitulo, PeriodoAnio } from '../../../../ui/Fecha';
 
 export default function Reuniones({ path }: { path: string }) {
   const m = match('/libro/reuniones/:id', path) ?? match('/libro/reuniones/:id/:vista', path);
@@ -89,6 +91,9 @@ function Lista() {
       }
     >
       <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => void libro.refresh()} />
+      <EnTitulo>
+        <Anios year={year} onChange={setYear} />
+      </EnTitulo>
       <MarcarHoy events={events} base={base} />
       <section className="lib-card">
         <div className="lib-filtros">
@@ -106,7 +111,7 @@ function Lista() {
             <option value="reunion_apoderados">{KIND_LABEL.reunion_apoderados}</option>
             {consejos ? <option value="consejo_evaluacion">{KIND_LABEL.consejo_evaluacion}</option> : null}
           </select>
-          <Seg
+          <Pildoras
             label="Estado"
             opciones={[
               { id: 'todas', label: 'Todas' },
@@ -116,7 +121,6 @@ function Lista() {
             value={f.estado}
             onChange={(estado) => setF({ ...f, estado })}
           />
-          <Anios year={year} onChange={setYear} />
         </div>
         <ul className="reu-lista">
           {list.map((e) => {
@@ -156,17 +160,7 @@ function Lista() {
 
 export function Anios({ year, onChange }: { year: number; onChange: (y: number) => void }) {
   const { info } = useApp();
-  const list = [info.activeYear, ...(info.archivedYears ?? []).filter((y) => y !== info.activeYear)].sort((a, b) => b - a);
-  if (list.length < 2) return null;
-  return (
-    <select aria-label="Año" value={year} onChange={(e) => onChange(Number(e.target.value))}>
-      {list.map((y) => (
-        <option key={y} value={y}>
-          {y}
-        </option>
-      ))}
-    </select>
-  );
+  return <PeriodoAnio year={year} years={[...(info.archivedYears ?? []), info.activeYear]} onChange={onChange} />;
 }
 
 function Programar({ base, events, agreements, courseId, onClose }: { base: Base; events: Rec[]; agreements: Rec[]; courseId: string; onClose: () => void }) {

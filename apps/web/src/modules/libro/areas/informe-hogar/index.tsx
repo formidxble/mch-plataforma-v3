@@ -13,7 +13,8 @@ import { can } from '../../../../lib/nav';
 import type { Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../../../ui/context';
 import { Badge, Check, Empty, Modal, Page, Status, TextArea } from '../../../../ui/kit';
-import { LineasFirma, Membrete, Pestanas, SelectCurso, useBase, useImprimir } from '../cartas/comun';
+import { LineasFirma, Membrete, SelectCurso, useBase, useImprimir } from '../cartas/comun';
+import { EnTitulo, Periodos } from '../../../../ui/Fecha';
 
 const coma = (n: number) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 
@@ -98,10 +99,12 @@ export function InformeHogar({ cursoFijo = '', estudiante = '' }: { cursoFijo?: 
   const cuerpo = (
     <>
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => (void t.refresh(), base.refresh())} />
+      <EnTitulo>
+        <Periodos label="Semestre" opciones={[{ id: 's1', label: '1° semestre' }, { id: 's2', label: '2° semestre' }]} value={p} onChange={setP} />
+      </EnTitulo>
       <section className="lib-card">
         <div className="lib-filtros">
           {cursoFijo ? null : <SelectCurso courses={base.courses} value={courseId} onChange={setCurso} todos="Elija un curso" />}
-          <Pestanas label="Semestre" tabs={SEMESTRES} value={p} onChange={(x) => setP(x as Semestre)} />
           {parvularia ? null : <Check label="Incluir las calificaciones cargadas" checked={conNotas} onChange={setConNotas} />}
           {cursoFijo && !estudiante ? imprimirListos : null}
         </div>

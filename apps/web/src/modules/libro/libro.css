@@ -960,10 +960,6 @@ a.lib-primary {
 .lib-historial aside { padding-left: 18px; border-left: 1px solid var(--line); }
 
 /* Pestañas frecuentes a la vista y el resto en «Más» */
-.lib-seg .mas { position: relative; }
-.lib-seg .mas-menu { position: absolute; z-index: 15; top: calc(100% + 6px); right: 0; min-width: 230px; padding: 8px; background: #fff; border: 1px solid var(--line-strong); box-shadow: 0 10px 28px rgb(18 43 78 / 14%); }
-.lib-seg .mas-menu h4 { margin: 8px 8px 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.lib-seg .mas-menu button { display: block; width: 100%; text-align: left; }
 @media (max-width: 1080px) {
   .lib-historial { grid-template-columns: minmax(0, 1fr); }
   .lib-historial aside { padding: 0; border: 0; }
@@ -972,9 +968,6 @@ a.lib-primary {
   .reg-linea > summary { grid-template-columns: 48px minmax(0, 1fr); gap: 0 8px; min-height: 44px; padding: 5px 4px; }
   .reg-linea > summary .cuerpo { grid-column: 2; }
   .reg-linea > summary .marcas { display: none; }
-  .lib-seg:has(.mas) { position: relative; }
-  .lib-seg .mas { position: static; }
-  .lib-seg .mas-menu { left: 0; right: 0; }
 }
 
 .lib-resumen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

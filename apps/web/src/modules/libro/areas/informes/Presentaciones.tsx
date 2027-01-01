@@ -1,6 +1,6 @@
 /** Presentaciones: láminas con datos agregados. Se proyectan en pantalla completa (teclado o botones) y se imprimen apaisadas. */
 import { ChevronLeft, ChevronRight, Play, Presentation, Printer, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDate } from '../../../../lib/dates';
 import { downloadBytes } from '../../../../lib/descarga';
@@ -143,7 +143,7 @@ function Proyectar({ laminas, onClose }: { laminas: Lamina[]; onClose: () => voi
   );
 }
 
-export function Presentaciones({ f, anios, cargando, emisor }: { f: FuentesPresentacion; anios: ReactNode; cargando: boolean; emisor: string }) {
+export function Presentaciones({ f, cargando, emisor }: { f: FuentesPresentacion; cargando: boolean; emisor: string }) {
   const [tipo, setTipo] = useState<TipoPresentacion>('cursos');
   const [alcance, setAlcance] = useState<Alcance>('todos');
   const [ciclo, setCiclo] = useState('');
@@ -173,7 +173,6 @@ export function Presentaciones({ f, anios, cargando, emisor }: { f: FuentesPrese
           />
           {def.unCurso ? null : <Select label="De quién" value={alcance} onChange={(v) => setAlcance(v as Alcance)} options={[{ value: 'todos', label: 'Todos los cursos' }, { value: 'ciclo', label: 'Un ciclo' }, { value: 'curso', label: 'Un curso' }]} />}
           <ElegirCursos courses={f.courses} alcance={al} ciclo={k.ciclo} curso={k.curso} onCiclo={setCiclo} onCurso={setCurso} />
-          {anios}
         </div>
         {def.textos || def.nombres ? (
           <div className="inf-checks">

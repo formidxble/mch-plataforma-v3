@@ -404,9 +404,9 @@ export function monthGrid(ym: string): string[] {
 }
 
 /** Hitos del calendario mensual por mes (`YYYY-MM` → cantidad). */
-export function monthCounts(events: Rec[]): Map<string, number> {
+export function monthCounts(events: Rec[], section = ''): Map<string, number> {
   const out = new Map<string, number>();
-  for (const e of events) if (isMonthly(e) && s(e.date)) out.set(s(e.date).slice(0, 7), (out.get(s(e.date).slice(0, 7)) ?? 0) + 1);
+  for (const e of events) if (isMonthly(e) && s(e.date) && (!section || sectionOf(e) === section)) out.set(s(e.date).slice(0, 7), (out.get(s(e.date).slice(0, 7)) ?? 0) + 1);
   return out;
 }
 

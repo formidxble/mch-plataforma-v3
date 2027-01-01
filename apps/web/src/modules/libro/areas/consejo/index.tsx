@@ -51,6 +51,7 @@ import { diasDe, tablasDe, useBase, useCurso, useReunion, type Base, type Curso,
 import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, BarraGuardado, BloqueTexto, BorradorIA, CamposReunion, ElegirParticipantes, EstadoReunion, MarcarAsistencia, subtituloDe, Texto, usuariosActivos } from '../reuniones/piezas';
 import { CasoActa, MarcoActa } from './ActaCasos';
 import { Repitentes, useMarcar } from './Repitentes';
+import { EnTitulo } from '../../../../ui/Fecha';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
@@ -143,6 +144,9 @@ function Lista() {
       }
     >
       <Status loading={t.loading || base.loading} error={t.error ?? base.error} onRetry={() => void t.refresh()} />
+      <EnTitulo>
+        <Anios year={year} onChange={setYear} />
+      </EnTitulo>
       <MarcarHoy events={consejos} base={base} />
       <Repitentes year={year} filas={filas} acordadas={acordadas} users={base.users} puede={marca} marcar={marcar} />
       <Decreto />
@@ -159,7 +163,6 @@ function Lista() {
               </option>
             ))}
           </select>
-          <Anios year={year} onChange={setYear} />
           <label className="lib-check">
             Días de clases del año
             <input type="number" className="con-num" min={1} max={300} value={dias} placeholder={String(base.dias)} onChange={(e) => setDias(e.target.value)} />

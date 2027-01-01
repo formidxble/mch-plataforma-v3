@@ -12,11 +12,14 @@ import { Empty, Page, Status } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { VistasResultados } from '../../../../ui/vistas';
 import '../../libro.css';
-import { Cambio, Conclusiones, Eliminar, Informe, Kpis, Logro, Seg, useDatos, type Datos } from './comun';
+import { Cambio, Conclusiones, Eliminar, Informe, Kpis, Logro, useDatos, type Datos } from './comun';
 import { DetalleCondiciones, DetalleDia, DetalleLector } from './Dia';
 import { Importar, type Abrir } from './Importar';
 import { DetallePrebasica, NuevaPrebasica } from './Prebasica';
+import { Pildoras, Pestanas } from '../../../../ui/elegir';
+import { useRecordado } from '../../../../ui/recordar';
 import './resultados.css';
+import { EnTitulo, PeriodoAnio, Periodos } from '../../../../ui/Fecha';
 
 const esTipo = (t: string | undefined): t is Tipo => TIPOS.some((x) => x.id === t);
 /** El DIA y las condiciones se aplican desde 2° básico, pero el colegio puede cargar otros niveles: se muestran todos. */
@@ -29,24 +32,21 @@ export default function Area({ path }: { path: string }) {
 
 export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: string }) {
   const { info } = useApp();
-  const [year, setYear] = useState(info.activeYear);
+  const [year, setYear] = useRecordado('resultados.anio', info.activeYear);
   const d = useDatos(year);
-  const [asignatura, setAsignatura] = useState('');
+  const [asignatura, setAsignatura] = useRecordado('resultados.asignatura', '');
   const [abrir, setAbrir] = useState<Abrir | null>(null);
   const course = d.courses.find((c) => c.id === courseId);
   const t = TIPOS.find((x) => x.id === tipo)!;
   const years = [...new Set([info.activeYear, ...(info.archivedYears ?? [])])].sort((a, b) => b - a);
-  const elegirYear = years.length > 1 ? (
-    <select aria-label="Año" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-      {years.map((y) => (
-        <option key={y} value={y}>
-          {y}
-        </option>
-      ))}
-    </select>
-  ) : null;
+  const elegirYear = (
+    <EnTitulo>
+      <PeriodoAnio year={year} years={years} onChange={setYear} />
+    </EnTitulo>
+  );
   const comun = (
     <>
+      {elegirYear}
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       {d.soloLectura ? <p className="alert info">Año {year}: solo consulta.</p> : null}
       {abrir ? <Importar abrir={abrir} d={d} onClose={() => setAbrir(null)} /> : null}
@@ -59,7 +59,6 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
         subtitle={`${t.largo} · ${year}`}
         actions={
           <>
-            {elegirYear}
             <a className="lib-btn" href={`#/libro/resultados/${tipo}`}>
               Todos los cursos
             </a>
@@ -77,7 +76,6 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
       subtitle={`${tipo === 'dia' ? 'DIA' : t.largo}, por curso y estudiante · ${year}. Salen de las planillas que carga el colegio.`}
       actions={
         <>
-          {elegirYear}
           {d.puedeCargar ? (
             <button className="lib-primary" onClick={() => setAbrir({ modo: 'planilla', tipo })}>
               <FileUp size={17} aria-hidden="true" /> Cargar planilla
@@ -88,7 +86,7 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
     >
       <VistasResultados actual="cursos" />
       {comun}
-      <Seg label="Tipo de resultado" tabs={TIPOS} value={tipo} onChange={(x) => navigate(`/libro/resultados/${x}`)} />
+      <Pestanas menor label="Tipo de resultado" opciones={TIPOS} value={tipo} onChange={(x) => navigate(`/libro/resultados/${x}`)} />
       <Resumen d={d} tipo={tipo} asignatura={asignatura} setAsignatura={setAsignatura} />
     </Page>
   );
@@ -114,7 +112,7 @@ function Resumen({ d, tipo, asignatura, setAsignatura }: { d: Datos; tipo: Tipo;
   return (
     <>
       {tipo === 'dia' || tipo === 'condiciones' ? <p className="muted">{tipo === 'dia' ? 'Orienta la planificación: no se usa para calificar ni para comparar cursos.' : 'Solo resultados del curso completo; nunca respuestas de una persona.'}</p> : null}
-      {asignaturas.length > 1 && tipo === 'dia' ? <Seg label="Asignatura" tabs={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null}
+      {asignaturas.length > 1 && tipo === 'dia' ? <Pildoras label="Asignatura" opciones={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null}
       <Kpis
         items={[
           ['Cursos con resultado', `${con.length} de ${cursos.length}`],
@@ -185,9 +183,13 @@ export function DelCurso({ d, course, tipo, inicial = '', abrir }: { d: Datos; c
   const base = { tipo, courseId: course.id, ...(asig ? { asignatura: asig } : {}), ...(libre ? { periodo: libre as Periodo } : {}) };
   return (
     <div className="res-curso">
+      {serie.length ? (
+        <EnTitulo>
+          <Periodos label="Período" opciones={serie.map((x) => ({ id: str(x.periodo), label: periodoLabel(tipo, x.periodo) }))} value={str(r?.periodo)} onChange={setPeriodo} />
+        </EnTitulo>
+      ) : null}
       <div className="lib-filtros">
-        {asignaturas.length ? tipo === 'dia' ? <Seg label="Asignatura" tabs={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null : null}
-        {serie.length ? <Seg label="Período" tabs={serie.map((x) => ({ id: str(x.periodo), label: periodoLabel(tipo, x.periodo) }))} value={str(r?.periodo)} onChange={setPeriodo} /> : null}
+        {asignaturas.length ? tipo === 'dia' ? <Pildoras label="Asignatura" opciones={asignaturas.map((a) => ({ id: a, label: a }))} value={asig} onChange={setAsignatura} /> : null : null}
         <span className="res-acciones">
           {d.puedeCargar ? (
             <>

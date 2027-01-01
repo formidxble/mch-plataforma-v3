@@ -9,6 +9,7 @@ import { byId, str, useApp, useOnce, useTables } from '../../../../ui/context';
 import { Badge, Empty, Modal, Status, TextArea, TextInput } from '../../../../ui/kit';
 import { SelectCurso } from '../cartas/comun';
 import type { DatosEnf } from './comun';
+import { useRecordado } from '../../../../ui/recordar';
 
 const ESTADO: Record<EstadoSalud, { label: string; tone: 'neutral' | 'warn' | 'ok' }> = { sin_ficha: { label: 'Sin ficha', tone: 'neutral' }, por_confirmar: { label: 'Por confirmar este año', tone: 'warn' }, al_dia: { label: 'Al día', tone: 'ok' } };
 
@@ -17,9 +18,9 @@ export function FichaSalud({ d }: { d: DatosEnf }) {
   const t = useTables(['student_health']);
   const fichas = byId(t.data.student_health ?? []);
   const edita = editaSalud(user);
-  const [curso, setCurso] = useState('');
-  const [q, setQ] = useState('');
-  const [ver, setVer] = useState<'' | EstadoSalud | 'aviso'>(edita ? '' : 'aviso');
+  const [curso, setCurso] = useRecordado('enfermeria/FichaSalud.curso', '');
+  const [q, setQ] = useRecordado('enfermeria/FichaSalud.q', '');
+  const [ver, setVer] = useRecordado<'' | EstadoSalud | 'aviso'>('enfermeria/FichaSalud.ver', edita ? '' : 'aviso');
   const [abierta, setAbierta] = useState('');
   const ficha = (x: Rec) => fichas.get(idSalud(x.id));
   const previas = d.estudiantes.filter((x) => (!curso || x.course_id === curso) && coincideEstudiante(x, q));

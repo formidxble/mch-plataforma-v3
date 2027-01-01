@@ -22,8 +22,8 @@ export function AvisoLibro({ path }: { path: string }) {
   const [cerrado, setCerrado] = useState(() => leido(user.id));
   const enabled = !cerrado && can(user, 'libro.view_fichas');
   const t = useTables(['student_events', 'agreements'], { enabled });
-  // En el inicio todo esto ya está en «Por hacer».
-  if (!enabled || path === '/libro' || path === '/acuerdos' || path.startsWith(BASE)) return null;
+  // En el inicio y sus otras vistas todo esto ya está en «Por hacer».
+  if (!enabled || path === '/libro' || path === '/libro/mis-acciones' || path === '/libro/panel' || path === '/acuerdos' || path.startsWith(BASE)) return null;
   const a = avisoEntrada(t.data.agreements ?? [], t.data.student_events ?? [], user.id, todayIso());
   if (!hayAviso(a)) return null;
   const cerrar = () => {

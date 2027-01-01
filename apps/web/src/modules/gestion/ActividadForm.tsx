@@ -16,6 +16,7 @@ import { useBooks } from '../../ui/books';
 import { str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { MoverActividad } from './MoverActividad';
+import { Pildoras } from '../../ui/elegir';
 import './semana.css';
 
 export interface ActividadDefaults {
@@ -332,13 +333,7 @@ function HorariosCursos({ date, time, onClose }: { date: string; time: string; o
   return (
     <Modal title={`Horarios de los cursos · ${DAY_NAMES[isoWeekday(date)]} ${dayMonth(date)}`} onClose={onClose} wide>
       {ciclos.length > 1 ? (
-        <div className="seg ph-seg" role="tablist" aria-label="Ciclo">
-          {ciclos.map((c) => (
-            <button key={c} type="button" role="tab" aria-selected={c === ciclo} className={c === ciclo ? 'on' : ''} onClick={() => setCiclo(c)}>
-              {c}
-            </button>
-          ))}
-        </div>
+        <Pildoras label="Ciclo" opciones={ciclos.map((c) => ({ id: c, label: c }))} value={ciclo} onChange={setCiclo} />
       ) : null}
       {slots.length && !weekend ? (
         <>

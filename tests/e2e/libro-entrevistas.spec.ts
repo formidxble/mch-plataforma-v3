@@ -25,7 +25,7 @@ test('agenda: citar con aviso de feriado, no asistió con nueva fecha y correo e
   backend.seed('DB_LIBRO', 'agreements', [cita('agr_ayer', { due_date: mas(HOY, -1), motivo: 'Convivencia' })]);
   await login('docente');
   await page.goto('/#/libro/entrevistas');
-  await expect(page.getByRole('heading', { name: 'Mayo 2027' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Cambiar fecha' })).toContainText('Mayo 2027');
   await expect(page.getByRole('button', { name: /21 de mayo de 2027, Feriado: Glorias Navales/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /18 de mayo de 2027, cursos sin clases/ })).toBeVisible();
 
@@ -151,7 +151,7 @@ test('registro, metas y profesores jefes: suma plataforma y papel cargado desde 
   expect(backend.rows('DB_CORE', 'libro_config')[0]).toMatchObject({ id: 'lcf_metas_entrevistas', personas: { usr_docente: { por_estudiante: 1, alcance: 'jefatura' } } });
 
   await page.goto('/#/libro/entrevistas/registro');
-  await page.getByLabel('Periodo').selectOption('s1');
+  await page.getByRole('group', { name: 'Período' }).getByRole('button', { name: '1° semestre' }).click();
   await expect(page.getByRole('row', { name: /Daniela Prueba.*50 %.*1 de 2/ })).toBeVisible();
   await page.getByLabel('Perfil', { exact: true }).selectOption('convivencia');
   await expect(page.getByRole('row', { name: /Camilo Prueba/ }).first()).toBeVisible();

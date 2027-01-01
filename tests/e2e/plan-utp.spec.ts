@@ -15,7 +15,8 @@ test.describe('plan de trabajo UTP', () => {
     const file = { name: 'Code.gs', mimeType: 'text/plain', buffer: Buffer.from(`var SEMILLA = ['${b64}'];`) };
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await expect(page.getByRole('heading', { name: 'Plan de trabajo UTP 2027' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Plan de trabajo UTP', exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Año del plan' }).getByRole('button', { name: '2027' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('Aún no hay tareas en el plan 2027.')).toBeVisible();
     await page.getByRole('button', { name: 'Cargar plan' }).click();
     const dialog = page.getByRole('dialog', { name: 'Cargar plan' });
@@ -87,7 +88,7 @@ test.describe('plan de trabajo UTP', () => {
     backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' })]);
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    await page.getByRole('tab', { name: 'Año · Gantt' }).click();
     const table = page.getByRole('table');
     await expect(page.getByText('1 acción · 2 fechas · 0 hechas · 2 por validar')).toBeVisible();
     await table.getByRole('button', { name: 'Ensayo SIMCE', exact: true }).click();
@@ -121,7 +122,7 @@ test.describe('plan de trabajo UTP', () => {
     backend.seed('DB_CORE', 'plan_tasks', [tarea('a', { action: 'Ensayo SIMCE' }), tarea('b', { action: 'Ensayo SIMCE', date_start: '2027-05-03', date_end: '2027-05-03' }), tarea('c', { codigo: '36', project: 'CON', action: 'Encuentro de cursos' })]);
     await login('utp');
     await goTo(page, 'Carta Gantt (plan UTP)');
-    await page.getByRole('button', { name: 'Año · Gantt' }).click();
+    await page.getByRole('tab', { name: 'Año · Gantt' }).click();
     const table = page.getByRole('table');
 
     // Los filtros están plegados; lo aplicado queda a la vista al cerrarlos.
@@ -135,7 +136,7 @@ test.describe('plan de trabajo UTP', () => {
     await expect(table.getByRole('button', { name: 'Ensayo SIMCE', exact: true })).toBeVisible();
 
     // Contraer un área, y todas.
-    await page.getByRole('button', { name: 'Por dimensión PME' }).click();
+    await page.getByRole('tab', { name: 'Por dimensión PME' }).click();
     const pedagogica = table.getByRole('button', { name: /^Gestión Pedagógica 1 acción · 0 de 2 fechas hechas/ });
     await pedagogica.click();
     await expect(pedagogica).toHaveAttribute('aria-expanded', 'false');

@@ -4,7 +4,7 @@
  */
 import { Search, SlidersHorizontal, Upload } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { boardAsigKey, CICLOS, cicloOf, courseOptions, cursoKey, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, origenOf, splitAsig, tipoOf, unitKey, type BoardFilters, type OrdenMaterial } from '../../lib/bancoCiclos';
+import { aniosDe, boardAsigKey, type BoardFilters, cicloOf, CICLOS, courseOptions, cursoKey, EMPTY_BOARD_FILTERS, filterBoard, groupForDisplay, isExternal, ordenarGrupos, type OrdenMaterial, origenOf, splitAsig, tipoOf, unitKey } from '../../lib/bancoCiclos';
 import { can } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { personName, useApp } from '../../ui/context';
@@ -60,6 +60,7 @@ export function Buscador() {
   const filtered = useMemo(() => filterBoard(scoped, { ...f, q }, data.versions, data.text), [scoped, f, q, data]);
   const [orden, setOrden] = useRecordado<OrdenMaterial>('material/Buscador.orden', 'recientes');
   const grouped = useMemo(() => ordenarGrupos(groupForDisplay(filtered, data.versions, data.byId, f.agrupar), orden), [filtered, data, f.agrupar, orden]);
+  const anios = useMemo(() => aniosDe(pub), [pub]);
   const multi = grouped.filter((g) => g.versions.length > 1).length;
   const pages = Math.max(1, Math.ceil(grouped.length / pageSize));
   const cur = Math.min(page, pages);
@@ -72,10 +73,10 @@ export function Buscador() {
   return (
     <section className="mt-page" aria-label="Buscador global del banco">
       <MtHead
-        title={`Buscador Rápido (${fmt(pub.length)} recursos)`}
+        title="Buscar en todo el banco"
         subtitle={
           <>
-            Busca por tema, OA (ej. <span className="mono">OA 3</span>), contenido del encabezado, curso o tipo de evaluación en todo el colegio.
+            {fmt(pub.length)} recursos. Busca por tema, OA (ej. <span className="mono">OA 3</span>), contenido del encabezado, curso o tipo de evaluación en todo el colegio.
           </>
         }
         actions={
@@ -86,7 +87,6 @@ export function Buscador() {
               </button>
             ) : null}
             <RevisarArchivo />
-            <TarjetasOTabla vista={view} onChange={(v) => reset(() => setView(v))} />
           </>
         }
       />
@@ -168,8 +168,11 @@ export function Buscador() {
             </select>
             <select value={f.anio} onChange={(e) => reset(() => setF((x) => ({ ...x, anio: e.target.value })))} aria-label="Año o versiones">
               <option value="">Año / Versiones: Todos</option>
-              <option value="2026">Solo 2026</option>
-              <option value="2025">Solo 2025</option>
+              {anios.map((y) => (
+                <option key={y} value={y}>
+                  Solo {y}
+                </option>
+              ))}
               <option value="__CROSS__">Versiones 2025 + 2026</option>
               <option value="__MULTI__">Todos con varias versiones</option>
             </select>
@@ -225,6 +228,7 @@ export function Buscador() {
             </>
           ) : null}{' '}
           · Página {cur} de {pages}
+          <TarjetasOTabla vista={view} onChange={(v) => reset(() => setView(v))} />
           <Ordenar valor={orden} onChange={(v) => reset(() => setOrden(v))} />
         </div>
       </div>

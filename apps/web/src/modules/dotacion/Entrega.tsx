@@ -12,8 +12,9 @@ import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
 import { fileName, rememberTeacher, sortedTeachers, TeacherPicker, usePrintSheets, useSelectedTeacher } from './cargaParts';
 import { TeacherEditor } from './editors';
-import { MantPage, MTabs } from './parts';
+import { MantPage } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+import { Pestanas } from '../../ui/elegir';
 
 const TYPES: HourType[] = ['SR', 'SEP', 'PIE'];
 const TAB_KEY = 'mch.mant.entrega.tab';
@@ -78,6 +79,15 @@ export function Entrega() {
 
   return (
     <MantPage
+      pestanas={<Pestanas
+          label="Vista de la entrega"
+          value={tab}
+          onChange={setTab}
+          opciones={[
+            { id: 'doc', label: 'Documento por docente' },
+            { id: 'planilla', label: 'Planilla consolidada' },
+          ]}
+        />}
       title={`Entrega de carga horaria ${s.anio}`}
       lede={
         <>
@@ -99,15 +109,6 @@ export function Entrega() {
           <FileSpreadsheet size={16} aria-hidden="true" /> Excel (1 hoja por docente)
         </button>
       </div>
-      <MTabs
-        label="Vista de la entrega"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'doc', label: 'Documento por docente' },
-          { id: 'planilla', label: 'Planilla consolidada' },
-        ]}
-      />
       <label className="m-field m-entrega-grupo">
         <span className="m-field__label">Mostrar, imprimir y exportar</span>
         <select className="m-input" value={grupo?.value ?? ''} onChange={(e) => setGrupo(e.target.value)}>

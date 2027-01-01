@@ -1,7 +1,6 @@
 /* Entrevistas: agenda, registro con panel de apoyo, fichas para firmar y listas. */
 .ent-sep { margin-top: 16px; }
 .ent-sep-b { margin-bottom: 16px; }
-.ent-tabs { flex-wrap: wrap; }
 .ent-lbl { display: block; margin-bottom: 4px; font-size: 0.86rem; font-weight: 600; }
 .ent-chips .lib-pill, .ent-bloque .lib-pill { min-width: 0; margin-left: 6px; padding: 1px 9px; }
 .ent-chips .lib-pill { margin-left: 0; }
@@ -123,7 +122,8 @@ select.ent-falta { border-color: var(--warn); }
 }
 @media print {
   button.link.ent-persona { display: inline !important; color: inherit; text-decoration: none; }
-  .ent-tabs, .ent-aviso, .lib-filtros.filters { display: none !important; }
+  .ent-aviso,
+.lib-filtros.filters { display: none !important; }
   .ent-datos { grid-template-columns: 1fr 1fr; }
   .ent-item, .ent-tabla tr { break-inside: avoid; }
   .print-doc .lib-card { padding: 0; border: 0; box-shadow: none; }
@@ -150,12 +150,3 @@ select.ent-falta { border-color: var(--warn); }
   .ent-citas li > :nth-child(2) { grid-column: 1; }
 }
 
-.ent-conf {
-  display: flex;
-  gap: 14px;
-  margin-left: auto;
-  align-items: center;
-  padding: 0 8px;
-  font-size: 13px;
-  white-space: nowrap;
-}

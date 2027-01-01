@@ -48,6 +48,7 @@ import type { PlanLeido } from '../../../lib/planUtpCarga';
 import { type MutateOp, newId } from '../../../lib/sync';
 import { buildXlsx } from '../../../lib/xlsx';
 import { useApp, useTables } from '../../../ui/context';
+import { Pestanas } from '../../../ui/elegir';
 import { Status } from '../../../ui/kit';
 import { useRecordado } from '../../../ui/recordar';
 import { Avance, Delegar, Dormir, EditarEquipo, Guia, Recordar, Tomar } from './Dialogos';
@@ -56,6 +57,7 @@ import { GanttAnual } from './GanttAnual';
 import { Importar } from './Importar';
 import { TableroSemana } from './TableroSemana';
 import './plan.css';
+import { EnTitulo, PeriodoAnio, TituloTiempo } from '../../../ui/Fecha';
 
 /** Lote que admite el servidor en una solicitud, con margen. */
 const LOTE = 400;
@@ -259,7 +261,12 @@ export function Plan() {
     <section className="page act plan-page">
       <header className="page-head">
         <div>
-          <h1>Plan de trabajo UTP {year}</h1>
+          <TituloTiempo>
+            <h1>Plan de trabajo UTP</h1>
+          </TituloTiempo>
+          <EnTitulo>
+            <PeriodoAnio label="Año del plan" year={year} years={years} onChange={setElegido} />
+          </EnTitulo>
           <p className="muted">{enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : `Carta Gantt del año por ${orden === 'pme' ? 'dimensión del PME' : 'grupo de trabajo'} · rombo = un solo día`}</p>
         </div>
         <div className="page-actions">
@@ -284,26 +291,8 @@ export function Plan() {
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
       {!editable && can(user, 'core.pme_edit') ? <div className="alert info">El plan de {year} es de un año cerrado: solo se consulta.</div> : null}
 
+      <Pestanas label="Vista" value={vista} onChange={setVista} opciones={[{ id: 'semana', label: 'Semana · Tablero' }, { id: 'anio', label: 'Año · Gantt' }]} />
       <div className="plan-top">
-        <div className="seg-act plan-vistas" role="group" aria-label="Vista">
-          {(
-            [
-              ['semana', 'Semana · Tablero'],
-              ['anio', 'Año · Gantt'],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" className={vista === k ? 'on' : ''} aria-pressed={vista === k} onClick={() => setVista(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="pills scroll" role="toolbar" aria-label="Año del plan">
-          {years.map((y) => (
-            <button key={y} className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => setElegido(y)}>
-              {y}
-            </button>
-          ))}
-        </div>
         <div className="plan-buscar">
           <input type="search" value={filtros.q} placeholder="Buscar tarea, producto o fuente…" aria-label="Buscar" onChange={(e) => setF('q')(e.target.value)} />
           <button type="button" className="btn" aria-expanded={verFiltros} aria-controls="plan-filtros" onClick={() => setVerFiltros((x) => !x)}>

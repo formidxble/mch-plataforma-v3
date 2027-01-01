@@ -2,7 +2,7 @@
  * Cronograma anual: las unidades de un curso y asignatura en los meses del año, con las clases previstas. Escribe en el
  * mismo registro del planificador, así la unidad se completa ahí. UTP consulta e imprime el de cualquier docente.
  */
-import { ChartGantt, History, Info, Plus, Printer } from 'lucide-react';
+import { ChartGantt, History, Plus, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cursosDeNivel, nivelDeCurso } from '../../lib/catalog';
 import { anioPorDefecto, cambiadas, conCambio, filas, MAX_SESIONES, MESES_CLASES, opsCronograma, resumenes, totales, type Alcance, type Cambio, type Fila } from '../../lib/cronograma';
@@ -15,8 +15,10 @@ import { byId, personName, str, useApp, useOnce, useTables } from '../../ui/cont
 import { Status } from '../../ui/kit';
 import { PrintDoc } from '../../ui/PrintDoc';
 import { useRecordado } from '../../ui/recordar';
-import { MtField, MtHead, MtTabs } from './bancoComun';
+import { MtField, MtHead } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import { Pestanas } from '../../ui/elegir';
+import { EnTitulo, PeriodoAnio } from '../../ui/Fecha';
 
 const SIN: Rec[] = [];
 const clases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
@@ -66,41 +68,31 @@ export function Cronograma() {
     <section className="mt-page" aria-label="Cronograma anual">
       <MtHead
         title="Cronograma anual"
-        subtitle="Las unidades del año por mes y cuántas clases prevé para cada una."
+        subtitle="Las unidades del año por mes y cuántas clases prevé para cada una. Se guarda en la plataforma; es opcional y no genera pendientes."
         actions={
           <button className="mt-btn sm" onClick={() => window.print()}>
             <Printer size={14} aria-hidden="true" /> Imprimir
           </button>
         }
       />
-      <div className="mt-infobox no-print">
-        <Info size={16} aria-hidden="true" />
-        <span>Queda guardado en la plataforma. Es la misma unidad del planificador: aquí se marca cuándo va y en «Unidades» se escriben sus clases. Úselo si le sirve para organizarse; no genera pendientes.</span>
-      </div>
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
 
-      <div className="mt-panel mt-cro-filtros no-print">
-        {utp && edita ? (
-          <MtTabs
+      {utp && edita ? (
+          <Pestanas
+            menor
             label="Vista"
             value={vista}
             onChange={(v) => mover(() => (setVer(null), setVista(v)))}
-            tabs={[
+            opciones={[
               { id: 'mio', label: 'Mi cronograma' },
               { id: 'todos', label: 'De los docentes' },
             ]}
           />
-        ) : null}
-        <div className="mt-form-grid c4">
-          <MtField label="Año">
-            <select value={anio} onChange={(e) => mover(() => (setVer(null), setAnio(Number(e.target.value))))}>
-              {[info.activeYear, info.activeYear + 1].map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </MtField>
+      ) : null}
+      <EnTitulo>
+        <PeriodoAnio year={anio} years={[info.activeYear, info.activeYear + 1]} onChange={(y) => mover(() => (setVer(null), setAnio(y)))} />
+      </EnTitulo>
+      <div className="mt-cro-filtros no-print">
           {vista === 'mio' ? (
             <>
               <MtField label="Curso">
@@ -123,7 +115,6 @@ export function Cronograma() {
               </MtField>
             </>
           ) : null}
-        </div>
       </div>
 
       {!index ? null : vista === 'mio' ? (

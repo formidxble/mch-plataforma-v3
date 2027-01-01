@@ -19,6 +19,7 @@ import { PrepararAnio } from './PrepararAnio';
 import { readIgnored, RevisionDatos } from './RevisionDatos';
 import { EditorDato } from './EditorDato';
 import { useFindings } from './revisionHooks';
+import { Pestanas } from '../../ui/elegir';
 import './tramites.css';
 
 type Tab = 'revisar' | 'funcionarios' | 'cursos' | 'anio' | 'respaldo';
@@ -91,7 +92,7 @@ export function Datos() {
           <h1>Datos y nóminas</h1>
           <p className="muted">
             {tab === 'respaldo' ? 'Respaldo y conexión con Google Workspace' : tab === 'anio' ? `Semanas lectivas y preparación de ${info.activeYear}` : tab === 'revisar' ? 'Errores, dudas y datos por completar' : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}
-            {' · '}Las salas y la matriz fija se editan en <a href="#/espacios">Espacios</a> y <a href="#/permanentes">Actividades permanentes</a>, vista «Tabla».
+            {' · '}Las salas y la matriz fija se editan en <a href="#/espacios?vista=tabla">Espacios</a> y <a href="#/permanentes?vista=tabla">Actividades permanentes</a>.
           </p>
         </div>
         <div className="row">
@@ -111,14 +112,7 @@ export function Datos() {
           ) : null}
         </div>
       </header>
-      <div className="pills" role="tablist" aria-label="Datos">
-        {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`pill${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
-            {TAB_LABEL[t]}
-            {counts[t] !== undefined ? <span className="cnt">{counts[t]}</span> : null}
-          </button>
-        ))}
-      </div>
+      <Pestanas label="Datos" value={tab} onChange={setTab} opciones={tabs.map((t) => ({ id: t, label: TAB_LABEL[t], n: counts[t] }))} />
       <Status loading={core.loading || g.loading} error={core.error ?? g.error} onRetry={() => void Promise.all([core.refresh(), g.refresh()])} />
 
       {tab === 'revisar' ? <RevisionDatos r={r} events={g.data.calendar_events ?? []} /> : null}

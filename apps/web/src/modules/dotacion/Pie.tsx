@@ -16,8 +16,9 @@ import { Modal, Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
 import { useRecordado } from '../../ui/recordar';
 import { TeacherEditor } from './editors';
-import { Chip, MantPage, MTabs, Note, Stat } from './parts';
+import { Chip, MantPage, Note, Stat } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+import { Pestanas } from '../../ui/elegir';
 
 const n2 = (n: number) => n.toLocaleString('es-CL', { maximumFractionDigits: 2 });
 const TABS = [
@@ -62,6 +63,7 @@ export function Pie() {
 
   return (
     <MantPage
+      pestanas={<Pestanas opciones={TABS} value={tab} onChange={setTab} label="Vista PIE" />}
       title="PIE (decreto 170)"
       lede={`Reemplaza las hojas "PIE ${s.anio}", "PIE sin JEC" y "Carga PIE". Ingrese la matrícula NEET y NEEP de cada curso: las horas requeridas, las del docente diferencial y el contrato (tabla 65/35) se calculan solas. Las horas de apoyo en aula se asignan al docente PIE y suman en su carga y en la entrega.`}
       actions={
@@ -96,7 +98,6 @@ export function Pie() {
         </div>
       ) : null}
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
-      <MTabs tabs={TABS} value={tab} onChange={setTab} label="Vista PIE" />
       <div className="m-stats m-stats--4">
         <Stat value={`${fmtN(T.neet)} / ${fmtN(T.neep)}`} label="estudiantes NEET / NEEP" />
         <Stat value={fmtN(T.ped)} label={`horas pedagógicas docente diferencial (${fmtN(T.asignadas)} asignadas)`} />

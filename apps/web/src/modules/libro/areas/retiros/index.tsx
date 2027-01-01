@@ -1,7 +1,7 @@
 /** Retiros durante la jornada: quién salió, con quién, y las personas autorizadas de cada estudiante. */
 import { Ban, DoorOpen, Pencil, Plus, Printer, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { longDate, todayIso } from '../../../../lib/dates';
+import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { autorizadosDe, autorizadosEnFicha, detalleRetiro, faltaRetiro, opAnularRetiro, opAutorizados, opNuevoRetiro, opRegreso, puedeRetirar, restriccionDe, retirosDe, sinRegreso, type FormRetiro, type Persona } from '../../../../lib/libroRetiros';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
@@ -11,6 +11,7 @@ import { byId, personName, str, useApp, useOnce, useTables } from '../../../../u
 import { Badge, Check, Empty, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/kit';
 import { ElegirEstudiantes, Membrete, useImprimir } from '../cartas/comun';
 import { horaActual } from '../enfermeria/comun';
+import { EnTitulo, NavFecha } from '../../../../ui/Fecha';
 
 const SIN: Rec[] = [];
 
@@ -92,7 +93,7 @@ export default function Retiros({ path: _path }: { path: string }) {
             <Printer size={15} aria-hidden="true" /> Imprimir
           </button>
           {registra ? (
-            <button className="lib-primary" onClick={() => setNuevo(true)}>
+            <button className="lib-primary" onClick={() => (setFecha(hoy), setNuevo(true))}>
               <DoorOpen size={17} aria-hidden="true" /> Registrar retiro
             </button>
           ) : null}
@@ -100,9 +101,11 @@ export default function Retiros({ path: _path }: { path: string }) {
       }
     >
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
+      <EnTitulo>
+        <NavFecha date={fecha} max={hoy} onChange={setFecha} prev={{ label: 'Día anterior', date: addDays(fecha, -1) }} next={{ label: 'Día siguiente', date: addDays(fecha, 1) }} hoy={hoy} esHoy={fecha === hoy}>{longDate(fecha).replace(/ de \d{4}$/, '')}</NavFecha>
+      </EnTitulo>
       <section className="lib-card">
         <div className="lib-filtros">
-          <input type="date" aria-label="Fecha" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} />
           <span className="muted small">
             {vigentes.length} {vigentes.length === 1 ? 'retiro' : 'retiros'} · {vigentes.filter(sinRegreso).length} sin regreso anotado
           </span>

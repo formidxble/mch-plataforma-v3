@@ -13,15 +13,17 @@ import { MEETING_GROUPS, meetingKind, monthCounts, monthDayEvents, monthGrid, MO
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
 import { useSelectedDay } from '../../lib/vista';
-import { useBooks, YearNotice, YearPick } from '../../ui/books';
+import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
+import { useRecordado } from '../../ui/recordar';
 import { ActividadForm, type ActividadDefaults } from './ActividadForm';
 import { CambiarFija, RoutineForm, type Undoable } from './CambiarFija';
 import { EventBubble } from './EventBubble';
 import { RepetidosModal } from './Repetidos';
 import { Legend } from './SemanaCards';
 import './semana.css';
+import { NavLista, TituloTiempo } from '../../ui/Fecha';
 
 const TABLES = ['calendar_events', 'weekly_matrix', 'school_weeks'];
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -48,8 +50,8 @@ export function Calendario() {
   const editable = canEdit && !isClosedYear(year, g.active);
   const weeksOf = (d: string) => g.book('school_weeks', yearOf(mondayOf(d)));
   const events = g.data.calendar_events ?? [];
-  const [section, setSection] = useState('');
-  const [routine, setRoutine] = useState(false);
+  const [section, setSection] = useRecordado('calendario.seccion', '');
+  const [routine, setRoutine] = useRecordado('calendario.rutina', false);
   const [form, setForm] = useState<{ record: Rec | null; defaults: ActividadDefaults } | null>(null);
   const [fija, setFija] = useState<{ m: Rec; date: string } | null>(null);
   const [routineEdit, setRoutineEdit] = useState<{ date: string; record: Rec } | null>(null);
@@ -82,8 +84,8 @@ export function Calendario() {
   // Como en la plataforma anterior, el botón solo aparece cuando hay hitos del mensual repetidos en la semana.
   const repeated = useMemo(() => repeatedPairs(events.filter((e) => !isClosedDate(str(e.date), g.active))), [events, g.active]);
 
-  const counts = useMemo(() => monthCounts(events), [events]);
-  const month = Number(ym.slice(5, 7)) - 1;
+  const todos = useMemo(() => monthCounts(events), [events]);
+  const counts = useMemo(() => monthCounts(events, section), [events, section]);
   const today = todayIso();
   const total = counts.get(ym) ?? 0;
   const consulted = g.status(year) === 'ok';
@@ -109,15 +111,25 @@ export function Calendario() {
     return [...tal, ...fixed].sort((a, b) => str(a.start).localeCompare(str(b.start)));
   };
 
+  // Los doce meses de cada año con libro; las cantidades, solo del año que se mira.
+  const anios = [...new Set([...(info.archivedYears ?? []), info.activeYear, year, Number(today.slice(0, 4))])].sort((a, b) => a - b);
+  const meses = anios.flatMap((y) =>
+    MONTHS.map((name, i) => {
+      const id = `${y}-${String(i + 1).padStart(2, '0')}`;
+      const n = y === year ? (counts.get(id) ?? 0) : 0;
+      return { id, label: `${name} ${y}${n ? ` · ${n}` : ''}` };
+    }),
+  );
   return (
     <section className="page cal-pg">
       <div className="phead">
         <div>
-          <h1>
-            {MONTHS[month]} {ym.slice(0, 4)}
-          </h1>
+          <TituloTiempo>
+            <h1>Calendario</h1>
+            <NavLista label="Mes" pasos={['Mes anterior', 'Mes siguiente']} value={ym} onChange={setYm} hoy={{ label: 'Hoy', id: today.slice(0, 7) }} opciones={meses} />
+          </TituloTiempo>
           <p className="sub">
-            {consulted || total ? `${total} evento${total === 1 ? '' : 's'} este mes` : g.status(year) === 'loading' ? 'Cargando…' : `Sin datos de ${year}`}
+            {consulted || total ? `${section ? `${total} de ${todos.get(ym) ?? 0} eventos este mes · ${SECTION_LABEL[section as keyof typeof SECTION_LABEL]}` : `${total} evento${total === 1 ? '' : 's'} este mes`}` : g.status(year) === 'loading' ? 'Cargando…' : `Sin datos de ${year}`}
             {editable ? ' · arrastra un evento para cambiarlo de día' : ''}
           </p>
         </div>
@@ -136,22 +148,7 @@ export function Calendario() {
       </div>
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
-      <YearPick year={year} onChange={(y) => setYm(`${y}-${ym.slice(5, 7)}`)} />
-      <div className="pills scroll" role="tablist" aria-label="Mes">
-        {MONTHS.map((name, i) => {
-          const key = `${year}-${String(i + 1).padStart(2, '0')}`;
-          const n = counts.get(key) ?? 0;
-          // Enero y febrero solo aparecen si se están mirando, son el mes actual o tienen eventos.
-          if (i < 2 && !n && key !== ym && key !== today.slice(0, 7)) return null;
-          return (
-            <button key={key} type="button" role="tab" aria-selected={key === ym} className={`pill sm${key === ym ? ' on' : ''}`} onClick={() => setYm(key)}>
-              {name.slice(0, 3)}
-              {n ? <i>{n}</i> : null}
-            </button>
-          );
-        })}
-      </div>
-      <div className="pills scroll" aria-label="Sección">
+      <div className="pills scroll" role="group" aria-label="Sección">
         <button type="button" className={`pill sm${section ? '' : ' on'}`} aria-pressed={!section} onClick={() => setSection('')}>
           Todas
         </button>
@@ -160,10 +157,9 @@ export function Calendario() {
             {SECTION_LABEL[id]}
           </button>
         ))}
-        <span className="sep" />
-        <button type="button" className={`pill sm${routine ? ' on' : ''}`} aria-pressed={routine} onClick={() => setRoutine(!routine)}>
-          {routine ? 'Ocultar' : 'Ver'} rutina
-        </button>
+        <label className="check">
+          <input type="checkbox" checked={routine} onChange={(e) => setRoutine(e.target.checked)} /> Ver rutina
+        </label>
       </div>
       <div className="card nopad">
         <div className="cal">

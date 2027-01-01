@@ -37,37 +37,6 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.datenav {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #fff;
-  overflow: hidden;
-}
-.datenav button {
-  min-height: 32px;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: #fff;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 500;
-}
-.datenav .ibtn {
-  width: 34px;
-  padding: 0;
-}
-.datenav .pill-mid {
-  padding: 0 12px;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-}
-.datenav button:hover:not(:disabled) {
-  background: var(--soft);
-  border-color: var(--line-strong);
-}
 :is(.semana-pg, .cal-pg, .act-form, .modal-foot) .btn {
   min-height: 32px;
   font-weight: 500;

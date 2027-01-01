@@ -45,8 +45,9 @@ import { nombreLista } from '../../../../lib/libroRegistro';
 import { newId, type Rec } from '../../../../lib/sync';
 import { personName, str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Check, Modal, Select, TextArea, TextInput } from '../../../../ui/kit';
-import { Pestanas, useImprimir, type Base } from '../cartas/comun';
+import { useImprimir, type Base } from '../cartas/comun';
 import { HojaPlan } from './HojaPlan';
+import { Pestanas } from '../../../../ui/elegir';
 
 export interface TitularPlan {
   scope: 'student' | 'course';
@@ -175,7 +176,7 @@ export function EditorPlan({ base, plan, titular, onClose }: { base: Base; plan:
           label="Secciones del plan"
           value={sec}
           onChange={(v) => setSec(v as Seccion)}
-          tabs={[
+          opciones={[
             { id: 'plan', label: 'Plan' },
             { id: 'acciones', label: `Acciones (${d.actions.length})` },
             { id: 'seguimiento', label: 'Seguimiento y evaluación' },

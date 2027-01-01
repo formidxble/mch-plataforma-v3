@@ -24,6 +24,7 @@ test.describe('cartas y actas', () => {
     await preparar(page, backend);
     await login('conv');
     await page.goto('/#/libro/cartas/generar');
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await expect(page.getByRole('checkbox', { name: /Ficticia Uno Ana/ })).toBeVisible();
     await expect(page.getByText(/^Asistencia \d+,\d %$/)).toHaveCount(1);
     await page.getByRole('button', { name: 'Marcar sugeridos (1)' }).click();
@@ -50,6 +51,7 @@ test.describe('cartas y actas', () => {
     await preparar(page, backend);
     await login('utp');
     await page.goto('/#/libro/cartas/generar');
+    await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await page.getByLabel('Plantilla').selectOption('compromiso_academico');
     await expect(page.getByText('Lenguaje 3,6 · Una asignatura reprobada y promedio bajo 4,5')).toBeVisible();
     await page.getByRole('button', { name: 'Marcar todo el curso' }).click();

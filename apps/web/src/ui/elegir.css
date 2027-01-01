@@ -1,0 +1,178 @@
+/* Pestañas y píldoras: una sola forma en toda la plataforma. `.vistas` son las pestañas que abren otra dirección. */
+.pestanas,
+.vistas {
+  display: flex;
+  width: auto;
+  max-width: 100%;
+  gap: 22px;
+  margin: 0 0 16px;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  box-shadow: none;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.pestanas::-webkit-scrollbar,
+.vistas::-webkit-scrollbar,
+.pildoras::-webkit-scrollbar {
+  display: none;
+}
+.pestanas > button,
+.pestanas .mas > button,
+.vistas a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pestanas > button:hover:not(:disabled):not(.on),
+.pestanas .mas > button:hover:not(:disabled),
+.vistas a:hover:not(.active) {
+  background: none;
+  color: var(--ink);
+  border-bottom-color: var(--line-strong);
+}
+.pestanas > button.on,
+.pestanas > button.on:hover:not(:disabled),
+.vistas a.active {
+  background: none;
+  box-shadow: none;
+  color: var(--navy);
+  border-bottom-color: var(--navy);
+}
+.pestanas > button:focus-visible,
+.vistas a:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.pestanas.menor {
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.pestanas.menor > button {
+  min-height: 30px;
+  font-size: 12.5px;
+}
+.pestanas .mas {
+  position: relative;
+  display: inline-flex;
+}
+.mas-menu {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 230px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 10px 28px rgb(18 43 78 / 14%);
+}
+.mas-menu h4 {
+  margin: 8px 8px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.mas-menu button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.mas-menu button:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
+}
+/* El menú «Más» se abre bajo la fila: esa fila no puede recortar. */
+.pestanas.con-mas {
+  overflow: visible;
+}
+.pildoras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pildoras button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pildoras button.on,
+.pildoras button.on:hover:not(:disabled) {
+  border-color: var(--navy);
+  background: var(--sel);
+  color: var(--navy);
+  font-weight: 600;
+}
+.pildoras button.cero:not(.on) {
+  color: var(--muted);
+}
+/* Pestañas junto a otros controles, en una misma fila. */
+.pestanas.en-fila {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+@media (max-width: 900px) {
+  .pestanas > button,
+  .pestanas .mas > button,
+  .pestanas.menor > button,
+  .vistas a {
+    min-height: 42px;
+  }
+  .pildoras {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pildoras button {
+    min-height: 38px;
+  }
+}
+@media (max-width: 640px) {
+  .pestanas.con-mas {
+    position: relative;
+    flex-wrap: wrap;
+  }
+  .pestanas .mas {
+    position: static;
+  }
+  .mas-menu {
+    left: 0;
+    right: 0;
+  }
+}

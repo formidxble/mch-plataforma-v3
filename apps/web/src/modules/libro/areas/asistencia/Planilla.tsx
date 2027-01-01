@@ -30,8 +30,10 @@ import { buildXlsx } from '../../../../lib/xlsx';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { useParametro } from '../../../../ui/recordar';
-import { Card, Check, Empty, Select } from '../../ui';
+import { Card, Check, Empty } from '../../ui';
 import { CursoSelect, pctTexto, useCurso, type Datos } from './comun';
+import { onLogout } from '../../../../lib/vista';
+import { EnTitulo, NavLista } from '../../../../ui/Fecha';
 
 const PINCEL: { v: AttStatus | ''; tecla: string; label: string }[] = [
   { v: 'A', tecla: 'A', label: 'Inasistencia' },
@@ -44,6 +46,7 @@ const NOMBRE: Record<string, string> = { A: 'inasistencia', T: 'atraso', J: 'ina
 
 /** Borradores sin guardar por usuario, curso y mes: cambiar de curso no los pierde (solo en memoria). */
 const borradores = new Map<string, Borrador>();
+onLogout(() => borradores.clear());
 
 /** Con `fijo` (ficha del curso) no se elige curso; con `estudiante` queda solo su fila. */
 export function Planilla({ d, fijo = '', estudiante }: { d: Datos; fijo?: string; estudiante?: Rec }) {
@@ -147,9 +150,11 @@ export function Planilla({ d, fijo = '', estudiante }: { d: Datos; fijo?: string
 
   return (
     <div className="asis-planilla-hoja">
+      <EnTitulo>
+        <NavLista label="Mes" pasos={['Mes anterior', 'Mes siguiente']} value={mes} onChange={setMes} opciones={d.meses.map((m) => ({ id: m, label: nombreMes(m) }))} />
+      </EnTitulo>
       <div className="row wrap filters">
         {enFicha ? null : <CursoSelect cursos={d.cursos} value={curso} onChange={setCurso} />}
-        <Select label="Mes" value={mes} onChange={setMes} options={d.meses.map((m) => ({ value: m, label: nombreMes(m) }))} />
         {curso && !estudiante ? (
           <>
             <button type="button" className="lib-btn" onClick={excel} disabled={n > 0} title={n ? 'Guarde los cambios antes de descargar' : undefined}>

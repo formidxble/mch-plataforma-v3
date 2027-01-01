@@ -9,8 +9,9 @@ import { clasesDe, filasDelMes } from '../../../../lib/leccionario';
 import { schoolWeek } from '../../../../lib/semanas';
 import { personName, str, useApp, useTables } from '../../../../ui/context';
 import { Compartir, ElegirCompartido, ElegirMateria, EstadoGuardado, LETRERO, useApuntes, useCompartidos, useMateria } from '../../apuntes';
-import { Card, Empty, Page, Select, Status } from '../../ui';
+import { Card, Empty, Page, Status } from '../../ui';
 import { FormClase } from './FormClase';
+import { EnTitulo, NavLista } from '../../../../ui/Fecha';
 
 export default function Area() {
   return <Leccionario />;
@@ -54,8 +55,16 @@ export function Leccionario({ cursoFijo }: { cursoFijo?: string }) {
       <Printer size={16} aria-hidden="true" /> Imprimir
     </button>
   ) : null;
+  const meses = Array.from({ length: 10 }, (_, i) => `${info.activeYear}-${String(i + 3).padStart(2, '0')}`).concat(mes < `${info.activeYear}-03` ? [mes] : []).sort();
+  // Anotar otra fecha parte en el mes que se mira.
+  const otraFecha = otra.startsWith(mes) ? otra : mes === hoy.slice(0, 7) ? hoy : `${mes}-01`;
   const cuerpo = (
     <>
+      {ajena ? null : (
+        <EnTitulo>
+          <NavLista label="Mes" pasos={['Mes anterior', 'Mes siguiente']} value={mes} onChange={setMes} opciones={meses.map((x) => ({ id: x, label: monthLabel(x) }))} />
+        </EnTitulo>
+      )}
       <div className="alert info">{LETRERO}</div>
       <Status loading={a.cargando} error={a.error} onRetry={a.refresh} />
       <Card>
@@ -64,7 +73,6 @@ export function Leccionario({ cursoFijo }: { cursoFijo?: string }) {
           {ajena ? null : (
             <>
               <ElegirMateria a={a} m={m} fijo={!!cursoFijo} />
-              <Select label="Mes" value={mes} onChange={setMes} options={Array.from({ length: 10 }, (_, i) => `${info.activeYear}-${String(i + 3).padStart(2, '0')}`).concat(mes < `${info.activeYear}-03` ? [mes] : []).sort().map((x) => ({ value: x, label: monthLabel(x) }))} />
               {elegida ? <Compartir a={a} k={k} /> : null}
               {cursoFijo ? imprimir : null}
             </>
@@ -75,9 +83,9 @@ export function Leccionario({ cursoFijo }: { cursoFijo?: string }) {
           <div className="ap-barra">
             <label className="row">
               Anotar otra fecha
-              <input type="date" aria-label="Fecha de la clase" min={`${info.activeYear}-01-01`} max={`${info.activeYear}-12-31`} value={otra} onChange={(e) => setOtra(e.target.value)} />
+              <input type="date" aria-label="Fecha de la clase" min={`${info.activeYear}-01-01`} max={`${info.activeYear}-12-31`} value={otraFecha} onChange={(e) => (setOtra(e.target.value), e.target.value.startsWith(`${info.activeYear}-`) && setMes(e.target.value.slice(0, 7)))} />
             </label>
-            <button type="button" className="lib-btn" disabled={!otra.startsWith(String(info.activeYear))} onClick={() => setAbierta({ fecha: otra, bloque: '' })}>
+            <button type="button" className="lib-btn" disabled={!otraFecha.startsWith(String(info.activeYear))} onClick={() => setAbierta({ fecha: otraFecha, bloque: '' })}>
               Anotar
             </button>
             <EstadoGuardado />

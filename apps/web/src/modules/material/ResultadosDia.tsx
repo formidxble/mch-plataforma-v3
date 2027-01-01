@@ -4,11 +4,13 @@ import { useApp, useTables } from '../../ui/context';
 import { diaVigente, leerInformes, materialPorOa, prioridades, simceVigente } from '../../lib/informesMaterial';
 import { ordenarDia } from '../../lib/resultadosVista';
 import { compareCursos } from '../../lib/historialPlan';
-import { MtHead, MtTabs } from './bancoComun';
+import { MtHead } from './bancoComun';
 import { VistasResultados } from '../../ui/vistas';
 import { useCatalog } from '../../lib/useCatalog';
 import { Panorama, Simce } from './resultados/Simce';
 import { Dia, Detalle, Prioridades } from './resultados/Dia';
+import { Pestanas } from '../../ui/elegir';
+import { useParametro } from '../../ui/recordar';
 import './resultados/resultados.css';
 
 const titulo = 'Resultados del colegio';
@@ -22,7 +24,7 @@ function Panel({ retry }: { retry: () => void }) {
   const reports = useTables(['material_reports']);
   const banco = useTables(['materials']);
   const { index, error } = useCatalog();
-  const [tab, setTab] = useState('Panorama');
+  const [ver, setTab] = useParametro('ver', 'Panorama');
   const [detalle, abrir] = useState('');
   const informes = useMemo(() => leerInformes(reports.data.material_reports ?? []), [reports.data.material_reports]);
   const materiales = useMemo(() => materialPorOa(banco.data.materials ?? []), [banco.data.materials]);
@@ -32,6 +34,7 @@ function Panel({ retry }: { retry: () => void }) {
   const elegido = dia.find((d) => d.id === detalle);
   const fallo = error || reports.error || banco.error;
   const tabs = ['Panorama', 'SIMCE', 'DIA', 'Prioridades'];
+  const tab = tabs.includes(ver) ? ver : 'Panorama';
   return (
     <section className="mt-page mt-rs" aria-label={titulo}>
       <MtHead
@@ -60,7 +63,7 @@ function Panel({ retry }: { retry: () => void }) {
         <p role="status">Cargando resultados…</p>
       ) : (
         <>
-          <MtTabs label="Resultados" value={tab} onChange={setTab} tabs={tabs.map((id) => ({ id, label: id }))} />
+          <Pestanas menor label="Resultados" value={tab} onChange={setTab} opciones={tabs.map((id) => ({ id, label: id }))} />
           {!pruebas.length && !dia.length ? (
             <p>Aún no hay resultados cargados.</p>
           ) : (

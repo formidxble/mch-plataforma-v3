@@ -61,8 +61,11 @@ import { buildXlsx } from '../../lib/xlsx';
 import { useApp, useOnce, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { MtDialog, MtHead, MtTabs } from './bancoComun';
+import { MtDialog, MtHead } from './bancoComun';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import { Pestanas } from '../../ui/elegir';
+import { useParametro, useRecordado } from '../../ui/recordar';
+import { EnTitulo, Periodos } from '../../ui/Fecha';
 
 type TabId = 'planificaciones' | 'cronograma' | 'brechas';
 
@@ -110,8 +113,9 @@ export function HistorialPlanificacion() {
     [isUtp, expTable.data.plan_expectations],
   );
 
-  const [tab, setTab] = useState<TabId>('planificaciones');
-  const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
+  const [ver, setTab] = useParametro('ver', 'planificaciones');
+  const tab: TabId = ver === 'cronograma' || ver === 'brechas' ? ver : 'planificaciones';
+  const [filtros, setFiltros] = useRecordado<Filtros>('material/Historial.filtros', SIN_FILTROS);
   const [selectedPlan, setSelectedPlan] = useState<PlanHistory | null>(null);
   const activeTab: TabId = !isUtp && tab === 'brechas' ? 'planificaciones' : tab;
   const years = useMemo(
@@ -145,9 +149,9 @@ export function HistorialPlanificacion() {
       />
       <Status loading={loading} error={error} onRetry={retry} />
 
-      <div className="mt-panel mt-hp-filters no-print">
-        <MtTabs label="Cómo ver los años anteriores" value={activeTab} tabs={tabs} onChange={setTab} />
-        {isEmptyAll ? null : (
+      <Pestanas menor label="Cómo ver los años anteriores" value={activeTab} opciones={tabs} onChange={setTab} />
+      {isEmptyAll ? null : (
+        <div className="mt-panel mt-hp-filters no-print">
           <FiltrosComunes
             items={activeTab === 'brechas' ? expectations : history}
             years={years}
@@ -155,8 +159,8 @@ export function HistorialPlanificacion() {
             alcance={alcance}
             onChange={(cambio) => setFiltros((f) => ({ ...f, ...cambio }))}
           />
-        )}
-      </div>
+        </div>
+      )}
 
       {isEmptyAll ? (
         <div className="mt-panel mt-empty">
@@ -220,15 +224,10 @@ function FiltrosComunes({
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [items, curso, asignatura, catalogIndex]);
   return (
-    <div className="mt-form-grid c4">
-      <select aria-label="Año" value={anio} onChange={(e) => onChange({ anio: e.target.value })}>
-        <option value="">Todos los años</option>
-        {years.map((y) => (
-          <option key={y} value={String(y)}>
-            {y}
-          </option>
-        ))}
-      </select>
+    <div className="mt-form-grid c3">
+      <EnTitulo>
+        <Periodos label="Año" value={anio} onChange={(y) => onChange({ anio: y })} opciones={[{ id: '', label: 'Todos' }, ...[...years].reverse().map((y) => ({ id: String(y), label: String(y) }))]} />
+      </EnTitulo>
       <select aria-label="Ciclo" value={ciclo} onChange={(e) => onChange({ ciclo: e.target.value, curso: '', asignatura: '' })}>
         <option value="">Todos los ciclos</option>
         {CICLOS_HISTORIAL.map((c) => (
@@ -275,9 +274,9 @@ function TabPlanificaciones({
   onOpen: (p: PlanHistory) => void;
 }) {
   const { anio, ciclo, curso, asignatura } = alcance;
-  const [unidad, setUnidad] = useState('');
-  const [docente, setDocente] = useState('');
-  const [q, setQ] = useState('');
+  const [unidad, setUnidad] = useRecordado('material/Historial.unidad', '');
+  const [docente, setDocente] = useRecordado('material/Historial.docente', '');
+  const [q, setQ] = useRecordado('material/Historial.q', '');
   const deferredQ = useDeferredValue(q);
 
   const unidades = useMemo(() => {

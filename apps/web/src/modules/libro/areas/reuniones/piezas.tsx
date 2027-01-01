@@ -39,18 +39,6 @@ import './reuniones.css';
 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-export function Seg<T extends string>({ label, opciones, value, onChange }: { label: string; opciones: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="lib-seg" role="tablist" aria-label={label}>
-      {opciones.map((o) => (
-        <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export const EstadoReunion = ({ e }: { e: Rec }) => (cerrada(e) ? <Badge tone="neutral">Cerrada</Badge> : <Badge tone="info">Abierta</Badge>);
 
 // --- Texto ------------------------------------------------------------------------------------------------------------

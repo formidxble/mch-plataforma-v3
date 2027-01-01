@@ -43,7 +43,7 @@ export function Generar({ base, cartas, grades, attendance, imprimir }: { base: 
   const [aFicha, setAFicha] = useState(false);
   const [busy, setBusy] = useState(false);
   const p = plantillas.find((x) => x.id === plantillaId) ?? plantillas[0];
-  const courseId = curso || base.courses[0]?.id || '';
+  const courseId = curso || (base.courses.length === 1 ? base.courses[0]!.id : '');
   const emisor = personName(base.users.get(user.id));
   const variables = useMemo(() => variablesDe(base.config), [base.config]);
   const fuentes: FuentesCarta = { course: base.courseById.get(courseId), users: base.users, grades, attendance, config: base.config, variables, emisor, fecha };

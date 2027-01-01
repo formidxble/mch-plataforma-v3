@@ -2,9 +2,11 @@
 import { useEffect } from 'react';
 import { ClipboardPlus, Printer } from 'lucide-react';
 import { solicitudesDe } from '../../../../lib/libroEntrevistas';
+import { todayIso } from '../../../../lib/dates';
 import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { Page, Status } from '../../../../ui/kit';
+import { useRecordado } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Solicitudes } from './Acceso';
 import { Agenda } from './Agenda';
@@ -13,6 +15,7 @@ import { FichaEnBlanco, FichaEntrevista, HistorialEstudiante } from './Ficha';
 import { Jefes } from './Jefes';
 import { Registrar } from './Registrar';
 import { Registro } from './Registro';
+import { Pestanas } from '../../../../ui/elegir';
 
 export default function Area({ path }: { path: string }) {
   const [, , , seccion = '', id = ''] = path.split('/').map(decodeURIComponent);
@@ -34,6 +37,7 @@ function AConfiguracion({ id }: { id: string }) {
 function Secciones({ seccion, id }: { seccion: string; id: string }) {
   const { user } = useApp();
   const d = useDatos();
+  const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', () => todayIso());
   const pendientes = solicitudesDe(d.events).filter((x) => x.estado === 'pendiente').length;
   const directivo = can(user, 'libro.edit_fichas');
   const tabs = [
@@ -52,8 +56,14 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
           <a className="button-like ghost" href={href('ficha-en-blanco')}>
             <Printer size={16} aria-hidden="true" /> Ficha en blanco
           </a>
+          {directivo ? (
+            <>
+              <a className="button-like ghost" href="#/libro/configuracion/metas">Editar metas</a>
+              <a className="button-like ghost" href="#/libro/configuracion/correos">Editar correos</a>
+            </>
+          ) : null}
           {can(user, 'libro.create_events') ? (
-            <a className="button-like" href={href('registrar')}>
+            <a className="button-like" href={`${href('registrar')}${tab === '' && dia < todayIso() ? `?fecha=${dia}` : ''}`}>
               <ClipboardPlus size={16} aria-hidden="true" /> Registrar entrevista
             </a>
           ) : null}
@@ -61,20 +71,8 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
       }
     >
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
-      <div className="lib-seg ent-tabs" role="tablist" aria-label="Secciones de entrevistas">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={t.id === tab} className={t.id === tab ? 'on' : ''} onClick={() => navigate(t.id ? ruta(t.id) : ruta())}>
-            {t.label}
-          </button>
-        ))}
-        {directivo ? (
-          <span className="ent-conf">
-            <a href="#/libro/configuracion/metas">Editar metas</a>
-            <a href="#/libro/configuracion/correos">Editar correos</a>
-          </span>
-        ) : null}
-      </div>
-      {tab === '' ? <Agenda d={d} /> : null}
+      <Pestanas label="Secciones de entrevistas" opciones={tabs} value={tab} onChange={(t) => navigate(t ? ruta(t) : ruta())} />
+      {tab === '' ? <Agenda d={d} dia={dia} setDia={setDia} /> : null}
       {tab === 'registro' ? <Registro d={d} /> : null}
       {tab === 'jefes' ? <Jefes d={d} courseId={id} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}

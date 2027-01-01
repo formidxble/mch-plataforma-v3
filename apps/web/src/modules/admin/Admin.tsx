@@ -184,8 +184,8 @@ function Bitacora() {
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [draft, setDraft] = useState({ service: '', action: '', from: '', until: '' });
-  const [filters, setFilters] = useState(draft);
+  const [filters, setFilters] = useRecordado('admin/bitacora', { service: '', action: '', from: '', until: '' });
+  const [draft, setDraft] = useState(filters);
   const [year, setYear] = useState<number>();
   useEffect(() => {
     let active = true;

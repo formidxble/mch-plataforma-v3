@@ -3,13 +3,14 @@ import { can } from '../../../../lib/nav';
 import { useApp } from '../../../../ui/context';
 import { useParametro } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
-import { Page, Status, Tabs } from '../../ui';
+import { Page, Status } from '../../ui';
 import { useDatos } from './comun';
 import { Control } from './Control';
 import { Justificaciones } from './Justificaciones';
 import { Panel } from './Panel';
 import { Planilla } from './Planilla';
 import { Suspensiones } from './Suspensiones';
+import { Pestanas } from '../../../../ui/elegir';
 
 const BASE = '/libro/asistencia';
 
@@ -30,7 +31,7 @@ export default function Area({ path }: { path: string }) {
   return (
     <Page title="Asistencia" subtitle={d.editable ? 'Planilla del mes, justificaciones y control del 85 %' : 'Consulta de la asistencia de sus cursos'}>
       <div className="asis-np">
-        <Tabs tabs={tabs} value={tab} onChange={(t) => navigate(`${BASE}/${t}`)} />
+        <Pestanas label="Secciones de asistencia" opciones={tabs} value={tab} onChange={(t) => navigate(`${BASE}/${t}`)} />
       </div>
       <Status loading={d.loading} error={d.error} onRetry={() => void d.refresh()} />
       {tab === 'planilla' ? <Planilla d={d} /> : null}

@@ -11,6 +11,7 @@ import { str, useApp } from '../../../../ui/context';
 import { Badge, Empty, Page, Status, TextInput } from '../../../../ui/kit';
 import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { EnlaceEstudiante, SelectCurso, useDatos, useTextoAcuerdo, type Datos } from './datos';
+import { Pildoras } from '../../../../ui/elegir';
 
 const TONO: Record<string, 'neutral' | 'ok' | 'warn' | 'danger' | 'info'> = { pendiente: 'warn', en_proceso: 'info', cumplido: 'ok', no_cumplido: 'danger' };
 const POR_GRUPO = 50;
@@ -45,13 +46,7 @@ export function Acuerdos({ d }: { d: Datos }) {
   return (
     <>
       <div className="lib-filtros filters">
-        <div className="lib-seg" role="group" aria-label="De quién">
-          {[true, false].map((x) => (
-            <button key={String(x)} type="button" aria-pressed={mios === x} className={mios === x ? 'on' : ''} onClick={() => setMios(x)}>
-              {x ? 'A mi cargo' : 'De mis cursos'}
-            </button>
-          ))}
-        </div>
+        <Pildoras label="De quién" opciones={[{ id: 'mios', label: 'A mi cargo' }, { id: 'cursos', label: 'De mis cursos' }]} value={mios ? 'mios' : 'cursos'} onChange={(x) => setMios(x === 'mios')} />
         <select aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value)}>
           <option value="abiertos">Abiertos</option>
           <option value="cumplido">Cumplidos</option>

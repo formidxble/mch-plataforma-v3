@@ -6,6 +6,7 @@ import { nameParts } from '../../lib/dotacion';
 import { useApp } from '../../ui/context';
 import { useAnioMant, type Staffing } from './useStaffing';
 import type { TeacherOption } from './editors';
+import { EnTitulo, Periodos, TituloTiempo } from '../../ui/Fecha';
 
 /** Qué dotación se está viendo: la del año en curso o la que se proyecta para el próximo. Vale para todo Mantenimiento. */
 function SelectorAnio() {
@@ -15,14 +16,10 @@ function SelectorAnio() {
   const anios = [...new Set([actual, actual + 1, anio, ...conDatos])].sort((a, b) => a - b);
   const rotulo = (y: number) => (y === actual ? 'Actual' : y > actual ? 'Proyección' : 'Anterior');
   return (
-    <div className={`m-anio no-print${anio === actual + 1 ? '' : ' m-anio--otro'}`}>
-      <span className="m-segs" role="group" aria-label="Año de trabajo">
-        {anios.map((y) => (
-          <button key={y} type="button" className="m-seg" aria-pressed={y === anio} onClick={() => setYear(y)}>
-            {y} · {rotulo(y)}
-          </button>
-        ))}
-      </span>
+    <div className="m-anio no-print">
+      <EnTitulo>
+        <Periodos label="Año de trabajo" opciones={anios.map((y) => ({ id: String(y), label: `${y} · ${rotulo(y)}` }))} value={String(anio)} onChange={(y) => setYear(Number(y))} />
+      </EnTitulo>
       <span className="m-anio__txt">
         {listo && !conDatos.includes(anio)
           ? `Todavía no hay dotación de ${anio}: impórtela, o cópiela desde otro año en «Año, respaldo y plataforma».`
@@ -36,34 +33,24 @@ function SelectorAnio() {
   );
 }
 
-export function MantPage({ title, lede, actions, sinAnio, children }: { title: string; lede?: ReactNode; actions?: ReactNode; /** La página no trabaja sobre un año de la dotación. */ sinAnio?: boolean; children: ReactNode }) {
+export function MantPage({ title, lede, actions, sinAnio, pestanas, children }: { title: string; lede?: ReactNode; actions?: ReactNode; /** La página no trabaja sobre un año de la dotación. */ sinAnio?: boolean; /** Pestañas propias: van bajo el título, donde otras pantallas tienen las de su grupo. */ pestanas?: ReactNode; children: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <section className="page mant">
       <header className="m-head">
         <div>
-          <h1>{titulo}</h1>
+          <TituloTiempo>
+            <h1>{titulo}</h1>
+          </TituloTiempo>
           {lede ? <p className="m-lede">{lede}</p> : null}
         </div>
         {actions ? <div className="m-actions">{actions}</div> : null}
       </header>
       <VistasGrupo />
+      {pestanas}
       {sinAnio ? null : <SelectorAnio />}
       {children}
     </section>
-  );
-}
-
-/** Pestañas subrayadas en dorado, como en la plataforma anterior. */
-export function MTabs({ tabs, value, onChange, label }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void; label: string }) {
-  return (
-    <div className="m-tabs" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.id} role="tab" className="m-tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

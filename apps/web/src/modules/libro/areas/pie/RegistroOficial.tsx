@@ -8,6 +8,7 @@ import type { Rec } from '../../../../lib/sync';
 import { personName, str, useApp, useTables } from '../../../../ui/context';
 import { Empty, Select } from '../../../../ui/kit';
 import { LineasFirma, Membrete, SelectCurso, useImprimir, type Base } from '../cartas/comun';
+import { useRecordado } from '../../../../ui/recordar';
 
 const SIN: Rec[] = [];
 
@@ -40,7 +41,7 @@ export function RegistroOficial({ base, plans, events }: { base: Base; plans: Re
   const y = info.activeYear;
   const ce = useTables(['course_events']);
   const ges = useTables(['schedule_blocks']);
-  const [curso, setCurso] = useState('');
+  const [curso, setCurso] = useRecordado('pie.curso', '');
   const [p, setP] = useState('anio');
   const [nodo, imprimir] = useImprimir();
   const PERIODOS = [

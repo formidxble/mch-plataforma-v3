@@ -31,12 +31,12 @@ test('UTP fija el plazo, asigna todo y ve el avance de cursos y personas', async
   await expect.poll(() => backend.mail.sent.length).toBe(1);
   expect(de(backend, 'tray_ped').responsible_id).toBe('usr_docente');
 
-  await page.getByRole('button', { name: 'Personas', exact: true }).click();
+  await page.getByRole('tab', { name: 'Personas', exact: true }).click();
   await expect(page.getByText('0 de 8 listas · 1 curso')).toBeVisible();
 
   // Asignación manual de una sección, con colaborador.
   await ir(page, `/libro/traspaso/curso/crs_1a/${backend.year}`);
-  await page.getByRole('button', { name: 'Antecedentes del curso' }).click();
+  await page.getByRole('tab', { name: 'Antecedentes del curso' }).click();
   await caja(page, 'Programa de Integración (PIE)').getByRole('button', { name: 'Asignar' }).click();
   await page.getByRole('dialog').getByLabel('Responsable').selectOption({ label: 'Paula Prueba' });
   await page.getByRole('dialog').getByLabel('Daniela Prueba').check();
@@ -81,7 +81,7 @@ test('el docente ve al entrar lo que le falta y lo completa en una sola página 
 
   // En la ficha del curso solo puede escribir lo suyo.
   await ir(page, `/libro/traspaso/curso/crs_1a/${backend.year}`);
-  await page.getByRole('button', { name: 'Antecedentes del curso' }).click();
+  await page.getByRole('tab', { name: 'Antecedentes del curso' }).click();
   await expect(caja(page, 'Programa de Integración (PIE)')).toBeVisible();
   await expect(caja(page, 'Programa de Integración (PIE)').getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reiniciar' })).toHaveCount(0);
@@ -95,14 +95,14 @@ test('completar con datos, sugerencias, conclusión sin IA, impresión y reinici
   await ir(page, `/libro/traspaso/curso/crs_1a/${backend.year}`);
   await page.getByRole('button', { name: /Completar con los datos/ }).click();
   await expect(page.getByText(/secciones con borrador/)).toBeVisible();
-  await page.getByRole('button', { name: 'Antecedentes del curso' }).click();
+  await page.getByRole('tab', { name: 'Antecedentes del curso' }).click();
   const rend = caja(page, 'Rendimiento por asignatura');
   await expect(rend.getByText('Borrador por revisar')).toBeVisible();
   await expect(rend.getByText(/El promedio general del curso es 4,9/)).toBeVisible();
   await expect(caja(page, 'Convivencia escolar').getByText(/1 registro reservado/)).toBeVisible();
   await expect(page.getByText('Contenido reservado')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Conclusión y próximo año' }).click();
+  await page.getByRole('tab', { name: 'Conclusión y próximo año' }).click();
   const sug = caja(page, 'Sugerencias para el año siguiente');
   await sug.getByRole('button', { name: 'Agregar una propia' }).click();
   await sug.getByLabel('Sugerencia', { exact: true }).fill('Tutorías de lectura');

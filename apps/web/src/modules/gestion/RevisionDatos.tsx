@@ -134,9 +134,9 @@ export function RevisionDatos({ r, events }: { r: ReturnType<typeof useFindings>
             {g} <span className="cnt">{groupCount(g)}</span>
           </button>
         ))}
-        <button className={`pill${showIgnored ? ' on' : ''}`} aria-pressed={showIgnored} onClick={() => setShowIgnored((x) => !x)}>
-          {showIgnored ? 'Ver pendientes' : 'Ver ignoradas'}
-        </button>
+        <label className="check">
+          <input type="checkbox" checked={showIgnored} onChange={(e) => setShowIgnored(e.target.checked)} /> Ver ignoradas
+        </label>
       </div>
       {pairs.length ? (
         <div className="alert warn">

@@ -9,12 +9,13 @@ import { can, veApuntes } from '../../lib/nav';
 import { useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
-import { MtHead, MtTabs, useCopy } from './bancoComun';
+import { MtHead, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { Ensenado } from './Ensenado';
 import { openPlanificadorWith } from './planTarget';
 import { AportarMaterial, type ContextoAporte } from './AportarMaterial';
 import { useCatalog } from '../../lib/useCatalog';
+import { Pestanas } from '../../ui/elegir';
 import './trayectorias.css';
 
 const CICLOS_COV = ['1° Ciclo', '2° Ciclo', 'Enseñanza Media'];
@@ -73,7 +74,7 @@ export function Cobertura() {
     <section className="mt-page" aria-label="Cobertura OA">
       {aporte ? <AportarMaterial index={index} inicial={aporte} onClose={() => setAporte(null)} /> : null}
       <MtHead title="Cobertura OA" subtitle="Qué Objetivos de Aprendizaje aún no tienen guías o pruebas en el banco." />
-      {veApuntes(user, info.activeYear) ? <MtTabs label="Vista de cobertura" value={vista} onChange={setVista} tabs={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
+      {veApuntes(user, info.activeYear) ? <Pestanas label="Vista de cobertura" value={vista} onChange={setVista} opciones={[{ id: 'material', label: 'Material disponible' }, { id: 'ensenado', label: 'Lo enseñado' }]} /> : null}
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {!index ? (
         !error ? <p className="mt-muted">Cargando catálogo curricular…</p> : null
@@ -103,14 +104,6 @@ export function Cobertura() {
           <div className="mt-panel mt-list-panel">
             <div className="mt-panel-head">
               <div className="mt-panel-tools left mt-cov-tools">
-                <select aria-label="Ciclo" value={ciclo} onChange={(e) => (setCiclo(e.target.value), setCurso(''), setAsignatura(''), setLimit(PAGE))}>
-                  <option value="">Todos los ciclos</option>
-                  {CICLOS_COV.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
                 <select aria-label="Curso" value={curso} onChange={(e) => (setCurso(e.target.value), setAsignatura(''), setLimit(PAGE))}>
                   <option value="">Todos los cursos</option>
                   {cursos.map((c) => (
@@ -129,10 +122,10 @@ export function Cobertura() {
                 <label className="mt-check">
                   <input type="checkbox" checked={porBrecha} onChange={(e) => (setPorBrecha(e.target.checked), setLimit(PAGE))} /> Mayor brecha primero
                 </label>
-              </div>
-              <label className="mt-check">
+                <label className="mt-check">
                 <input type="checkbox" checked={detalle} onChange={(e) => setDetalle(e.target.checked)} /> Ver todas las unidades en detalle
-              </label>
+                </label>
+              </div>
               <span className="mt-summary" role="status">
                 Mostrando {fmtN(shown.length)} unidades · {fmtN(sinMaterial)} OA sin material
               </span>

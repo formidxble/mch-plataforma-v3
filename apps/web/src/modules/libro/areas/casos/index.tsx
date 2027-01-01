@@ -11,11 +11,11 @@ import { useApp } from '../../../../ui/context';
 import { Badge, Card, Empty, Page, Status, TextInput } from '../../../../ui/kit';
 import { navigate } from '../../../../ui/router';
 import { useRecordado } from '../../../../ui/recordar';
-import { Pestanas } from '../cartas/comun';
 import { VerCaso } from './Caso';
 import { useCasos } from './datos';
 import { EN_BLANCO, FormCaso } from './FormCaso';
 import { InsigniaPlazo } from './Plazos';
+import { Pildoras } from '../../../../ui/elegir';
 import './casos.css';
 
 const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -86,7 +86,7 @@ function Lista() {
         </Card>
       ) : null}
       <div className="cs-filtros">
-        <Pestanas label="Estado de los casos" tabs={VISTAS} value={vista} onChange={setVista} />
+        <Pildoras label="Estado de los casos" opciones={VISTAS} value={vista} onChange={setVista} />
         <TextInput label="Buscar" value={q} onChange={setQ} placeholder="Número, materia o estudiante" />
       </div>
       <Card>

@@ -85,6 +85,10 @@ describe('plan UTP · tablero', () => {
     ]);
     expect([ids(b.conPlazo), ids(b.dormidas), ids(b.curso)]).toEqual([['plazo'], ['dormida'], ['curso']]);
   });
+  it('cuenta como hechas de la semana solo las que correspondían a ella; las anteriores se pueden reabrir', () => {
+    const b = tablero([t('antes', '2027-02-22', '2027-03-05', { status: 'hecha' }), t('ahora', W, W, { status: 'hecha' })], W, true);
+    expect([b.hechas.length, b.hechasSemana]).toEqual([2, 1]);
+  });
   it('otra semana no arrastra atrasos ni lo que está en curso', () => {
     const b = tablero(tasks, '2027-05-03', false);
     expect(b.tomar.map((g) => g.titulo)).toEqual(['Vencen esta semana']);

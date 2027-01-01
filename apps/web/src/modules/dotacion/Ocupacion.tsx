@@ -10,6 +10,7 @@ import { BloqueDialog, BloqueReferencia, celdaDe, SALA_KEY, useCelda } from './B
 import { horarioCtx, WeekGrid } from './cargaParts';
 import { Chip, MantPage, PanelTitle } from './parts';
 import { useStaffing } from './useStaffing';
+import { Pildoras } from '../../ui/elegir';
 
 export function Ocupacion() {
   const s = useStaffing();
@@ -35,16 +36,7 @@ export function Ocupacion() {
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
       {multiSede ? (
         <div className="m-toolbar">
-          <span className="m-segs" role="group" aria-label="Filtrar por sede">
-            <button className="m-seg" aria-pressed={!sedeFilter} onClick={() => setSedeFilter('')}>
-              Todas las sedes ({todas.length})
-            </button>
-            {plan.sedes.map((sd) => (
-              <button key={sd.id} className="m-seg" aria-pressed={sedeFilter === sd.id} onClick={() => setSedeFilter(sd.id)}>
-                {sd.nombre} ({todas.filter((f) => f.espacio.sede === sd.id).length})
-              </button>
-            ))}
-          </span>
+          <Pildoras label="Filtrar por sede" value={sedeFilter} onChange={setSedeFilter} opciones={[{ id: '', label: 'Todas las sedes', n: todas.length }, ...plan.sedes.map((sd) => ({ id: sd.id, label: sd.nombre, n: todas.filter((f) => f.espacio.sede === sd.id).length }))]} />
         </div>
       ) : null}
       {fila ? (

@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { CICLOS, cicloDeNivel } from '../../../lib/bancoCiclos';
 import { fmtNum, fmtPct, type DiaReport, type PrioridadOa, type SimceReport, type SimceAnio } from '../../../lib/informesMaterial';
 import { mediana, metaValida, resumenOa, serieSimce, correspondeDia } from '../../../lib/resultadosVista';
-import { MtField, MtPills } from '../bancoComun';
+import { MtField } from '../bancoComun';
 import type { CatalogIndex } from '../../../lib/useCatalog';
 import { Cifras } from './Resumen';
+import { useRecordado } from '../../../ui/recordar';
+import { Pestanas } from '../../../ui/elegir';
 
 type Datos = { index: CatalogIndex; pruebas: SimceReport[]; dia: DiaReport[] };
 const metaKey = 'material.simce.metaAdecuado';
@@ -245,8 +247,8 @@ function Puntajes({ serie }: { serie: SimceAnio[] }) {
 }
 
 export function Simce({ index, pruebas, dia, informes, abrir }: Datos & { informes: SimceReport[]; abrir: (id: string) => void }) {
-  const [id, setId] = useState('');
-  const [modo, cambiar] = useState('puntaje');
+  const [id, setId] = useRecordado('material/Resultados.simce', '');
+  const [modo, cambiar] = useRecordado('material/Resultados.serie', 'puntaje');
   const p = pruebas.find((x) => x.id === id) ?? pruebas[0];
   if (!p) return <p>No hay pruebas SIMCE.</p>;
   const serie = serieSimce(p, informes);
@@ -267,15 +269,7 @@ export function Simce({ index, pruebas, dia, informes, abrir }: Datos & { inform
           <h2>
             {index.cursoName(p.curso)} · {p.asignatura} · {fmtNum(p.puntaje)} puntos
           </h2>
-          <MtPills
-            label="Serie anual"
-            value={modo}
-            onChange={cambiar}
-            options={[
-              { value: 'puntaje', label: 'Puntaje' },
-              { value: 'niveles', label: 'Niveles' },
-            ]}
-          />
+          <Pestanas menor className="en-fila" label="Serie anual" value={modo} onChange={cambiar} opciones={[{ id: 'puntaje', label: 'Puntaje' }, { id: 'niveles', label: 'Niveles' }]} />
         </div>
         {modo === 'puntaje' ? (
           <Puntajes serie={serie} />

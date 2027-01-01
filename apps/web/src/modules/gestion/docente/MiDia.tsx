@@ -7,10 +7,10 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { apoyosDe } from '../../../lib/apoyosClase';
 import { TABLA } from '../../../lib/apuntes';
 import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../lib/cobertura';
-import { dayLine, dayMonth } from '../../../lib/semanas';
-import { addDays, isoWeekday, sameWeekday, todayIso } from '../../../lib/dates';
+import { dayMonth, weekLabel } from '../../../lib/semanas';
+import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
 import { birthdaysBetween } from '../../../lib/gestionDiaria';
-import { blockKind, DIAS, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
+import { blockKind, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
 import { clasesDe } from '../../../lib/leccionario';
 import { can, veApuntes } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
@@ -22,7 +22,8 @@ import { ExternalLink, Status } from '../../../ui/kit';
 import { nextWorkday, stepWorkday } from '../DayBar';
 import { AttachmentChips, attachmentsOf } from '../leaveAttachments';
 import { MuroNoticias } from '../Noticias';
-import { DateNav, PHead } from '../PHead';
+import { PHead } from '../PHead';
+import { NavFecha } from '../../../ui/Fecha';
 import { byEventOrder, DocEvent, idsFor, KIND_LABEL, periodText, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import { PorVencer } from './PorVencer';
 import './docente.css';
@@ -81,9 +82,9 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
   return (
     <section className="page org docente">
       <PHead
-        title={date === today ? 'Mi día' : DIAS[wd] || 'Fin de semana'}
-        sub={`${dayLine(d.weeks, date)}${person ? ` · ${shortName(person)}` : ''}`}
-        actions={<DateNav label={date === today ? 'Hoy' : 'Ir a hoy'} prevLabel="Día anterior" nextLabel="Día siguiente" onPrev={() => setDate(stepWorkday(date, -1))} onNext={() => setDate(stepWorkday(date, 1))} onToday={() => setDate(nextWorkday())} />}
+        title="Mi día"
+        sub={[weekLabel(d.weeks, date), person ? shortName(person) : ''].filter(Boolean).join(' · ')}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Día anterior', date: stepWorkday(date, -1) }} next={{ label: 'Día siguiente', date: stepWorkday(date, 1) }} hoy={nextWorkday()} esHoy={date === nextWorkday()}>{longDate(date).replace(/ de \d{4}$/, '')}</NavFecha>}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />

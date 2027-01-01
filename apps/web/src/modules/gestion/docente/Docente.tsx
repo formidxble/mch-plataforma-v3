@@ -7,20 +7,21 @@ import { Check, MapPin, Paperclip } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
-import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
+import { addDays, isoWeekday, longDate, mondayOf, sameWeekday, todayIso } from '../../../lib/dates';
 import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
 import { useSelectedDay } from '../../../lib/vista';
-import { useParametro } from '../../../ui/recordar';
+import { useParametro, useRecordado } from '../../../ui/recordar';
 import { YearNotice } from '../../../ui/books';
 import { byId, personName, str, useApp, useOnce } from '../../../ui/context';
 import { fileToBase64, MAX_UPLOAD_BYTES, Status } from '../../../ui/kit';
 import { stepWorkday } from '../DayBar';
 import { allRequestAttachments, AttachmentChips, formatBytes, type LeaveAttachment } from '../leaveAttachments';
 import { Alternativas } from '../Alternativas';
-import { DateNav, PHead } from '../PHead';
+import { PHead } from '../PHead';
+import { NavFecha } from '../../../ui/Fecha';
 import { workdays } from '../common';
 import { byEventOrder, DocEvent, Field, idsFor, KIND_LABEL, periodText, setVerComo, StatusTag, useDocenteData, useMe, VerComo } from './comun';
 import { MiDia } from './MiDia';
@@ -55,8 +56,8 @@ export function MiSemana() {
     <section className="page org docente">
       <PHead
         title="Mi semana"
-        sub={[w, weekRange(days), person ? shortName(person) : ''].filter(Boolean).join(' · ')}
-        actions={<DateNav label="Semana actual" prevLabel="Semana anterior" nextLabel="Semana siguiente" onPrev={() => setDate(addDays(date, -7))} onNext={() => setDate(addDays(date, 7))} onToday={() => setDate(todayIso())} />}
+        sub={[w, person ? shortName(person) : ''].filter(Boolean).join(' · ')}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Semana anterior', date: addDays(date, -7) }} next={{ label: 'Semana siguiente', date: addDays(date, 7) }} hoy={todayIso()} esHoy={mondayOf(date) === mondayOf(todayIso())}>{weekRange(days)}</NavFecha>}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
@@ -156,7 +157,7 @@ export function PedirEspacio() {
   const d = useDocenteData([date]);
   const courses = byId(d.courses);
   const spaces = d.spaces.filter((x) => !x.deleted_at && isReservable(x)).sort(bySpaceOrder);
-  const [spaceId, setSpaceId] = useState('');
+  const [spaceId, setSpaceId] = useRecordado('espacios/pedir.sala', '');
   const [sel, setSel] = useState<string[]>([]);
   const [selKey, setSelKey] = useState('');
   const [form, setForm] = useState({ course: '', group: '', subject: '', activity: '', resources: '' });
@@ -241,20 +242,29 @@ export function PedirEspacio() {
       <PHead
         title="Pedir espacio"
         sub="Elige el día, el espacio y los bloques que necesitas"
-        actions={<DateNav label="Hoy" prevLabel="Día anterior" nextLabel="Día siguiente" onPrev={() => setDate(addDays(date, -1))} onNext={() => setDate(addDays(date, 1))} onToday={() => setDate(today)} />}
+        tiempo={<NavFecha date={date} onChange={setDate} prev={{ label: 'Día anterior', date: addDays(date, -1) }} next={{ label: 'Día siguiente', date: addDays(date, 1) }} hoy={today} esHoy={date === today}>{longDate(date).replace(/ de \d{4}$/, '')}</NavFecha>}
       />
       <Status loading={d.loading} error={d.error} onRetry={d.refresh} />
       <YearNotice g={d.g} />
       <VerComo users={d.users} />
       {spaces.length ? (
         <>
-          <div className="pills scroll" role="group" aria-label="Espacio">
-            {spaces.map((x) => (
-              <button key={x.id} className={x.id === space?.id ? 'pill on' : 'pill'} aria-pressed={x.id === space?.id} title={str(x.ubicacion)} onClick={() => { setSpaceId(x.id); setWarned(''); }}>
-                {str(x.name)}
-              </button>
-            ))}
-          </div>
+          <label className="pe-espacio">
+            Espacio
+            <select
+              value={space?.id ?? ''}
+              onChange={(e) => {
+                setSpaceId(e.target.value);
+                setWarned('');
+              }}
+            >
+              {spaces.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {str(x.name)}
+                </option>
+              ))}
+            </select>
+          </label>
           {space && (space.edificio || space.ubicacion) ? (
             <p className="muted sm pe-ubic">
               <MapPin size={15} aria-hidden="true" /> {[space.edificio ? buildingLabel(space.edificio) : '', str(space.ubicacion)].filter(Boolean).join(' · ')}
@@ -434,7 +444,9 @@ export function PermisoDocente() {
   const { user, sync, run, call, toast, queue } = useApp();
   const { me } = useMe();
   const today = todayIso();
-  const next = stepWorkday(today, 1);
+  // El permiso parte en el día que se estaba mirando, si todavía no llega.
+  const [dia] = useSelectedDay();
+  const next = dia > today && isoWeekday(dia) < 6 ? dia : stepWorkday(today, 1);
   const [f, setF] = useState({ kind: 'administrativo', date: next, to: '', jornada: 'manana', reason: '' });
   const d = useDocenteData([today, f.date, f.to].filter(isDay));
   const courses = byId(d.courses);

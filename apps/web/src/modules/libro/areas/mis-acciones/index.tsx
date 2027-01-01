@@ -2,7 +2,7 @@
 import { Lock, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatDate } from '../../../../lib/dates';
-import { rangoPeriodo, PERIODOS } from '../../../../lib/libroEntrevistas';
+import { MESES_ESCOLARES, rangoPeriodo, PERIODOS, SEMESTRES_Y_ANIO } from '../../../../lib/libroEntrevistas';
 import { armarInforme, informeRegistro, type Informe } from '../../../../lib/libroInformes';
 import { accionesDe, GRUPOS_ACCION, porCurso, type Accion, type GrupoAccion } from '../../../../lib/libroMisAcciones';
 import { nombreLista, puedeEditarEvento } from '../../../../lib/libroRegistro';
@@ -19,6 +19,8 @@ import { useFuentes } from '../informes/datos';
 import { Hoja } from '../informes/Hoja';
 import { Anios } from '../reuniones';
 import Pendientes from './Pendientes';
+import { Pildoras } from '../../../../ui/elegir';
+import { EnTitulo, Periodos } from '../../../../ui/Fecha';
 
 const POR_CURSO = 30;
 
@@ -123,24 +125,19 @@ export default function Area({ path: _path }: { path: string }) {
       }
     >
       <Status loading={loading} error={error} onRetry={refresh} />
+      <EnTitulo>
+        <Anios year={year} onChange={setYear} />
+        <Periodos label="Período" value={periodo} onChange={setPeriodo} opciones={SEMESTRES_Y_ANIO} mas={{ label: 'Un mes', opciones: MESES_ESCOLARES }} />
+      </EnTitulo>
       {/* Sin acceso al inicio del Libro (Enfermería), lo pendiente se ve aquí. */}
       {can(user, 'libro.view_fichas') || year !== f.activeYear ? null : <Pendientes />}
       <section className="lib-card inf-opciones" aria-label="Qué mostrar">
         {aMiNombre.length ? (
-          <div className="lib-seg" role="group" aria-label="Autoría">
-            <button className={vista === 'mias' ? 'on' : ''} aria-pressed={vista === 'mias'} onClick={() => setVista('mias')}>
-              Registré ({registre.length})
-            </button>
-            <button className={vista === 'nombre' ? 'on' : ''} aria-pressed={vista === 'nombre'} onClick={() => setVista('nombre')}>
-              A mi nombre, por otra persona ({aMiNombre.length})
-            </button>
-          </div>
+          <Pildoras label="Autoría" opciones={[{ id: 'mias', label: 'Registré', n: registre.length }, { id: 'nombre', label: 'A mi nombre, por otra persona', n: aMiNombre.length }]} value={vista} onChange={setVista} />
         ) : null}
         <div className="inf-campos">
           {acciones.length ? <Select label="Tipo" value={grupo} onChange={(v) => setGrupo(v as GrupoAccion | '')} options={[{ value: '', label: `Todos (${acciones.length})` }, ...GRUPOS_ACCION.filter((g) => cuenta(g.id)).map((g) => ({ value: g.id, label: `${g.label} (${cuenta(g.id)})` }))]} /> : null}
-          <Select label="Período" value={periodo} onChange={setPeriodo} options={PERIODOS.map((p) => (year === f.activeYear && p.value === f.hoy.slice(5, 7) ? { ...p, label: `Este mes (${p.label.toLowerCase()})` } : p))} />
           <TextInput label="Buscar" type="search" placeholder="Estudiante o texto" value={q} onChange={setQ} />
-          <Anios year={year} onChange={setYear} />
         </div>
         <p className="muted small" aria-live="polite">
           {total === acciones.length ? total : `${total} de ${acciones.length}`} {acciones.length === 1 ? 'registro' : 'registros'} {propias ? 'de usted' : 'a su nombre'}, del más reciente al más antiguo

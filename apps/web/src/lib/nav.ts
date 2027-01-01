@@ -208,6 +208,12 @@ export function entradasDe(items: NavItem[], profile: 'utp' | 'docente'): NavIte
   });
 }
 
+/** Nombre con que se ve una pantalla: «Grupo: vista» si comparte entrada del menú. */
+export function nombreDe(item: NavItem, items: NavItem[], profile: 'utp' | 'docente'): string {
+  const g = grupoDe(item.path, items, profile);
+  return g && !g.tituloPropio ? `${g.titulo}: ${g.vistas.find((v) => v.path === item.path)!.label}` : item.label;
+}
+
 /** Entrada del menú que representa a `path` (la primera vista visible de su grupo). */
 export function entradaDe(path: string, items: NavItem[], profile: 'utp' | 'docente'): string {
   return grupoDe(path, items, profile)?.vistas[0]!.path ?? path;

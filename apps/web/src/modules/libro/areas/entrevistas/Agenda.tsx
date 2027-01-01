@@ -1,5 +1,5 @@
 /** Agenda de entrevistas: mes y día, con feriados y cursos sin clases, y las citas pasadas que falta cerrar. */
-import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
 import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { isOpen } from '../../../../lib/libroDiario';
@@ -9,6 +9,8 @@ import { MONTHS, monthGrid } from '../../../../lib/semana';
 import { displayName } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
+import { Pestanas } from '../../../../ui/elegir';
+import { EnTitulo, NavFecha } from '../../../../ui/Fecha';
 import { Badge } from '../../../../ui/kit';
 import { recordar, usePedido, useRecordado } from '../../../../ui/recordar';
 import { CerrarCitaModal, CitaModal, useCalendario } from './Cita';
@@ -113,28 +115,27 @@ const VISTAS: { id: Vista; label: string }[] = [
 ];
 const DIAS_PROXIMAS = 30;
 
-export function Agenda({ d }: { d: Datos }) {
+export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: string) => void }) {
   const { user } = useApp();
   const cal = useCalendario();
   const hoy = todayIso();
-  const [dia, setDia] = useRecordado('entrevistas/Agenda.dia', hoy);
   usePedido((p) => {
     if (VISTAS.some((v) => v.id === p.get('vista'))) recordar('entrevistas/Agenda.vista', p.get('vista'));
   });
   const [vista, setVista] = useRecordado<Vista>('entrevistas/Agenda.vista', 'mes');
   const [quien, setQuien] = useRecordado('entrevistas/Agenda.quien', 'todas');
-  const [curso, setCurso] = useRecordado('entrevistas/Agenda.curso', '');
+  const [curso, setCurso] = useRecordado('entrevistas.curso', '');
   const [agendar, setAgendar] = useState(false);
   const mes = dia.slice(0, 7);
   const citas = citasDe(d.agreements, { userId: quien === 'todas' ? '' : quien, courseId: curso });
   const delDia = (x: string) => citas.filter((a) => a.due_date === x);
   const porCerrar = citas.filter((a) => estadoCita(a, hoy) === 'por_cerrar');
   const proximas = citas.filter((a) => estadoCita(a, hoy) === 'agendada' && str(a.due_date) <= addDays(hoy, DIAS_PROXIMAS));
-  const mover = (n: number) => {
-    if (vista === 'dia') return setDia(addDays(dia, n));
+  const paso = (n: number) => {
+    if (vista === 'dia') return addDays(dia, n);
     const [y, m] = mes.split('-').map(Number);
     const f = new Date(Date.UTC(y!, m! - 1 + n, 1)).toISOString().slice(0, 10);
-    setDia(f.slice(0, 7) === hoy.slice(0, 7) ? hoy : f);
+    return f.slice(0, 7) === hoy.slice(0, 7) ? hoy : f;
   };
   const nombresCursos = (ids: string[]) => ids.map((c) => d.curso(c)).filter(Boolean).join(', ');
   const conCitas = d.staff.filter((u) => u.id !== user.id && d.agreements.some((a) => a.kind === 'entrevista' && citadores(a).includes(u.id)));
@@ -143,31 +144,23 @@ export function Agenda({ d }: { d: Datos }) {
   return (
     <>
       <div className="ent-barra-sup">
+        <Pestanas menor className="en-fila" label="Vista" opciones={VISTAS} value={vista} onChange={setVista} />
         {vista === 'proximas' ? (
           <h2 className="ent-titulo">Próximos {DIAS_PROXIMAS} días</h2>
         ) : (
-        <div className="row">
-          <button className="ghost step" aria-label={vista === 'mes' ? 'Mes anterior' : 'Día anterior'} onClick={() => mover(-1)}>
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <h2 className="ent-titulo">{vista === 'mes' ? `${MONTHS[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}` : longDate(dia)}</h2>
-          <button className="ghost step" aria-label={vista === 'mes' ? 'Mes siguiente' : 'Día siguiente'} onClick={() => mover(1)}>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-          {dia !== hoy ? (
-            <button className="ghost small" onClick={() => setDia(hoy)}>
-              Hoy
-            </button>
-          ) : null}
-        </div>
+        <EnTitulo>
+        <NavFecha
+          date={dia}
+          onChange={setDia}
+          prev={{ label: vista === 'mes' ? 'Mes anterior' : 'Día anterior', date: paso(-1) }}
+          next={{ label: vista === 'mes' ? 'Mes siguiente' : 'Día siguiente', date: paso(1) }}
+          hoy={hoy}
+          esHoy={dia === hoy}
+        >
+          {vista === 'mes' ? `${MONTHS[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}` : longDate(dia).replace(/ de \d{4}$/, '')}
+        </NavFecha>
+        </EnTitulo>
         )}
-        <div className="lib-seg" role="group" aria-label="Vista">
-          {VISTAS.map((v) => (
-            <button key={v.id} aria-pressed={vista === v.id} className={vista === v.id ? 'on' : ''} onClick={() => setVista(v.id)}>
-              {v.label}
-            </button>
-          ))}
-        </div>
         <select aria-label="Agenda de" value={quien} onChange={(e) => setQuien(e.target.value)}>
           <option value="todas">Todas las entrevistas</option>
           <option value={user.id}>Solo las mías</option>

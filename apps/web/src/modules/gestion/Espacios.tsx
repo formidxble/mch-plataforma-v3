@@ -15,12 +15,13 @@ import { useSelectedDay } from '../../lib/vista';
 import { useBooks, YearNotice } from '../../ui/books';
 import { byId, str, useApp, useOnce, useTables } from '../../ui/context';
 import { Modal, Select, Status, TextInput } from '../../ui/kit';
-import { useRecordado } from '../../ui/recordar';
+import { recordar, usePedido, useRecordado } from '../../ui/recordar';
 import { shortName } from '../../lib/semana';
 import { PHead, Pill } from './PHead';
 import { Alternativas } from './Alternativas';
 import { DataTable } from './DataTable';
 import { SpaceEditor } from './SpaceEditor';
+import { Pestanas } from '../../ui/elegir';
 import './horarios.css';
 
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
@@ -51,6 +52,7 @@ export function Espacios() {
       /* sin sessionStorage */
     }
   };
+  usePedido((q) => q.get('vista') === 'tabla' && recordar('gestion/Espacios.vista', 'tabla'));
   const [vista, setVista] = useRecordado('gestion/Espacios.vista', 'tarjetas');
   const [ordering, setOrdering] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export function Espacios() {
       />
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g} />
+      {ordering && admin ? null : <Pestanas label="Vista" value={vista === 'tabla' ? 'tabla' : 'tarjetas'} onChange={setVista} opciones={[{ id: 'tarjetas', label: 'Tarjetas' }, { id: 'tabla', label: 'Tabla' }]} />}
       <div className="pills scroll" role="group" aria-label="Edificio">
         {buildings.map(([k, label]) => (
           <Pill key={k} on={k === current} onClick={() => pick(k)} count={spaces.filter((x) => str(x.edificio) === k).length}>
@@ -105,16 +108,6 @@ export function Espacios() {
           </Pill>
         ))}
       </div>
-      {ordering && admin ? null : (
-        <div className="pills" role="group" aria-label="Vista">
-          <Pill on={vista !== 'tabla'} onClick={() => setVista('tarjetas')}>
-            Tarjetas
-          </Pill>
-          <Pill on={vista === 'tabla'} onClick={() => setVista('tabla')}>
-            Tabla
-          </Pill>
-        </div>
-      )}
       {!(ordering && admin) && vista === 'tabla' ? (
         <DataTable
           label="Espacios"

@@ -99,8 +99,8 @@ export function periodos(year: number, today: string): { id: string; label: stri
   const menos = (d: number) => new Date(Date.parse(`${fin}T12:00:00Z`) - d * 86_400_000).toISOString().slice(0, 10);
   return [
     { id: 'anio', label: 'Todo el año', p: { desde: `${year}-01-01`, hasta: `${year}-12-31` } },
-    { id: 's1', label: '1.er semestre', p: { desde: `${year}-03-01`, hasta: `${year}-07-31` } },
-    { id: 's2', label: '2.º semestre', p: { desde: `${year}-08-01`, hasta: `${year}-12-31` } },
+    { id: 's1', label: '1° semestre', p: { desde: `${year}-03-01`, hasta: `${year}-07-31` } },
+    { id: 's2', label: '2° semestre', p: { desde: `${year}-08-01`, hasta: `${year}-12-31` } },
     { id: '30', label: 'Últimos 30 días', p: { desde: menos(30), hasta: fin } },
     { id: '60', label: 'Últimos 60 días', p: { desde: menos(60), hasta: fin } },
   ];

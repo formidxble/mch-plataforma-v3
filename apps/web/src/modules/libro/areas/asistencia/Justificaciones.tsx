@@ -18,6 +18,7 @@ import { newId, type Rec } from '../../../../lib/sync';
 import { str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Card, Check, downloadBase64, Empty, ExternalLink, fileToBase64, MAX_UPLOAD_BYTES, Modal, safeUrl, Select, Table, TextInput } from '../../ui';
 import { BuscarEstudiante, CursoSelect, type Datos } from './comun';
+import { useRecordado } from '../../../../ui/recordar';
 
 const ESTADO: Record<Certificado['estado'], { label: string; tone: 'neutral' | 'ok' | 'warn' | 'info' }> = {
   por_asignar: { label: 'Falta el estudiante', tone: 'warn' },
@@ -34,8 +35,8 @@ export function Justificaciones({ d }: { d: Datos }) {
   const puedeVer = can(user, 'libro.view_fichas');
   const puedeSubir = puedeVer && can(user, 'libro.create_events');
   const ev = useTables(['evidences'], { enabled: puedeVer });
-  const [curso, setCurso] = useState('');
-  const [estado, setEstado] = useState('');
+  const [curso, setCurso] = useRecordado('asistencia/Justificaciones.curso', '');
+  const [estado, setEstado] = useRecordado('asistencia/Justificaciones.estado', '');
   const [nuevo, setNuevo] = useState(false);
   const [abierto, setAbierto] = useState<Certificado | null>(null);
   const todos = useMemo(() => certificados(ev.data.evidences ?? [], d.asistencia, d.anio, d.suspensiones), [ev.data.evidences, d.asistencia, d.anio, d.suspensiones]);

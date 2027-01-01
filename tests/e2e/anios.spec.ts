@@ -48,7 +48,7 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     const before = abs(backend, 2026);
     await login('utp');
     await nextDays(page, 5);
-    await expect(page.locator('.daybar-line')).toContainText('4 de enero');
+    await expect(page.locator('.tit-fila')).toContainText('4 de enero');
     const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
     await expect(card).toContainText('Lenguaje');
     await expect(card).not.toContainText('Historia');
@@ -72,10 +72,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await goTo(page, 'Ausencias');
     await page.getByRole('button', { name: 'Mes siguiente' }).click();
     // Del 1 al 8 de enero: 1 licencia, 8 días corridos y 6 hábiles.
-    const vista = page.getByRole('group', { name: 'Vista' });
-    await vista.getByRole('button', { name: 'Días por funcionario' }).click();
+    const vista = page.getByRole('tablist', { name: 'Vista' });
+    await vista.getByRole('tab', { name: 'Días por funcionario' }).click();
     await expect(page.getByRole('row', { name: /^Daniela Prueba 1 8 6/ })).toBeVisible();
-    await vista.getByRole('button', { name: 'Calendario' }).click();
+    await vista.getByRole('tab', { name: 'Calendario' }).click();
     await page.locator('.cal5-d:not(.out) .lic-chip').first().click();
     const ficha = page.getByRole('dialog', { name: /Daniela Prueba/ });
     await expect(ficha).toContainText('Se registró en 2026, que ya está cerrado');
@@ -84,9 +84,9 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await form.getByLabel('Hasta (vacío = un día)').fill('2027-01-15');
     await form.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Ausencia guardada.')).toBeVisible();
-    await vista.getByRole('button', { name: 'Días por funcionario' }).click();
+    await vista.getByRole('tab', { name: 'Días por funcionario' }).click();
     await expect(page.getByRole('row', { name: /^Daniela Prueba 1 15 11/ })).toBeVisible();
-    await vista.getByRole('button', { name: 'Calendario' }).click();
+    await vista.getByRole('tab', { name: 'Calendario' }).click();
     expect(abs(backend, 2027)).toMatchObject([{ id: 'abs_lic', date_to: '2027-01-15', libro_origen: 2026 }]);
 
     await page.locator('.cal5-d:not(.out) .lic-chip').first().click();
@@ -119,14 +119,14 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     seed2026(backend);
     await login('utp');
     await goTo(page, 'Calendario');
-    await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Mes' })).toHaveValue('2026-12');
     await expect(page.getByRole('button', { name: 'Evento', exact: true })).toHaveCount(0);
     await page.locator('.cal').getByText('Cierre de libros').click();
     await expect(page.getByRole('dialog')).toContainText('Cierre de libros');
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Guardar' })).toHaveCount(0);
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
-    await page.getByRole('group', { name: 'Año' }).getByRole('button', { name: '2027' }).click();
-    await expect(page.getByRole('heading', { name: 'Diciembre 2027' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Mes' }).selectOption('2027-12');
+    await expect(page.locator('.cal [data-date="2027-12-15"]')).toBeAttached();
     await expect(page.getByRole('button', { name: 'Evento', exact: true })).toBeVisible();
 
     await goTo(page, 'Horarios');

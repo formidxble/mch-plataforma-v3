@@ -14,6 +14,7 @@ import { MtDialog, useCopy, type BancoData } from './bancoComun';
 import { openCopiasWith } from './Copias';
 import { courseLine, usePlanToggle } from './MaterialCard';
 import { usePlan } from './usePlan';
+import { Pestanas } from '../../ui/elegir';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -119,19 +120,7 @@ export function VistaPrevia({ material, versions, data, onClose, onRelocate }: {
         <div className="mt-preview-frame">
           {isWord && links ? (
             <div className="mt-viewer-bar">
-              <div className="mt-viewer-tabs" role="tablist" aria-label="Modo de visualización del documento Word">
-                {(
-                  [
-                    ['docs', 'Google Docs (todas las páginas)'],
-                    ['docs-edit', 'Modo editor'],
-                    ['drive', 'Visor Drive'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button key={id} role="tab" aria-selected={viewer === id} className={`mt-viewer-tab ${viewer === id ? 'active' : ''}`} onClick={() => setViewer(id)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Pestanas menor className="en-fila" label="Modo de visualización del documento Word" value={viewer} onChange={setViewer} opciones={[{ id: 'docs', label: 'Google Docs (todas las páginas)' }, { id: 'docs-edit', label: 'Modo editor' }, { id: 'drive', label: 'Visor Drive' }]} />
               <span className="mt-viewer-hint">Documento íntegro en Drive · cambia de visor si tu navegador restringe cookies</span>
             </div>
           ) : null}

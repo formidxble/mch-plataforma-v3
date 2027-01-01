@@ -10,11 +10,12 @@ import { can } from '../../../lib/nav';
 import { blankTask, codigoLabel, estadoDe, type PlanTask, roster, toData, toEquipo, toTask } from '../../../lib/planUtp';
 import { newId } from '../../../lib/sync';
 import { useApp, useTables } from '../../../ui/context';
-import { Badge, Card, Empty, ExternalLink, Page, Select, Status } from '../../../ui/kit';
+import { Badge, Card, Empty, ExternalLink, Page, Status } from '../../../ui/kit';
 import { LineasFirma, Membrete, useImprimir } from '../../libro/areas/cartas/comun';
 import { Ficha } from './Ficha';
 import './plan.css';
 import '../../libro/libro.css';
+import { EnTitulo, PeriodoAnio } from '../../../ui/Fecha';
 
 const CODIGOS_PLAN = ['36', '50'];
 
@@ -41,9 +42,11 @@ export function PlanGestion() {
   };
   const fechas = (t: PlanTask) => (t.date_start === t.date_end ? formatDate(t.date_start) : `${formatDate(t.date_start)} al ${formatDate(t.date_end)}`);
   const partes = CODIGOS_PLAN.map((codigo) => ({ codigo, lista: tareas.filter((t) => t.codigo === codigo) })).filter((p) => p.lista.length);
+  // La acción nueva parte hoy; en otro año, al comenzar las clases.
+  const inicio = today.startsWith(String(year)) ? today : `${year}-03-01`;
   return (
     <Page
-      title={`Plan de Gestión de la Convivencia ${year}`}
+      title="Plan de Gestión de la Convivencia"
       subtitle={tareas.length ? `${hechas.length} de ${tareas.length} acciones hechas${sinEvidencia ? ` · ${sinEvidencia} sin evidencia` : ''}` : 'Acciones de Convivencia y Consejo Escolar'}
       actions={
         <>
@@ -51,7 +54,7 @@ export function PlanGestion() {
             <Printer size={16} aria-hidden="true" /> Imprimir
           </button>
           {editable ? (
-            <button type="button" className="lib-primary" onClick={() => setFicha(blankTask(year, { codigo: '36', project: 'CON', kind: 'C', owner: 'Convivencia escolar', date_start: `${year}-03-01`, date_end: `${year}-03-01` }))}>
+            <button type="button" className="lib-primary" onClick={() => setFicha(blankTask(year, { codigo: '36', project: 'CON', kind: 'C', owner: 'Convivencia escolar', date_start: inicio, date_end: inicio }))}>
               <Plus size={16} aria-hidden="true" /> Agregar acción
             </button>
           ) : null}
@@ -60,9 +63,9 @@ export function PlanGestion() {
     >
       {hoja}
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
-      <div className="row wrap filters pg-anio">
-        <Select label="Año" value={String(year)} onChange={setElegido} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
-      </div>
+      <EnTitulo>
+        <PeriodoAnio year={year} years={years} onChange={(y) => setElegido(String(y))} />
+      </EnTitulo>
       {!partes.length && !g.loading ? <Empty>Aún no hay acciones en {year}. Aquí aparecen también las que UTP registre en la Carta Gantt con los códigos 36 y 50.</Empty> : null}
       {partes.map((p) => (
         <Card key={p.codigo} title={codigoLabel(p.codigo).replace(/^\d+ · /, '')}>

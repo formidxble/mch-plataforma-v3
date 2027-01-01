@@ -13,7 +13,7 @@ import { useCatalog } from '../../lib/useCatalog';
 import { str, useApp, useTables } from '../../ui/context';
 import { Badge, Card, Check, Empty, Page, Select, Status, Table, TextArea, TextInput } from '../../ui/kit';
 import { navigate } from '../../ui/router';
-import { useBanco } from './bancoComun';
+import { MtHead, useBanco } from './bancoComun';
 import { CurriculoFields, OaPicker } from './CurriculoFields';
 import { EstandaresUnidad } from './EstandaresUnidad';
 import { CopiarPlan, CorrerClases } from './FechasPlan';
@@ -40,12 +40,14 @@ export function Planificador() {
   const filtra = !todas && pares.includes(par);
   const list = propias.filter((p) => !filtra || `${str(p.curso)}|${str(p.asignatura)}` === par).sort((a, b) => str(a.curso).localeCompare(str(b.curso)) || str(a.unidad).localeCompare(str(b.unidad)));
   return (
-    <Page
-      title="Planificador de unidades"
-      actions={
+    <section className="page mt-page" aria-label="Planificador de unidades">
+      <MtHead
+        title="Planificador de unidades"
+        subtitle="Las unidades y sus clases, por curso y asignatura."
+        actions={
         can(user, 'material.plan_edit') ? <button onClick={() => navigate(`/planificador/${newId('upl_')}`)}>Nueva unidad</button> : null
-      }
-    >
+        }
+      />
       <Status loading={t.loading} error={t.error} onRetry={() => void t.refresh()} />
       <div className="row wrap">
         <Select
@@ -80,7 +82,7 @@ export function Planificador() {
         ])}
       />
       {copiar ? <CopiarPlan plan={copiar} onClose={() => setCopiar(null)} /> : null}
-    </Page>
+    </section>
   );
 }
 

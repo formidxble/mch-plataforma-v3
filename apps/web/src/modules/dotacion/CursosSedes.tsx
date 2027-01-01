@@ -20,12 +20,13 @@ import {
 } from '../../lib/mantenimiento';
 import { can } from '../../lib/nav';
 import { str, useApp } from '../../ui/context';
-import { useParametro } from '../../ui/recordar';
+import { useParametro, useRecordado } from '../../ui/recordar';
 import { Modal, Status } from '../../ui/kit';
 import { assignmentData } from './Asignacion';
 import { Colegio } from './Colegio';
-import { Chip, MantPage, MTabs, Note } from './parts';
+import { Chip, MantPage, Note } from './parts';
 import { useStaffing, type Staffing } from './useStaffing';
+import { Pestanas, Pildoras } from '../../ui/elegir';
 
 const SinClases = lazy(() => import('../gestion/SinClases').then((m) => ({ default: m.SinClases })));
 
@@ -45,9 +46,10 @@ export function CursosSedes() {
   const [abrir, setAbrir] = useParametro('abrir', '');
   const [tab, setTab] = useParametro('ver', 'cursos');
   const gestiona = can(user, 'core.gestion_edit');
-  const [sedeFilter, setSedeFilter] = useState('');
+  const [sedeFilter, setSedeFilter] = useRecordado('mantenimiento/espacios.sede', '');
   return (
-    <MantPage title="Cursos, sedes, espacios y bloques" lede="Jornada, sala propia y profesor/a jefe de cada curso; sedes del establecimiento, sus espacios físicos y los bloques horarios de cada jornada."
+    <MantPage
+      pestanas={<Pestanas opciones={user.role === 'admin' ? [...TABS, COLEGIO] : TABS} value={tab} onChange={setTab} label="Sección" />} title="Cursos, sedes, espacios y bloques" lede="Jornada, sala propia y profesor/a jefe de cada curso; sedes del establecimiento, sus espacios físicos y los bloques horarios de cada jornada."
       actions={
         gestiona ? (
           <button className="m-btn" onClick={() => setAbrir('sin-clases')}>
@@ -62,7 +64,6 @@ export function CursosSedes() {
         </Suspense>
       ) : null}
       <Status loading={s.loading} error={s.error} onRetry={() => void s.refresh()} />
-      <MTabs tabs={user.role === 'admin' ? [...TABS, COLEGIO] : TABS} value={tab} onChange={setTab} label="Sección" />
       {tab === 'cursos' ? <CursosTab s={s} /> : null}
       {tab === 'sedes' ? (
         <SedesTab
@@ -389,16 +390,7 @@ function EspaciosTab({ s, filter, setFilter }: { s: Staffing; filter: string; se
   return (
     <section className="m-panel">
       <div className="m-toolbar m-toolbar--between">
-        <span className="m-segs" role="group" aria-label="Filtrar por sede">
-          <button className="m-seg" aria-pressed={!filter} onClick={() => setFilter('')}>
-            Todas las sedes ({plan.espacios.length})
-          </button>
-          {plan.sedes.map((sd) => (
-            <button key={sd.id} className="m-seg" aria-pressed={filter === sd.id} onClick={() => setFilter(sd.id)}>
-              {sd.nombre} ({plan.espacios.filter((e) => (e.sede || SEDE_MATRIZ) === sd.id).length})
-            </button>
-          ))}
-        </span>
+        <Pildoras label="Filtrar por sede" value={filter} onChange={setFilter} opciones={[{ id: '', label: 'Todas las sedes', n: plan.espacios.length }, ...plan.sedes.map((sd) => ({ id: sd.id, label: sd.nombre, n: plan.espacios.filter((e) => (e.sede || SEDE_MATRIZ) === sd.id).length }))]} />
         <button className="m-btn m-btn--sm m-btn--primary" onClick={add}>
           <Plus size={15} aria-hidden="true" /> Agregar espacio
         </button>

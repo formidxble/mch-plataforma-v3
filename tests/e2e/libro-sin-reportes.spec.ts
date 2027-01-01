@@ -10,7 +10,7 @@ test('UTP ve quién no tiene registros ni entrevistas y compara los cursos', asy
   await expect(page.getByTestId('sin-total')).toContainText('1 de 3 estudiantes no tienen registros');
   await page.getByText('1° Básico A', { exact: true }).click();
   await expect(page.getByRole('link', { name: 'Ficticio Dos Bruno' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Sin entrevista' }).click();
+  await page.getByRole('button', { name: 'Sin entrevista' }).click();
   await expect(page.getByTestId('sin-total')).toContainText('2 de 3 estudiantes no tienen entrevistas');
   await page.getByRole('tab', { name: 'Registros por curso' }).click();
   await expect(page.getByRole('table', { name: 'Registros por curso' }).getByRole('row', { name: /2° Básico A/ })).toContainText('1');

@@ -193,30 +193,29 @@ export interface Tramo {
   /** «M1» o «M1–M2». */
   code: string;
   cover: Cover | null;
-  /** Algunos bloques del tramo están cubiertos y otros no (o por personas distintas). */
-  partial: boolean;
   note: string;
 }
 
-/** Bloques afectados agrupados en tramos: horas seguidas con el mismo curso y asignatura. */
+/**
+ * Bloques afectados agrupados en tramos: horas seguidas con el mismo curso, asignatura y reemplazo. Si una hora ya
+ * tiene a alguien y la siguiente no (o la cubre otra persona), son tramos distintos: así solo queda pendiente la hora
+ * sin nadie y asignarla no quita a quien ya estaba.
+ */
 export function tramosOf(data: CoverageData, a: Rec, date: string): Tramo[] {
-  const out: (Tramo & { covers: (Cover | null)[]; last: string })[] = [];
+  const out: (Tramo & { last: string })[] = [];
   for (const x of affectedBlocks(data, a, date)) {
     const t = out[out.length - 1];
-    if (t && t.end === s(x.block.start) && s(t.block.course_id) === s(x.block.course_id) && s(t.block.subject) === s(x.block.subject)) {
+    if (t && t.end === s(x.block.start) && s(t.block.course_id) === s(x.block.course_id) && s(t.block.subject) === s(x.block.subject) && sameCover(t.cover, x.cover)) {
       t.end = s(x.block.end);
       t.blocks.push(x.block);
-      t.covers.push(x.cover);
       t.last = x.code;
       continue;
     }
-    out.push({ block: x.block, blocks: [x.block], start: s(x.block.start), end: s(x.block.end), code: x.code, cover: null, partial: false, note: '', covers: [x.cover], last: '' });
+    out.push({ block: x.block, blocks: [x.block], start: s(x.block.start), end: s(x.block.end), code: x.code, cover: x.cover, note: '', last: '' });
   }
-  return out.map(({ covers, last, ...t }) => {
-    const first = covers[0] ?? null;
-    const same = covers.every((c) => sameCover(c, first));
+  return out.map(({ last, ...t }) => {
     const note = coveragesOf(a).find((c) => c.date === date && c.block_id === t.block.id)?.note ?? '';
-    return { ...t, code: last && last !== t.code ? `${t.code}–${last}` : t.code, cover: same ? first : null, partial: !same, note };
+    return { ...t, code: last && last !== t.code ? `${t.code}–${last}` : t.code, note };
   });
 }
 

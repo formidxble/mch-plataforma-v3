@@ -15,10 +15,11 @@ import { buildXlsx } from '../../lib/xlsx';
 import { useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
 import { useRecordado } from '../../ui/recordar';
-import { MtHead, MtPills, MtTabs, useCopy } from './bancoComun';
+import { MtHead, MtPills, useCopy } from './bancoComun';
 import { openBancoWith } from './BancoCiclo';
 import { CaminoEstandar } from './CaminoEstandar';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
+import { Pestanas, Pildoras } from '../../ui/elegir';
 import './trayectorias.css';
 
 type Tab = 'camino' | 'malla' | 'mapa' | 'escalera' | 'nivel';
@@ -69,29 +70,26 @@ export function Trayectorias() {
 
   return (
     <section className="mt-page mt-tray-page" aria-label="Trayectorias SIMCE">
-      <div className="mt-ce-tray-top no-print">
-        <div className="mt-tray-bar" role="tablist" aria-label="Vistas de Trayectorias SIMCE">
-          {(
-            [
-              ['camino', 'Camino al estándar', <Route key="i" size={15} aria-hidden="true" />],
-              ['malla', 'Malla', <LayoutGrid key="i" size={15} aria-hidden="true" />],
-              ['escalera', 'Escalera 2°B → 2°M', <TrendingUp key="i" size={15} aria-hidden="true" />],
-              ['nivel', 'Subir de nivel', <Rocket key="i" size={15} aria-hidden="true" />],
-            ] as [Tab, string, ReactNode][]
-          ).map(([id, label, icon]) => {
-            const activa = tab === id || (id === 'malla' && tab === 'mapa');
-            return (
-            <button key={id} role="tab" aria-selected={activa} className={activa ? 'active' : ''} title={PREGUNTA[id]} onClick={() => (activa ? undefined : ir(id))}>
-              {icon} {label}
-            </button>
-            );
-          })}
-        </div>
-        <button type="button" className="mt-btn sm mt-ce-excel-btn" disabled={!index || !all.length} onClick={downloadExcel}>
-          <Download size={14} aria-hidden="true" /> Descargar OA por estándar (Excel)
-        </button>
-      </div>
-      <p className="mt-tray-pregunta no-print">{PREGUNTA[tab]}</p>
+      <MtHead
+        title="Trayectorias SIMCE"
+        subtitle={PREGUNTA[tab]}
+        actions={
+          <button type="button" className="mt-btn sm" disabled={!index || !all.length} onClick={downloadExcel}>
+            <Download size={14} aria-hidden="true" /> Descargar OA por estándar (Excel)
+          </button>
+        }
+      />
+      <Pestanas
+        label="Vistas de Trayectorias SIMCE"
+        value={tab === 'mapa' ? 'malla' : tab}
+        onChange={ir}
+        opciones={[
+          { id: 'camino', label: 'Camino al estándar', icon: <Route size={15} aria-hidden="true" />, title: PREGUNTA.camino },
+          { id: 'malla', label: 'Malla', icon: <LayoutGrid size={15} aria-hidden="true" />, title: PREGUNTA.malla },
+          { id: 'escalera', label: 'Escalera 2°B → 2°M', icon: <TrendingUp size={15} aria-hidden="true" />, title: PREGUNTA.escalera },
+          { id: 'nivel', label: 'Subir de nivel', icon: <Rocket size={15} aria-hidden="true" />, title: PREGUNTA.nivel },
+        ]}
+      />
       <Status loading={t.loading} error={t.error ?? error} onRetry={() => void t.refresh()} />
       {index && all.length && pinnedId && tab !== 'malla' ? <Progresion index={index} all={all} subject={subject} oaId={pinnedId} onElegir={setPinnedId} onMalla={() => setTab('malla')} onSoltar={() => setPinnedId('')} /> : null}
       {!index || !all.length ? (
@@ -108,6 +106,19 @@ export function Trayectorias() {
       )}
       {index ? <p className="mt-muted small">Fuente: Estándares de Aprendizaje de la Agencia de Calidad de la Educación y Bases Curriculares (catálogo {index.cat.catalog_version}).</p> : null}
     </section>
+  );
+}
+
+/** Título de una vista, bajo el de la página. */
+function Titulo({ title, subtitle, actions }: { title: string; subtitle: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mt-head mt-head-vista">
+      <div>
+        <h2>{title}</h2>
+        <p>{subtitle}</p>
+      </div>
+      {actions ? <div className="mt-head-actions">{actions}</div> : null}
+    </header>
   );
 }
 
@@ -132,11 +143,12 @@ function AlcanceMalla({ tab, onIr }: { tab: 'malla' | 'mapa'; onIr: (id: Tab) =>
   return (
     <div>
       <div className="mt-step">Qué mostrar</div>
-      <MtTabs
+      <Pestanas
+        menor
         label="Alcance de la malla"
         value={tab}
         onChange={onIr}
-        tabs={[
+        opciones={[
           { id: 'malla', label: 'Todos los cursos', icon: <LayoutGrid size={14} aria-hidden="true" /> },
           { id: 'mapa', label: 'Hacia una prueba SIMCE', icon: <Compass size={14} aria-hidden="true" /> },
         ]}
@@ -190,7 +202,7 @@ function Progresion({ index, all, subject, oaId, onElegir, onMalla, onSoltar }: 
 }
 
 function SubjectSeg({ subject, subjects, setSubject }: Pick<Shared, 'subject' | 'subjects' | 'setSubject'>) {
-  return <MtTabs label="Asignatura" value={subject} onChange={setSubject} tabs={subjects.map((s) => ({ id: s, label: SUBJECT_LABEL(s) }))} />;
+  return <Pildoras label="Asignatura" value={subject} onChange={setSubject} opciones={subjects.map((s) => ({ id: s, label: SUBJECT_LABEL(s) }))} />;
 }
 
 function TestCards({ list, value, onChange, meta, index }: { list: Prueba[]; value: string; onChange: (id: string) => void; meta: (p: Prueba) => string; index: CatalogIndex }) {
@@ -387,7 +399,7 @@ function Malla({
 
   return (
     <>
-      <MtHead
+      <Titulo
         title="Malla de progresión curricular"
         subtitle={
           <>
@@ -833,7 +845,7 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
 
   return (
     <>
-      <MtHead
+      <Titulo
         title="Malla de progresión curricular"
         subtitle={
           <>
@@ -850,11 +862,11 @@ function Mapa({ index, all, perOa, subject, setSubject, subjects, goal, setGoal,
           <AlcanceMalla tab="mapa" onIr={onIr} />
           <div>
             <div className="mt-step">Cuánto camino mostrar</div>
-            <MtTabs
+            <Pildoras
               label="Alcance de la trayectoria"
               value={alcance}
               onChange={setAlcance}
-              tabs={[
+              opciones={[
                 { id: 'completo', label: `Cobertura completa (${coursesCompleto.size} cursos)`, icon: <GitBranch size={14} aria-hidden="true" /> },
                 { id: 'inmediato', label: `Tramo inmediato (${coursesInmediato.size} cursos)`, icon: <Layers size={14} aria-hidden="true" /> },
               ]}
@@ -1188,7 +1200,7 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
 
   return (
     <>
-      <MtHead
+      <Titulo
         title="Escalera Longitudinal de Estándares"
         subtitle={
           <>
@@ -1209,11 +1221,11 @@ function Escalera({ index, all, perOa, subject, setSubject, subjects, line, setL
           </div>
           <div>
             <div className="mt-step">Lente de nivel a comparar</div>
-            <MtTabs
+            <Pildoras
               label="Lente de nivel"
               value={lente}
               onChange={setLente}
-              tabs={[
+              opciones={[
                 { id: 'adecuado', label: 'Nivel Adecuado' },
                 { id: 'elemental', label: 'Nivel Elemental' },
                 { id: 'sobre', label: 'Sobre Adecuado' },
@@ -1372,7 +1384,7 @@ function SubirNivel({ index, all, perOa, subject, setSubject, subjects, goal, se
 
   return (
     <>
-      <MtHead
+      <Titulo
         title="Ruta para Subir de Nivel SIMCE"
         subtitle={
           <>

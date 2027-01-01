@@ -131,22 +131,6 @@ export function useBooks(tables: string[], dates: string[], opts: { enabled?: bo
   return { active, years, ...view, loading: g.loading || busy > 0, error: g.error, refresh };
 }
 
-/** Elige el año que se mira entre los que tienen libro. Con uno solo no aparece. */
-export function YearPick({ year, extra = [], onChange }: { year: number; extra?: number[]; onChange: (y: number) => void }) {
-  const { info } = useApp();
-  const years = [...new Set([...(info.archivedYears ?? []), info.activeYear, year, ...extra])].sort((a, b) => a - b);
-  if (years.length < 2) return null;
-  return (
-    <div className="pills year-pick" role="group" aria-label="Año">
-      {years.map((y) => (
-        <button key={y} type="button" className={`pill sm${y === year ? ' on' : ''}`} aria-pressed={y === year} onClick={() => onChange(y)}>
-          {y}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Avisos sobre los años que se miran: cerrado, sin libro, cargando o sin respuesta. `children`: qué hacer en un año cerrado. */
 export function YearNotice({ g, children }: { g: Books; children?: ReactNode }) {
   const retry = (

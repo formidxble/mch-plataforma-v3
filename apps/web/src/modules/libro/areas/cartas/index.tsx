@@ -11,11 +11,12 @@ import { Badge, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/
 import { navigate } from '../../../../ui/router';
 import { useRecordado } from '../../../../ui/recordar';
 import { VistaDocumento } from '../pie/VistaDocumento';
-import { Pestanas, SelectCurso, useBase, useImprimir, type Base } from './comun';
+import { SelectCurso, useBase, useImprimir, type Base } from './comun';
 import { Certificados } from './Certificados';
 import { Firmas, Generar } from './Generar';
 import { HojaCarta } from './HojaCarta';
 import { CambiarAsignacion, SubirActas } from './SubirActas';
+import { Pestanas } from '../../../../ui/elegir';
 
 const SIN: Rec[] = [];
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -39,7 +40,7 @@ export default function Cartas({ path }: { path: string }) {
   return (
     <Page title="Cartas y actas" subtitle="Compromisos con las familias y sus respaldos firmados">
       <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => (void libro.refresh(), base.refresh())} />
-      <Pestanas label="Secciones de cartas y actas" tabs={tabs} value={tab} onChange={(t) => navigate(t === 'cartas' ? '/libro/cartas' : `/libro/cartas/${t}`)} />
+      <Pestanas label="Secciones de cartas y actas" opciones={tabs} value={tab} onChange={(t) => navigate(t === 'cartas' ? '/libro/cartas' : `/libro/cartas/${t}`)} />
       {tab === 'cartas' ? <ListaCartas base={base} cartas={cartas} actas={actas} imprimir={imprimir} /> : null}
       {tab === 'generar' ? <Generar base={base} cartas={cartas} grades={grades} attendance={attendance} imprimir={imprimir} /> : null}
       {tab === 'actas' ? <ListaActas base={base} cartas={cartas} actas={actas} /> : null}
