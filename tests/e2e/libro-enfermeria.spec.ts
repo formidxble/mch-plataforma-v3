@@ -9,8 +9,8 @@ const ACCIDENTE = at(9, 'stu_1', 'crs_1a', { flags: { seguro_escolar: true }, de
 test('Retiros y Enfermería son dos pestañas de la misma página, también en sus secciones', async ({ page, login }) => {
   await login('utp');
   await page.goto('/#/libro/retiros');
-  await expect(page.getByRole('heading', { level: 1, name: 'Retiros y enfermería' })).toBeVisible();
-  const vistas = page.getByRole('navigation', { name: 'Vistas de Retiros y enfermería' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Retiros, salidas y enfermería' })).toBeVisible();
+  const vistas = page.getByRole('navigation', { name: 'Vistas de Retiros, salidas y enfermería' });
   await vistas.getByRole('link', { name: 'Enfermería' }).click();
   await page.getByRole('tab', { name: 'Accidentes' }).click();
   await expect(page).toHaveURL(/enfermeria\/accidentes$/);

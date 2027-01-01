@@ -1,5 +1,5 @@
 /**
- * Reuniones de curso: de nivel (jefatura, UTP, convivencia, PIE…) y de apoderados. Lista por curso, programación con
+ * Reuniones de curso: lineales (jefatura, UTP, convivencia, PIE…), de apoderados y especiales. Lista por curso, programación con
  * participantes sugeridos, desarrollo por bloques con datos de la plataforma, asistencia con PIN, acuerdos, cierre y acta.
  */
 import { CalendarPlus, ChevronRight, KeyRound, Plus, X } from 'lucide-react';
@@ -19,6 +19,7 @@ import {
   pendientesAnteriores,
   permisosDe,
   quitarCaso,
+  rutaLista,
   rutaReunion,
   serieDe,
   sugeridos,
@@ -40,10 +41,14 @@ import { AccionesReunion, Acuerdos, Asistencia, AvanceSecciones, AvisoCierre, Ba
 import { Pildoras } from '../../../../ui/elegir';
 import { EnTitulo, PeriodoAnio } from '../../../../ui/Fecha';
 
+const POR_TIPO: Record<string, KindReunion> = { '/libro/reuniones': 'reunion_lineal', '/libro/reuniones/apoderados': 'reunion_apoderados', '/libro/reuniones/especiales': 'reunion_especial' };
+
 export default function Reuniones({ path }: { path: string }) {
+  const kind = POR_TIPO[path];
+  if (kind) return <Lista key={kind} kind={kind} />;
   const m = match('/libro/reuniones/:id', path) ?? match('/libro/reuniones/:id/:vista', path);
   if (m?.id) return <Una key={m.id} id={m.id} vista={m.vista ?? ''} />;
-  return <Lista />;
+  return <Lista kind="reunion_lineal" />;
 }
 
 /** Aviso con las reuniones abiertas de hoy en que participo y aún no marco asistencia. */
@@ -63,29 +68,27 @@ export function MarcarHoy({ events, base }: { events: Rec[]; base: Base }) {
   );
 }
 
-function Lista() {
+function Lista({ kind }: { kind: KindReunion }) {
   const { user, info } = useApp();
   const base = useBase();
   const [year, setYear] = useState(info.activeYear);
   const libro = useTables(can(user, 'libro.view_fichas') ? ['course_events', 'agreements'] : ['course_events'], { year });
   const pedido = usePedido((p) => {
-    if (p.get('curso')) recordar('reuniones.f', { courseId: p.get('curso'), estado: 'todas', kind: '' });
+    if (p.get('curso')) recordar('reuniones.f', { courseId: p.get('curso'), estado: 'todas' });
   });
-  const [f, setF] = useRecordado<FiltroLista>('reuniones.f', { courseId: '', estado: 'todas', kind: '' });
+  const [f, setF] = useRecordado<FiltroLista>('reuniones.f', { courseId: '', estado: 'todas' });
   const [nueva, setNueva] = useState(() => !!pedido.get('curso'));
-  const consejos = can(user, 'libro.view_fichas');
   const events = libro.data.course_events ?? [];
-  const list = filtrar(events, f, consejos);
-  const puede = !!areaParaCrear(user, 'reunion_lineal') && year === info.activeYear;
+  const list = filtrar(events, kind, f);
+  const puede = !!areaParaCrear(user, kind) && year === info.activeYear;
   const hoy = todayIso();
   return (
     <Page
       title="Reuniones"
-      subtitle="De nivel, de apoderados y consejos, por curso"
       actions={
         puede ? (
-          <button className="lib-primary" onClick={() => setNueva(true)}>
-            <CalendarPlus size={17} aria-hidden="true" /> Programar reunión
+          <button type="button" className="btn" onClick={() => setNueva(true)}>
+            <CalendarPlus size={15} aria-hidden="true" /> Programar reunión
           </button>
         ) : null
       }
@@ -104,12 +107,6 @@ function Lista() {
                 {str(c.name)}
               </option>
             ))}
-          </select>
-          <select aria-label="Tipo" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-            <option value="">Todos los tipos</option>
-            <option value="reunion_lineal">{KIND_LABEL.reunion_lineal}</option>
-            <option value="reunion_apoderados">{KIND_LABEL.reunion_apoderados}</option>
-            {consejos ? <option value="consejo_evaluacion">{KIND_LABEL.consejo_evaluacion}</option> : null}
           </select>
           <Pildoras
             label="Estado"
@@ -136,7 +133,6 @@ function Lista() {
                     <small className="muted">
                       {[
                         str(base.cursos.get(str(e.course_id))?.name),
-                        KIND_LABEL[str(e.kind)],
                         filas.length ? `${filas.filter((x) => x.estado === 'presente').length}/${filas.length} asistentes` : '',
                         agr.length ? `${agr.length} ${agr.length === 1 ? 'acuerdo' : 'acuerdos'}${abiertos ? ` (${abiertos} por cumplir)` : ''}` : '',
                       ]
@@ -151,9 +147,9 @@ function Lista() {
             );
           })}
         </ul>
-        {list.length === 0 && !libro.loading ? <p className="lib-vacio">No hay reuniones con estos filtros.</p> : null}
+        {list.length === 0 && !libro.loading ? <p className="lib-vacio">{events.some((e) => e.kind === kind) ? 'No hay reuniones con estos filtros.' : 'Aún no hay reuniones de este tipo.'}</p> : null}
       </section>
-      {nueva && puede && !base.loading ? <Programar base={base} events={events} agreements={libro.data.agreements ?? []} courseId={f.courseId} onClose={() => setNueva(false)} /> : null}
+      {nueva && puede && !base.loading ? <Programar base={base} events={events} agreements={libro.data.agreements ?? []} courseId={f.courseId} tipo={kind} onClose={() => setNueva(false)} /> : null}
     </Page>
   );
 }
@@ -163,12 +159,12 @@ export function Anios({ year, onChange }: { year: number; onChange: (y: number) 
   return <PeriodoAnio year={year} years={[...(info.archivedYears ?? []), info.activeYear]} onChange={onChange} />;
 }
 
-function Programar({ base, events, agreements, courseId, onClose }: { base: Base; events: Rec[]; agreements: Rec[]; courseId: string; onClose: () => void }) {
+function Programar({ base, events, agreements, courseId, tipo, onClose }: { base: Base; events: Rec[]; agreements: Rec[]; courseId: string; tipo: KindReunion; onClose: () => void }) {
   const { user, sync, run } = useApp();
   const ev = useTables(tablasDe(user).filter((t) => t === 'student_events'), { enabled: can(user, 'libro.view_fichas') });
   const activos = base.courses.filter((c) => c.status !== 'inactivo');
   const [curso, setCurso] = useState(courseId || (activos.length === 1 ? activos[0]!.id : ''));
-  const [kind, setKind] = useState<KindReunion>('reunion_lineal');
+  const [kind, setKind] = useState<KindReunion>(tipo);
   const [f, setF] = useState({ title: '', date: todayIso(), time: '', place: '' });
   const [gente, setGente] = useState<{ de: string; list: Participante[] } | null>(null);
   const course = base.cursos.get(curso);
@@ -210,7 +206,7 @@ function Programar({ base, events, agreements, courseId, onClose }: { base: Base
           <div className="field">
             <label htmlFor="reu-tipo">Tipo</label>
             <select id="reu-tipo" value={kind} onChange={(e) => setKind(e.target.value as KindReunion)}>
-              {(['reunion_lineal', 'reunion_apoderados'] as const)
+              {(['reunion_lineal', 'reunion_apoderados', 'reunion_especial'] as const)
                 .filter((k) => areaParaCrear(user, k))
                 .map((k) => (
                   <option key={k} value={k}>
@@ -301,7 +297,7 @@ function Detalle({ r, e, base, vista }: { r: Reunion; e: Rec; base: Base; vista:
     >
       <Status loading={r.loading && !r.e} error={r.error} onRetry={() => void r.refresh()} />
       <p className="reu-migas">
-        <a href="#/libro/reuniones">Reuniones</a> · <EstadoReunion e={e} /> <a href={`#/cursos/${encodeURIComponent(str(e.course_id))}`}>Ficha del curso</a>
+        <a href={`#${rutaLista(e.kind)}`}>Reuniones</a> · <EstadoReunion e={e} /> <a href={`#/cursos/${encodeURIComponent(str(e.course_id))}`}>Ficha del curso</a>
       </p>
       <AvisoCierre e={e} base={base} archivada={r.archivada} />
       {!cerrada(e) && !permisos.escribe ? <p className="reu-aviso">Puede leerla. Escriben quienes figuran como participantes.</p> : null}

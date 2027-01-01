@@ -82,11 +82,10 @@ describe('informes y reuniones', () => {
     expect(conv).toHaveLength(12);
     expect(conv).not.toContain('funcionario');
   });
-  it('los consejos solo aparecen entre las reuniones de quien ve las fichas', () => {
+  it('cada tipo de reunión tiene su propia lista', () => {
     const l = [{ id: 'a', rev: 1, kind: 'reunion_lineal', date: '2026-05-01' }, { id: 'b', rev: 1, kind: 'consejo_evaluacion', date: '2026-05-02' }] as unknown as Rec[];
-    const f = { courseId: '', estado: 'todas' as const, kind: '' };
-    expect(filtrar(l, f).map((e) => e.id)).toEqual(['a']);
-    expect(filtrar(l, f, true).map((e) => e.id)).toEqual(['b', 'a']);
-    expect(filtrar(l, { ...f, kind: 'consejo_evaluacion' })).toEqual([]);
+    const f = { courseId: '', estado: 'todas' as const };
+    expect(filtrar(l, 'reunion_lineal', f).map((e) => e.id)).toEqual(['a']);
+    expect(filtrar(l, 'reunion_especial', f)).toEqual([]);
   });
 });

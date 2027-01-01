@@ -141,6 +141,12 @@
         "requiredFields": ["title", "temas"],
         "optionalFlags": ["tiene_acuerdos", "adjuntar_archivo"]
       },
+      "reunion_especial": {
+        "label": "Reunión especial de curso",
+        "areas": ["utp", "convivencia", "pie", "inspectoria", "orientacion", "direccion", "docente"],
+        "requiredFields": ["title", "summary"],
+        "optionalFlags": ["asistencia_pin", "tiene_acuerdos", "adjuntar_archivo", "sintesis_ia"]
+      },
       "consejo_evaluacion": {
         "label": "Consejo de evaluación / promoción (D.67)",
         "areas": ["utp", "direccion", "convivencia", "pie"],

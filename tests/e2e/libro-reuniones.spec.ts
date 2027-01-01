@@ -1,7 +1,7 @@
 /** Reuniones de curso: programar, escribir entre varios, asistencia con PIN, acuerdos, cierre y acta. */
 import type { Page } from '@playwright/test';
 import type { Backend } from './backend';
-import { abrirPestana, expect, test, todayParts } from './fixtures';
+import { abrirPestana, elegirVista, expect, test, todayParts } from './fixtures';
 
 const { today } = todayParts();
 const sinDesborde = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -13,7 +13,7 @@ const reunion = (id: string, extra: Record<string, unknown> = {}) => ({
   area: 'docente',
   kind: 'reunion_lineal',
   status: 'registrado',
-  title: 'Reunión de nivel 2',
+  title: 'Reunión lineal 2',
   author_id: 'usr_docente',
   flags: { asistencia_pin: true },
   details: { bloques: { vision: 'Curso tranquilo.' } },
@@ -30,14 +30,14 @@ test.describe('con fecha fija', () => {
   test.use({ momento: { today: '2026-10-14', activeYear: 2026 } });
 
   test('el profesor jefe programa la reunión, usa los datos del curso, acuerda y cierra', async ({ page, login, backend }) => {
-    backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r1', { date: `${backend.year}-01-05`, title: 'Reunión de nivel 1' })]);
+    backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r1', { date: `${backend.year}-01-05`, title: 'Reunión lineal 1' })]);
     backend.seed('DB_LIBRO', 'agreements', [{ id: 'agr_viejo', scope_type: 'course', scope_id: 'crs_1a', course_id: 'crs_1a', event_id: 'cev_r1', text: 'Citar a las familias', due_date: `${backend.year}-02-01`, status: 'pendiente', responsible_id: 'usr_pie', responsible_name: 'Paula Prueba' }]);
     await login('docente');
     await page.goto('/#/libro/reuniones');
     await page.getByRole('button', { name: 'Programar reunión' }).click();
     const dialogo = page.getByRole('dialog', { name: 'Programar reunión' });
     await expect(dialogo.getByLabel('Curso')).toHaveValue('crs_1a');
-    await expect(dialogo.getByLabel('Título')).toHaveValue('Reunión de nivel 2');
+    await expect(dialogo.getByLabel('Título')).toHaveValue('Reunión lineal 2');
     await expect(dialogo.getByText('queda 1 acuerdo por cumplir')).toBeVisible();
     await expect(dialogo.getByRole('checkbox', { name: /Daniela Prueba/ })).toBeChecked();
     await dialogo.getByLabel('Agregar funcionario').selectOption({ label: 'Paula Prueba' });
@@ -45,7 +45,7 @@ test.describe('con fecha fija', () => {
     await sinDesborde(page);
     await dialogo.getByRole('button', { name: 'Programar', exact: true }).click();
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Reunión de nivel 2' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Reunión lineal 2' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toContainText('Citar a las familias');
     await page.getByLabel('Estado de «Citar a las familias»').selectOption('cumplido');
     await expect(page.getByRole('region', { name: 'Acuerdos anteriores' })).toHaveCount(0);
@@ -129,7 +129,7 @@ test('PIN: quien dirige lo muestra y el participante marca desde su celular', as
 
   await login('pie');
   await page.goto('/#/libro/reuniones');
-  await page.getByRole('link', { name: 'Marcar asistencia: Reunión de nivel 2' }).click();
+  await page.getByRole('link', { name: 'Marcar asistencia: Reunión lineal 2' }).click();
   await page.getByLabel('PIN de 6 dígitos').fill(pin === '000000' ? '111111' : '000000');
   await page.getByRole('button', { name: 'Marcar mi asistencia' }).click();
   await expect(page.getByRole('alert')).toContainText('PIN incorrecto');
@@ -153,4 +153,23 @@ test('UTP reabre con motivo; desde la ficha del curso se abre la reunión', asyn
   await page.getByRole('dialog').getByRole('button', { name: 'Reabrir' }).click();
   await expect(page.getByText(/^Reabierta el .*Ulises Prueba: Faltó un acuerdo/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'a) Visión general del curso' }).getByRole('textbox')).toHaveValue('Curso tranquilo.');
+});
+
+test('cada tipo de reunión tiene su lista, y en la de especiales se programa una especial', async ({ page, login, backend }) => {
+  backend.seed('DB_LIBRO', 'course_events', [reunion('cev_r2')]);
+  await login('docente');
+  await page.goto('/#/libro/reuniones');
+  await expect(page.getByText('Reunión lineal 2')).toBeVisible();
+  await elegirVista(page, 'Especiales');
+  await expect(page.getByText('Aún no hay reuniones de este tipo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Programar reunión' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Programar reunión' });
+  await expect(dlg.getByLabel('Tipo')).toHaveValue('reunion_especial');
+  await dlg.getByRole('button', { name: 'Programar', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Reunión especial 1' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Motivo de la reunión' })).toBeVisible();
+  expect(backend.rows('DB_LIBRO', 'course_events').filter((e) => e.kind === 'reunion_especial')).toHaveLength(1);
+  await page.getByRole('main').getByRole('link', { name: 'Reuniones', exact: true }).click();
+  await expect(page.getByText('Reunión especial 1')).toBeVisible();
+  await sinDesborde(page);
 });

@@ -1,5 +1,5 @@
 /**
- * Reuniones de curso (`reunion_lineal`, `reunion_apoderados`) y piezas que comparten con el consejo de promoción: serie por
+ * Reuniones de curso (`reunion_lineal`, `reunion_apoderados`, `reunion_especial`) y piezas que comparten con el consejo de promoción: serie por
  * curso, participantes, datos por bloque para insertar en el acta y unión de lo que escriben dos personas a la vez. Sin E/S.
  */
 import { roleAreas } from '../../../../backends/shared/rbac';
@@ -17,11 +17,14 @@ const esObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
 const obj = (v: unknown): Obj => (esObj(v) ? v : {});
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-export type KindReunion = 'reunion_lineal' | 'reunion_apoderados' | 'consejo_evaluacion';
-export const KIND_LABEL: Record<string, string> = { reunion_lineal: 'Reunión de nivel', reunion_apoderados: 'Reunión de apoderados', consejo_evaluacion: 'Consejo de promoción' };
+export type KindReunion = 'reunion_lineal' | 'reunion_apoderados' | 'reunion_especial' | 'consejo_evaluacion';
+export const KIND_LABEL: Record<string, string> = { reunion_lineal: 'Reunión lineal', reunion_apoderados: 'Reunión de apoderados', reunion_especial: 'Reunión especial', consejo_evaluacion: 'Consejo de promoción' };
 export const esReunion = (e: Rec) => s(e.kind) in KIND_LABEL;
 export const cerrada = (e: Obj) => Number(e.closed_at) > 0;
 export const rutaReunion = (e: Rec) => `/libro/${e.kind === 'consejo_evaluacion' ? 'consejo' : 'reuniones'}/${encodeURIComponent(e.id)}`;
+
+/** Página que lista las reuniones de un tipo. */
+export const rutaLista = (kind: unknown) => (kind === 'consejo_evaluacion' ? '/libro/consejo' : kind === 'reunion_apoderados' ? '/libro/reuniones/apoderados' : kind === 'reunion_especial' ? '/libro/reuniones/especiales' : '/libro/reuniones');
 
 /** Área con que la persona crea este tipo de reunión, o '' si su perfil no puede. */
 export function areaParaCrear(u: Pick<SessionUser, 'role' | 'perms'>, kind: KindReunion): string {
@@ -69,7 +72,7 @@ export interface Sugerido extends Participante {
 const LINEALES = ['directivo_utp', 'convivencia', 'admin'];
 
 /**
- * Participantes sugeridos: profesor jefe, PIE del curso y quienes tienen registros en él; en reuniones de nivel, además,
+ * Participantes sugeridos: profesor jefe, PIE del curso y quienes tienen registros en él; en las demás reuniones, además,
  * los equipos de gestión y convivencia (sin marcar). `soloConRegistros` marca a quienes registraron (consejo, art. 11).
  */
 export function sugeridos(course: Rec, users: Rec[], eventos: Rec[], kind: KindReunion): Sugerido[] {
@@ -186,6 +189,12 @@ export const BLOQUES: Record<KindReunion, Bloque[]> = {
     { id: 'asistencia_familias', label: 'Asistencia de las familias', ayuda: 'Cuántas familias asistieron y cómo se informará al resto.' },
     { id: 'curso', label: 'Situación del curso', ayuda: 'Asistencia y resultados generales, sin nombrar estudiantes.', datos: 'vision' },
     { id: 'consultas', label: 'Consultas y propuestas de las familias', ayuda: 'Lo planteado y la respuesta comprometida.' },
+    { id: 'cierre', label: 'Síntesis y cierre', ayuda: 'Decisiones y próximos pasos.', ia: 'cierre' },
+  ],
+  reunion_especial: [
+    { id: 'apertura', label: 'Motivo de la reunión', ayuda: 'Por qué se convocó y qué se necesita resolver.' },
+    { id: 'desarrollo', label: 'Desarrollo', ayuda: 'Lo conversado y las distintas posturas.' },
+    { id: 'casos', label: 'Estudiantes tratados', ayuda: 'Si corresponde, quiénes y qué se definió.', datos: 'casos' },
     { id: 'cierre', label: 'Síntesis y cierre', ayuda: 'Decisiones y próximos pasos.', ia: 'cierre' },
   ],
   consejo_evaluacion: [
@@ -370,11 +379,9 @@ export const quitarCaso = (campos: Campos, studentId: string): Campos => Object.
 export interface FiltroLista {
   courseId: string;
   estado: 'todas' | 'abiertas' | 'cerradas';
-  kind: string;
 }
-/** `consejos`: solo para quien ve las fichas, porque nombran a estudiantes con su situación. */
-export const filtrar = (events: Rec[], f: FiltroLista, consejos = false): Rec[] =>
-  events.filter((e) => (f.kind ? e.kind === f.kind : e.kind === 'reunion_lineal' || e.kind === 'reunion_apoderados' || e.kind === 'consejo_evaluacion') && (consejos || e.kind !== 'consejo_evaluacion') && !anulado(e) && (!f.courseId || e.course_id === f.courseId) && (f.estado === 'todas' || (f.estado === 'cerradas') === cerrada(e))).sort(masReciente);
+export const filtrar = (events: Rec[], kind: KindReunion, f: FiltroLista): Rec[] =>
+  events.filter((e) => e.kind === kind && !anulado(e) && (!f.courseId || e.course_id === f.courseId) && (f.estado === 'todas' || (f.estado === 'cerradas') === cerrada(e))).sort(masReciente);
 
 /** Reuniones y consejos donde se trató a un estudiante, con su resolución si la hubo. */
 export const reunionesDeEstudiante = (events: Rec[], studentId: string): { e: Rec; caso: Obj }[] =>

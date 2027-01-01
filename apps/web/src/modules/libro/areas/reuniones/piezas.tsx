@@ -19,6 +19,7 @@ import {
   opCumplimiento,
   participante,
   participantesDe,
+  rutaLista,
   rutaReunion,
   textoDatos,
   type Bloque,
@@ -706,7 +707,7 @@ export function AccionesReunion({ e, c, permisos, agreements, avisos, soloLectur
     const suyos = acuerdosDe(agreements, e.id);
     const cur = sync.get('course_events', e.id) ?? e;
     const ok = await run(() => sync.mutate([{ table: 'course_events', op: 'delete', id: e.id, expectedRev: cur.rev }, ...suyos.map((a) => ({ table: 'agreements', op: 'delete' as const, id: a.id, expectedRev: a.rev }))]), 'Reunión eliminada.');
-    if (ok) navigate(e.kind === 'consejo_evaluacion' ? '/libro/consejo' : '/libro/reuniones');
+    if (ok) navigate(rutaLista(e.kind));
   };
   const chequeo: ReturnType<typeof avisos> = modal === 'cerrar' ? avisos() : { avisa: [] };
   return (

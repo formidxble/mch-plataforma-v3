@@ -238,7 +238,7 @@ export const planDeArchivo = (text: string, name: string, allowed: readonly stri
 /** DOTACIÓN completa: las tres tablas juntas, como las exporta esta utilidad. */
 const COMPLETA = 'dotacion';
 const GRUPOS_CARGA: GrupoCarga[] = ['Dotación y horarios', 'Colegio', 'Libro', 'Material'];
-/** Estas también se cargan con ayuda, desde las planillas del colegio, en «Cargas masivas» del Libro. */
+/** Estas también se cargan con ayuda, desde las planillas del colegio, en «Cargas masivas». */
 const GUIADAS = ['users', 'students', 'grades', 'attendance'];
 
 export function Importar() {

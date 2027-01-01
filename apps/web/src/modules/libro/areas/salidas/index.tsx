@@ -107,11 +107,10 @@ export default function Salidas({ path: _path }: { path: string }) {
   return (
     <Page
       title="Salidas pedagógicas"
-      subtitle="Solicitud, aprobación y nómina con autorizaciones"
       actions={
         pideSalidas(user) ? (
-          <button className="lib-primary" onClick={() => setAbierta({})}>
-            <Plus size={17} aria-hidden="true" /> Nueva salida
+          <button type="button" className="btn" onClick={() => setAbierta({})}>
+            <Plus size={15} aria-hidden="true" /> Nueva salida
           </button>
         ) : null
       }

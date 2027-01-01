@@ -19,7 +19,7 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Ficha de traspaso | `/libro/traspaso` | ficha por secciones, asignaciones, plazo, curso nuevo, cierre de ciclo |
 | Riesgos | `/libro/riesgos` | riesgos académicos y de convivencia del curso |
 | Resultados | `/libro/resultados` | DIA, condiciones, dominio lector, prebásica |
-| Reuniones | `/libro/reuniones` | reuniones de nivel con PIN, casos, acta, cierre |
+| Reuniones | `/libro/reuniones` | lineales, de apoderados y especiales: PIN, casos, acta, cierre |
 | Consejo | `/libro/consejo` | consejo de promoción (Decreto 67), informe y acta |
 | Cursos sin reportes | `/libro/sin-reportes` | estudiantes sin registros y resumen de cursos |
 | Informes | `/libro/informes` | imprimir y reportes, presentaciones, historial de funcionario |
@@ -29,7 +29,7 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Salidas pedagógicas | `/libro/salidas` | — solicitud, autorizaciones, acompañantes y aprobación |
 | Talleres | `/libro/talleres` | — inscripción con cupos y asistencia por sesión |
 | Informe al hogar | `/libro/informe-hogar` | — hoja semestral por estudiante |
-| Cargas masivas | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
+| Cargas masivas (menú de Mantenimiento) | `/libro/cargas` | nómina, inasistencias, notas, resultados, funcionarios |
 | Configuración | `/libro/configuracion` | plantillas, correos, firmantes, metas, normativas |
 
 ## Apuntes del docente (`notas` y `leccionario`)
@@ -109,7 +109,7 @@ Todo registro nuevo usa las tablas existentes; no se crean tablas por función. 
   - Conclusiones: `conclusiones_detalle: { reforzar, enfatizar, diversidad, acuerdos }` y el mismo contenido como texto en `conclusiones`. El servidor anota `conclusiones_por` y `conclusiones_at`. Quien ve el curso y tiene `libro.course_events` puede escribir conclusiones y `atencion` en un resultado ajeno, nada más.
   - Al cargar una planilla, quien no tiene ficha queda como fila con `student_id: ''` y `nombre`, para vincularlo después desde «Corregir datos».
 - **Repitentes:** `course_events` `repitencia`, uno por curso y `anio`: `details.casos: [{ student_id, resolucion: repite | promueve, texto, by, at }]`. Es la marca directa, sin consejo; la escriben admin y UTP y el servidor sella `by` y `at`. Vale la decisión más reciente entre estas marcas y los consejos cerrados (`repitenciasAcordadas`), y «Paso de curso» la propone.
-- **Reunión y consejo:** `course_events` `reunion_lineal`, `reunion_apoderados` y `consejo_evaluacion`:
+- **Reunión y consejo:** `course_events` `reunion_lineal`, `reunion_apoderados`, `reunion_especial` y `consejo_evaluacion`:
   - `title`, `date`, `time`, `place`, `participants: [{ user_id, nombre, cargo }]` (`{ externo: true, nombre, cargo }` si no es funcionario), `attendees[]` (PIN, solo servidor) y `attendance_manual: { [user_id | "nombre:…"]: presente | justificado | ausente }`.
   - `details.bloques: { [clave]: texto }`, `details.bloques_por: { [clave]: { by, at } }` (última edición, la sella el servidor) y `details.proxima: { fecha, temas }`.
   - `details.casos: [{ student_id, texto, medidas_texto, … }]`. En el consejo, además: `motivos[]`, `promedio`, `asistencia` (foto de los datos), `progreso`, `brecha`, `socioemocional`, `vision_estudiante`, `vision_apoderado`, `fuentes`, `resolucion` (`promueve`, `repite` o vacío), `texto` (fundamento) y `medidas[]`.

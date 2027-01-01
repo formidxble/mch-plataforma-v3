@@ -19,6 +19,7 @@ const VISTAS: Record<string, string[]> = {
   pie: ['registro'],
   planes: ['revision'],
   resultados: ['dia', 'lector', 'prebasica', 'condiciones'],
+  reuniones: ['apoderados', 'especiales'],
   riesgos: ['curso', 'imprimir'],
   traspaso: ['mis', 'personas', 'nuevos', 'curso', 'nuevo', 'imprimir'],
 };

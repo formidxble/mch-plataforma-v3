@@ -81,7 +81,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   // Casos: también entra quien recibió acceso a uno; la página muestra solo lo que el servidor le entrega.
   if ((path === '/libro/casos' || match('/libro/casos/:id', path)) && allowed('/libro')) return <Libro path={path} />;
   // Áreas del Libro: «/libro/<área>» y sus subrutas; el permiso es el del ítem del menú.
-  if (path.startsWith('/libro/') && items.some((i) => i.app === 'libro' && (path === i.path || path.startsWith(`${i.path}/`)) && i.path !== '/libro')) return <Libro path={path} />;
+  if (path.startsWith('/libro/') && items.some((i) => i.path.startsWith('/libro/') && (path === i.path || path.startsWith(`${i.path}/`)))) return <Libro path={path} />;
   if ((path === '/cursos' || match('/cursos/:id', path)) && allowed('/cursos')) return <Libro path={path} />;
   if ((path === '/estudiantes' && allowed('/estudiantes')) || (match('/estudiantes/:id', path) && (allowed('/estudiantes') || allowed('/cursos')))) return <Libro path={path} />;
   // Clases y Material: cada ítem del menú abre su vista (el permiso lo decide `allowed`).

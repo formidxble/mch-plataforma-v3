@@ -72,7 +72,7 @@ export function Resultados({ tipo, courseId = '' }: { tipo: Tipo; courseId?: str
   }
   return (
     <Page
-      title="Resultados de mis cursos"
+      title="Resultados"
       subtitle={`${tipo === 'dia' ? 'DIA' : t.largo}, por curso y estudiante · ${year}. Salen de las planillas que carga el colegio.`}
       actions={
         <>
