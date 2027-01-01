@@ -1,6 +1,6 @@
 /** Área «Entrevistas» del Libro (docs/09): `/libro/entrevistas[/<sección>[/<id>]]`. */
 import { useEffect, useState } from 'react';
-import { Plus, Printer } from 'lucide-react';
+import { ArrowLeft, Plus, Printer } from 'lucide-react';
 import { solicitudesDe } from '../../../../lib/libroEntrevistas';
 import { todayIso } from '../../../../lib/dates';
 import { can } from '../../../../lib/nav';
@@ -12,6 +12,7 @@ import { useRecordado } from '../../../../ui/recordar';
 import { navigate } from '../../../../ui/router';
 import { Solicitudes } from './Acceso';
 import { Agenda } from './Agenda';
+import { Cartas, emiteCartas } from '../cartas/Cartas';
 import { CitaModal } from './Cita';
 import { href, ruta, useDatos } from './datos';
 import { FichaEnBlanco, FichaEntrevista, HistorialEstudiante } from './Ficha';
@@ -50,16 +51,28 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
   const tabs = [
     { id: '', label: 'Agenda' },
     { id: 'registro', label: 'Registro' },
+    { id: 'cartas', label: 'Cartas' },
     { id: 'jefes', label: 'Profesores jefes' },
     { id: 'solicitudes', label: pendientes ? `Reservadas (${pendientes})` : 'Reservadas' },
   ];
   const tab = tabs.some((t) => t.id === seccion) ? seccion : '';
+  const generar = tab === 'cartas' && id === 'generar';
   return (
     <Page
       title="Entrevistas"
       actions={
         <>
-          {crea ? (
+          {tab === 'cartas' ? (
+            generar ? (
+              <button className="btn" onClick={() => navigate(ruta('cartas'))}>
+                <ArrowLeft size={15} aria-hidden="true" /> Volver a las cartas
+              </button>
+            ) : emiteCartas(user) ? (
+              <button className="btn" onClick={() => navigate(ruta('cartas', 'generar'))}>
+                <Plus size={15} aria-hidden="true" /> Generar cartas
+              </button>
+            ) : null
+          ) : crea ? (
             <>
               <button className="btn" onClick={() => setAgendar(true)}>
                 <Plus size={15} aria-hidden="true" /> Agendar
@@ -99,6 +112,7 @@ function Secciones({ seccion, id }: { seccion: string; id: string }) {
       <Pestanas label="Secciones de entrevistas" opciones={tabs} value={tab} onChange={(t) => navigate(t ? ruta(t) : ruta())} />
       {tab === '' ? <Agenda d={d} dia={dia} setDia={setDia} /> : null}
       {tab === 'registro' ? <Registro d={d} /> : null}
+      {tab === 'cartas' ? <Cartas generar={generar} /> : null}
       {tab === 'jefes' ? <Jefes d={d} courseId={id} /> : null}
       {tab === 'solicitudes' ? <Solicitudes d={d} /> : null}
       {agendar ? <CitaModal fecha={dia >= hoy ? dia : hoy} onClose={() => setAgendar(false)} /> : null}

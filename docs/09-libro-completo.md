@@ -11,7 +11,7 @@ colegio pidió conservar todas las funciones, reescritas desde cero.
 | Entrevistas | `/libro/entrevistas` | agenda, calendario, no asistió, registro por profesional, profesores jefes, metas, entrevistas previas y firmadas |
 | Asistencia | `/libro/asistencia` | planilla mensual, panel por estudiante, justificación con respaldo, certificados y suspensiones; el control está en `/control-asistencia` (vista de «Hoy») |
 | Enfermería | `/libro/enfermeria` | atención rápida, accidente escolar, declaraciones, estadísticas |
-| Cartas y actas | `/libro/cartas` | formatos, cartas, actas firmadas |
+| Cartas | `/libro/entrevistas/cartas` | formatos y cartas, como sección de Entrevistas |
 | PIE y planes | `/libro/pie` | planes individuales y de curso, PAI/PACI, Decreto 67, documentos PIE |
 | Ficha de traspaso | `/libro/traspaso` | ficha por secciones, asignaciones, plazo, curso nuevo, cierre de ciclo |
 | Riesgos | `/libro/riesgos` | riesgos académicos y de convivencia del curso |
@@ -65,7 +65,7 @@ El **Plan de Gestión** (`/plan-gestion`) no tiene tabla propia: muestra las tar
 
 ## Funciones agregadas en las etapas 3 y 4
 
-- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Cartas y actas), plano de sala (curso), trámites (estudiante).
+- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Imprimir y reportes), plano de sala (curso), trámites (estudiante).
 - **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
 - **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
 - **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.

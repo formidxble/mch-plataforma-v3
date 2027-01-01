@@ -1,11 +1,10 @@
-/** Cartas y actas: generar desde plantilla con sugeridos, imprimir, subir el acta firmada, reasignarla y anular. */
+/** Cartas (sección de Entrevistas): generar desde plantilla con sugeridos, imprimir, marcar la firma en papel y anular. */
 import type { Page } from '@playwright/test';
 import type { Backend } from './backend';
 import { expect, test } from './fixtures';
 
 /** Los plazos y vencimientos de estas pruebas se cuentan desde un día fijo, para que no cambien con el año. */
 const HOY = '2026-10-14';
-const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 const cartas = (b: Backend) => b.rows('DB_LIBRO', 'student_events').filter((e) => e.kind === 'carta');
 
 async function preparar(page: Page, backend: Backend) {
@@ -21,13 +20,13 @@ async function preparar(page: Page, backend: Backend) {
 }
 const impreso = (page: Page) => page.evaluate(() => (window as unknown as { __impreso: string[] }).__impreso);
 
-test.describe('cartas y actas', () => {
+test.describe('cartas', () => {
   test.use({ momento: { today: HOY, activeYear: 2026 } });
 
   test('genera la carta sugerida, la corrige, la imprime y queda pendiente de firma', async ({ page, login, backend }) => {
     await preparar(page, backend);
     await login('conv');
-    await page.goto('/#/libro/cartas/generar');
+    await page.goto('/#/libro/entrevistas/cartas/generar');
     await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await expect(page.getByRole('checkbox', { name: /Ficticia Uno Ana/ })).toBeVisible();
     await expect(page.getByText(/^Asistencia \d+,\d %$/)).toHaveCount(1);
@@ -54,7 +53,7 @@ test.describe('cartas y actas', () => {
   test('varias cartas como borrador; completa al apoderado y lo guarda en la ficha', async ({ page, login, backend }) => {
     await preparar(page, backend);
     await login('utp');
-    await page.goto('/#/libro/cartas/generar');
+    await page.goto('/#/libro/entrevistas/cartas/generar');
     await page.getByRole('combobox', { name: 'Curso', exact: true }).selectOption({ label: '1° Básico A' });
     await page.getByLabel('Plantilla').selectOption('compromiso_academico');
     await expect(page.getByText('Lenguaje 3,6 · Una asignatura reprobada y promedio bajo 4,5')).toBeVisible();
@@ -81,37 +80,20 @@ test.describe('cartas y actas', () => {
     expect(cartas(backend).find((c) => c.student_id === 'stu_1')).toMatchObject({ status: 'anulado', anulacion: { motivo: 'Se generó por error.' } });
   });
 
-  test('acta firmada de dos estudiantes; se corrige la asignación y queda el historial', async ({ page, login, backend }) => {
-    const today = HOY;
-    const carta = (id: string, student_id: string, extra = {}) => ({ id, student_id, course_id: 'crs_1a', date: today, area: 'utp', kind: 'carta', status: 'impresa', confidentiality: 'normal', author_id: 'usr_utp', summary: 'Compromiso', details: { formato: 'Compromiso académico' }, flags: {}, carta: { titulo: 'Compromiso académico', cuerpo: 'Texto', firmas: [] }, ...extra });
-    backend.seed('DB_LIBRO', 'student_events', [carta('sev_c1', 'stu_1'), carta('sev_c2', 'stu_2')]);
+  test('es una sección de Entrevistas; la firma en papel se marca y no hay actas que subir', async ({ page, login, backend }) => {
+    backend.seed('DB_LIBRO', 'student_events', [{ id: 'sev_c1', student_id: 'stu_1', course_id: 'crs_1a', date: HOY, area: 'utp', kind: 'carta', status: 'impresa', confidentiality: 'normal', author_id: 'usr_utp', summary: 'Compromiso', details: { formato: 'Compromiso académico' }, flags: {}, carta: { titulo: 'Compromiso académico', cuerpo: 'Texto', firmas: [] } }]);
     await login('utp');
-    await page.goto('/#/libro/cartas');
-    await page.getByLabel('Marcar carta de Ficticia Uno Ana').check();
-    await page.getByLabel('Marcar carta de Ficticio Dos Bruno').check();
-    await page.getByRole('button', { name: 'Subir acta para todas' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Subir actas firmadas' });
-    await dialog.getByLabel(/Archivos escaneados/).setInputFiles(PDF('acta-grupo.pdf'));
-    await expect(dialog.getByRole('checkbox', { name: /Compromiso académico/ })).toHaveCount(2);
-    await dialog.getByRole('button', { name: 'Guardar acta' }).click();
-    await expect(page.getByText('Acta guardada.')).toBeVisible();
-    const acta = () => backend.rows('DB_LIBRO', 'evidences')[0]!;
-    expect(acta()).toMatchObject({ kind: 'acta_firmada', scope_type: 'course', student_ids: ['stu_1', 'stu_2'], carta_ids: ['sev_c1', 'sev_c2'], uploaded_by: 'usr_utp' });
-    expect(acta().drive_id).toBeTruthy();
-    await expect(page.getByRole('button', { name: '2 Firmadas' })).toBeVisible();
-
-    await page.getByRole('tab', { name: 'Actas firmadas' }).click();
-    await page.getByRole('button', { name: 'Cambiar estudiante' }).click();
-    const cambio = page.getByRole('dialog', { name: 'Cambiar estudiante del acta' });
-    await cambio.getByRole('button', { name: 'Quitar a Ficticio Dos Bruno' }).click();
-    await cambio.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Asignación actualizada.')).toBeVisible();
-    expect(acta()).toMatchObject({ student_id: 'stu_1', carta_ids: ['sev_c1'], historial_asignacion: [{ by: 'usr_utp', student_ids: ['stu_1', 'stu_2'] }] });
-    await page.getByText('Asignaciones anteriores (1)').click();
-    await expect(page.getByText(/Ficticia Uno Ana; Ficticio Dos Bruno · cambiada el/)).toBeVisible();
-    // La carta de Bruno vuelve a estar por firmar.
-    await page.getByRole('tab', { name: 'Cartas', exact: true }).click();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Ficticio Dos Bruno' })).toContainText('Por firmar');
+    // Los enlaces antiguos abren la sección nueva.
+    await page.goto('/#/libro/cartas/actas');
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrevistas' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Cartas', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: /[Aa]cta/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Firmada en papel' }).click();
+    await expect(page.getByRole('button', { name: '1 Firmadas' })).toBeVisible();
+    await page.getByRole('button', { name: 'Generar cartas' }).click();
+    await expect(page.getByLabel('Plantilla')).toBeVisible();
+    await page.getByRole('button', { name: 'Volver a las cartas' }).click();
+    await expect(page.getByRole('button', { name: '1 Firmadas' })).toBeVisible();
   });
 
   test('docente: ve las cartas de su curso sin emitirlas y lo reservado sin su contenido', async ({ page, login, backend }) => {
@@ -121,10 +103,10 @@ test.describe('cartas y actas', () => {
       { id: 'sev_o', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'utp', kind: 'carta', status: 'impresa', confidentiality: 'normal', author_id: 'usr_utp', summary: 'Otro curso', details: {}, flags: {} },
     ]);
     await login('docente');
-    await page.goto('/#/libro/cartas');
+    await page.goto('/#/libro/entrevistas/cartas');
     await expect(page.getByText('Carta reservada')).toBeVisible();
     await expect(page.getByText(/ecreto/)).toHaveCount(0);
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
-    await expect(page.getByRole('tab', { name: 'Generar cartas' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Generar cartas' })).toHaveCount(0);
   });
 });

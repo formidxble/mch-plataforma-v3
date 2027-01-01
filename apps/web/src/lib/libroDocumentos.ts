@@ -82,28 +82,8 @@ export function opsReemplazo(old: Rec, nuevo: Rec, hoy: string): MutateOp[] {
 
 // ---------- Actas ----------
 
-export interface DestinoActa {
-  students: { id: string; courseId: string }[];
-  /** Cartas a las que respalda. */
-  cartaIds: string[];
-}
-
-/** Campos de asignación de un acta: a un estudiante, o a varios del mismo curso (`student_ids`). */
-export function asignacionActa(d: DestinoActa): Record<string, unknown> {
-  const [uno] = d.students;
-  if (!uno) throw new Error('El acta necesita al menos un estudiante.');
-  if (d.students.length === 1) return { scope_type: 'student', scope_id: uno.id, student_id: uno.id, student_ids: [], course_id: uno.courseId, event_id: d.cartaIds[0] ?? '', carta_ids: d.cartaIds };
-  if (d.students.some((x) => x.courseId !== uno.courseId)) throw new Error('Un acta de varios estudiantes debe ser de un mismo curso.');
-  return { scope_type: 'course', scope_id: uno.courseId, student_id: '', student_ids: d.students.map((x) => x.id), course_id: uno.courseId, event_id: '', carta_ids: d.cartaIds };
-}
-
+/** Cartas que respalda un acta guardada antes: ya no se suben, pero las que existen siguen a la vista. */
 export const cartasDeActa = (e: Rec): string[] => [...new Set([s(e.event_id), ...strs(e.carta_ids)].filter(Boolean))];
-
-/** Cambia los estudiantes de un acta dejando en `historial_asignacion` de quién era, quién la cambió y cuándo. */
-export function opReasignar(acta: Rec, d: DestinoActa, userId: string, now: number): MutateOp {
-  const previo = { at: now, by: userId, student_ids: estudiantesDe(acta), course_id: s(acta.course_id), carta_ids: cartasDeActa(acta) };
-  return opDoc(acta, { ...asignacionActa(d), historial_asignacion: [...(Array.isArray(acta.historial_asignacion) ? acta.historial_asignacion : []), previo] });
-}
 
 /** ¿Puede cambiar este documento? Quien lo subió o `libro.edit_fichas`, con acceso al contenido (igual que el servidor). */
 export function puedeEditarDoc(u: { id: string; role: string; perms: string[] }, e: Rec): boolean {

@@ -44,6 +44,8 @@ describe('páginas que comparten una entrada del menú', () => {
 describe('direcciones antiguas', () => {
   it('llevan a la vista que las reemplaza y conservan los datos de la dirección', () => {
     expect(atajo('/registro/asistencia')).toBe('/libro/asistencia');
+    expect(atajo('/libro/cartas/certificados')).toBe('/libro/informes/certificados');
+    expect(atajo('/libro/cartas/actas')).toBe('/libro/entrevistas/cartas');
     expect(atajo('/libro/asistencia/control')).toBe('/control-asistencia');
     expect(atajo('/registro/enfermeria/seguro/sev_1')).toBe('/libro/enfermeria/seguro/sev_1');
     expect(atajo('/libro/entrevistas/firmadas')).toBe('/libro/entrevistas/registro?copia=sin');

@@ -88,7 +88,7 @@ test.describe('etapas 3 y 4', () => {
   test('certificado con folio: se emite, se reimprime y se anula', async ({ page, login, backend }) => {
     await sinImprimir(page);
     await login('utp');
-    await page.goto('/#/libro/cartas/certificados');
+    await page.goto('/#/libro/informes/certificados');
     await elegir(page, 'Buscar estudiante', 'Ana', /Ficticia Uno/);
     await page.getByLabel('Firma', { exact: true }).fill('Dirección Ficticia');
     await expect(page.locator('.ca-previa')).toContainText('Ana Ficticia Uno es estudiante regular de 1° Básico A');

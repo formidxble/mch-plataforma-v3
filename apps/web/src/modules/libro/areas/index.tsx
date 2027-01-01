@@ -18,7 +18,6 @@ const AREAS: Record<string, Area> = {
   'asistencia': lazy(() => import('./asistencia')),
   'enfermeria': lazy(() => import('./enfermeria')),
   'casos': lazy(() => import('./casos')),
-  'cartas': lazy(() => import('./cartas')),
   'pie': lazy(() => import('./pie')),
   'traspaso': lazy(() => import('./traspaso')),
   'retiros': lazy(() => import('./retiros')),

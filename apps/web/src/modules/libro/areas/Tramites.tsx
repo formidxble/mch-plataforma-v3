@@ -49,7 +49,7 @@ export default function Tramites({ student }: { student: Rec }) {
           </a>
         ) : null}
         {can(user, 'libro.edit_fichas') ? (
-          <a className="lib-btn sm" href="#/libro/cartas/certificados">
+          <a className="lib-btn sm" href="#/libro/informes/certificados">
             Emitir certificado
           </a>
         ) : null}
