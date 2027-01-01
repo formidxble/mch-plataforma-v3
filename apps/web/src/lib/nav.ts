@@ -111,10 +111,12 @@ export const NAV: NavItem[] = [
   { path: '/libro/reuniones/especiales', label: 'Reuniones especiales', app: 'libro', section: 'Cursos', icon: 'reuniones', keywords: 'reunión especial extraordinaria acta acuerdos', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/consejo', label: 'Resumen de curso', app: 'libro', section: 'Cursos', icon: 'consejo', keywords: 'resumen de curso promedio asistencia consejo de promoción repitencia decreto 67 acta riesgo de repetir', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/talleres', label: 'Talleres', app: 'libro', section: 'Cursos', icon: 'talleres', keywords: 'talleres acle extraescolar inscripción lista de espera reglas', visible: (u) => canAny(u, ['libro.course_events', 'libro.edit_fichas']) },
-  { path: '/libro/traspaso', label: 'Ficha de traspaso', app: 'libro', section: 'Cursos', icon: 'traspaso', keywords: 'ficha traspaso curso nuevo cierre de ciclo cuarto medio observaciones secciones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/riesgos', label: 'Riesgos del curso', app: 'libro', section: 'Cursos', icon: 'riesgos', keywords: 'riesgos prevención académicos convivencia curso', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/sin-reportes', label: 'Registros por curso', app: 'libro', section: 'Cursos', icon: 'sinreportes', keywords: 'cursos sin reportes estudiantes sin registros entrevistas reportes resumen de curso', visible: (u) => can(u, 'libro.view_fichas') },
-  { path: '/libro/informes', label: 'Imprimir y reportes', app: 'libro', section: 'Informes', icon: 'informes', keywords: 'informes reportes certificados alumno regular folio imprimir pdf excel presentación estadísticas', visible: (u) => can(u, 'libro.reports') },
+  { path: '/libro/informes', label: 'Informes', app: 'libro', section: 'Informes', icon: 'informes', keywords: 'informes reportes imprimir pdf excel estadísticas', visible: (u) => can(u, 'libro.reports') },
+  { path: '/libro/informes/presentaciones', label: 'Presentaciones', app: 'libro', section: 'Informes', icon: 'informes', keywords: 'presentación powerpoint láminas reunión imprimir reportes', visible: (u) => can(u, 'libro.reports') },
+  { path: '/libro/informes/certificados', label: 'Certificados', app: 'libro', section: 'Informes', icon: 'informes', keywords: 'certificados alumno regular folio imprimir', visible: (u) => can(u, 'libro.edit_fichas') },
+  { path: '/libro/traspaso', label: 'Ficha de traspaso', app: 'libro', section: 'Informes', icon: 'traspaso', keywords: 'ficha traspaso curso nuevo cierre de ciclo cuarto medio observaciones secciones', visible: (u) => canAny(u, ['libro.view_fichas', 'libro.course_events']) },
   { path: '/libro/informe-hogar', label: 'Informe al hogar', app: 'libro', section: 'Informes', icon: 'informehogar', keywords: 'informe personalidad desarrollo hogar semestre observaciones apoderado', visible: (u) => can(u, 'libro.view_fichas') },
   { path: '/libro/mis-acciones', label: 'Lo que registré', app: 'libro', section: 'Informes', icon: 'misacciones', keywords: 'mis acciones mis registros historial funcionario lo que he realizado', visible: (u) => canAny(u, ['libro.create_events', 'libro.course_events']) },
   // Clases y Material: mismas secciones, orden y nombres que la plataforma publicada.
@@ -183,6 +185,7 @@ export const GRUPOS: Grupo[] = [
   { titulo: 'Convivencia', vistas: [{ path: '/libro/convivencia', label: 'Planes' }, { path: '/libro/casos', label: 'Casos' }] },
   { titulo: 'Mis apuntes', vistas: [{ path: '/libro/notas', label: 'Notas' }, { path: '/libro/leccionario', label: 'Leccionario' }] },
   { titulo: 'Reuniones', vistas: [{ path: '/libro/reuniones', label: 'Lineales' }, { path: '/libro/reuniones/apoderados', label: 'Apoderados' }, { path: '/libro/reuniones/especiales', label: 'Especiales' }, { path: '/libro/consejo', label: 'Resumen de curso' }] },
+  { titulo: 'Informes y certificados', vistas: [{ path: '/libro/informes', label: 'Informes' }, { path: '/libro/informes/presentaciones', label: 'Presentaciones' }, { path: '/libro/informes/certificados', label: 'Certificados' }] },
   { titulo: 'Planificación', vistas: [{ path: '/cronograma', label: 'Año' }, { path: '/planificador', label: 'Unidades' }, { path: '/mi-planificacion', label: 'Clase' }, { path: '/historial-planificacion', label: 'Años anteriores' }] },
   { titulo: 'Reglas del horario', vistas: [{ path: '/mantenimiento/no-lectivas', label: 'Actividades no lectivas' }, { path: '/mantenimiento/fet', label: 'Reglas y excepciones' }, { path: '/mantenimiento/fet-archivo', label: 'Intercambio con FET' }] },
   { titulo: 'Horarios', vistas: [{ path: '/mantenimiento/horarios', label: 'Por curso' }, { path: '/mantenimiento/horario-docente', label: 'Por docente' }, { path: '/mantenimiento/ocupacion', label: 'Por sala' }] },
@@ -190,8 +193,14 @@ export const GRUPOS: Grupo[] = [
   { titulo: 'Usuarios y accesos', vistas: [{ path: '/admin/usuarios', label: 'Personas y permisos' }, { path: '/admin/ingresos', label: 'Ingresos' }, { path: '/admin/bitacora', label: 'Bitácora' }] },
 ];
 
-/** Las secciones de Enfermería tienen dirección propia, pero siguen siendo la misma vista; la declaración del seguro es una hoja aparte. */
-export const vistaDe = (path: string) => path.replace(/^(\/libro\/enfermeria)\/(?:atenciones|accidentes|estadisticas|salud)$/, '$1');
+/**
+ * Las secciones de Enfermería y cada informe tienen dirección propia, pero siguen siendo la misma vista; la declaración
+ * del seguro es una hoja aparte.
+ */
+export const vistaDe = (path: string) =>
+  path
+    .replace(/^(\/libro\/enfermeria)\/(?:atenciones|accidentes|estadisticas|salud)$/, '$1')
+    .replace(/^(\/libro\/informes)\/(?!presentaciones$|certificados$).+$/, '$1');
 
 /** Vistas que la persona puede abrir del grupo al que pertenece `path`; nada si es una sola. */
 export function grupoDe(path: string, items: NavItem[], profile: 'utp' | 'docente'): Grupo | null {

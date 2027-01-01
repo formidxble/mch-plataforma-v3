@@ -68,7 +68,7 @@ El **Plan de Gestión de Convivencia** (`/plan-gestion`, en el menú de gestión
 
 ## Funciones agregadas en las etapas 3 y 4
 
-- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Imprimir y reportes), plano de sala (curso), trámites (estudiante).
+- **Pestañas nuevas:** ficha de salud (Enfermería), registro oficial (PIE), certificados (Informes y certificados), plano de sala (curso), trámites (estudiante).
 - **Leccionario:** `lib/coberturaEnsenada.ts` arma «Lo enseñado» en Cobertura. «Sin registro» no significa «no enseñado» y no genera avisos.
 - **Planificación:** `lib/copiarPlan.ts` copia una unidad y corre sus clases según `lib/clasesHorario.ts` (horario, feriados y suspensiones). Siempre confirma el docente.
 - **Mi día:** apoyos PAI/PACI de cada bloque, solo los que ese docente ya puede leer y sin diagnóstico; notas adhesivas y noticias.

@@ -48,8 +48,8 @@ test('el Libro como docente: mismo menú, sus cursos y sin guardar', async ({ pa
 
 test('una página que el docente no tiene lleva a su inicio del Libro; un docente no ve el selector', async ({ page, login }) => {
   await login('utp');
-  await page.goto('/#/libro/cargas');
-  await expect(page.getByRole('heading', { name: 'Cargas masivas' })).toBeVisible();
+  await page.goto('/#/libro/informes/certificados');
+  await expect(page.getByRole('heading', { name: 'Informes y certificados' })).toBeVisible();
   await verComo(page, 'Docente');
   await expect(page.getByRole('heading', { name: 'Seguimiento del Libro' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Acuerdos', exact: true })).toBeVisible();

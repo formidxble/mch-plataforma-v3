@@ -1,5 +1,5 @@
 /**
- * Imprimir y reportes: `/libro/informes[/<informe>[/<estudiante|curso>/<id>]]` y `/libro/informes/presentaciones`.
+ * Informes y certificados: `/libro/informes[/<informe>[/<estudiante|curso>/<id>]]` y `/libro/informes/presentaciones`.
  * Se elige el informe, de quién y con qué opciones; se ve tal como saldrá y se imprime, se guarda en PDF o va a Excel.
  */
 import { FileSpreadsheet, Printer } from 'lucide-react';
@@ -32,16 +32,6 @@ const ALCANCE: Record<Alcance, string> = { todos: 'Todos los cursos', ciclo: 'Un
 
 const certifica = (u: SessionUser) => can(u, 'libro.edit_fichas');
 
-function Secciones({ actual }: { actual: 'informes' | 'presentaciones' | 'certificados' }) {
-  const { user } = useApp();
-  const opciones = [{ id: 'informes', label: 'Informes' }, { id: 'presentaciones', label: 'Presentaciones' }, ...(certifica(user) ? [{ id: 'certificados', label: 'Certificados' }] : [])];
-  return (
-    <div className="inf-np">
-      <Pestanas label="Secciones de informes" opciones={opciones} value={actual} onChange={(t) => navigate(t === 'informes' ? BASE : `${BASE}/${t}`)} />
-    </div>
-  );
-}
-
 export default function Area({ path }: { path: string }) {
   const { user } = useApp();
   return path.split('/')[3] === 'certificados' && certifica(user) ? <PaginaCertificados /> : <Informes path={path} />;
@@ -53,9 +43,8 @@ function PaginaCertificados() {
   const libro = useTables(['student_events']);
   const [nodo, imprimir] = useImprimir();
   return (
-    <Page title="Imprimir y reportes">
+    <Page title="Informes y certificados">
       <Status loading={libro.loading || base.loading} error={libro.error ?? base.error} onRetry={() => (void libro.refresh(), base.refresh())} />
-      <Secciones actual="certificados" />
       <Certificados base={base} eventos={libro.data.student_events ?? []} imprimir={imprimir} />
       {nodo}
     </Page>
@@ -70,14 +59,13 @@ function Informes({ path }: { path: string }) {
   const lista = informesDe(user);
   const def = lista.find((x) => x.id === pedido) ?? lista.find((x) => x.id === 'curso')!;
   const pres = pedido === 'presentaciones';
-  if (!can(user, 'libro.reports')) return <Page title="Imprimir y reportes"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Lo que registré</a>.</Empty></Page>;
+  if (!can(user, 'libro.reports')) return <Page title="Informes y certificados"><Empty>Su perfil no tiene acceso a los informes del Libro. Lo que usted registró está en <a href="#/libro/mis-acciones">Lo que registré</a>.</Empty></Page>;
   return (
-    <Page title="Imprimir y reportes" subtitle="Elija un informe, revise cómo saldrá y luego imprímalo, guárdelo en PDF o llévelo a Excel">
+    <Page title="Informes y certificados">
       <Status loading={loading} error={error} onRetry={refresh} />
       <EnTitulo>
         <Anios year={year} onChange={setYear} />
       </EnTitulo>
-      <Secciones actual={pres ? 'presentaciones' : 'informes'} />
       {pres ? (
         <Presentaciones f={f} cargando={loading && !f.students.length} emisor={displayName(user)} />
       ) : (

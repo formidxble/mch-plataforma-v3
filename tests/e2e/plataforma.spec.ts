@@ -217,6 +217,7 @@ test.describe('libro de uso diario', () => {
     test('paradocente marca la asistencia de cualquier curso; el docente solo la consulta', async ({ page, login, backend }) => {
       await login('para');
       await goTo(page, 'Asistencia');
+      await page.getByRole('tab', { name: 'Planilla' }).click();
       await expect(page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true })).toHaveCount(0);
       await page.getByLabel('Curso').selectOption('crs_2a');
       await page.getByRole('radio', { name: 'Atraso' }).click();
@@ -228,6 +229,7 @@ test.describe('libro de uso diario', () => {
       await login('docente');
       // La asistencia del curso se consulta en la planilla del mes, sin poder marcarla.
       await goTo(page, 'Asistencia');
+      await page.getByRole('tab', { name: 'Planilla' }).click();
       await expect(page.getByRole('link', { name: 'Ficticia Uno Ana' })).toBeVisible();
       await expect(page.getByRole('radiogroup', { name: 'Marca que se pone al hacer clic' })).toHaveCount(0);
     });

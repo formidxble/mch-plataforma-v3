@@ -22,6 +22,8 @@ describe('páginas que comparten una entrada del menú', () => {
   it('las secciones de Enfermería son la misma vista; la declaración del seguro, no', () => {
     expect(vistaDe('/libro/enfermeria/accidentes')).toBe('/libro/enfermeria');
     expect(vistaDe('/libro/enfermeria/seguro/sev_1')).toBe('/libro/enfermeria/seguro/sev_1');
+    expect(vistaDe('/libro/informes/ficha/estudiante/stu_1')).toBe('/libro/informes');
+    expect(vistaDe('/libro/informes/certificados')).toBe('/libro/informes/certificados');
     expect(vistaDe('/libro/reuniones/sev_1')).toBe('/libro/reuniones/sev_1');
   });
 
@@ -43,7 +45,7 @@ describe('páginas que comparten una entrada del menú', () => {
 
 describe('direcciones antiguas', () => {
   it('llevan a la vista que las reemplaza y conservan los datos de la dirección', () => {
-    expect(atajo('/registro/asistencia')).toBe('/libro/asistencia');
+    expect(atajo('/registro/asistencia')).toBe('/libro/asistencia/planilla');
     expect(atajo('/libro/cartas/certificados')).toBe('/libro/informes/certificados');
     expect(atajo('/libro/pie/planes')).toBe('/libro/planes/revision');
     expect(atajo('/libro/cartas/actas')).toBe('/libro/entrevistas/cartas');
