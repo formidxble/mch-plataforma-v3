@@ -4000,7 +4000,7 @@ i.gapdot {
   text-align: center;
 }
 .mt-cro td.mt-cro-mes.on {
-  color: var(--navy);
+  color: var(--tx);
 }
 .mt-page .mt-cro-mes button {
   width: 100%;
@@ -4018,8 +4018,9 @@ i.gapdot {
   background: #eef2f8;
 }
 .mt-page .mt-cro-mes button[aria-pressed='true'] {
-  background: var(--sel);
-  border-color: var(--navy);
+  background: var(--bg);
+  border-color: var(--bd);
+  color: var(--tx);
 }
 .mt-page .mt-cro-num {
   width: 74px;

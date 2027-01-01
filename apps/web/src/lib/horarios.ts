@@ -5,8 +5,8 @@
  */
 import { absenceKind, absenceOn, affectedBlocks, BLOQUES, blockCode, type Cover, type CoverageData, inJornada, jornadaText, suspensionFor, toMin } from './cobertura';
 import { addDays, isoWeekday, sameWeekday } from './dates';
-import { esPie } from './secciones';
-import { weekTitle } from './semana';
+import { cicloDeCurso, ciclosDelTexto, claseCiclos, claseEvento, esPie, type CicloId } from './secciones';
+import { shortName, weekTitle } from './semana';
 import { dayMonth, schoolWeek } from './semanas';
 import type { Rec } from './sync';
 
@@ -80,34 +80,104 @@ export function dayNum(day: unknown): number {
   return i >= 0 ? i + 1 : 0;
 }
 
-/** Tipos de bloque del horario: nombre y color (como la leyenda de la plataforma publicada). */
+/** Tipos de bloque del horario, con los colores del calendario semanal (ver `lib/secciones.ts`). */
 export const BLOCK_KINDS: Record<string, { label: string; cls: string }> = {
-  clase: { label: 'Clase lectiva', cls: 'blue' },
-  codocencia: { label: 'Co-docencia PIE', cls: 'green' },
-  no_lectivo: { label: 'No lectivo / Preparación', cls: 'lime' },
-  recurso: { label: 'Aula de recursos PIE', cls: 'violet' },
-  colaborativo: { label: 'Trabajo colaborativo PIE', cls: 'cyan' },
-  colacion: { label: 'Colación', cls: 'gray' },
-  turno: { label: 'Turno / Recreo', cls: 'pink' },
-  consejo: { label: 'Consejo de profesores', cls: 'pink' },
-  lineal: { label: 'Reunión lineal', cls: 'pink' },
-  depto: { label: 'Reunión de departamento', cls: 'pink' },
-  coord: { label: 'Coordinación / PIE', cls: 'pink' },
-  gestion: { label: 'Gestión', cls: 'violet' },
-  apod: { label: 'Atención de apoderados', cls: 'amber' },
-  acle: { label: 'Taller ACLE', cls: 'amber' },
+  clase: { label: 'Clase lectiva', cls: 'k-est' },
+  codocencia: { label: 'Co-docencia PIE', cls: 'k-pie' },
+  no_lectivo: { label: 'No lectivo / Preparación', cls: 'k-ext' },
+  recurso: { label: 'Aula de recursos PIE', cls: 'k-pie' },
+  colaborativo: { label: 'Trabajo colaborativo PIE', cls: 'k-pie' },
+  colacion: { label: 'Colación', cls: 'k-ext' },
+  turno: { label: 'Turno / Recreo', cls: 'k-col' },
+  consejo: { label: 'Consejo de profesores', cls: 'k-col' },
+  lineal: { label: 'Reunión lineal', cls: 'k-col' },
+  depto: { label: 'Reunión de departamento', cls: 'k-col' },
+  coord: { label: 'Coordinación / PIE', cls: 'k-pie' },
+  gestion: { label: 'Gestión', cls: 'k-col' },
+  apod: { label: 'Atención de apoderados', cls: 'k-col' },
+  acle: { label: 'Taller ACLE', cls: 'k-tal' },
 };
-export const blockKind = (type: unknown) => BLOCK_KINDS[s(type)] ?? { label: s(type) || 'Gestión', cls: 'violet' };
-/** Leyenda de la vista «Por docente / PIE». */
-export const LEGEND: [string, string][] = [
-  ['Clase lectiva', 'blue'],
-  ['Co-docencia PIE', 'green'],
-  ['No lectivo / Preparación', 'lime'],
-  ['Aula de recursos PIE', 'violet'],
-  ['Trabajo colaborativo PIE', 'cyan'],
-  ['Reuniones / turnos', 'pink'],
-  ['Colación', 'gray'],
+export const blockKind = (type: unknown) => BLOCK_KINDS[s(type)] ?? { label: s(type) || 'Gestión', cls: 'k-col' };
+
+/** Color del bloque: la clase y la co-docencia llevan el del ciclo de su curso (o el que nombra la asignatura). */
+export function claseBloque(b: Rec, courses: Map<string, Rec>): string {
+  const k = blockKind(b.type);
+  if (s(b.type) !== 'clase' && s(b.type) !== 'codocencia') return k.cls;
+  const curso = cicloDeCurso(courses.get(s(b.course_id)));
+  const ciclos = curso ? [curso] : ciclosDelTexto(b.subject);
+  return ciclos.length ? claseCiclos(ciclos) : k.cls;
+}
+
+/** Leyenda del horario de una persona. */
+export const LEYENDA_HORARIO: [string, string][] = [
+  ['k-c1', 'Primer ciclo'],
+  ['k-c2', 'Segundo ciclo'],
+  ['k-em', 'Media'],
+  ['k-pie', 'PIE'],
+  ['k-col', 'Reuniones, gestión y apoderados'],
+  ['k-ext', 'No lectivo y colación'],
+  ['k-tal', 'Talleres'],
 ];
+
+/** Bloques iguales y seguidos que se muestran en una sola tarjeta. */
+export interface Tramo {
+  /** Primera fila que ocupa (índice en `rows`) y cuántas. */
+  fila: number;
+  alto: number;
+  /** Una tarjeta por grupo, con sus bloques en orden. */
+  grupos: Rec[][];
+  /** Apoyos que acompañan a la clase (co-docencia PIE en la vista del curso). */
+  extras: Rec[];
+}
+
+const inicio = (g: Rec[]) => Math.min(...g.map((b) => toMin(b.start)));
+const termino = (g: Rec[]) => Math.max(...g.map((b) => toMin(b.end)));
+
+/**
+ * Celdas de un día para la grilla. Con `unir`, las filas seguidas con las mismas tarjetas (`firma`) y sin tiempo entre
+ * ellas son un solo tramo: 08:00–08:45 y 08:45–09:30 se unen; con un recreo entremedio, no.
+ */
+export function tramosDelDia(rows: BlockRow[], cells: Map<string, Rec[]>, dia: number, firma: (b: Rec) => string, { esExtra = () => false, unir = true }: { esExtra?: (b: Rec) => boolean; unir?: boolean } = {}): Tramo[] {
+  const out: Tramo[] = [];
+  let previas = new Map<string, Rec[]>();
+  rows.forEach((r, fila) => {
+    const list = (cells.get(`${r.code}|${dia}`) ?? []).slice().sort((a, b) => Number(a.type !== 'clase') - Number(b.type !== 'clase') || toMin(a.start) - toMin(b.start));
+    const extras = list.filter(esExtra);
+    const grupos = new Map<string, Rec[]>();
+    for (const b of list) {
+      if (esExtra(b)) continue;
+      const k = firma(b);
+      grupos.set(k, [...(grupos.get(k) ?? []), b]);
+    }
+    const t = out[out.length - 1];
+    const sigue = unir && !!t && grupos.size > 0 && grupos.size === previas.size && [...grupos].every(([k, g]) => previas.has(k) && inicio(g) <= termino(previas.get(k)!));
+    if (sigue) {
+      t.alto += 1;
+      t.grupos = t.grupos.map((g) => [...new Set([...g, ...grupos.get(firma(g[0]!))!])]);
+      t.extras = [...new Set([...t.extras, ...extras])];
+    } else out.push({ fila, alto: 1, grupos: [...grupos.values()], extras });
+    previas = grupos;
+  });
+  return out;
+}
+
+/** El tramo como un solo bloque: el primero, con el inicio y el término de todos. */
+export function unido(grupo: Rec[]): Rec {
+  const a = grupo.reduce((x, b) => (toMin(b.start) < toMin(x.start) ? b : x));
+  const z = grupo.reduce((x, b) => (toMin(b.end) > toMin(x.end) ? b : x));
+  return grupo.length > 1 ? { ...a, end: z.end } : a;
+}
+
+/** Firma de una clase para unirla con la que sigue. */
+export const firmaBloque = (b: Rec): string => [b.type, b.course_id, b.user_id, b.space_id, norm(b.subject), norm(b.detail)].map(s).join('|');
+
+/** Filas del horario de una persona: desde su primer hasta su último bloque. */
+export function filasDePersona(blocks: Rec[]): BlockRow[] {
+  const used = new Set(blocks.filter((b) => dayNum(b.day) >= 1 && dayNum(b.day) <= 5).flatMap((b) => slotsOf(b.start, b.end)));
+  const rows = rowsFor(used, 'ambas');
+  const con = rows.map((r) => used.has(r.code));
+  return used.size ? rows.slice(con.indexOf(true), con.lastIndexOf(true) + 1) : rows;
+}
 
 /** Electivo de 3° y 4° medio: la clase se reparte entre varios docentes («ver electivos»). */
 export const isElectiveMark = (b: Rec) => /electivo/i.test(s(b.subject)) && !/·/.test(s(b.subject));
@@ -204,6 +274,15 @@ export function peopleGroups(users: Rec[]): { label: string; users: Rec[] }[] {
   return out.filter((g) => g.users.length);
 }
 
+export type VistaPersonal = 'docente' | 'pie' | 'asistente';
+/** Personas de cada pestaña de Horarios. Gestión y quienes no tienen estamento van con los docentes, para no perderlos. */
+export function personalDe(users: Rec[], vista: VistaPersonal): { label: string; users: Rec[] }[] {
+  const pie = vista === 'pie';
+  const grupos = peopleGroups(users.filter((u) => isPieUser(u) === pie));
+  if (pie) return [{ label: 'Equipo PIE', users: grupos.flatMap((g) => g.users) }].filter((g) => g.users.length);
+  return grupos.filter((g) => (g.label === 'Asistentes de la educación') === (vista === 'asistente'));
+}
+
 /** Horas de contrato (solo visibles con permiso de usuarios); «—» si no hay dato. */
 export function contractHours(u: Rec | undefined): string {
   const h = u?.horas;
@@ -225,6 +304,68 @@ export function matrixClass(m: Rec): string {
   if (c === 'TALLER_ACLE' || c === 'REFORZAMIENTO') return 'k-tal';
   if (c === 'REUNION_FIJA') return esPie(m) ? 'k-pie' : 'k-col';
   return 'k-ext';
+}
+
+// ---------- uso de los gimnasios ----------
+
+export type NumGim = 1 | 2 | 3;
+/** Cada gimnasio lleva el color del ciclo que más lo usa: 1 Media, 2 primer ciclo, 3 segundo ciclo. */
+export const GIMNASIOS: { n: NumGim; label: string; cls: string }[] = [
+  { n: 1, label: 'Gim. 1', cls: 'k-em' },
+  { n: 2, label: 'Gim. 2', cls: 'k-c1' },
+  { n: 3, label: 'Gim. 3', cls: 'k-c2' },
+];
+const GIM_DE_CICLO: Record<CicloId, NumGim> = { EM: 1, C1: 2, C2: 3 };
+
+/**
+ * Número de cada espacio que es un gimnasio: el que diga su nombre («Gimnasio 3»); si no lo dice, el de la Matriz es el 1,
+ * el de Ciclo Menor el 2 y otro toma el número libre. Las oficinas no cuentan.
+ */
+export function gimnasiosDe(spaces: Rec[]): Map<string, NumGim> {
+  const out = new Map<string, NumGim>();
+  const sueltos: Rec[] = [];
+  for (const x of spaces.filter((e) => !e.deleted_at && /\bgim/.test(norm(e.name)) && norm(e.tipo) !== 'oficina').sort(bySpaceOrder)) {
+    const t = norm(x.name);
+    const n = Number(/\bgim\w*\.?\s*(?:n\s*°\s*)?([123])\b/.exec(t)?.[1]) || (/matriz/.test(t) ? 1 : /ciclo menor/.test(t) ? 2 : 0);
+    if (n) out.set(x.id, n as NumGim);
+    else sueltos.push(x);
+  }
+  for (const x of sueltos) {
+    const libre = GIMNASIOS.find((g) => ![...out.values()].includes(g.n));
+    if (libre) out.set(x.id, libre.n);
+  }
+  return out;
+}
+
+const esEdFisica = (t: unknown) => /\bed(ucacion)?\.?\s*fisica\b/.test(norm(t));
+const seTopan = (a: Rec, b: Rec) => dayNum(a.day) === dayNum(b.day) && toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end);
+
+/**
+ * Uso semanal de los gimnasios: las actividades permanentes que los ocupan y las clases de Ed. Física del horario. La
+ * clase va en el gimnasio de su bloque o, si el horario solo registra la sala del curso, en el de su ciclo. La que ya
+ * está como uso fijo del mismo curso a esa hora no se repite. Cada registro trae `gim`; las clases, además, `clase`.
+ */
+export function usoGimnasios({ matrix, blocks, courses, spaces, users }: { matrix: Rec[]; blocks: Rec[]; courses: Rec[]; spaces: Rec[]; users: Rec[] }): Rec[] {
+  const gim = gimnasiosDe(spaces);
+  const cursos = new Map(courses.map((c) => [c.id, c]));
+  const personas = new Map(users.map((u) => [u.id, u]));
+  const fijas = matrix.filter((m) => gim.has(s(m.space_id))).map((m): Rec => ({ ...m, gim: gim.get(s(m.space_id))! }));
+  const clases: Rec[] = [];
+  for (const b of blocks.filter((x) => s(x.type) === 'clase' && !x.deleted_at && esEdFisica(x.subject)).sort((x, y) => dayNum(x.day) - dayNum(y.day) || toMin(x.start) - toMin(y.start))) {
+    const c = cursos.get(s(b.course_id));
+    const ciclo = cicloDeCurso(c) ?? ciclosDelTexto(b.subject)[0] ?? 'EM';
+    const n = gim.get(s(b.space_id)) ?? GIM_DE_CICLO[ciclo];
+    const title = c ? `Ed. Física ${s(c.name)}` : s(b.subject);
+    const nombre = norm(c?.name);
+    if (nombre && fijas.some((m) => esEdFisica(m.title) && norm(`${s(m.title)} ${s(m.group)}`).includes(nombre) && seTopan(m, b))) continue;
+    const quien = shortName(personas.get(s(b.user_id)));
+    const t = clases.find((x) => x.title === title && x.gim === n && dayNum(x.day) === dayNum(b.day) && toMin(b.start) <= toMin(x.end));
+    if (t) {
+      if (toMin(b.end) > toMin(t.end)) t.end = b.end;
+      if (quien && !s(t.group).split(', ').includes(quien)) t.group = [s(t.group), quien].filter(Boolean).join(', ');
+    } else clases.push({ id: `gim_${b.id}`, rev: 0, title, day: dayNum(b.day), start: b.start, end: b.end, group: quien, gim: n, clase: true });
+  }
+  return [...fijas, ...clases];
 }
 
 /** ¿Terminó antes de la fecha? */
@@ -344,18 +485,18 @@ export function occupancy(spaceId: string, data: SpaceData, monday: string): Map
   for (const b of data.blocks) {
     if (spaceOfBlock(b, courses) !== spaceId || s(b.type) === 'colacion') continue;
     const txt = s(b.type) === 'clase' ? `${courseShort(courses.get(s(b.course_id)), s(b.course_id))} · ${s(b.subject)}` : `${blockKind(b.type).label} · ${personShort(users.get(s(b.user_id)))}`;
-    add(dayNum(b.day), b.start, b.end, txt, blockKind(b.type).cls);
+    add(dayNum(b.day), b.start, b.end, txt, claseBloque(b, courses));
   }
   for (const m of data.matrix) {
     if (s(m.space_id) !== spaceId) continue;
     const d = dayNum(m.day);
     if (!d || d > 5 || !matrixOnDate(m, addDays(monday, d - 1))) continue;
-    add(d, m.start, m.end, s(m.title), s(m.category) === 'USO_ESPACIO' ? 'blue' : 'amber');
+    add(d, m.start, m.end, s(m.title), matrixClass(m));
   }
   for (let d = 1; d <= 5; d++) {
     const f = addDays(monday, d - 1);
-    for (const r of data.bookings) if (s(r.date) === f && s(r.space_id) === spaceId) add(d, r.start, r.end, `Reserva · ${[courseShort(courses.get(s(r.course_id)), s(r.course_id)), s(r.group), s(r.activity)].filter(Boolean).join(' · ')}`, 'pink');
-    for (const e of data.events) if (s(e.date) === f && s(e.space_id) === spaceId) add(d, s(e.time).split(/[-–]/)[0] || '08:00', s(e.time).split(/[-–]/)[1] || s(e.time) || '19:45', `Evento · ${s(e.title)}`, 'pink');
+    for (const r of data.bookings) if (s(r.date) === f && s(r.space_id) === spaceId) add(d, r.start, r.end, `Reserva · ${[courseShort(courses.get(s(r.course_id)), s(r.course_id)), s(r.group), s(r.activity)].filter(Boolean).join(' · ')}`, 'k-col');
+    for (const e of data.events) if (s(e.date) === f && s(e.space_id) === spaceId) add(d, s(e.time).split(/[-–]/)[0] || '08:00', s(e.time).split(/[-–]/)[1] || s(e.time) || '19:45', `Evento · ${s(e.title)}`, claseEvento(e, courses));
   }
   return out;
 }

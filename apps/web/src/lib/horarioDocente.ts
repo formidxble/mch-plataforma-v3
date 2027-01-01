@@ -8,6 +8,7 @@
  */
 import { contractByType, contractTotal, esAsistente, fmtN, teacherLoad, type HourType } from './dotacion';
 import { assignmentText, horasProfPie, jornadaOf, summarizeCourses, toMin, fmtMin, type Curso, type PlanConfig, type Unit } from './mantenimiento';
+import { claseCiclos, claseCursos, ciclosDelTexto } from './secciones';
 import type { Rec } from './sync';
 
 const num = (v: unknown) => {
@@ -316,6 +317,16 @@ export interface DocItem {
   actividadId?: string;
   /** Bloque del horario por curso (solo clases). */
   sesionId?: string;
+  /** Color: el ciclo de sus cursos, PIE, reuniones o no lectivo (`lib/secciones.ts`). */
+  cls?: string;
+}
+
+const CLS_ACTIVIDAD: Partial<Record<ActividadTipo, string>> = { colaboracion: 'k-pie', preparacion: 'k-ext', colacion: 'k-ext' };
+const CLS_BLOQUE: Partial<Record<BloqueTipo, string>> = { COLAB: 'k-pie', AULAREC: 'k-pie', CODOC: 'k-pie', APOD: 'k-col', GESTION: 'k-col', TURNO: 'k-col' };
+/** La co-docencia que nombra un curso lleva el color de su ciclo. */
+function claseDeBloque(tipo: BloqueTipo, titulo: string): string {
+  const ciclos = tipo === 'CODOC' ? ciclosDelTexto(titulo) : [];
+  return ciclos.length ? claseCiclos(ciclos) : (CLS_BLOQUE[tipo] ?? 'k-ext');
 }
 
 export interface ScheduleCtx {
@@ -351,6 +362,7 @@ export function horarioDocente(t: Rec, ctx: ScheduleCtx): DocItem[] {
       sala,
       tipo: 'clase',
       sesionId: s.id,
+      cls: claseCursos(ctx.plan.cursos.filter((c) => cursos.includes(c.id))),
     });
   }
   for (const a of ctx.actividades) {
@@ -365,6 +377,7 @@ export function horarioDocente(t: Rec, ctx: ScheduleCtx): DocItem[] {
         sala: '',
         tipo: 'actividad',
         actividadId: a.id,
+        cls: CLS_ACTIVIDAD[normalizeActividadTipo(a.tipo)] ?? 'k-col',
       });
   }
   for (const b of teacherBlocks(t))
@@ -377,6 +390,7 @@ export function horarioDocente(t: Rec, ctx: ScheduleCtx): DocItem[] {
       sala: room(b.sala),
       tipo: b.tipo,
       bloqueId: b.id,
+      cls: claseDeBloque(b.tipo, b.titulo),
     });
   for (const n of noDisponible(t))
     out.push({

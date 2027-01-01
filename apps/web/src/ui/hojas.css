@@ -1,0 +1,18 @@
+/* Hojas que solo existen al imprimir (ui/hojas.tsx): reemplazan a la página en la que están. */
+.hojas {
+  display: none;
+}
+@media print {
+  .hojas {
+    display: block;
+  }
+  :has(> .hojas) > :not(.hojas) {
+    display: none !important;
+  }
+  .hoja {
+    break-after: page;
+  }
+  .hoja:last-child {
+    break-after: auto;
+  }
+}

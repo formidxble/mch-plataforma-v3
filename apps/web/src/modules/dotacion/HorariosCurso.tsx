@@ -3,12 +3,13 @@
  * mover, fijar o quitar bloques, bloques sin clases, generación automática, Excel y publicación al horario de Actividades.
  */
 import { ChevronLeft, ChevronRight, Eraser, FileSpreadsheet, Lock, Send, Sparkles, SquareSlash, WandSparkles } from 'lucide-react';
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ImportPlan } from '../../lib/cargas';
 import { downloadBytes, XLSX_MIME } from '../../lib/descarga';
 import { DIAS, type Sesion } from '../../lib/horarioDocente';
 import { calcularSinClases, choques, contiguous, courseCells, disponibilidad, GENERAR_MODOS, generarHorarioAsync, periodsOf, placedByUnit, preferredBlockOf, slotKey, unitRooms, type CeldaCurso, type Disponibilidad, type Generado, type GenerarModo, type GenerarProgreso } from '../../lib/horariosCurso';
 import { courseUnitHours, jefeCurso, jornadaOf, jornadaRows, toMin, type Curso, type Unit } from '../../lib/mantenimiento';
+import { claseCursos } from '../../lib/secciones';
 import { buildXlsx, type Cell } from '../../lib/xlsx';
 import { str } from '../../ui/context';
 import { Modal, Status } from '../../ui/kit';
@@ -19,11 +20,7 @@ import { Chip, MantPage, Note } from './parts';
 import { PublicarHorario } from './PublicarHorario';
 import { teacherName, useStaffing, type Staffing } from './useStaffing';
 
-const COLOR: Record<string, string> = {
-  ori: '#15803d', len: '#1d4ed8', ing: '#7c3aed', mat: '#be123c', geo: '#be123c', cie: '#15803d', bio: '#15803d', fis: '#0e7490', qui: '#a16207', cci: '#15803d',
-  his: '#b45309', eci: '#b45309', fil: '#6d28d9', tec: '#475569', rel: '#0e7490', art: '#c2410c', mus: '#c2410c', efi: '#15803d',
-};
-const color = (u: Unit) => ({ '--asig': (!u.franja && COLOR[str(u.miembros[0]?.asignatura)]) || '#475569' }) as CSSProperties;
+const color = (u: Unit, cursos: Curso[]) => claseCursos(cursos.filter((c) => u.cursos.includes(c.id)));
 
 /** Lo elegido para ubicar: una unidad (`len` bloques seguidos) o un bloque que se mueve. */
 interface Seleccion {
@@ -230,7 +227,7 @@ export function HorariosCurso() {
                           return (
                             <td key={d} className={`${slot ? `is-${slot.nivel}` : ''} ${sin ? 'is-sin' : ''} ${enCelda(celda, d, toMin(r.ini), toMin(r.fin)) ? 'is-foco' : ''}`} title={slot?.motivo}>
                               {aqui.map((c) => (
-                                <BloqueCelda key={c.s.id} c={c} codes={s.codes} motivo={conflictos.get(c.s.id)} disabled={!!sel || editSin} onOpen={() => abrir(c.s.id)} />
+                                <BloqueCelda cls={color(c.unit, plan.cursos)} key={c.s.id} c={c} codes={s.codes} motivo={conflictos.get(c.s.id)} disabled={!!sel || editSin} onOpen={() => abrir(c.s.id)} />
                               ))}
                               {slot ? (
                                 <button className="m-hc-t__slot" disabled={slot.nivel === 'no' || busy} aria-label={`${donde}: ${slot.motivo}`} onClick={() => void ubicar(d, slot.p)} />
@@ -264,7 +261,7 @@ export function HorariosCurso() {
                 const largos = [1, 2, 3].filter((n) => n <= faltan && per.some((_, p) => contiguous(per, p, n)));
                 const pref = preferredBlockOf(u, plan);
                 return (
-                  <div key={u.key} className={`m-hc-u ${activa ? 'is-on' : ''}`} style={color(u)}>
+                  <div key={u.key} className={`m-hc-u ${color(u, plan.cursos)} ${activa ? 'is-on' : ''}`}>
                     <button
                       className="m-hc-u__main"
                       aria-pressed={activa}
@@ -319,9 +316,9 @@ export function HorariosCurso() {
   );
 }
 
-function BloqueCelda({ c, codes, motivo, disabled, onOpen }: { c: CeldaCurso; codes: Map<string, string>; motivo: string | undefined; disabled: boolean; onOpen: () => void }) {
+function BloqueCelda({ c, cls, codes, motivo, disabled, onOpen }: { c: CeldaCurso; cls: string; codes: Map<string, string>; motivo: string | undefined; disabled: boolean; onOpen: () => void }) {
   return (
-    <button className={`m-hc-b ${motivo ? 'is-choque' : ''}`} style={color(c.unit)} disabled={disabled} title={motivo} onClick={onOpen}>
+    <button className={`m-hc-b ${cls} ${motivo ? 'is-choque' : ''}`} disabled={disabled} title={motivo} onClick={onOpen}>
       <strong>{c.unit.etiqueta}</strong>
       <span>{c.unit.docentes.map((d) => codes.get(d)).join(', ')}</span>
       {c.s.fijo ? <Lock size={11} aria-label="Fijado" /> : null}

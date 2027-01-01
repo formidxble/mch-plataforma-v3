@@ -5,6 +5,7 @@
 import { ChartGantt, History, Plus, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cursosDeNivel, nivelDeCurso } from '../../lib/catalog';
+import { claseCursos } from '../../lib/secciones';
 import { anioPorDefecto, cambiadas, conCambio, filas, MAX_SESIONES, MESES_CLASES, opsCronograma, resumenes, totales, type Alcance, type Cambio, type Fila } from '../../lib/cronograma';
 import { todayIso } from '../../lib/dates';
 import { normalizePlanHistory } from '../../lib/historialPlan';
@@ -192,7 +193,7 @@ function Grilla({ index, planes, alcance, docente, cambios, setCambios, editable
       </div>
       <PrintDoc title="Cronograma anual" subtitle={`${titulo} · ${alcance.anio} · ${docente}`} right={`${clases(tot.previstas)} en el año`} landscape printOnlyHead>
         <div className="mt-table-wrap">
-          <table className="mt-table mt-cro">
+          <table className={`mt-table mt-cro ${claseCursos([{ name: index.cursoName(alcance.curso) }])}`}>
             <thead>
               <tr>
                 <th>Unidad</th>

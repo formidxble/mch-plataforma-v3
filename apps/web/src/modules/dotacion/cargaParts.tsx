@@ -63,42 +63,6 @@ export function teacherOp(t: Rec, patch: Record<string, unknown>): MutateOp {
   return { table: 'staffing_teachers', op: 'upsert', id, expectedRev: rev, data: { ...rest, ...patch } };
 }
 
-/**
- * Impresión de una o varias hojas: se arman fuera de pantalla (`m-print-only`) y se llama a `window.print()`.
- * Devuelve el contenido a insertar y la función que imprime.
- */
-export function usePrintSheets<T>(render: (item: T) => ReactNode): [ReactNode, (items: T[]) => void] {
-  const [items, setItems] = useState<T[] | null>(null);
-  useEffect(() => {
-    if (!items) return;
-    const done = () => setItems(null);
-    window.addEventListener('afterprint', done, { once: true });
-    const t = setTimeout(() => {
-      window.print();
-      // Algunos navegadores no emiten `afterprint` en pruebas automatizadas.
-      setTimeout(done, 500);
-    }, 50);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('afterprint', done);
-    };
-  }, [items]);
-  const node = useMemo(
-    () =>
-      items ? (
-        <div className="m-print-only">
-          {items.map((it, i) => (
-            <div key={i} className="m-print-page">
-              {render(it)}
-            </div>
-          ))}
-        </div>
-      ) : null,
-    [items, render],
-  );
-  return [node, setItems];
-}
-
 /** Encabezado institucional de los documentos (escudo, nombre, RBD y unidad). */
 export function DocHeader({ nombre, rbd, comuna }: { nombre: string; rbd: string; comuna: string }) {
   return (
@@ -118,15 +82,7 @@ export function DocHeader({ nombre, rbd, comuna }: { nombre: string; rbd: string
 /** Nombre de archivo seguro («Horario docente 2027.xlsx»). */
 export const fileName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-function cellClass(i: DocItem) {
-  if (i.tipo === 'clase') return 'is-clase';
-  if (i.tipo === 'actividad') return 'is-act';
-  if (i.tipo === 'COLACION') return 'is-col';
-  if (i.tipo === 'bloqueo') return 'is-bloq';
-  if (i.tipo === 'CODOC' || i.tipo === 'AULAREC') return 'is-codoc';
-  if (i.tipo === 'APOD' || i.tipo === 'GESTION' || i.tipo === 'TURNO') return 'is-gest';
-  return 'is-nl';
-}
+const cellClass = (i: DocItem) => (i.tipo === 'bloqueo' ? 'is-bloq' : (i.cls ?? 'k-ext'));
 
 /** Grilla semanal por franjas (horario del docente, ocupación de un espacio). */
 export function WeekGrid({ items, onBlock, onSesion, choques, foco }: { items: DocItem[]; onBlock?: (id: string) => void; onSesion?: (id: string) => void; choques?: Map<string, string>; foco?: { dia: number; ini: number; fin: number } | null }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ciclosDe, ciclosDelTexto, claseEvento, isWeekly, sectionOf } from '../../apps/web/src/lib/secciones';
+import { ciclosDe, ciclosDelTexto, claseCursos, claseEvento, isWeekly, sectionOf } from '../../apps/web/src/lib/secciones';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const e = (extra: Record<string, unknown>): Rec => ({ id: 'cal_1', rev: 1, section: 'ESTUDIANTES', ...extra });
@@ -65,4 +65,14 @@ describe('ciclos de una actividad de estudiantes', () => {
 
 it('sin la casilla Semana guardada, la actividad sí aparece en la semana', () => {
   expect([e({}), e({ weekly: true }), e({ weekly: false })].map(isWeekly)).toEqual([true, true, false]);
+});
+
+describe('claseCursos (horarios, evaluaciones y citas)', () => {
+  it('usa el ciclo de la ficha o del nombre del curso, y azul si son varios', () => {
+    expect(claseCursos([{ ciclo: 'Educación Parvularia', name: 'Kínder' }])).toBe('k-c1');
+    expect(claseCursos([{ nombre: '7° Básico A' }, { nombre: '8° Básico B' }])).toBe('k-c2');
+    expect(claseCursos([{ ciclo: 'Enseñanza media', name: '1° Medio A' }])).toBe('k-em');
+    expect(claseCursos([{ name: '4° Básico A' }, { name: '5° Básico A' }])).toBe('k-est');
+    expect(claseCursos([])).toBe('k-est');
+  });
 });

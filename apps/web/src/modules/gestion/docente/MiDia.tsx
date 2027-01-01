@@ -10,7 +10,7 @@ import { absenceOn, coverOf, inJornada, suspensionFor, toMin } from '../../../li
 import { dayMonth, weekLabel } from '../../../lib/semanas';
 import { addDays, isoWeekday, longDate, sameWeekday, todayIso } from '../../../lib/dates';
 import { birthdaysBetween } from '../../../lib/gestionDiaria';
-import { blockKind, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
+import { blockKind, claseBloque, mergeBlocks, myCourses, spaceOfBlock } from '../../../lib/horarios';
 import { clasesDe } from '../../../lib/leccionario';
 import { can, veApuntes } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
@@ -167,7 +167,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                   const apoyos = conApoyos && course && blockKind(b.type).label !== 'Colación' ? apoyosDe(planes.data.plans ?? [], alumnos.data.students ?? [], course.id, str(b.subject)) : [];
                   const title = b.type === 'clase' ? `${course ? `${str(course.name)} · ` : ''}${str(b.subject)}` : `${k.label}${course ? ` · ${str(course.name)}` : ''}`;
                   return (
-                    <div key={b.id} className={`md-it ${k.cls} ${sin ? 'sin' : ''}`}>
+                    <div key={b.id} className={`md-it ${claseBloque(b, courses)} ${sin ? 'sin' : ''}`}>
                       <b>
                         {str(b.start)}–{str(b.end)}
                       </b>
@@ -218,7 +218,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                 <>
                   <h4>Mis reservas de espacios</h4>
                   {bookings.map((r) => (
-                    <div key={r.id} className="md-it pink">
+                    <div key={r.id} className="md-it k-col">
                       <b>
                         {str(r.start)}–{str(r.end)}
                       </b>
@@ -275,7 +275,7 @@ export function MiDia({ date, setDate }: { date: string; setDate: (d: string) =>
                       </div>
                     ))}
                     {proximas.slice(0, 4).map((r) => (
-                      <div key={r.id} className="md-it pink">
+                      <div key={r.id} className="md-it k-col">
                         <b>{dayMonth(str(r.date))}</b>
                         <div>
                           <strong>{str(spaces.get(str(r.space_id))?.name)}</strong>

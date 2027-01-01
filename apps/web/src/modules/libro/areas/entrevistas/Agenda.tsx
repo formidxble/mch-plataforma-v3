@@ -5,6 +5,7 @@ import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { isOpen } from '../../../../lib/libroDiario';
 import { avisosDia, citadores, citasDe, ESTADO_CITA, estadoCita, fechaAnterior, opCitaEnPapel, opReabrirCita, plantillaPara, puedeReabrirCita, valoresCorreo } from '../../../../lib/libroEntrevistas';
 import { can } from '../../../../lib/nav';
+import { claseCursos } from '../../../../lib/secciones';
 import { MONTHS, monthGrid } from '../../../../lib/semana';
 import { displayName } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
@@ -137,6 +138,10 @@ export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: 
     const f = new Date(Date.UTC(y!, m! - 1 + n, 1)).toISOString().slice(0, 10);
     return f.slice(0, 7) === hoy.slice(0, 7) ? hoy : f;
   };
+  const colorDe = (id: unknown) => {
+    const c = d.coursesById.get(str(d.studentsById.get(str(id))?.course_id));
+    return claseCursos(c ? [c] : []);
+  };
   const nombresCursos = (ids: string[]) => ids.map((c) => d.curso(c)).filter(Boolean).join(', ');
   const conCitas = d.staff.filter((u) => u.id !== user.id && d.agreements.some((a) => a.kind === 'entrevista' && citadores(a).includes(u.id)));
   const lista = delDia(dia);
@@ -201,7 +206,7 @@ export function Agenda({ d, dia, setDia }: { d: Datos; dia: string; setDia: (x: 
                     </span>
                   ))}
                   {l.slice(0, 3).map((a) => (
-                    <span key={a.id} className={`ev ${estadoCita(a, hoy)}`}>
+                    <span key={a.id} className={`ev ${estadoCita(a, hoy)} ${colorDe(a.scope_id)}`} title={ESTADO_CITA[estadoCita(a, hoy)]?.label}>
                       {str(a.time)} {d.estudiante(a.scope_id)}
                     </span>
                   ))}

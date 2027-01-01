@@ -72,8 +72,14 @@ export function ciclosDelTexto(text: unknown): CicloId[] {
 }
 
 /** Ciclo de un curso según su ficha o su nombre (párvulos cuenta como primer ciclo). */
-function cicloDeCurso(c: Rec | undefined): CicloId | undefined {
+export function cicloDeCurso(c: Rec | undefined): CicloId | undefined {
   return c ? (ciclosDelTexto(c.ciclo)[0] ?? ciclosDelTexto(c.name)[0]) : undefined;
+}
+
+/** Color de los cursos de una clase, evaluación o cita: el de su ciclo, o azul si son de varios. */
+export function claseCursos(cursos: readonly (Rec | { ciclo?: unknown; name?: unknown; nombre?: unknown })[]): string {
+  const ids = cursos.map((c) => ciclosDelTexto(c.ciclo)[0] ?? ciclosDelTexto(c.name ?? c.nombre)[0]);
+  return claseCiclos(CICLOS.map((c) => c.id).filter((id) => ids.includes(id)));
 }
 
 /** Ciclos que nombran el título, el detalle y los cursos de la actividad. */

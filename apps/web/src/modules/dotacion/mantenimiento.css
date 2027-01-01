@@ -658,24 +658,9 @@
 }
 
 /* Impresión */
-.m-print-only {
-  display: none;
-}
 @media print {
   .mant .m-screen-only {
     display: none !important;
-  }
-  .m-print-only {
-    display: block;
-  }
-  .mant:has(> .m-print-only) > :not(.m-print-only) {
-    display: none !important;
-  }
-  .m-print-page {
-    break-after: page;
-  }
-  .m-print-page:last-child {
-    break-after: auto;
   }
   .m-print-table {
     width: 100%;
@@ -1024,8 +1009,9 @@
   margin: 0;
   padding: 3px 4px;
   border: 0;
+  border-left: 3px solid var(--bd, #8a919e);
   border-radius: 4px;
-  background: #e0e7ff;
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
   font-size: 0.7rem;
@@ -1039,23 +1025,8 @@
 .m-cell + .m-cell {
   margin-top: 2px;
 }
-.m-cell.is-act {
-  background: #fef3c7;
-}
-.m-cell.is-nl {
-  background: #dcfce7;
-}
-.m-cell.is-col {
-  background: var(--soft);
-}
 .m-cell.is-bloq {
   background: #fee2e2;
-}
-.m-cell.is-codoc {
-  background: #f3e8ff;
-}
-.m-cell.is-gest {
-  background: #e0f2fe;
 }
 .m-cell__t {
   display: block;
@@ -1153,7 +1124,7 @@
     padding: 0;
     box-shadow: none;
   }
-  .m-print-only .m-doc--prop {
+  .hojas .m-doc--prop {
     min-height: 96vh;
   }
   .m-cell {
@@ -1426,9 +1397,9 @@
   min-height: 48px;
   padding: 4px 6px;
   border: 0;
-  border-left: 4px solid var(--asig);
+  border-left: 4px solid var(--bd);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--asig) 11%, white);
+  background: var(--bg);
   color: var(--ink);
   font-size: 0.76rem;
   font-weight: 400;
@@ -1457,7 +1428,7 @@
 }
 .m-hc-u {
   margin-bottom: 6px;
-  border-left: 4px solid var(--asig);
+  border-left: 4px solid var(--bd);
   border-radius: 8px;
   background: #f0f3f8;
 }

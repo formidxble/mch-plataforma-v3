@@ -7,6 +7,7 @@
 import { CalendarDays, CalendarOff, Copy, Info, Link2, Plus, Printer, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { addDays, formatDate, todayIso as today } from '../../lib/dates';
+import { claseCursos } from '../../lib/secciones';
 import { byDate, calendarText, catalogCourseFor, EVALUATION_TYPES, excesos, MAX_TITULO, monthGrid, monthLabel, subjectsForCourse, typeLabel, typeTone } from '../../lib/evaluaciones';
 import { can } from '../../lib/nav';
 import { enlacePublico } from '../../lib/publico';
@@ -76,6 +77,7 @@ export function Evaluaciones() {
     [core.data.courses, user.courses],
   );
   const courseName = (id: string) => str(myCourses.find((c) => c.id === id)?.name) || id;
+  const colorCurso = (id: string) => claseCursos(myCourses.filter((c) => c.id === id));
   const subjectName = (id: string) => (index ? index.asigName(id) : id);
   const users = byId(core.data.users ?? []);
   const [nueva, setNueva] = useState(() => blank(''));
@@ -280,10 +282,10 @@ export function Evaluaciones() {
                           </div>
                           {bloqueo ? <span className="eva-bloqueo">{bloqueo}</span> : null}
                           {evs.map((e) => (
-                            <button key={e.id} className={`eva-chip ${typeTone(e.tipo)} ${excede(e) ? 'excede' : ''}`} onClick={() => setEditing(e)} title={`${typeLabel(e.tipo)}: ${str(e.titulo)}`}>
+                            <button key={e.id} className={`eva-chip ${colorCurso(str(e.course_id))} ${excede(e) ? 'excede' : ''}`} onClick={() => setEditing(e)} title={`${typeLabel(e.tipo)}: ${str(e.titulo)}`}>
                               <strong>{subjectName(str(e.asignatura))}</strong>
                               {course ? null : <span> · {courseName(str(e.course_id))}</span>}
-                              <span className="eva-chip-title">{str(e.titulo)}</span>
+                              <span className="eva-chip-title">{[typeLabel(e.tipo), str(e.titulo)].filter(Boolean).join(': ')}</span>
                             </button>
                           ))}
                         </div>

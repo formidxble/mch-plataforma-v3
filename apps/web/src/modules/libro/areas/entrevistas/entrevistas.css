@@ -25,11 +25,12 @@
 .ent-mes .ent-dia.sel { box-shadow: inset 0 0 0 2px var(--navy); }
 .ent-dia .nota { color: var(--danger); font-size: 11px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ent-dia .nota.susp { color: var(--warn); }
-.ent-dia .ev { padding: 1px 5px; border-radius: 5px; background: var(--info-bg); color: var(--info); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ent-dia .ev.realizada { background: var(--ok-bg); color: var(--ok); }
-.ent-dia .ev.no_asistio { background: var(--danger-bg); color: #be123c; }
-.ent-dia .ev.por_cerrar { background: var(--warn-bg); color: var(--warn); }
-.ent-dia .ev.cancelada { background: var(--soft); color: var(--muted); text-decoration: line-through; }
+/* El color es el ciclo del curso; el estado se marca aparte. */
+.ent-dia .ev { padding: 1px 5px; border-left: 3px solid var(--bd); border-radius: 5px; background: var(--bg); color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ent-dia .ev.realizada::before { content: '✓ '; font-weight: 700; color: var(--ok); }
+.ent-dia .ev.no_asistio::before { content: '✕ '; font-weight: 700; color: #be123c; }
+.ent-dia .ev.por_cerrar::before { content: '! '; font-weight: 700; color: var(--warn); }
+.ent-dia .ev.cancelada { color: var(--muted); text-decoration: line-through; }
 .ent-dia .mas { color: var(--muted); }
 .ent-dia .punto { display: none; }
 

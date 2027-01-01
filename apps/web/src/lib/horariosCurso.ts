@@ -4,6 +4,7 @@
  * uso de salas. Los bloques ubicados se guardan en `staffing_sessions` (API_CORE 0.9.0); `p` es el bloque en la
  * jornada del primer curso de la unidad y los choques se comparan por hora real, porque hay varias jornadas.
  */
+import { claseCursos } from './secciones';
 import type { Rec } from './sync';
 import { courseUnitHours, jornadaOf, toMin, type Curso, type Espacio, type Periodo, type PlanConfig, type Unit } from './mantenimiento';
 import { actividadAplica, noDisponible, sessionInterval, type Actividad, type DocItem, type FetReglas, type Sesion } from './horarioDocente';
@@ -962,7 +963,7 @@ export function ocupacion(espacio: string, ctx: OcupacionCtx): DocItem[] {
     const iv = u && ix.rooms.get(u.key)?.includes(espacio) ? sessionInterval(s, u, ctx.plan) : null;
     if (!u || !iv) return [];
     const docentes = u.docentes.map((d) => ctx.codes.get(d) ?? '').filter(Boolean).join(', ');
-    return [{ dia: s.dia, ...iv, titulo: u.cursos.map((c) => ctx.plan.cursos.find((x) => x.id === c)?.nombre ?? c).join(', '), detalle: [u.etiqueta, docentes].filter(Boolean).join(' · '), sala: '', tipo: 'clase', sesionId: s.id }];
+    return [{ dia: s.dia, ...iv, titulo: u.cursos.map((c) => ctx.plan.cursos.find((x) => x.id === c)?.nombre ?? c).join(', '), detalle: [u.etiqueta, docentes].filter(Boolean).join(' · '), sala: '', tipo: 'clase', sesionId: s.id, cls: claseCursos(ctx.plan.cursos.filter((x) => u.cursos.includes(x.id))) }];
   });
 }
 

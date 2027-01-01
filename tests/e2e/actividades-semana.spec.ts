@@ -53,12 +53,12 @@ test.describe('actividades: semana, calendario y formulario', () => {
     await edit.getByRole('checkbox', { name: 'Media' }).check();
     await edit.getByRole('button', { name: 'Guardar' }).click();
     await expect(card).toHaveClass(/k-est/);
-    expect(backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toMatchObject({ ciclos: ['C1', 'EM'] });
+    await expect.poll(() => backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toMatchObject({ ciclos: ['C1', 'EM'] });
     await card.click();
     await edit.getByRole('checkbox', { name: 'Semana' }).uncheck();
     await edit.getByRole('button', { name: 'Guardar' }).click();
     await expect(card).toHaveCount(0);
-    expect(backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toMatchObject({ weekly: false });
+    await expect.poll(() => backend.rows('DB_GESTION', 'calendar_events').find((r) => r.id === ev!.id)).toMatchObject({ weekly: false });
   });
 
   test('la Semana tiene arriba solo Actividad, Orden y Generar PDF; el cumpleaños se cambia desde su tarjeta', async ({ page, login, backend }) => {

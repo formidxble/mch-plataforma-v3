@@ -134,8 +134,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(page.locator('.hg')).toContainText('Historia');
     await expect(page.locator('.hg-add')).toHaveCount(0);
     await expect(page.getByText('Esta semana cruza de año')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Editar', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Semana siguiente' }).click();
     await expect(page.locator('.hg')).not.toContainText('Historia');
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
     await expect(page.locator('.hg-add').first()).toBeAttached();
   });
 
