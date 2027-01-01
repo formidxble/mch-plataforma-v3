@@ -9,29 +9,6 @@
   color: var(--ink);
 }
 
-/* Cabecera */
-.mant .m-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.mant .m-head h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--ink);
-  letter-spacing: -0.01em;
-}
-.mant .m-head h1::after {
-  display: none;
-}
-.mant .m-head .tit-fila {
-  margin-bottom: 6px;
-}
 .m-lede {
   margin: 0;
   max-width: 620px;
@@ -52,9 +29,6 @@
 .m-actions--left {
   justify-content: flex-start;
   margin: 12px 0 0;
-}
-.m-head + .m-actions--left {
-  margin: 0 0 14px;
 }
 
 /* Botones */
@@ -688,8 +662,7 @@
   display: none;
 }
 @media print {
-  .mant .m-screen-only,
-.mant .m-head .m-actions {
+  .mant .m-screen-only {
     display: none !important;
   }
   .m-print-only {
@@ -736,10 +709,6 @@
   }
 }
 @media (max-width: 820px) {
-  .mant .m-head {
-    flex-direction: column;
-    align-items: stretch;
-  }
   .m-actions {
     justify-content: flex-start;
   }
@@ -1704,9 +1673,6 @@
 }
 
 /* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
-.m-head h1 {
-  color: var(--ink) !important;
-}
 
 /* Indicadores que abren sus casos */
 .mant button.m-stat--btn {

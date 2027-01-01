@@ -533,7 +533,7 @@
   .pre-pantalla {
     display: none;
   }
-  .page:has(.pre-grilla) > .page-head,
+  .page:has(.pre-grilla) > .enc,
   .page:has(.pre-grilla) > .alert {
     display: none;
   }

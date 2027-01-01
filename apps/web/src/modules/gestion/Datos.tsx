@@ -3,6 +3,7 @@
  * respaldo. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
  */
 import { Eye, Mail, Plus } from 'lucide-react';
+import { Encabezado } from '../../ui/Encabezado';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { estamentosOf, shortName } from '../../lib/revisionDatos';
 import { can } from '../../lib/nav';
@@ -87,31 +88,33 @@ export function Datos() {
 
   return (
     <section className="page act tram-page datos-page">
-      <header className="page-head">
-        <div>
-          <h1>Datos y nóminas</h1>
-          <p className="muted">
+      <Encabezado
+        titulo="Datos y nóminas"
+        linea={
+          <>
             {tab === 'respaldo' ? 'Respaldo y conexión con Google Workspace' : tab === 'anio' ? `Semanas lectivas y preparación de ${info.activeYear}` : tab === 'revisar' ? 'Errores, dudas y datos por completar' : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}
             {' · '}Las salas y la matriz fija se editan en <a href="#/espacios?vista=tabla">Espacios</a> y <a href="#/permanentes?vista=tabla">Actividades permanentes</a>.
-          </p>
-        </div>
-        <div className="row">
-          {can(user, 'core.gestion_edit') ? (
-            <button className="btn" onClick={preview}>
-              <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
-            </button>
-          ) : null}
-          {tab === 'funcionarios' && canTable.users ? (
-            <button className="btn dark" onClick={() => navigate('/admin/usuarios')}>
-              <Plus size={15} aria-hidden="true" /> Agregar
-            </button>
-          ) : table && canTable[table] ? (
-            <button className="btn dark" onClick={() => setEdit({ table, record: null })}>
-              <Plus size={15} aria-hidden="true" /> {table === 'school_weeks' ? 'Agregar semana' : 'Agregar'}
-            </button>
-          ) : null}
-        </div>
-      </header>
+          </>
+        }
+        acciones={
+          <>
+            {can(user, 'core.gestion_edit') ? (
+              <button className="btn" onClick={preview}>
+                <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
+              </button>
+            ) : null}
+            {tab === 'funcionarios' && canTable.users ? (
+              <button className="btn dark" onClick={() => navigate('/admin/usuarios')}>
+                <Plus size={15} aria-hidden="true" /> Agregar
+              </button>
+            ) : table && canTable[table] ? (
+              <button className="btn dark" onClick={() => setEdit({ table, record: null })}>
+                <Plus size={15} aria-hidden="true" /> {table === 'school_weeks' ? 'Agregar semana' : 'Agregar'}
+              </button>
+            ) : null}
+          </>
+        }
+      />
       <Pestanas label="Datos" value={tab} onChange={setTab} opciones={tabs.map((t) => ({ id: t, label: TAB_LABEL[t], n: counts[t] }))} />
       <Status loading={core.loading || g.loading} error={core.error ?? g.error} onRetry={() => void Promise.all([core.refresh(), g.refresh()])} />
 

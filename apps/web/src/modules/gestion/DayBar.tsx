@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { addDays, isoWeekday, longDate, mondayOf, todayIso } from '../../lib/dates';
 import { dayMonth, weekLabel } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
-import { NavFecha, TituloTiempo } from '../../ui/Fecha';
+import { Encabezado } from '../../ui/Encabezado';
+import { NavFecha } from '../../ui/Fecha';
 
 /** Día hábil siguiente o anterior (salta sábado y domingo). */
 export function stepWorkday(date: string, dir: 1 | -1): string {
@@ -24,19 +25,6 @@ function tramoSemana(monday: string): string {
   return `${Number(monday.slice(8, 10))} al ${longDate(friday).replace(/^\S+ /, '').replace(/ de \d{4}$/, '')}`;
 }
 
-function Barra({ titulo, nav, linea, children }: { titulo: string; nav: ReactNode; linea: string; children?: ReactNode }) {
-  return (
-    <div className="daybar">
-      <TituloTiempo>
-        <h1 className="daybar-title">{titulo}</h1>
-        {nav}
-      </TituloTiempo>
-      <p className="daybar-line">{linea}</p>
-      {children ? <div className="daybar-acts">{children}</div> : null}
-    </div>
-  );
-}
-
 interface BarProps {
   date: string;
   onChange: (d: string) => void;
@@ -53,9 +41,7 @@ export function DayBar({ date, onChange, weeks, children }: BarProps) {
     </NavFecha>
   );
   return (
-    <Barra titulo="Hoy" nav={nav} linea={weekLabel(weeks, date)}>
-      {children}
-    </Barra>
+    <Encabezado titulo="Hoy" tiempo={nav} linea={weekLabel(weeks, date)} acciones={children} />
   );
 }
 
@@ -68,8 +54,6 @@ export function WeekBar({ date, onChange, weeks, children }: BarProps) {
     </NavFecha>
   );
   return (
-    <Barra titulo="Semana" nav={nav} linea={weekLabel(weeks, monday)}>
-      {children}
-    </Barra>
+    <Encabezado titulo="Semana" tiempo={nav} linea={weekLabel(weeks, monday)} acciones={children} />
   );
 }

@@ -40,7 +40,8 @@ import { AbsenceEditor, ReplacementModal } from './Ausencia';
 import { PendingRequests } from './Permisos';
 import { Pestanas, Pildoras } from '../../ui/elegir';
 import './tramites.css';
-import { NavMes, TituloTiempo } from '../../ui/Fecha';
+import { Encabezado } from '../../ui/Encabezado';
+import { NavMes } from '../../ui/Fecha';
 
 const people = (n: number) => `${n} persona${n === 1 ? '' : 's'}`;
 const DOW = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
@@ -87,22 +88,18 @@ type Open = { kind: 'new'; date: string; defaultKind: string } | { kind: 'ficha'
 
 function Head({ c, title, subtitle, action, onAdd }: { c: Ctx; title: string; subtitle: string; action?: string; onAdd?: () => void }) {
   return (
-    <header className="page-head">
-      <div>
-        <TituloTiempo>
-          <h1>{title}</h1>
-          <NavMes ym={c.ym} onChange={c.setYm} />
-        </TituloTiempo>
-        <p className="muted">{subtitle}</p>
-      </div>
-      <div className="row">
-        {action && onAdd ? (
-          <button className="btn sm dark" onClick={onAdd}>
+    <Encabezado
+      titulo={title}
+      tiempo={<NavMes ym={c.ym} onChange={c.setYm} />}
+      linea={subtitle}
+      acciones={
+        action && onAdd ? (
+          <button className="btn" onClick={onAdd}>
             <Plus size={14} aria-hidden="true" /> {action}
           </button>
-        ) : null}
-      </div>
-    </header>
+        ) : null
+      }
+    />
   );
 }
 

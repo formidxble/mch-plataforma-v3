@@ -1,5 +1,5 @@
 /* Actividades → Organización académica (Horarios, Actividades permanentes, Espacios) y perfil docente.
-   `.org`, `.phead`, `.datenav` y `.pill` viven en `phead.css`. Todo bajo `.org` para no chocar con otras pantallas. */
+   `.org` y `.pill` viven en `phead.css`. Todo bajo `.org` para no chocar con otras pantallas. */
 
 /* ---------- tarjetas de datos ---------- */
 .org .card.nopad {

@@ -1,8 +1,5 @@
 /* Perfil docente de Actividades (portal docente de la plataforma publicada). Todo bajo `.docente`. */
 
-.docente .daybar {
-  margin-bottom: 14px;
-}
 .docente .dc-prev {
   display: flex;
   gap: 12px;

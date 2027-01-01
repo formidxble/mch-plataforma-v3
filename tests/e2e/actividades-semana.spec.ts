@@ -1,10 +1,15 @@
 import { expect, goTo, test, todayParts } from './fixtures';
 
+// Fecha fija: con la real, la semana que cruza el año parte en uno ya cerrado.
+const HOY = '2027-04-16';
+const AHORA = new Date(`${HOY}T12:00:00Z`);
+test.use({ momento: { today: HOY, activeYear: 2027 } });
+
 const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 test.describe('actividades: semana, calendario y formulario', () => {
   test('UTP agrega una actividad desde la Semana, la mueve y la elimina con deshacer', async ({ page, login, backend }) => {
-    const { today, weekday } = todayParts();
+    const { today, weekday } = todayParts(AHORA);
     const monday = shift(today, 1 - weekday);
     backend.seed('DB_GESTION', 'weekly_matrix', [
       { id: 'mtx_t', category: 'TALLER_ACLE', day: 2, start: '15:00', end: '16:30', title: 'Taller de Ajedrez', group: '', space_id: '', participant_ids: [], excluded_dates: [], valid_from: '', valid_to: '' },
@@ -57,13 +62,10 @@ test.describe('actividades: semana, calendario y formulario', () => {
   });
 
   test('la Semana tiene arriba solo Actividad, Orden y Generar PDF; el cumpleaños se cambia desde su tarjeta', async ({ page, login, backend }) => {
-    const { today, weekday } = todayParts();
-    const monday = shift(today, 1 - weekday);
-    const camilo = backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_conv')!;
-    backend.seed('DB_CORE', 'users', [{ ...camilo, cumpleanos: monday.slice(5) }]);
+    const { today } = todayParts(AHORA);
     await login('admin');
     await goTo(page, 'Semana');
-    const acciones = page.locator('.daybar-acts').getByRole('button');
+    const acciones = page.locator('.enc-acts').getByRole('button');
     await expect(acciones).toHaveText(['Actividad', 'Orden: por sección', 'Generar PDF']);
     await acciones.nth(1).click();
     await expect(acciones.nth(1)).toHaveText('Orden: por hora');
@@ -72,17 +74,18 @@ test.describe('actividades: semana, calendario y formulario', () => {
     await expect(page.getByRole('dialog', { name: 'Nuevo evento' })).toBeVisible();
     await page.getByRole('button', { name: 'Cerrar' }).click();
 
-    await page.locator('.k-cum').getByRole('button', { name: /Camilo Prueba/ }).click();
+    await page.locator('.k-cum').getByRole('button', { name: /Ulises Prueba/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Editar cumpleaños' });
-    await dialog.getByLabel('Día').fill(String(Number(shift(monday, 1).slice(8, 10))));
-    await dialog.getByLabel('Mes').selectOption(String(Number(shift(monday, 1).slice(5, 7))));
+    await expect(dialog.getByLabel('Día')).toHaveValue(String(Number(today.slice(8, 10))));
+    await dialog.getByLabel('Día').fill('15');
+    await dialog.getByLabel('Mes').selectOption('7');
     await dialog.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Cumpleaños guardado.')).toBeVisible();
-    expect(backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_conv')).toMatchObject({ cumpleanos: shift(monday, 1).slice(5) });
+    expect(backend.rows('DB_CORE', 'users').find((u) => u.id === 'usr_utp')).toMatchObject({ cumpleanos: '07-15' });
   });
 
   test('calendario: hitos del mes, filtro por sección y arrastrar para cambiar de día', async ({ page, login, backend }, testInfo) => {
-    const { today } = todayParts();
+    const { today } = todayParts(AHORA);
     const ym = today.slice(0, 7);
     const target = `${ym}-${today.slice(8, 10) === '10' ? '11' : '10'}`;
     backend.seed('DB_GESTION', 'calendar_events', [
@@ -113,7 +116,7 @@ test.describe('actividades: semana, calendario y formulario', () => {
   });
 
   test('Hoy: «+ Actividad» abre el mismo formulario y guarda solo en la semana', async ({ page, login, backend }) => {
-    const { today } = todayParts();
+    const { today } = todayParts(AHORA);
     await login('utp');
     await page.getByRole('button', { name: 'Actividad', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Nuevo evento' });
@@ -131,7 +134,7 @@ test.describe('actividades: semana, calendario y formulario', () => {
 
 test.describe('actividades: avisos, repetidos y cambios de actividades fijas', () => {
   test('el formulario avisa el lugar ocupado y el curso con evaluación ese día', async ({ page, login, backend }) => {
-    const { today } = todayParts();
+    const { today } = todayParts(AHORA);
     backend.seed('DB_GESTION', 'calendar_events', [{ id: 'cal_lab', date: today, title: 'Charla de prueba', section: 'ESTUDIANTES', time: '10:00-11:00', space_id: 'spc_lab', monthly: false, detail_lines: [] }]);
     backend.seed('DB_LIBRO', 'evaluations', [{ id: 'evl_1', date: today, course_id: 'crs_1a', asignatura: 'Lenguaje', titulo: 'Prueba de unidad', tipo: 'prueba', author_id: 'usr_docente' }]);
     await login('utp');
@@ -154,7 +157,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
   });
 
   test('une un hito del mensual con la misma actividad de la semana', async ({ page, login, backend }) => {
-    const { today, weekday } = todayParts();
+    const { today, weekday } = todayParts(AHORA);
     const tuesday = shift(today, 2 - weekday);
     backend.seed('DB_GESTION', 'calendar_events', [
       { id: 'cal_h', date: tuesday, title: 'Día del libro', section: 'ESTUDIANTES', time: '', monthly: true, detail_lines: [] },
@@ -162,7 +165,8 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     ]);
     await login('utp');
     await goTo(page, 'Calendario');
-    await page.getByRole('button', { name: 'Revisar y unir repetidos (1)' }).click();
+    await expect(page.locator('.enc-acts button')).toHaveText(['Evento', 'Imprimir PDF']);
+    await page.getByRole('button', { name: 'Unir repetidos (1)' }).click();
     const dialog = page.getByRole('dialog', { name: 'Eventos repetidos (1)' });
     await expect(dialog).toContainText('Celebración Día del libro');
     await dialog.getByRole('button', { name: 'Desmarcar todos' }).click();
@@ -173,14 +177,14 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
     const rows = backend.rows('DB_GESTION', 'calendar_events');
     expect(rows.find((r) => r.id === 'cal_w')).toBeUndefined();
     expect(rows.find((r) => r.id === 'cal_h')).toMatchObject({ title: 'Día del libro', monthly: true, time: '10:00-12:00', detail_lines: ['10:00 Lectura compartida'], origin: 'Calendario anual + semanal' });
-    await expect(page.getByRole('button', { name: /Revisar y unir repetidos/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Unir repetidos/ })).toHaveCount(0);
 
     await goTo(page, 'Semana');
     await expect(page.locator('.ev.evs').filter({ hasText: 'Día del libro' })).toHaveCount(1);
   });
 
   test('cambia una reunión fija o un taller solo ese día o desde una fecha', async ({ page, login, backend }) => {
-    const { today, weekday } = todayParts();
+    const { today, weekday } = todayParts(AHORA);
     const monday = shift(today, 1 - weekday);
     const tuesday = shift(monday, 1);
     const wednesday = shift(monday, 2);
@@ -234,7 +238,7 @@ test.describe('actividades: avisos, repetidos y cambios de actividades fijas', (
 });
 
 test('Duplicar una actividad pública permite cancelar o crear una copia interna', async ({ page, login, backend }) => {
-  const { today } = todayParts();
+  const { today } = todayParts(AHORA);
   backend.seed('DB_GESTION', 'calendar_events', [
     { id: 'cal_publica', date: today, title: 'Encuentro de prueba', section: 'UTP', monthly: true, web: true, public_detail: 'Invitación', detail_lines: [] },
   ]);

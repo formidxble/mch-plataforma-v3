@@ -168,7 +168,7 @@
   margin: 12mm;
 }
 @media print {
-  .page:has(.enf-hoja) > .page-head {
+  .page:has(.enf-hoja) > .enc {
     display: none;
   }
   .enf-hoja {

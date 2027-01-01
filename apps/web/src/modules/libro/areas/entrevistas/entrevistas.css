@@ -4,7 +4,7 @@
 .ent-lbl { display: block; margin-bottom: 4px; font-size: 0.86rem; font-weight: 600; }
 .ent-chips .lib-pill, .ent-bloque .lib-pill { min-width: 0; margin-left: 6px; padding: 1px 9px; }
 .ent-chips .lib-pill { margin-left: 0; }
-.ent-ir { display: none; }
+.enc.enc .enc-acts button.ent-ir { display: none; }
 
 .ent-barra-sup { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .ent-barra-sup .lib-seg { margin: 0; }
@@ -107,7 +107,7 @@ select.ent-falta { border-color: var(--warn); }
 @media (max-width: 1000px) {
   .ent-agenda, .ent-registrar { grid-template-columns: minmax(0, 1fr); }
   .ent-apoyo { position: static; max-height: none; scroll-margin-top: calc(var(--topbar) + 40px); }
-  .page-actions .ent-ir { display: inline-flex; }
+  .enc.enc .enc-acts button.ent-ir { display: inline-flex; }
 }
 @media (max-width: 640px) {
   .ent-mes .ent-dia { min-height: 52px; align-items: center; padding: 5px 2px; }

@@ -615,9 +615,6 @@
   .plan-filtros {
     grid-template-columns: 1fr 1fr;
   }
-  .plan-page .page-actions {
-    flex-wrap: wrap;
-  }
   .plan-tablero {
     grid-template-columns: repeat(4, 258px);
   }

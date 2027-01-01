@@ -289,9 +289,6 @@ button.cell-btn:hover:not(:disabled) {
   padding: 0 0.3rem;
 }
 @media print {
-  .print-doc.print-only-head > .print-doc-head {
-    display: flex;
-  }
   .sheet-wrap {
     max-height: none;
     overflow: visible;

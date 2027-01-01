@@ -11,23 +11,6 @@
   --a-gray: #8a919e;
 }
 
-/* ---------- encabezado de página ---------- */
-.act .page-head {
-  border-bottom: 1px solid var(--line);
-  margin: 8px 0 16px;
-  padding-bottom: 14px;
-  align-items: center;
-}
-.act .page-head h1 {
-  font-size: 1.62rem;
-}
-.act .page-head p {
-  font-size: 14px;
-  color: var(--muted);
-}
-.act .page-actions {
-  align-items: center;
-}
 .act .back {
   display: inline-flex;
   align-items: center;
@@ -677,8 +660,8 @@ dialog.modal:has(.tf-form) .tf-foot {
 .tram-page > * {
   min-width: 0;
 }
-.tram-page > .page-head {
-  margin-bottom: 0;
+.tram-page > .enc {
+  margin: 0;
 }
 .tram-page .g-card {
   margin: 0;

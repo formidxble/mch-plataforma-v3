@@ -1,0 +1,105 @@
+/* Encabezado único de página (ui/Encabezado.tsx). Ningún módulo lo ajusta por su cuenta. */
+.enc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--sel);
+}
+.enc-txt {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.enc h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.enc .enc-linea {
+  max-width: 90ch;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.enc-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.enc-acts:empty {
+  display: none;
+}
+/* Cada módulo trae su clase de botón; aquí todas se ven como los de Hoy. */
+.enc.enc .enc-acts :is(button, a, .dark),
+.enc.enc .enc-acts :is(button, a, .dark):hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.enc.enc .enc-acts :is(button, a, .dark):hover:not(:disabled) {
+  border-color: var(--navy);
+  color: var(--navy);
+}
+.enc.enc .enc-acts button.btn[aria-pressed='true'] {
+  border-color: var(--navy);
+  color: var(--navy);
+}
+.enc.enc .enc-acts :is(button, a, .dark) svg {
+  width: 15px;
+  height: 15px;
+}
+.enc .nf-centro:hover {
+  background: #fff;
+}
+.enc .navfecha button.nf-hoy:disabled {
+  background: none;
+}
+@media (max-width: 760px) {
+  .enc {
+    padding: 10px 12px;
+  }
+  .enc h1 {
+    font-size: 19px;
+  }
+  .enc.enc .enc-acts :is(button, a, .dark),
+  .enc.enc .enc-acts :is(button, a, .dark):hover:not(:disabled) {
+    min-height: 40px;
+  }
+}
+@media print {
+  .enc {
+    padding: 0;
+    background: none;
+  }
+  .enc-acts,
+  .page:has(.print-doc) > .enc {
+    display: none !important;
+  }
+}

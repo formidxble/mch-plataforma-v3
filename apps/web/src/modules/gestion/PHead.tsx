@@ -1,24 +1,15 @@
-/** Encabezado de página de Organización académica (título azul, bajada y acciones a la derecha). */
+/** Encabezado de página de Organización académica y del perfil docente, con las vistas de su grupo. */
 import type { ReactNode } from 'react';
 import { useTitulo, VistasGrupo } from '../../ui/vistas';
 import './phead.css';
-import { TituloTiempo } from '../../ui/Fecha';
+import { Encabezado } from '../../ui/Encabezado';
 
 export function PHead({ title, tiempo, sub, actions }: { title: ReactNode; /** Control de fecha, junto al título. */ tiempo?: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <>
-    <header className="phead">
-      <div>
-        <TituloTiempo>
-          <h1>{titulo}</h1>
-          {tiempo}
-        </TituloTiempo>
-        {sub ? <p className="sub">{sub}</p> : null}
-      </div>
-      {actions ? <div className="pacts">{actions}</div> : null}
-    </header>
-    <VistasGrupo />
+      <Encabezado titulo={titulo} tiempo={tiempo} linea={sub} acciones={actions} />
+      <VistasGrupo />
     </>
   );
 }

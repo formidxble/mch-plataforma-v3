@@ -57,7 +57,8 @@ import { GanttAnual } from './GanttAnual';
 import { Importar } from './Importar';
 import { TableroSemana } from './TableroSemana';
 import './plan.css';
-import { EnTitulo, PeriodoAnio, TituloTiempo } from '../../../ui/Fecha';
+import { Encabezado } from '../../../ui/Encabezado';
+import { PeriodoAnio } from '../../../ui/Fecha';
 
 /** Lote que admite el servidor en una solicitud, con margen. */
 const LOTE = 400;
@@ -259,35 +260,31 @@ export function Plan() {
 
   return (
     <section className="page act plan-page">
-      <header className="page-head">
-        <div>
-          <TituloTiempo>
-            <h1>Plan de trabajo UTP</h1>
-          </TituloTiempo>
-          <EnTitulo>
-            <PeriodoAnio label="Año del plan" year={year} years={years} onChange={setElegido} />
-          </EnTitulo>
-          <p className="muted">{enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : `Carta Gantt del año por ${orden === 'pme' ? 'dimensión del PME' : 'grupo de trabajo'} · rombo = un solo día`}</p>
-        </div>
-        <div className="page-actions">
-          <button className="btn" onClick={() => setDialogo({ tipo: 'guia' })}>
-            <BookOpen size={16} aria-hidden="true" /> Guía y fuentes
-          </button>
-          {editable ? (
-            <button className="btn" onClick={() => setDialogo({ tipo: 'importar' })}>
-              <Upload size={16} aria-hidden="true" /> Cargar plan
+      <Encabezado
+        titulo="Plan de trabajo UTP"
+        tiempo={<PeriodoAnio label="Año del plan" year={year} years={years} onChange={setElegido} />}
+        linea={enSemana ? 'Lo que vence, parte o está en manos de alguien esta semana' : `Carta Gantt del año por ${orden === 'pme' ? 'dimensión del PME' : 'grupo de trabajo'} · rombo = un solo día`}
+        acciones={
+          <>
+            <button className="btn" onClick={() => setDialogo({ tipo: 'guia' })}>
+              <BookOpen size={16} aria-hidden="true" /> Guía y fuentes
             </button>
-          ) : null}
-          <button className="btn" onClick={exportar}>
-            <Download size={16} aria-hidden="true" /> Excel
-          </button>
-          {editable ? (
-            <button className="btn dark" onClick={nueva}>
-              <Plus size={16} aria-hidden="true" /> Tarea
+            {editable ? (
+              <button className="btn" onClick={() => setDialogo({ tipo: 'importar' })}>
+                <Upload size={16} aria-hidden="true" /> Cargar plan
+              </button>
+            ) : null}
+            <button className="btn" onClick={exportar}>
+              <Download size={16} aria-hidden="true" /> Excel
             </button>
-          ) : null}
-        </div>
-      </header>
+            {editable ? (
+              <button className="btn dark" onClick={nueva}>
+                <Plus size={16} aria-hidden="true" /> Tarea
+              </button>
+            ) : null}
+          </>
+        }
+      />
       <Status loading={g.loading} error={g.error} onRetry={() => void g.refresh()} />
       {!editable && can(user, 'core.pme_edit') ? <div className="alert info">El plan de {year} es de un año cerrado: solo se consulta.</div> : null}
 
