@@ -2080,6 +2080,10 @@
   gap: 16px;
   flex-wrap: wrap;
 }
+.mt-tray-controls > div {
+  min-width: 0;
+  max-width: 100%;
+}
 .mt-tray-tools {
   display: flex;
   gap: 8px;

@@ -717,6 +717,9 @@ test.describe('trayectorias SIMCE', () => {
     const primero = detalle.locator('.mt-timeline-step', { hasText: '1° Básico' });
     const oa5 = primero.locator('.mt-route-oa').filter({ has: page.getByText('OA 5', { exact: true }) });
     await expect(oa5.getByText('1 rec.')).toBeVisible();
+    // En el celular la fila se desliza dentro de la pantalla, no se sale de ella.
+    const fila = (await page.getByRole('group', { name: 'Alcance de la trayectoria' }).boundingBox())!;
+    expect(fila.x + fila.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.getByRole('button', { name: /^Tramo inmediato/ }).click();
     await expect(primero).toHaveCount(0);
     await expect(detalle.locator('.mt-timeline-step', { hasText: '4° Básico' })).toBeVisible();
