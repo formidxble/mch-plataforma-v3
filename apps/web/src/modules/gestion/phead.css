@@ -1,4 +1,4 @@
-/* Encabezado común de Actividades → Organización académica y perfil docente (`.org`, `.phead`, `.datenav`, `.pill`). */
+/* Piezas comunes de Actividades → Organización académica y perfil docente (`.org`, `.pill`). */
 
 .org {
   --o-blue: #2f62c4;
@@ -7,36 +7,6 @@
   --o-mut: var(--muted);
 }
 
-/* ---------- encabezado ---------- */
-.org .phead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 7px 2px 16px;
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--line);
-}
-.org .phead h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 650;
-  line-height: 1.15;
-  color: var(--ink);
-  letter-spacing: -0.025em;
-}
-.org .phead .sub {
-  margin: 3px 0 0;
-  font-size: 14px;
-  color: var(--o-mut);
-}
-.org .pacts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 
 /* ---------- píldoras ---------- */
 .org .vbar {

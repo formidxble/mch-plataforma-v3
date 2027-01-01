@@ -2,6 +2,9 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { preparePlanTask } from '../../backends/api-core/src/plan_rules';
 import {
+  anioDelPlan,
+  enLotes,
+  porResponsable,
   agrupar,
   alTope,
   barras,
@@ -42,6 +45,7 @@ import {
   toData,
   tomar,
 } from '../../apps/web/src/lib/planUtp';
+import { addDays } from '../../apps/web/src/lib/dates';
 import { idDe, leerPlan } from '../../apps/web/src/lib/planUtpCarga';
 import { buildXlsx } from '../../apps/web/src/lib/xlsx';
 
@@ -87,7 +91,7 @@ describe('plan UTP · tablero', () => {
   });
   it('cuenta como hechas de la semana solo las que correspondían a ella; las anteriores se pueden reabrir', () => {
     const b = tablero([t('antes', '2027-02-22', '2027-03-05', { status: 'hecha' }), t('ahora', W, W, { status: 'hecha' })], W, true);
-    expect([b.hechas.length, b.hechasSemana]).toEqual([2, 1]);
+    expect([b.hechas.length, b.hechasSemana.length]).toEqual([2, 1]);
   });
   it('otra semana no arrastra atrasos ni lo que está en curso', () => {
     const b = tablero(tasks, '2027-05-03', false);
@@ -243,5 +247,24 @@ describe('plan UTP · carga del plan anterior', () => {
     await expect(leerPlan([{ name: 'x.gs', bytes: new TextEncoder().encode('function a(){}') }])).rejects.toThrow('SEMILLA');
     await expect(leerPlan([{ name: 'x.pdf', bytes: new Uint8Array() }])).rejects.toThrow('.gs');
     expect(idDe('MCH27/á 1')).toBe('plt_MCH27---1');
+  });
+});
+
+describe('plan de trabajo · hoja de la semana y carga', () => {
+  it('agrupa por responsable, con el equipo principal primero, y deja fuera lo de más plazo y lo hecho antes', () => {
+    const list = [t('z', W, addDays(W, 4), { owner: 'CRA' }), t('a', W, addDays(W, 2), { owner: 'Orientadora' }), t('b', W, addDays(W, 4), { owner: 'Orientadora', status: 'hecha' }), t('vieja', '2027-02-01', '2027-02-05', { owner: 'Orientadora', status: 'hecha' }), t('larga', addDays(W, -14), '2027-06-30', { owner: 'CRA' })];
+    expect(porResponsable(tablero(list, W, true), EQUIPO_BASE.team).map((g) => [g.persona, ids(g.tareas)])).toEqual([
+      ['Orientadora', ['a', 'b']],
+      ['CRA', ['z']],
+    ]);
+  });
+  it('año que se abre: el de hoy, el último planificado o el que viene', () => {
+    expect([anioDelPlan([2026, 2027], '2026-05-04'), anioDelPlan([2025], '2026-05-04'), anioDelPlan([], '2026-05-04'), anioDelPlan([], '2026-12-15')]).toEqual([2026, 2025, 2026, 2027]);
+  });
+  it('envía por lotes y se detiene en el primer rechazo', async () => {
+    const vistos: number[] = [];
+    const enviar = async (l: number[]) => (vistos.push(l.length), vistos.length < 2);
+    expect([await enLotes([1, 2, 3, 4, 5], enviar, 2), vistos]).toEqual([false, [2, 2]]);
+    expect(await enLotes([], enviar)).toBe(true);
   });
 });

@@ -309,7 +309,7 @@ a.lib-btn {
   .asis-solo-impresion {
     display: block;
   }
-  .page:has(.asis-planilla-hoja) > .page-head {
+  .page:has(.asis-planilla-hoja) > .enc {
     display: none;
   }
   .asis-planilla-hoja {

@@ -307,7 +307,7 @@ export function Guia({ onClose }: { onClose: () => void }) {
             <b>Tomar</b> asigna a una persona. Cada integrante del equipo principal puede tener hasta {LIMITE} tareas en curso.
           </li>
           <li>
-            <b>Delegar</b> mantiene a alguien de UTP como responsable y fija cuándo preguntar. Al recibir la entrega pasa a «Por revisar».
+            <b>Delegar</b> mantiene a alguien del equipo como responsable y fija cuándo preguntar. Al recibir la entrega pasa a «Por revisar».
           </li>
           <li>
             <b>Dormir</b> oculta la tarea hasta la semana elegida, sin cambiar su plazo.
@@ -324,7 +324,7 @@ export function Guia({ onClose }: { onClose: () => void }) {
           </li>
           <li>Ordena las acciones por grupo de trabajo o por dimensión del PME. Presiona el nombre de un área para contraerla, o «Contraer todo» para ver solo los totales.</li>
           <li>Cada fila es una acción del año con todas sus fechas. Ábrela para ver cada una; «+ Fecha» agrega otra.</li>
-          <li>Presiona un mes para abrir su primera semana en el tablero, o un día si filtraste un mes.</li>
+          <li>Presiona un mes para abrir su primera semana en el tablero, o un día si elegiste un mes.</li>
           <li>Lo que se quita queda en la Papelera y se puede restaurar.</li>
           <li>Una fecha «Propuesta» es orientativa. Para marcarla «Validada», anota en Observaciones el oficio o acuerdo que la respalda.</li>
         </ul>

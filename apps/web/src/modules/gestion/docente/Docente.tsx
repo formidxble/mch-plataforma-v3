@@ -8,7 +8,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { isClosedDate, isDay } from '../../../lib/anios';
 import { BLOQUES, type CoverageData, inJornada, personConflicts, suspensionFor, toMin } from '../../../lib/cobertura';
 import { addDays, isoWeekday, longDate, mondayOf, sameWeekday, todayIso } from '../../../lib/dates';
-import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, dayUses, DIAS, myCourses, rowsFor, selectionRange, slotsOf, spaceOfBlock, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
+import { alternativasDe, blockKind, buildingLabel, bySpaceOrder, cellsOf, claseBloque, dayUses, DIAS, filasDePersona, firmaBloque, myCourses, selectionRange, spaceOfBlock, unido, weekLabel, weekOf, weekRange } from '../../../lib/horarios';
+import { isWeekly } from '../../../lib/secciones';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
 import { newId, type Rec } from '../../../lib/sync';
@@ -20,6 +21,7 @@ import { fileToBase64, MAX_UPLOAD_BYTES, Status } from '../../../ui/kit';
 import { stepWorkday } from '../DayBar';
 import { allRequestAttachments, AttachmentChips, formatBytes, type LeaveAttachment } from '../leaveAttachments';
 import { Alternativas } from '../Alternativas';
+import { GrillaHorario } from '../GrillaHorario';
 import { PHead } from '../PHead';
 import { NavFecha } from '../../../ui/Fecha';
 import { workdays } from '../common';
@@ -42,12 +44,11 @@ export function MiSemana() {
   const courses = byId(d.courses);
   const spaces = byId(d.spaces);
   const blocks = d.blocks.filter((b) => idsFor(me, user).includes(str(b.user_id)) && b.type !== 'colacion');
-  const rows = rowsFor(
-    blocks.flatMap((b) => slotsOf(b.start, b.end)),
-    'ambas',
-  );
-  const cells = cellsOf(blocks);
-  const mine = d.bookings.filter((r) => r.user_id === me);
+  // Las reservas de la semana se ven en la misma grilla que las clases.
+  const mine = d.bookings.filter((r) => r.user_id === me && days.includes(str(r.date))).map((r): Rec => ({ id: r.id, rev: r.rev, type: 'reserva', day: isoWeekday(str(r.date)), start: r.start, end: r.end, space_id: r.space_id }));
+  const items = [...blocks, ...mine];
+  const rows = filasDePersona(items);
+  const sinClases = (b: Rec, dia: number) => b.type === 'clase' && !!suspensionFor(d, b.course_id, days[dia - 1]!, b.start, b.end);
   const today = todayIso();
   const w = weekLabel(d.weeks, days[0]!);
   const person = users.get(me);
@@ -65,62 +66,44 @@ export function MiSemana() {
       {d.ready ? (
         <>
           <div className="card nopad scrollx">
-            <div className="hg" role="table" aria-label="Mi horario semanal">
-              <div className="hg-c" />
-              {days.map((f, i) => (
-                <div key={f} className={f === today ? 'hg-d today' : 'hg-d'} role="columnheader">
-                  <a href="#/hoy" data-volver={`dia-${f}`} title={`Abrir el ${DIAS[i + 1]!.toLowerCase()} ${dayMonth(f)}`} onClick={() => setDate(f)}>
-                    <b>{DIAS[i + 1]}</b>
+            <GrillaHorario
+              label="Mi horario semanal"
+              rows={rows}
+              cells={cellsOf(items)}
+              hoy={days.indexOf(today) + 1 || undefined}
+              cabecera={(dia) => {
+                const f = days[dia - 1]!;
+                return (
+                  <a href="#/hoy" data-volver={`dia-${f}`} title={`Abrir el ${DIAS[dia]!.toLowerCase()} ${dayMonth(f)}`} onClick={() => setDate(f)}>
+                    <b>{DIAS[dia]}</b>
                     <span>{dayMonth(f)}</span>
                   </a>
-                </div>
-              ))}
-              {rows.map((r) => (
-                <div key={r.code} className="hg-row" role="row">
-                  <div className="hg-b" role="rowheader">
-                    <b>{r.code}</b>
+                );
+              }}
+              firma={(b, dia) => `${firmaBloque(b)}|${sinClases(b, dia)}`}
+              render={(grupo, dia, _celda, varias) => {
+                const b = unido(grupo);
+                const k = blockKind(b.type);
+                const sin = sinClases(b, dia);
+                const course = courses.get(str(b.course_id));
+                const reserva = b.type === 'reserva';
+                return (
+                  <div key={b.id} className={`hb ${claseBloque(b, courses)}${sin ? ' aus' : ''}${varias ? ' una' : ''}`} title={`${reserva ? 'Reserva' : k.label} · ${str(b.start)}–${str(b.end)}`}>
+                    <b>{reserva ? 'Reserva' : course ? str(course.name) : b.type === 'clase' && b.subject ? str(b.subject) : k.label}</b>
                     <small>
-                      {r.start}
-                      <br />
-                      {r.end}
+                      {reserva ? str(spaces.get(str(b.space_id))?.name) : !course && b.type === 'clase' ? '' : str(b.subject) || str(b.detail)}
+                      {sin ? ' · sin clases' : ''}
                     </small>
                   </div>
-                  {days.map((f, i) => {
-                    const list = (cells.get(`${r.code}|${i + 1}`) ?? []).slice().sort((a, b) => Number(a.type !== 'clase') - Number(b.type !== 'clase'));
-                    const res = mine.filter((x) => x.date === f && toMin(x.start) < BLOQUES.find((k) => k.code === r.code)!.b && toMin(x.end) > BLOQUES.find((k) => k.code === r.code)!.a);
-                    return (
-                      <div key={f} className="hg-cell" role="cell">
-                        {list.map((b) => {
-                          const k = blockKind(b.type);
-                          const sin = b.type === 'clase' && !!suspensionFor(d, b.course_id, f, b.start, b.end);
-                          const course = courses.get(str(b.course_id));
-                          return (
-                            <div key={b.id} className={`hb ${k.cls} ${sin ? 'aus' : ''}`} title={`${k.label} · ${str(b.start)}–${str(b.end)}`}>
-                              <b>{course ? str(course.name) : k.label}</b>
-                              <small>
-                                {b.type === 'clase' ? str(b.subject) : str(b.subject) || str(b.detail)}
-                                {sin ? ' · sin clases' : ''}
-                              </small>
-                            </div>
-                          );
-                        })}
-                        {res.map((x) => (
-                          <div key={x.id} className="hb pink mini">
-                            <b>Reserva</b> <small>{str(spaces.get(str(x.space_id))?.name)}</small>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
+                );
+              }}
+            />
           </div>
           <div className="card g-card">
             <h3>Actividades de la semana</h3>
             <div className="dc-sem">
               {days.map((f, i) => {
-                const ev = d.events.filter((e) => e.date === f).sort(byEventOrder);
+                const ev = d.events.filter((e) => e.date === f && isWeekly(e)).sort(byEventOrder);
                 return (
                   <div key={f} className="dc-dia">
                     <h4>
@@ -374,7 +357,7 @@ export function PedirEspacio() {
         <h3>Mis reservas próximas</h3>
         {myBookings.length ? (
           myBookings.map((x) => (
-            <div key={x.id} className="md-it pink">
+            <div key={x.id} className="md-it k-col">
               <b>
                 {dayMonth(str(x.date))} {str(x.start)}–{str(x.end)}
               </b>

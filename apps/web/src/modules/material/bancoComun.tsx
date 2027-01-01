@@ -8,7 +8,7 @@ import type { Rec } from '../../lib/sync';
 import { useApp, useTables, type TablesState, personName } from '../../ui/context';
 import { useCatalog, type CatalogIndex } from '../../lib/useCatalog';
 import './material.css';
-import { TituloTiempo } from '../../ui/Fecha';
+import { Encabezado } from '../../ui/Encabezado';
 
 const Verificador = lazy(() => import('./Verificador').then((m) => ({ default: m.Verificador })));
 
@@ -77,19 +77,17 @@ export function MtHead({ title, badge, subtitle, actions }: { title: ReactNode; 
   const titulo = useTitulo(title);
   return (
     <>
-    <header className="mt-head">
-      <div>
-        <TituloTiempo>
-          <h1>
+      <Encabezado
+        titulo={
+          <>
             {titulo}
             {badge}
-          </h1>
-        </TituloTiempo>
-        {subtitle ? <p>{subtitle}</p> : null}
-      </div>
-      {actions ? <div className="mt-head-actions">{actions}</div> : null}
-    </header>
-    <VistasGrupo />
+          </>
+        }
+        linea={subtitle}
+        acciones={actions}
+      />
+      <VistasGrupo />
     </>
   );
 }

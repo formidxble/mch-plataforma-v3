@@ -22,9 +22,14 @@ async function verComoDocente(page: Page) {
   if (await toggle.isVisible()) await toggle.click();
 }
 
+// Fecha fija: en la semana que cruza de año el horario base es el de otro libro.
+const HOY = '2026-05-06';
+const AHORA = new Date(`${HOY}T12:00:00Z`);
+test.use({ momento: { today: HOY, activeYear: 2026 } });
+
 test.describe('organización académica', () => {
   test('horarios: por curso con ausencia marcada, por docente y sábana', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('utp');
     await menu(page, 'Horarios');
     await expect(page.getByRole('heading', { name: 'Horarios', exact: true })).toBeVisible();
@@ -32,12 +37,20 @@ test.describe('organización académica', () => {
     await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
     const grid = page.getByRole('table', { name: 'Horario semanal' });
     await expect(grid.getByText('Lenguaje verbal').first()).toBeVisible();
-    await expect(grid.getByText('Ausente · sin cubrir')).toHaveCount(4);
+    await expect(page.locator('.enc-acts button')).toHaveText(['Editar', 'Imprimir', 'Imprimir todos']);
+    await expect(page.getByRole('tablist', { name: 'Vista' }).getByRole('tab')).toHaveText(['Por curso', 'Por docente', 'PIE', 'Asistentes', 'Sábana']);
+    // M1 está cubierta; M2, M3–M4 (una sola tarjeta) y M5 quedan sin cubrir.
+    await expect(grid.getByText('Ausente · sin cubrir')).toHaveCount(3);
     await expect(grid.getByText(/↪ Pamela/)).toHaveCount(1);
 
-    await page.getByRole('tab', { name: 'Por docente / PIE' }).click();
+    await page.getByRole('tab', { name: 'Por docente' }).click();
     await page.getByLabel('Funcionario/a').selectOption('usr_educ');
     await expect(page.getByRole('table', { name: 'Horario semanal' }).getByText('Preparación').first()).toBeVisible();
+    // Las dos horas de preparación (14:00–15:30) van en una tarjeta por día.
+    await expect(page.getByRole('table', { name: 'Horario semanal' }).getByText('No lectivo / Preparación', { exact: true })).toHaveCount(5);
+    await page.getByRole('tab', { name: 'PIE', exact: true }).click();
+    await expect(page.getByLabel('Funcionario/a')).toContainText('Pamela Prueba');
+    await expect(page.getByLabel('Funcionario/a')).not.toContainText('Elisa');
 
     await page.getByRole('tab', { name: 'Sábana', exact: true }).click();
     const sab = page.getByRole('table', { name: /Sábana del/ });
@@ -56,7 +69,9 @@ test.describe('organización académica', () => {
       await login('utp');
       await menu(page, 'Horarios');
       await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
-      await expect(page.getByText('Arrastra una asignatura sobre otra para intercambiar los bloques, o tócala y usa «Mover a».')).toBeVisible();
+      await expect(page.getByText(/^Arrastra una asignatura/)).toHaveCount(0);
+      await page.getByRole('button', { name: 'Editar', exact: true }).click();
+      await expect(page.getByText(/^Arrastra una asignatura/)).toBeVisible();
       // Origen y destino a la vista: si `dragTo` tiene que desplazar la página entre presionar y soltar, el arrastre
       // empieza sobre otra celda (la que quedó bajo el puntero) y la prueba movería otro bloque.
       await page.setViewportSize({ width: 1280, height: 1200 });
@@ -81,6 +96,7 @@ test.describe('organización académica', () => {
       await menu(page, 'Horarios');
       await page.getByRole('group', { name: 'Ciclo' }).getByRole('button', { name: /Educación parvularia/ }).click();
 
+      await page.getByRole('button', { name: 'Editar', exact: true }).click();
       await page.getByRole('button', { name: 'Nuevo bloque M6 Miércoles' }).click();
       const dlg = page.getByRole('dialog', { name: 'Nuevo bloque' });
       await expect(dlg.getByLabel('Inicio')).toHaveValue('12:15');
@@ -108,15 +124,60 @@ test.describe('organización académica', () => {
     });
   });
 
+  test('horarios: «Imprimir todos» arma una hoja por curso con el horario base', async ({ page, login, backend }) => {
+    seedOrganizacion(backend, todayParts(AHORA).today);
+    await page.addInitScript(() => {
+      window.print = () => {
+        (window as unknown as { __hojas: string[] }).__hojas = [...document.querySelectorAll('.hoja h2')].map((x) => x.textContent ?? '');
+      };
+    });
+    await login('utp');
+    await menu(page, 'Horarios');
+    await expect(page.getByRole('table', { name: 'Horario semanal' })).toBeVisible();
+    await page.getByRole('button', { name: 'Imprimir todos' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __hojas?: string[] }).__hojas)).toEqual(['Horario · Pre Kínder A', 'Horario · 1° Básico A', 'Horario · 1° Medio A']);
+    await page.getByRole('button', { name: 'Imprimir', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __hojas?: string[] }).__hojas?.length)).toBe(1);
+  });
+
+  test('actividades permanentes: «Uso gimnasios» suma las clases de Ed. Física del horario', async ({ page, login, backend }) => {
+    seedOrganizacion(backend, HOY);
+    const clase = (id: string, course_id: string, start: string, end: string) => ({ id, user_id: 'usr_conv', day: 2, course_id, start, end, type: 'clase', subject: 'Ed. Física' });
+    backend.seed('DB_GESTION', 'schedule_blocks', [clase('blk_ef1', 'crs_pk', '14:00', '14:45'), clase('blk_ef2', 'crs_pk', '14:45', '15:30'), clase('blk_ef3', 'crs_1ma', '14:00', '14:45')]);
+    backend.seed('DB_GESTION', 'weekly_matrix', [{ id: 'mtx_aula', category: 'USO_ESPACIO', day: 2, start: '08:00', end: '09:30', title: 'Aula de recursos', group: '', space_id: 'spc_s1', valid_from: '', valid_to: '', excluded_dates: [], participant_ids: [] }]);
+    await login('utp');
+    await menu(page, 'Actividades permanentes');
+    await page.getByRole('tab', { name: /^Uso gimnasios/ }).click();
+    // Dos horas seguidas, una tarjeta; cada clase con el color del gimnasio de su ciclo.
+    await expect(page.locator('.mgb.k-c1').filter({ hasText: 'Ed. Física Pre Kínder A' })).toContainText('14:00–15:30');
+    await expect(page.locator('.mgb.k-em').filter({ hasText: 'Ed. Física 1° Medio A' })).toHaveCount(1);
+    await expect(page.locator('.mgb.k-em').filter({ hasText: 'Fútbol' })).toHaveCount(1);
+    // Nada de lo que ocurre en otros lugares.
+    await expect(page.locator('.mgb')).toHaveCount(4);
+    for (const otra of ['Aula de recursos', 'Ajedrez', 'Consejo de profesores', 'Reforzamiento de lectura']) await expect(page.getByText(otra)).toHaveCount(0);
+
+    // La ficha del gimnasio en Espacios, lo mismo.
+    await menu(page, 'Espacios');
+    await page.getByRole('button', { name: /Espacios Deportivos/ }).click();
+    await page.getByRole('button', { name: /^Gimnasio:/ }).click();
+    const ficha = page.getByRole('dialog', { name: 'Gimnasio' });
+    await expect(ficha.getByText('Ed. Física 1° Básico A').first()).toBeVisible();
+    for (const otra of ['Aula de recursos', 'Ajedrez', 'Consejo de profesores']) await expect(ficha.getByText(otra)).toHaveCount(0);
+  });
+
   test('actividades permanentes: categorías, vigencia y edición con revisión', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('utp');
     await menu(page, 'Actividades permanentes');
     await expect(page.getByRole('heading', { name: 'Actividades permanentes' })).toBeVisible();
-    const cats = page.getByRole('group', { name: 'Categoría' });
-    await expect(cats.getByRole('button', { name: /Talleres ACLE/ })).toContainText('2');
+    await expect(page.locator('.enc-acts > button, .enc-acts > div > button')).toHaveText(['Actividad', 'Mostrar', 'Imprimir PDF']);
+    const ver = page.getByRole('tablist', { name: 'Actividades' });
+    await expect(ver.getByRole('tab')).toHaveText(['Todas (5)', 'Reuniones (1)', 'Talleres (2)', 'Reforzamiento (1)', /^Uso gimnasios \(\d+\)$/]);
     await expect(page.getByText(/Terminó/)).toBeVisible();
+    await page.getByRole('button', { name: 'Mostrar' }).click();
     await page.getByRole('checkbox', { name: 'Solo vigentes' }).check();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('checkbox', { name: 'Solo vigentes' })).toHaveCount(0);
     await expect(page.getByText('Fútbol')).toHaveCount(0);
     await expect(page.getByText(/No se hace/)).toBeVisible();
 
@@ -149,12 +210,12 @@ test.describe('organización académica', () => {
     await expect(page.getByText('Taller de robótica avanzada')).toHaveCount(0);
     expect(backend.rows('DB_GESTION', 'weekly_matrix').find((r) => r.id === created!.id)).toBeUndefined();
 
-    await page.getByRole('tablist', { name: 'Vista' }).getByRole('tab', { name: 'Semanal' }).click();
+    await page.getByRole('tablist', { name: 'Forma' }).getByRole('tab', { name: 'Semanal' }).click();
     await expect(page.getByText('Ajedrez').first()).toBeVisible();
   });
 
   test('espacios: grupos por edificio con conteo, ficha con ocupación y reserva sin cruces', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('utp');
     await menu(page, 'Espacios');
     await expect(page.getByRole('heading', { name: 'Espacios', exact: true })).toBeVisible();
@@ -206,7 +267,7 @@ test.describe('perfil docente', () => {
   });
 
   test('subtítulo del menú según el perfil y horario de solo lectura para el docente', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('docente');
     const toggle = page.getByRole('button', { name: 'Menú' });
     if (await toggle.isVisible()) await toggle.click();
@@ -223,7 +284,7 @@ test.describe('perfil docente', () => {
   });
 
   test('UTP en vista docente: ver como otra persona y volver a la gestión', async ({ page, login, backend }) => {
-    seedOrganizacion(backend, todayParts().today);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('utp');
     const toggle = page.getByRole('button', { name: 'Menú' });
     if (await toggle.isVisible()) await toggle.click();
@@ -241,8 +302,8 @@ test.describe('perfil docente', () => {
   });
 
   test('pedir espacio: elige bloque libre y reserva', async ({ page, login, backend }) => {
-    const { weekday } = todayParts();
-    seedOrganizacion(backend, todayParts().today);
+    const { weekday } = todayParts(AHORA);
+    seedOrganizacion(backend, todayParts(AHORA).today);
     await login('docente');
     await menu(page, 'Pedir espacio');
     await expect(page.getByRole('heading', { name: 'Pedir espacio' })).toBeVisible();

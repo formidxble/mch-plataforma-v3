@@ -34,6 +34,7 @@ test('Horarios: mover un bloque muestra el alcance anual y los cruces', async ({
   ]);
   await login('utp');
   await goTo(page, 'Horarios');
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await page.getByRole('button', { name: /Lenguaje/ }).first().click();
   const dlg = page.getByRole('dialog', { name: 'Editar bloque' });
   await expect(dlg).toContainText('El cambio rige todas las semanas del año');

@@ -2,21 +2,13 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTitulo, VistasGrupo } from './vistas';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { TituloTiempo } from './Fecha';
+import { Encabezado } from './Encabezado';
 
 export function Page({ title, actions, children, subtitle }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   const titulo = useTitulo(title);
   return (
     <section className="page">
-      <header className="page-head">
-        <div>
-          <TituloTiempo>
-            <h1>{titulo}</h1>
-          </TituloTiempo>
-          {subtitle ? <p className="muted">{subtitle}</p> : null}
-        </div>
-        {actions ? <div className="page-actions">{actions}</div> : null}
-      </header>
+      <Encabezado titulo={titulo} linea={subtitle} acciones={actions} />
       <VistasGrupo />
       {children}
     </section>

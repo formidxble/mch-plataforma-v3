@@ -1,0 +1,36 @@
+/* Fila de filtros (ui/Filtros.tsx), igual en todas las páginas que la usan. */
+.filtros-fila {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+}
+.filtros-fila label {
+  flex: 1 1 170px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.filtros-fila select {
+  width: 100%;
+  min-width: 0;
+  height: var(--h-input);
+  margin: 3px 0 0;
+  font-size: 13px;
+}
+.filtros-fila select.on {
+  border-color: var(--navy);
+  font-weight: 600;
+}
+.filtros-fila .btn {
+  flex: none;
+  height: var(--h-input);
+}
+@media (max-width: 760px) {
+  .filtros-fila label {
+    flex-basis: calc(50% - 5px);
+  }
+}

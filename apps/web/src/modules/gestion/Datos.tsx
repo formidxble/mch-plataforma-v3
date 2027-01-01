@@ -3,9 +3,10 @@
  * respaldo. Edita según los permisos de cada tabla (el servidor vuelve a verificarlos).
  */
 import { Eye, Mail, Plus } from 'lucide-react';
+import { Encabezado } from '../../ui/Encabezado';
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { estamentosOf, shortName } from '../../lib/revisionDatos';
-import { can } from '../../lib/nav';
+import { can, canAny } from '../../lib/nav';
 import type { Rec } from '../../lib/sync';
 import { useViewProfile } from '../../lib/vista';
 import { buildXlsx, type Sheet, tableRows } from '../../lib/xlsx';
@@ -20,6 +21,7 @@ import { readIgnored, RevisionDatos } from './RevisionDatos';
 import { EditorDato } from './EditorDato';
 import { useFindings } from './revisionHooks';
 import { Pestanas } from '../../ui/elegir';
+import { PlanArchivos } from './plan/PlanArchivos';
 import './tramites.css';
 
 type Tab = 'revisar' | 'funcionarios' | 'cursos' | 'anio' | 'respaldo';
@@ -87,31 +89,33 @@ export function Datos() {
 
   return (
     <section className="page act tram-page datos-page">
-      <header className="page-head">
-        <div>
-          <h1>Datos y nóminas</h1>
-          <p className="muted">
+      <Encabezado
+        titulo="Datos y nóminas"
+        linea={
+          <>
             {tab === 'respaldo' ? 'Respaldo y conexión con Google Workspace' : tab === 'anio' ? `Semanas lectivas y preparación de ${info.activeYear}` : tab === 'revisar' ? 'Errores, dudas y datos por completar' : `${TAB_LABEL[tab]}: ${counts[tab]} registros`}
             {' · '}Las salas y la matriz fija se editan en <a href="#/espacios?vista=tabla">Espacios</a> y <a href="#/permanentes?vista=tabla">Actividades permanentes</a>.
-          </p>
-        </div>
-        <div className="row">
-          {can(user, 'core.gestion_edit') ? (
-            <button className="btn" onClick={preview}>
-              <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
-            </button>
-          ) : null}
-          {tab === 'funcionarios' && canTable.users ? (
-            <button className="btn dark" onClick={() => navigate('/admin/usuarios')}>
-              <Plus size={15} aria-hidden="true" /> Agregar
-            </button>
-          ) : table && canTable[table] ? (
-            <button className="btn dark" onClick={() => setEdit({ table, record: null })}>
-              <Plus size={15} aria-hidden="true" /> {table === 'school_weeks' ? 'Agregar semana' : 'Agregar'}
-            </button>
-          ) : null}
-        </div>
-      </header>
+          </>
+        }
+        acciones={
+          <>
+            {can(user, 'core.gestion_edit') ? (
+              <button className="btn" onClick={preview}>
+                <Eye size={15} aria-hidden="true" /> Previsualizar vista docente
+              </button>
+            ) : null}
+            {tab === 'funcionarios' && canTable.users ? (
+              <button className="btn dark" onClick={() => navigate('/admin/usuarios')}>
+                <Plus size={15} aria-hidden="true" /> Agregar
+              </button>
+            ) : table && canTable[table] ? (
+              <button className="btn dark" onClick={() => setEdit({ table, record: null })}>
+                <Plus size={15} aria-hidden="true" /> {table === 'school_weeks' ? 'Agregar semana' : 'Agregar'}
+              </button>
+            ) : null}
+          </>
+        }
+      />
       <Pestanas label="Datos" value={tab} onChange={setTab} opciones={tabs.map((t) => ({ id: t, label: TAB_LABEL[t], n: counts[t] }))} />
       <Status loading={core.loading || g.loading} error={core.error ?? g.error} onRetry={() => void Promise.all([core.refresh(), g.refresh()])} />
 
@@ -193,8 +197,8 @@ const BASE_TABLES: [string, string][] = [
   ['space_bookings', 'Reservas de espacios'],
   ['pme_projects', 'Proyectos PME'],
   ['pme_tasks', 'Tareas PME'],
-  ['plan_config', 'Equipo plan UTP'],
-  ['plan_tasks', 'Plan UTP'],
+  ['plan_config', 'Equipo del plan'],
+  ['plan_tasks', 'Plan de trabajo'],
 ];
 
 function DatosConexion() {
@@ -281,6 +285,7 @@ function DatosConexion() {
           Importar agrega las filas nuevas y actualiza las que tienen el mismo id, también desde las planillas antiguas del colegio. <b>No borra nada</b>.{can(user, 'core.audit') ? <> Quién ha entrado y cuándo está en <a href="#/admin/ingresos">Ingresos</a>.</> : null}
         </p>
       </div>
+      {canAny(user, ['core.pme_view', 'core.pme_edit']) ? <PlanArchivos /> : null}
       <div className="card g-card">
         <div className="g-ch">
           <h3>Conexión</h3>

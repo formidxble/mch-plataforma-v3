@@ -59,7 +59,3 @@ export function startMinutes(e: Record<string, unknown>): number {
 
 /** Orden de las secciones en Hoy: información primero, actividades externas al final. */
 export const sectionRank = (section: unknown) => (section === 'INFO' ? -1 : section === 'EXTERNA' ? 1 : 0);
-
-/** Clase de color de cada sección (igual en Hoy, Semana y Calendario). */
-export const SECTION_CLASS: Record<string, string> = { INFO: 'k-nota', ESTUDIANTES: 'k-est', UTP: 'k-func', PIE: 'k-pie', COLEGIO: 'k-col', EXTERNA: 'k-ext' };
-export const SECTION_LABEL: Record<string, string> = { INFO: 'Información', ESTUDIANTES: 'Estudiantes', UTP: 'UTP', PIE: 'PIE', COLEGIO: 'Colegio', EXTERNA: 'Externa' };

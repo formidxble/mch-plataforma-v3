@@ -6,7 +6,8 @@ import { nameParts } from '../../lib/dotacion';
 import { useApp } from '../../ui/context';
 import { useAnioMant, type Staffing } from './useStaffing';
 import type { TeacherOption } from './editors';
-import { EnTitulo, Periodos, TituloTiempo } from '../../ui/Fecha';
+import { Encabezado } from '../../ui/Encabezado';
+import { EnTitulo, Periodos } from '../../ui/Fecha';
 
 /** Qué dotación se está viendo: la del año en curso o la que se proyecta para el próximo. Vale para todo Mantenimiento. */
 function SelectorAnio() {
@@ -37,15 +38,7 @@ export function MantPage({ title, lede, actions, sinAnio, pestanas, children }: 
   const titulo = useTitulo(title);
   return (
     <section className="page mant">
-      <header className="m-head">
-        <div>
-          <TituloTiempo>
-            <h1>{titulo}</h1>
-          </TituloTiempo>
-          {lede ? <p className="m-lede">{lede}</p> : null}
-        </div>
-        {actions ? <div className="m-actions">{actions}</div> : null}
-      </header>
+      <Encabezado titulo={titulo} linea={lede} acciones={actions} />
       <VistasGrupo />
       {pestanas}
       {sinAnio ? null : <SelectorAnio />}

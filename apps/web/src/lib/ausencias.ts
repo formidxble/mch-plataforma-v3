@@ -5,6 +5,7 @@
  */
 import { courseRulesOf, coveragesOf, modeOf } from './cobertura';
 import { addDays, isoWeekday } from './dates';
+import { type CicloId, CICLOS, cicloDeCurso, ciclosDelTexto } from './secciones';
 import type { Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
@@ -95,6 +96,28 @@ function bySurname(staff: Staff | undefined) {
   const users = new Map((staff?.users ?? []).map((u) => [u.id, u]));
   const key = (x: { userId: string; name: string }) => surnameKey(users.get(x.userId), x.name);
   return (a: { userId: string; name: string }, b: { userId: string; name: string }) => key(a).localeCompare(key(b), 'es');
+}
+
+/* ---------- filtros por persona ---------- */
+
+/** Sobre cuántos días administrativos del año se destaca a la persona. */
+export const TOPE_DIAS = 4;
+
+/**
+ * Ciclos en que trabaja cada persona: los de su ficha, los cursos de su horario y su jefatura; si no tiene ninguno,
+ * los que nombre su cargo o departamento. Quien trabaja en varios aparece en todos.
+ */
+export function ciclosPorPersona(users: Rec[], blocks: Rec[], courses: Rec[]): Map<string, CicloId[]> {
+  const cursos = new Map(courses.map((c) => [c.id, c]));
+  const m = new Map<string, Set<CicloId>>();
+  const sumar = (id: string, c: CicloId | undefined) => void (id && c && m.set(id, (m.get(id) ?? new Set<CicloId>()).add(c)));
+  for (const b of blocks) if (!b.deleted_at) sumar(s(b.user_id), cicloDeCurso(cursos.get(s(b.course_id))));
+  for (const c of courses) sumar(s(c.profesor_jefe_id), cicloDeCurso(c));
+  for (const u of users) {
+    for (const t of Array.isArray(u.ciclos) ? u.ciclos : []) for (const c of ciclosDelTexto(t)) sumar(u.id, c);
+    if (!m.has(u.id)) for (const t of [u.cargo, u.departamento]) for (const c of ciclosDelTexto(t)) sumar(u.id, c);
+  }
+  return new Map([...m].map(([id, set]) => [id, CICLOS.map((c) => c.id).filter((c) => set.has(c))]));
 }
 
 /* ---------- días administrativos del año ---------- */

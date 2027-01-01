@@ -48,7 +48,7 @@
   padding: 18px;
 }
 
-/* Encabezado de página (sin línea dorada, como en Clases y Material) */
+/* Título de una vista, bajo el encabezado de la página */
 .mt-head {
   display: flex;
   justify-content: space-between;
@@ -56,16 +56,6 @@
   gap: 12px;
   flex-wrap: wrap;
   margin: 10px 0 16px;
-}
-.mt-head h1 {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .mt-head p {
   margin: 6px 0 0;
@@ -4010,7 +4000,7 @@ i.gapdot {
   text-align: center;
 }
 .mt-cro td.mt-cro-mes.on {
-  color: var(--navy);
+  color: var(--tx);
 }
 .mt-page .mt-cro-mes button {
   width: 100%;
@@ -4028,8 +4018,9 @@ i.gapdot {
   background: #eef2f8;
 }
 .mt-page .mt-cro-mes button[aria-pressed='true'] {
-  background: var(--sel);
-  border-color: var(--navy);
+  background: var(--bg);
+  border-color: var(--bd);
+  color: var(--tx);
 }
 .mt-page .mt-cro-num {
   width: 74px;
@@ -4054,7 +4045,7 @@ i.gapdot {
   .mt-table.mt-cro {
     min-width: 0;
   }
-  .mt-page:has(.print-doc) .mt-head {
+  .mt-page:has(.print-doc) .enc {
     display: none;
   }
   .mt-cro-marca {

@@ -1,42 +1,9 @@
 /*
  * Actividades · Semana, Calendario y formulario de actividad, con la misma estética de la plataforma publicada.
- * Los colores por sección (`k-nota`, `k-est`, `k-func`, `k-pie`, `k-col`, `k-ext`) vienen de styles.css.
+ * Los colores por sección y ciclo (`k-nota`, `k-c1`, `k-tal`…) vienen de styles.css.
  */
 
-/* ---------- Encabezado de página ---------- */
-.semana-pg .phead,
-.cal-pg .phead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 16px;
-  flex-wrap: wrap;
-  margin: 0 2px 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-.cal-pg .phead {
-  margin-top: 8px;
-}
-.phead h1 {
-  margin: 0;
-  line-height: 1.15;
-  color: var(--ink);
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -.02em;
-}
-.phead .sub {
-  margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-.pacts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+/* ---------- Botones ---------- */
 :is(.semana-pg, .cal-pg, .act-form, .modal-foot) .btn {
   min-height: 32px;
   font-weight: 500;
@@ -59,21 +26,8 @@
 .modal-foot a.btn.dark:hover {
   background: var(--navy-3);
 }
-.semana-pg .btn.on,
-.semana-pg button.btn.on:hover:not(:disabled) {
-  background: var(--gold-soft);
-  border-color: var(--gold);
-  color: var(--navy);
-}
 
-/* ---------- Opciones y modo edición ---------- */
-.sem-opc {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin: -6px 4px 14px;
-}
+/* ---------- Opciones ---------- */
 .pchk {
   display: inline-flex;
   align-items: center;
@@ -98,22 +52,6 @@
 .sm-t {
   font-size: 13px;
 }
-.editbar {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  margin: 0 0 16px;
-  padding: 12px 16px;
-  border-radius: 18px;
-  background: var(--gold-soft);
-  border: 1px solid #f3dc8a;
-  font-size: 14px;
-}
-.editbar svg {
-  flex: none;
-  margin-top: 2px;
-  color: #b7791f;
-}
 
 /* ---------- Grilla de la semana ---------- */
 .card.semana {
@@ -121,9 +59,6 @@
   border: 1px solid var(--line) !important;
   border-radius: 10px !important;
   padding: 0 !important;
-}
-.card.semana.editing {
-  border: 2px solid var(--gold);
 }
 .wk2 {
   display: grid;
@@ -208,10 +143,6 @@ button.wk-d.today:hover:not(:disabled) {
 .wk2 .wk-cell.fila-info {
   min-height: 0;
   padding-bottom: 8px;
-}
-.editing .wk2 .wk-cell.fila-info {
-  min-height: 44px;
-  padding-bottom: 36px;
 }
 .wk2 .wk-cell.fila-tal {
   min-height: 0;
@@ -319,10 +250,6 @@ button.add:hover:not(:disabled),
   font-size: 10.5px;
   padding: 1px 7px;
 }
-.ev.dup {
-  outline: 2px dashed #b7791f;
-  outline-offset: 1px;
-}
 button.gl.cumn,
 button.gl.cumn:hover:not(:disabled),
 button.gl.fija,
@@ -352,118 +279,6 @@ button.gl.fija:hover:not(:disabled) {
 }
 button.gl.fija b {
   margin-right: 3px;
-}
-/* Colores por sección: más específicos que `.ev.grp` y `.cal .ev`, que traen el azul por defecto. */
-.ev.grp.k-nota,
-.cal .ev.k-nota,
-.sw.k-nota {
-  --bg: #fde6e6;
-  --bd: #e05a5a;
-  --tx: #8c1d1d;
-}
-.ev.grp.k-cum,
-.cal .ev.k-cum,
-.sw.k-cum {
-  --bg: #ffe2c2;
-  --bd: #f08a24;
-  --tx: #7a3b00;
-}
-.ev.grp.k-est,
-.cal .ev.k-est,
-.sw.k-est {
-  --bg: #e1eafa;
-  --bd: #2f62c4;
-  --tx: #18346e;
-}
-.ev.grp.k-func,
-.cal .ev.k-func,
-.sw.k-func {
-  --bg: #fdf6d6;
-  --bd: #d6b43a;
-  --tx: #5f4b00;
-}
-.ev.grp.k-pie,
-.cal .ev.k-pie,
-.sw.k-pie {
-  --bg: #fde3ef;
-  --bd: #e0559a;
-  --tx: #7a1747;
-}
-.ev.grp.k-col,
-.cal .ev.k-col,
-.sw.k-col {
-  --bg: #dff3e4;
-  --bd: #2f9e5b;
-  --tx: #14532d;
-}
-.ev.grp.k-ext,
-.cal .ev.k-ext,
-.sw.k-ext {
-  --bg: #eceef1;
-  --bd: #8a919e;
-  --tx: #3b414c;
-}
-.ev.grp.k-ref,
-.cal .ev.k-ref,
-.sw.k-ref {
-  --bg: #ede7fb;
-  --bd: #8b6fd6;
-  --tx: #4c1d95;
-}
-.ev.grp.k-tal,
-.cal .ev.k-tal,
-.sw.k-tal {
-  --bg: #dcf2fb;
-  --bd: #2aa3d6;
-  --tx: #0d4f6b;
-}
-.evt {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-}
-.evt button,
-.evt button:hover:not(:disabled) {
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 8px;
-  border-radius: 9px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  box-shadow: none;
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.evt button:hover:not(:disabled) {
-  background: #fff;
-  border-color: var(--ink);
-}
-.evt select {
-  width: auto;
-  max-width: 110px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 6px;
-  font-size: 12px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.85);
-}
-.evt button.del,
-.evt button.del:hover:not(:disabled) {
-  background: #ffe3ee;
-  color: #c2185b;
-  border-color: #ffc9dd;
-}
-.evt button.del:hover:not(:disabled) {
-  background: #e0559a;
-  color: #fff;
 }
 .legend {
   display: flex;
@@ -655,9 +470,7 @@ button.pill.on:hover:not(:disabled) {
   color: var(--muted);
 }
 .cal .ev {
-  --bg: #e1eafa;
-  --bd: #2f62c4;
-  --tx: #18346e;
+  --ev-bg: var(--bg);
   margin: 0 0 4px;
   padding: 4px 7px;
   border-left: 3px solid var(--bd);
@@ -783,23 +596,55 @@ button.pill.on:hover:not(:disabled) {
 .seg input:focus-visible + span {
   outline: 2px solid var(--navy-2);
 }
-.webchk {
+/* Sección: cada opción con su color; la elegida se pinta con él. */
+.seg .sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--bd);
+}
+.seg span[class] {
+  white-space: nowrap;
+}
+.seg label:has(> span[class]) {
+  flex: 1 1 auto;
+}
+.seg input:checked + span[class] {
+  background: var(--bg);
+  color: var(--tx);
+}
+/* Sección y, al lado si cabe, dónde aparece la actividad. */
+.sec-fila {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+.sec-fila > .fld:first-child {
+  flex: 1 1 430px;
+}
+.aparece {
+  display: flex;
+  flex: 1;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid #fecdd3;
-  border-radius: 12px;
-  background: #fff5f6;
-  font-size: 13.5px;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+}
+.aparece label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 14px;
+  color: var(--ink);
   cursor: pointer;
 }
-.webchk input {
-  width: 20px;
-  height: 20px;
+.aparece input {
+  width: 18px;
+  height: 18px;
   min-height: 0;
   margin: 0;
-  flex: none;
   accent-color: var(--navy);
 }
 button.lnk-hor,
@@ -881,13 +726,6 @@ button.lnk-hor:hover:not(:disabled) {
   color: var(--danger);
   border-color: var(--danger-bd);
 }
-.bol-txt {
-  width: 100%;
-  min-height: 300px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.5;
-}
 .ph-seg {
   margin-bottom: 12px;
 }
@@ -934,9 +772,6 @@ button.lnk-hor:hover:not(:disabled) {
 
 /* ---------- Celular ---------- */
 @media (max-width: 760px) {
-  .sem-opc {
-    margin: 0 2px 12px;
-  }
   .wk2 {
     display: block;
   }
@@ -1125,12 +960,6 @@ button.lnk-hor:hover:not(:disabled) {
 .fija-desde {
   max-width: 240px;
 }
-.editbar > .btn {
-  flex: none;
-  align-self: center;
-  margin-left: auto;
-  white-space: nowrap;
-}
 
 /* Línea marina: líneas finas en lugar de recuadros; el color queda como acento. */
 .cal-d.we {
@@ -1169,9 +998,6 @@ button.lnk-hor:hover:not(:disabled) {
 }
 .semana .ev.evs > * {
   grid-column: 2;
-}
-.semana .ev.evs > .evt {
-  grid-column: 1 / -1;
 }
 .semana .ev.evs .gl {
   display: contents;
@@ -1244,3 +1070,69 @@ button.lnk-hor:hover:not(:disabled) {
 .mover-dias { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .mover-dias .btn { justify-content: center; padding-inline: 4px; white-space: nowrap; }
 .mover-res { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
+
+/* Repetidos del mes: al final de los filtros. */
+.cal-rep {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* ---------- Mes impreso: una hoja carta apaisada ---------- */
+@media print {
+  .cal-pg > .pills,
+  .cal-pg .undo-bar {
+    display: none;
+  }
+  .cal {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .cal .cal-d,
+  .cal-pg .cal-d:not(.out) {
+    min-height: 21mm;
+    padding: 3px 4px;
+    break-inside: avoid;
+  }
+  .cal .ev {
+    margin-bottom: 2px;
+    padding: 2px 5px;
+    font-size: 9.5px;
+  }
+  .cal .evh {
+    display: inline;
+    margin-right: 4px;
+    white-space: nowrap;
+    font-size: 9px;
+  }
+  .cal-pg .cal-n {
+    margin-bottom: 2px;
+    font-size: 11px;
+  }
+  .cal-pg .cal-n span {
+    height: 18px;
+    line-height: 18px;
+  }
+  .cal-pg .cal-h {
+    padding-block: 4px;
+  }
+  .cal-pg .legend {
+    gap: 4px 12px;
+    margin: 6px 4px 0;
+    font-size: 10px;
+  }
+  .cal-pg .print-doc-head {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+  .cal button.ev.rut {
+    display: block !important;
+  }
+  .cal .ev,
+  .cal-pg .cal-d,
+  .cal-n span {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

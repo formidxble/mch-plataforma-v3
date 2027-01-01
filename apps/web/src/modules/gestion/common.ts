@@ -4,8 +4,6 @@ import { str } from '../../ui/context';
 
 export const CORE_TABLES = ['users', 'courses', 'spaces'];
 
-export const SECTIONS = ['INFO', 'ESTUDIANTES', 'UTP', 'PIE', 'COLEGIO', 'EXTERNA'];
-
 export const byStart = (a: Rec, b: Rec) => str(a.start).localeCompare(str(b.start));
 
 /** Bloques propios de un día (incluye los del titular si el usuario lo reemplaza). */

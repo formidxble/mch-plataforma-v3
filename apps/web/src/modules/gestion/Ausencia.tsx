@@ -84,7 +84,7 @@ function OriginNote({ origin, active, editable }: ReturnType<typeof useOrigin>) 
 }
 
 /** Se guarda siempre en el libro activo: lo que venía de un libro cerrado sigue ahí como copia (`SyncClient.mutate`). */
-export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; onClose: () => void }) {
+export function AbsenceEditor({ record, users, defaultDate, defaultKind, titulo = 'Registrar ausencia', onClose }: { record: Rec | null; users: Rec[]; defaultDate: string; defaultKind?: string; /** Título al registrar. */ titulo?: string; onClose: () => void }) {
   const { sync, toast, commit } = useApp();
   const core = useTables(['courses']);
   const from = useOrigin(record);
@@ -158,7 +158,7 @@ export function AbsenceEditor({ record, users, defaultDate, defaultKind, onClose
   if (reemplazo) return <ReplacementModal absence={reemplazo} users={users} isNew onClose={onClose} />;
 
   return (
-    <Modal title={record ? 'Editar ausencia' : 'Registrar ausencia'} onClose={onClose}>
+    <Modal title={record ? 'Editar ausencia' : titulo} onClose={onClose}>
       <div className="tf-form">
         <p className="note-box">{f.kind === 'licencia' ? HELP.licencia : HELP.otro}</p>
         <OriginNote {...from} />

@@ -1,10 +1,11 @@
 /**
  * Semana y Calendario de Actividades (sin interfaz, para poder probarlos): bandas por día, reuniones fijas
- * agrupadas, talleres y reforzamientos de `weekly_matrix`, posibles duplicados, boletín del viernes y la
- * grilla mensual. Es la misma organización que usa la plataforma publicada.
+ * agrupadas, talleres y reforzamientos de `weekly_matrix`, y la grilla mensual.
+ * Es la misma organización que usa la plataforma publicada.
  */
 import { addDays, inRange, isoWeekday, sameWeekday } from './dates';
 import { itemText, parseDetail, sectionRank, startMinutes } from './detalle';
+import { esPie, isMonthly, isWeekly, SECTION_IDS, sectionOf, type SectionId } from './secciones';
 import { birthdaysBetween, type Birthday } from './gestionDiaria';
 import { dayMonth, schoolWeek, type SchoolWeek } from './semanas';
 import type { Rec } from './sync';
@@ -21,18 +22,7 @@ const toMin = (hhmm: unknown) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
 };
 
-export const SECTION_IDS = ['INFO', 'ESTUDIANTES', 'UTP', 'PIE', 'COLEGIO', 'EXTERNA'] as const;
-export type SectionId = (typeof SECTION_IDS)[number];
-export const STAFF_SECTIONS: SectionId[] = ['UTP', 'PIE', 'COLEGIO'];
-
-/** Sección del evento (las desconocidas cuentan como actividades de estudiantes). */
-export function sectionOf(e: Rec): SectionId {
-  const v = s(e.section).toUpperCase();
-  return (SECTION_IDS as readonly string[]).includes(v) ? (v as SectionId) : 'ESTUDIANTES';
-}
-
-/** Hito del calendario mensual (`monthly`). */
-export const isMonthly = (e: Rec) => e.monthly === true || e.monthly === 'true' || e.monthly === 'SI';
+export { isMonthly, SECTION_IDS, sectionOf, type SectionId };
 
 /** «Karina Filun»: primer nombre y primer apellido. */
 export function shortName(u: Rec | undefined): string {
@@ -90,12 +80,12 @@ export function meetingKind(title: unknown): MeetingKind {
   return 'GEN';
 }
 
-export const MEETING_GROUPS: Record<MeetingKind, { section: SectionId; label: string; ord: number }> = {
-  CONSEJO: { section: 'COLEGIO', label: 'Consejo de profesores', ord: 10 },
-  LINEAL: { section: 'UTP', label: 'Reuniones lineales', ord: 11 },
-  DEPTO: { section: 'UTP', label: 'Reuniones de departamento', ord: 12 },
-  PIE: { section: 'PIE', label: 'Trabajo colaborativo PIE', ord: 13 },
-  GEN: { section: 'UTP', label: 'Reuniones', ord: 14 },
+export const MEETING_GROUPS: Record<MeetingKind, { label: string; ord: number }> = {
+  CONSEJO: { label: 'Consejo de profesores', ord: 10 },
+  LINEAL: { label: 'Reuniones lineales', ord: 11 },
+  DEPTO: { label: 'Reuniones de departamento', ord: 12 },
+  PIE: { label: 'Trabajo colaborativo PIE', ord: 13 },
+  GEN: { label: 'Reuniones', ord: 14 },
 };
 
 const MEETING_PREFIX: Partial<Record<MeetingKind, RegExp>> = {
@@ -142,7 +132,7 @@ export function overrideOf(m: Rec, date: string): Record<string, unknown> {
     date,
     title: s(m.title),
     time: `${s(m.start)}-${s(m.end)}`,
-    section: s(m.category) === 'REUNION_FIJA' ? MEETING_GROUPS[meetingKind(m.title)].section : 'COLEGIO',
+    section: s(m.category) === 'REUNION_FIJA' ? 'COLEGIO' : 'TALLERES',
     monthly: false,
     space_id: s(m.space_id),
     fixed_override_id: m.id,
@@ -155,9 +145,10 @@ export function overrideOf(m: Rec, date: string): Record<string, unknown> {
 export type Block =
   | { kind: 'event'; section: SectionId; t: number; ord: number; e: Rec; fixed: Rec | null }
   | { kind: 'group'; section: SectionId; t: number; ord: number; label: string; meeting: MeetingKind; items: Rec[] }
-  | { kind: 'ref' | 'tal'; section: 'REF' | 'TAL'; t: number; ord: number; items: Rec[] };
+  | { kind: 'ref' | 'tal'; section: 'TALLERES'; t: number; ord: number; items: Rec[] };
 
-const ORD_STAFF: Record<string, number> = { UTP: 0, PIE: 1, COLEGIO: 2 };
+/** A la misma hora, las del PIE después de las demás del colegio. */
+const ordStaff = (e: Rec) => (esPie(e) ? 1 : 0);
 
 /** Evento que reemplaza una reunión fija ese día: si no trae hora, usa la de la reunión. */
 export function withFixedTime(e: Rec, fixed: Rec | null): Rec {
@@ -173,12 +164,12 @@ export function withFixedTime(e: Rec, fixed: Rec | null): Rec {
 export function staffBlocks(dayEvents: Rec[], fixedMeetings: Rec[]): Block[] {
   const removed = new Set<string>();
   const out: Block[] = [];
-  for (const e of dayEvents.filter((x) => STAFF_SECTIONS.includes(sectionOf(x)))) {
-    const section = sectionOf(e);
+  for (const e of dayEvents.filter((x) => sectionOf(x) === 'COLEGIO')) {
+    const section = 'COLEGIO';
     const own = fixedMeetings.find((m) => m.id === s(e.fixed_override_id));
     const kind = own ? meetingKind(own.title) : meetingKind(e.title);
     if (!own && kind !== 'CONSEJO' && kind !== 'LINEAL') {
-      out.push({ kind: 'event', section, t: startMinutes(e), ord: ORD_STAFF[section] ?? 9, e, fixed: null });
+      out.push({ kind: 'event', section, t: startMinutes(e), ord: ordStaff(e), e, fixed: null });
       continue;
     }
     let replaced = own ? [own] : fixedMeetings.filter((m) => meetingKind(m.title) === kind);
@@ -193,7 +184,7 @@ export function staffBlocks(dayEvents: Rec[], fixedMeetings: Rec[]): Block[] {
     for (const m of replaced) removed.add(m.id);
     const fixed = replaced[0] ?? null;
     const t = startMinutes(e);
-    out.push({ kind: 'event', section, t: t >= 0 ? t : fixed ? toMin(fixed.start) : -1, ord: ORD_STAFF[section] ?? 9, e, fixed });
+    out.push({ kind: 'event', section, t: t >= 0 ? t : fixed ? toMin(fixed.start) : -1, ord: ordStaff(e), e, fixed });
   }
   const groups = new Map<MeetingKind, Extract<Block, { kind: 'group' }>>();
   for (const m of fixedMeetings.filter((x) => !removed.has(x.id))) {
@@ -201,7 +192,7 @@ export function staffBlocks(dayEvents: Rec[], fixedMeetings: Rec[]): Block[] {
     const g = MEETING_GROUPS[k];
     let block = groups.get(k);
     if (!block) {
-      block = { kind: 'group', section: g.section, t: toMin(m.start), ord: g.ord, label: g.label, meeting: k, items: [] };
+      block = { kind: 'group', section: 'COLEGIO', t: toMin(m.start), ord: g.ord, label: g.label, meeting: k, items: [] };
       groups.set(k, block);
     }
     block.items.push(m);
@@ -226,6 +217,8 @@ export interface WeekDay {
   staff: Block[];
   ref: Rec[];
   tal: Rec[];
+  /** Actividades de la sección Talleres (talleres y reforzamientos de una sola fecha). */
+  talleres: Rec[];
   /** Orden cronológico: todo salvo información y cumpleaños, que van fijos bajo la fecha. */
   chrono: Block[];
   events: Rec[];
@@ -249,7 +242,6 @@ export interface WeekModel {
   label: string;
   days: WeekDay[];
   count: number;
-  duplicates: Set<string>;
 }
 
 export function weekTitle(week: SchoolWeek | null): string {
@@ -262,22 +254,22 @@ export function weekModel(input: WeekInput): WeekModel {
   const dates = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
   const week = input.weeks.length ? schoolWeek(input.weeks, monday) : null;
   const birthdays = birthdaysBetween(input.users, monday, addDays(monday, 6));
-  const duplicates = new Set<string>();
   let count = 0;
   const days = dates.map((date, i): WeekDay => {
-    const events = input.events.filter((e) => e.date === date).sort(byStartTime);
+    const delDia = input.events.filter((e) => e.date === date).sort(byStartTime);
+    const events = delDia.filter(isWeekly);
     count += events.length;
-    for (const id of possibleDuplicates(events)) duplicates.add(id);
     const of = (sec: SectionId) => events.filter((e) => sectionOf(e) === sec);
     const fixed = routineOn(input, date, ['REUNION_FIJA']);
     const ref = routineOn(input, date, ['REFORZAMIENTO']);
     const tal = routineOn(input, date, ['TALLER_ACLE']);
-    const staff = [...staffBlocks(events, fixed), ...of('EXTERNA').map((e): Block => ({ kind: 'event', section: 'EXTERNA', t: startMinutes(e), ord: 40, e, fixed: null }))];
+    const staff = [...staffBlocks(delDia, fixed).filter((b) => b.kind !== 'event' || isWeekly(b.e)), ...of('EXTERNA').map((e): Block => ({ kind: 'event', section: 'EXTERNA', t: startMinutes(e), ord: 40, e, fixed: null }))];
     const chrono: Block[] = [
       ...of('ESTUDIANTES').map((e): Block => ({ kind: 'event', section: 'ESTUDIANTES', t: startMinutes(e), ord: 0, e, fixed: null })),
       ...staff.map((b) => ({ ...b, ord: b.section === 'EXTERNA' ? 40 : 10 + b.ord })),
-      ...(ref.length ? [{ kind: 'ref', section: 'REF', t: Math.min(...ref.map((m) => toMin(m.start))), ord: 50, items: ref } as Block] : []),
-      ...(tal.length ? [{ kind: 'tal', section: 'TAL', t: Math.min(...tal.map((m) => toMin(m.start))), ord: 51, items: tal } as Block] : []),
+      ...(ref.length ? [{ kind: 'ref', section: 'TALLERES', t: Math.min(...ref.map((m) => toMin(m.start))), ord: 50, items: ref } as Block] : []),
+      ...(tal.length ? [{ kind: 'tal', section: 'TALLERES', t: Math.min(...tal.map((m) => toMin(m.start))), ord: 51, items: tal } as Block] : []),
+      ...of('TALLERES').map((e): Block => ({ kind: 'event', section: 'TALLERES', t: startMinutes(e), ord: 52, e, fixed: null })),
     ].sort((a, b) => a.t - b.t || a.ord - b.ord);
     return {
       date,
@@ -288,6 +280,7 @@ export function weekModel(input: WeekInput): WeekModel {
       staff,
       ref,
       tal,
+      talleres: of('TALLERES'),
       chrono,
       events,
     };
@@ -302,90 +295,7 @@ export function weekModel(input: WeekInput): WeekModel {
     label,
     days,
     count,
-    duplicates,
   };
-}
-
-/** Posibles duplicados de un mismo día («SIMCE 2° Medio» / «SIMCE II° Medio»): ids de los repetidos. */
-export function possibleDuplicates(events: Rec[]): Set<string> {
-  const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
-  const key = (t: unknown) =>
-    norm(t)
-      .replace(/\b(iv|iii|ii|i)(?=\s*°|\s*medio)/g, (m) => ROMAN[m] ?? m)
-      .replace(/[^a-z0-9]/g, '');
-  const seen: string[] = [];
-  const dup = new Set<string>();
-  for (const e of events) {
-    const k = key(e.title);
-    if (k.length >= 4 && seen.some((v) => v === k || (Math.min(v.length, k.length) >= 8 && (v.includes(k) || k.includes(v))))) dup.add(e.id);
-    seen.push(k);
-  }
-  return dup;
-}
-
-/* ---------- Boletín del viernes ---------- */
-
-const DAY_UPPER = ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES'];
-
-export interface BulletinNames {
-  person: (u: Rec) => string;
-  space: (id: string) => string;
-  course: (id: string) => string;
-}
-
-function eventLines(e: Rec, pre: string, n: BulletinNames): string[] {
-  const items = parseDetail(e.detail_lines);
-  const courses = arr(e.courses).map(n.course).filter(Boolean).join(', ');
-  const place = s(e.space_id) ? n.space(s(e.space_id)) : '';
-  const time = s(e.time).trim();
-  const head = `   ${pre} ${time ? `${time} ` : ''}${s(e.title)}${!items.length && courses ? ` (${courses})` : ''}${!items.length && place ? ` — ${place}` : ''}`;
-  return [head, ...items.map((i) => `       ${'sub' in i ? `-- ${i.sub} --` : [i.hora, itemText(i)].filter(Boolean).join(' ')}`)];
-}
-
-function routineLines(title: string, items: Rec[], n: BulletinNames, short: (m: Rec) => string = (m) => s(m.title)): string[] {
-  if (!items.length) return [];
-  return [`   • ${title}:`, ...items.map((m) => `       ${s(m.start)}–${s(m.end)} ${short(m)}${s(m.space_id) ? ` (${n.space(s(m.space_id))})` : ''}`)];
-}
-
-function blockLines(b: Block, n: BulletinNames): string[] {
-  if (b.kind === 'event') return eventLines(withFixedTime(b.e, b.fixed), '•', n);
-  if (b.kind === 'group') return routineLines(b.label, b.items, n, b.meeting === 'GEN' ? undefined : meetingShortTitle);
-  return routineLines(b.kind === 'ref' ? 'Reforzamiento' : 'Talleres extraescolares', b.items, n);
-}
-
-function infoLines(d: WeekDay, n: BulletinNames): string[] {
-  const out = d.info.flatMap((e) => eventLines(e, '[!]', n));
-  if (d.birthdays.length) out.push(`   ¡FELIZ CUMPLEAÑOS! ${d.birthdays.map((b) => n.person(b.user)).join(', ')}`);
-  return out;
-}
-
-/** Texto del boletín semanal, listo para copiar en un correo o WhatsApp. */
-export function bulletin(model: WeekModel, names: BulletinNames, chrono = false): { text: string; subject: string } {
-  const friday = addDays(model.monday, 4);
-  const ln = [`BOLETÍN SEMANAL — ${model.label} (${dayMonth(model.monday)} al ${dayMonth(friday)})`, ''];
-  const dayHead = (d: WeekDay, i: number, indent: string) => `${indent}${DAY_UPPER[i]} ${dayMonth(d.date)}`;
-  if (chrono) {
-    model.days.forEach((d, i) => {
-      const b = [...infoLines(d, names), ...d.chrono.flatMap((x) => blockLines(x, names))];
-      if (b.length) ln.push(dayHead(d, i, ''), ...b, '');
-    });
-  } else {
-    const bands: [string, (d: WeekDay) => string[]][] = [
-      ['INFORMACIÓN', (d) => infoLines(d, names)],
-      ['ACTIVIDADES ESTUDIANTES', (d) => d.students.flatMap((e) => eventLines(e, '•', names))],
-      ['ACTIVIDADES FUNCIONARIOS', (d) => d.staff.flatMap((x) => blockLines(x, names))],
-      ['TALLERES Y REFORZAMIENTOS', (d) => [...routineLines('Reforzamiento', d.ref, names), ...routineLines('Talleres extraescolares', d.tal, names)]],
-    ];
-    for (const [title, lines] of bands) {
-      ln.push(title);
-      model.days.forEach((d, i) => {
-        const b = lines(d);
-        if (b.length) ln.push(dayHead(d, i, '  '), ...b);
-      });
-      ln.push('');
-    }
-  }
-  return { text: ln.join('\n'), subject: `Boletín semanal · ${model.label}` };
 }
 
 /* ---------- Calendario mensual ---------- */

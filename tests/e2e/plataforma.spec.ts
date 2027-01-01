@@ -305,7 +305,7 @@ test.describe('gestión', () => {
     await expect(report).toHaveCount(0);
 
     await goTo(page, 'Semana');
-    await page.getByRole('button', { name: 'PDF carta' }).click();
+    await page.getByRole('button', { name: 'Generar PDF' }).click();
     await expect(page.getByRole('heading', { name: 'PDF carta' })).toBeVisible();
     const sinClases = page.locator('.hoja .k-nota').filter({ hasText: 'Sin clases (tarde)' });
     await expect(sinClases.first()).toContainText('1° Básico A');

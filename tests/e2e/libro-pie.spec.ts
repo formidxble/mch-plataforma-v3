@@ -1,9 +1,13 @@
 /** PIE y planes: editor, aprobación, avance de un responsable, vista por curso, reserva por área y documentos con versiones. */
-import { abrirPestana, expect, test, todayParts } from './fixtures';
+import { abrirPestana, expect, test } from './fixtures';
 
+/** Los plazos y vencimientos de estas pruebas se cuentan desde un día fijo, para que no cambien con el año. */
+const HOY = '2026-10-14';
 const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 
 test.describe('PIE y planes', () => {
+  test.use({ momento: { today: HOY, activeYear: 2026 } });
+
   test('PIE crea un PAI con acciones y UTP lo aprueba', async ({ page, login, backend }) => {
     await page.addInitScript(() => (window.print = () => void ((window as unknown as { __impreso: string }).__impreso = document.querySelector('.ca-hojas')?.textContent ?? '')));
     await login('pie');
@@ -51,7 +55,7 @@ test.describe('PIE y planes', () => {
   });
 
   test('un responsable solo actualiza su acción; lo reservado de PIE no se muestra a otras áreas', async ({ page, login, backend }) => {
-    const { today } = todayParts();
+    const today = HOY;
     const base = { scope_type: 'student', student_id: 'stu_1', scope_id: 'stu_1', course_id: 'crs_1a', area: 'pie', status: 'vigente', type: 'pai', author_id: 'usr_pie', confidentiality: 'area', details: {}, strategies: [], signatures: [] };
     backend.seed('DB_LIBRO', 'plans', [
       { ...base, id: 'pln_mio', objective: 'Objetivo compartido', shared_with: ['usr_docente'], actions: [{ texto: 'Apoyo en aula', responsable_id: 'usr_docente', responsable: 'Daniela Prueba', estado: 'pendiente', bitacora: [] }], evaluation: [{ criterio: 'Avanzó', valores: {} }] },

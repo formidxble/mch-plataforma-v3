@@ -1,8 +1,10 @@
 /** Cartas y actas: generar desde plantilla con sugeridos, imprimir, subir el acta firmada, reasignarla y anular. */
 import type { Page } from '@playwright/test';
 import type { Backend } from './backend';
-import { expect, test, todayParts } from './fixtures';
+import { expect, test } from './fixtures';
 
+/** Los plazos y vencimientos de estas pruebas se cuentan desde un día fijo, para que no cambien con el año. */
+const HOY = '2026-10-14';
 const PDF = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba') });
 const cartas = (b: Backend) => b.rows('DB_LIBRO', 'student_events').filter((e) => e.kind === 'carta');
 
@@ -12,7 +14,7 @@ async function preparar(page: Page, backend: Backend) {
     w.__impreso = [];
     window.print = () => void w.__impreso.push(document.querySelector('.ca-hojas')?.textContent ?? '');
   });
-  const mes = todayParts().today.slice(0, 7);
+  const mes = HOY.slice(0, 7);
   backend.edit('DB_CORE', 'students', 'stu_1', { ...backend.rows('DB_CORE', 'students').find((s) => s.id === 'stu_1'), contacto: { titular: { nombre: 'Rosa Ficticia', telefono: '+56 9 0000 0000' } } });
   backend.seed('DB_LIBRO', 'attendance', [{ id: `att_stu_1_${mes.replace('-', '')}`, student_id: 'stu_1', course_id: 'crs_1a', month: mes, days: {}, totals: { registrados: 60, presentes: 0, ausentes: 60, atrasos: 3, justificados: 4 } }]);
   backend.seed('DB_LIBRO', 'grades', [{ id: 'grd_1', student_id: 'stu_2', course_id: 'crs_1a', period: 'S1', asignaturas: [{ nombre: 'Lenguaje', final: '3,6' }, { nombre: 'Matemática', final: '5,9' }], promedio_general: '4,3' }]);
@@ -20,6 +22,8 @@ async function preparar(page: Page, backend: Backend) {
 const impreso = (page: Page) => page.evaluate(() => (window as unknown as { __impreso: string[] }).__impreso);
 
 test.describe('cartas y actas', () => {
+  test.use({ momento: { today: HOY, activeYear: 2026 } });
+
   test('genera la carta sugerida, la corrige, la imprime y queda pendiente de firma', async ({ page, login, backend }) => {
     await preparar(page, backend);
     await login('conv');
@@ -78,7 +82,7 @@ test.describe('cartas y actas', () => {
   });
 
   test('acta firmada de dos estudiantes; se corrige la asignación y queda el historial', async ({ page, login, backend }) => {
-    const { today } = todayParts();
+    const today = HOY;
     const carta = (id: string, student_id: string, extra = {}) => ({ id, student_id, course_id: 'crs_1a', date: today, area: 'utp', kind: 'carta', status: 'impresa', confidentiality: 'normal', author_id: 'usr_utp', summary: 'Compromiso', details: { formato: 'Compromiso académico' }, flags: {}, carta: { titulo: 'Compromiso académico', cuerpo: 'Texto', firmas: [] }, ...extra });
     backend.seed('DB_LIBRO', 'student_events', [carta('sev_c1', 'stu_1'), carta('sev_c2', 'stu_2')]);
     await login('utp');
@@ -111,7 +115,7 @@ test.describe('cartas y actas', () => {
   });
 
   test('docente: ve las cartas de su curso sin emitirlas y lo reservado sin su contenido', async ({ page, login, backend }) => {
-    const { today } = todayParts();
+    const today = HOY;
     backend.seed('DB_LIBRO', 'student_events', [
       { id: 'sev_r', student_id: 'stu_1', course_id: 'crs_1a', date: today, area: 'convivencia', kind: 'carta', status: 'impresa', confidentiality: 'restricted', author_id: 'usr_conv', summary: 'Secreto', details: {}, flags: {}, carta: { titulo: 'Título secreto', cuerpo: 'Secreto' } },
       { id: 'sev_o', student_id: 'stu_3', course_id: 'crs_2a', date: today, area: 'utp', kind: 'carta', status: 'impresa', confidentiality: 'normal', author_id: 'usr_utp', summary: 'Otro curso', details: {}, flags: {} },

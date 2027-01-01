@@ -1,19 +1,20 @@
 /**
  * Formulario de una actividad del calendario (`calendar_events`), igual en Hoy, Semana y Calendario:
- * actividad, fecha, horario, sección, si es hito del mes, página web y el detalle por líneas y subsecciones.
+ * actividad, fecha, horario, sección, dónde aparece (semana, mes, web y TV) y el detalle por líneas y subsecciones.
  */
 import { AlertTriangle, CalendarDays, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { useDeferredValue, useId, useMemo, useState } from 'react';
 import { isClosedDate } from '../../lib/anios';
 import { evaluationClashes, placeClashes, shortList } from '../../lib/choques';
 import { addDays, isoWeekday, sameWeekday } from '../../lib/dates';
-import { parseDetail, SECTION_LABEL } from '../../lib/detalle';
+import { parseDetail } from '../../lib/detalle';
 import { canAny } from '../../lib/nav';
-import { isMonthly, SECTION_IDS, sectionOf, serializeDetail, shortName, type DetailRow } from '../../lib/semana';
+import { CICLOS, ciclosDe, ciclosDetectados, claseEvento, type CicloId, isMonthly, isTv, isWeb, isWeekly, SECTION_IDS, SECTION_LABEL, type SectionId, sectionOf } from '../../lib/secciones';
+import { serializeDetail, shortName, type DetailRow } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import { newId, type Rec } from '../../lib/sync';
 import { useBooks } from '../../ui/books';
-import { str, useApp, useTables } from '../../ui/context';
+import { byId, str, useApp, useTables } from '../../ui/context';
 import { Modal } from '../../ui/kit';
 import { MoverActividad } from './MoverActividad';
 import { Pildoras } from '../../ui/elegir';
@@ -30,10 +31,17 @@ export interface ActividadDefaults {
 }
 
 const CLASH_TABLES = ['calendar_events', 'weekly_matrix', 'schedule_blocks', 'space_bookings', 'class_suspensions', 'school_weeks'];
+/** Dónde aparece la actividad. En Hoy se ven todas. */
+const APARECE = [
+  { id: 'weekly', label: 'Semana', title: 'Aparece en la Semana y en su PDF' },
+  { id: 'monthly', label: 'Mes', title: 'Aparece en el calendario mensual' },
+  { id: 'web', label: 'Web', title: 'Se publica en la página web del colegio: solo el título, la fecha y el detalle público' },
+  { id: 'tv', label: 'TV', title: 'Queda marcada para las pantallas de TV del colegio' },
+] as const;
 const DAY_NAMES = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 /** Control segmentado accesible (grupo de radios), como el de la plataforma publicada. */
-export function Seg({ label, value, options, onChange, hint }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; hint?: string }) {
+export function Seg({ label, value, options, onChange, hint }: { label: string; value: string; options: { value: string; label: string; /** Clase de color de la opción. */ tono?: string }[]; onChange: (v: string) => void; hint?: string }) {
   const name = useId();
   return (
     <div className="fld" role="radiogroup" aria-label={label}>
@@ -42,7 +50,10 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
         {options.map((o) => (
           <label key={o.value}>
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
-            <span>{o.label}</span>
+            <span className={o.tono}>
+              {o.tono ? <i className={`sw ${o.tono}`} aria-hidden="true" /> : null}
+              {o.label}
+            </span>
           </label>
         ))}
       </div>
@@ -51,19 +62,36 @@ export function Seg({ label, value, options, onChange, hint }: { label: string; 
   );
 }
 
+interface Form {
+  title: string;
+  date: string;
+  time: string;
+  section: SectionId;
+  /** Ciclos marcados a mano; `null`: los que nombran el título y el detalle. */
+  ciclos: CicloId[] | null;
+  weekly: boolean;
+  monthly: boolean;
+  web: boolean;
+  tv: boolean;
+  public_detail: string;
+}
+
 export function ActividadForm({ record: original, defaults, onClose }: { record: Rec | null; defaults: ActividadDefaults; onClose: () => void }) {
   const { user, info, commit } = useApp();
   const core = useTables(['courses', 'spaces', 'users']);
   const ev = useTables(['evaluations'], { enabled: canAny(user, ['libro.course_events', 'libro.view_fichas']) });
   const [copy, setCopy] = useState(false);
   const record = copy ? null : original;
-  const [f, setF] = useState(() => ({
+  const [f, setF] = useState((): Form => ({
     title: str(record?.title) || str(defaults.title),
     date: str(record?.date) || defaults.date,
     time: str(record?.time) || (record ? '' : str(defaults.time)),
-    section: record ? sectionOf(record) : defaults.section && (SECTION_IDS as readonly string[]).includes(defaults.section) ? defaults.section : 'ESTUDIANTES',
+    section: sectionOf(record ?? { id: '', rev: 0, section: defaults.section }),
+    ciclos: Array.isArray(record?.ciclos) ? ciclosDe(record) : null,
+    weekly: record ? isWeekly(record) : true,
     monthly: record ? isMonthly(record) : !!defaults.monthly,
-    web: record?.web === true || record?.web === 'true',
+    web: !!record && isWeb(record),
+    tv: !!record && isTv(record),
     public_detail: str(record?.public_detail),
   }));
   // Los choques se revisan con el horario del año de la fecha elegida.
@@ -76,7 +104,7 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
 
   const courses = useMemo(() => (core.data.courses ?? []).slice().sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0)), [core.data.courses]);
   const ciclos = useMemo(() => [...new Set(courses.map((c) => str(c.ciclo)).filter(Boolean))], [courses]);
-  const courseOptions = f.section === 'ESTUDIANTES' || f.section === 'INFO' ? [...courses.map((c) => str(c.name) || c.id), 'Todos los cursos', ...ciclos] : [...ciclos, 'Todos los ciclos'];
+  const courseOptions = f.section !== 'COLEGIO' && f.section !== 'EXTERNA' ? [...courses.map((c) => str(c.name) || c.id), 'Todos los cursos', ...ciclos] : [...ciclos, 'Todos los ciclos'];
   const places = (core.data.spaces ?? []).map((x) => str(x.name)).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
   const listId = useId();
 
@@ -91,12 +119,21 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
     title: f.title.trim(),
     date: f.date,
     time: f.time.trim(),
-    section: f.section,
+    // Sin cambiarla, se conserva la sección guardada (las antiguas UTP y PIE cuentan como Colegio).
+    section: original && sectionOf(original) === f.section ? str(original.section) || f.section : f.section,
+    ...(f.ciclos ? { ciclos: f.ciclos } : {}),
+    weekly: f.weekly,
     monthly: f.monthly,
     web: f.web,
+    tv: f.tv,
     public_detail: f.web ? f.public_detail.trim() : str(record?.public_detail),
     detail_lines: serializeDetail(rows),
   });
+  /** Actividad como quedaría, para mostrar su color en el formulario. */
+  const coursesById = useMemo(() => byId(courses), [courses]);
+  const borrador = { ...data(), id: '', rev: 0 } as Rec;
+  const ciclosAct = f.ciclos ?? ciclosDetectados(borrador, coursesById);
+  const tono = (section: SectionId) => claseEvento(section === f.section ? borrador : { ...borrador, section }, coursesById);
   const clashes = useMemo(() => {
     const input = {
       events: g.data.calendar_events ?? [],
@@ -176,36 +213,41 @@ export function ActividadForm({ record: original, defaults, onClose }: { record:
             </button>
           </div>
         </div>
-        <Seg
-          label="Sección"
-          value={f.section}
-          onChange={(v) => set('section', v)}
-          options={SECTION_IDS.map((id) => ({ value: id, label: SECTION_LABEL[id] ?? id }))}
-          hint="Define el color de la tarjeta (y su fila cuando no se usa orden cronológico). Información: plazos, feriados y cambios de horario (en rojo bajo la fecha). UTP, PIE, Colegio (convivencia, ACLE y dirección) y Externa son actividades con funcionarios."
-        />
-        <Seg
-          label="¿Aparece en el calendario mensual?"
-          value={f.monthly ? 'SI' : 'NO'}
-          onChange={(v) => set('monthly', v === 'SI')}
-          options={[
-            { value: 'SI', label: 'Sí, es un hito del mes' },
-            { value: 'NO', label: 'No, solo en la semana' },
-          ]}
-        />
-        <div className="fld">
-          <span className="fld-l">Página web</span>
-          <label className="webchk">
-            <input type="checkbox" name="web" checked={f.web} onChange={(e) => set('web', e.target.checked)} />
-            <span>Publicar en la página web del colegio</span>
-          </label>
-          <small className="fld-h">Marca la actividad para la página web; el sitio del colegio toma solo el título, la fecha y el detalle público.</small>
-          {f.web ? (
-            <label className="fld">
-              <span className="fld-l">Detalle público (sin datos personales)</span>
-              <textarea rows={2} value={f.public_detail} onChange={(e) => set('public_detail', e.target.value)} />
-            </label>
-          ) : null}
+        <div className="sec-fila">
+          <Seg label="Sección" value={f.section} onChange={(v) => set('section', v as SectionId)} options={SECTION_IDS.map((id) => ({ value: id, label: SECTION_LABEL[id], tono: tono(id) }))} />
+          <div className="fld" role="group" aria-label="Aparece en">
+            <span className="fld-l">Aparece en</span>
+            <div className="aparece">
+              {APARECE.map((x) => (
+                <label key={x.id} title={x.title}>
+                  <input type="checkbox" name={x.id} checked={f[x.id]} onChange={(e) => set(x.id, e.target.checked)} />
+                  {x.label}
+                </label>
+              ))}
+            </div>
+          </div>
         </div>
+        {f.section === 'ESTUDIANTES' ? (
+          <div className="fld" role="group" aria-label="Ciclo">
+            <span className="fld-l">Ciclo</span>
+            <div className="aparece">
+              {CICLOS.map((c) => (
+                <label key={c.id}>
+                  <input type="checkbox" checked={ciclosAct.includes(c.id)} onChange={(e) => set('ciclos', CICLOS.map((x) => x.id).filter((id) => (id === c.id ? e.target.checked : ciclosAct.includes(id))))} />
+                  {c.label}
+                </label>
+              ))}
+              <small className="fld-h">{f.ciclos ? 'Define el color de la tarjeta.' : 'Se marca según el título y el detalle; define el color.'}</small>
+            </div>
+          </div>
+        ) : null}
+        {f.web ? (
+          <label className="fld">
+            <span className="fld-l">Detalle público para la web (sin datos personales)</span>
+            <textarea rows={2} value={f.public_detail} onChange={(e) => set('public_detail', e.target.value)} />
+          </label>
+        ) : null}
+        {!f.weekly && !f.monthly && !f.web && !f.tv ? <small className="fld-h">Sin marcar ninguna, la actividad solo se verá en Hoy.</small> : null}
         <div className="detedit">
           <div className="dhead">
             <b>Detalles</b>

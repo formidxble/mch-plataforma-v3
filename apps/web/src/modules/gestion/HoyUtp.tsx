@@ -6,11 +6,12 @@ import { Check as CheckIcon, Mail, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { absenceKind, type CoverageData, daySummary, jornadaText, weekDays } from '../../lib/cobertura';
 import { isClosedDate } from '../../lib/anios';
-import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../lib/detalle';
+import { itemText, parseDetail, sectionRank, startMinutes } from '../../lib/detalle';
 import { birthdaysBetween } from '../../lib/gestionDiaria';
 import { can, canAny } from '../../lib/nav';
 import { courseShort } from '../../lib/parteDiario';
 import { corta, dimensionDe, dimensionLabel, estadoDe, type PlanTask, tablero, terminar, toData, toTask } from '../../lib/planUtp';
+import { claseEvento } from '../../lib/secciones';
 import { shortName } from '../../lib/semana';
 import { dayMonth } from '../../lib/semanas';
 import type { Rec } from '../../lib/sync';
@@ -88,7 +89,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
       </DayBar>
       <Status loading={g.loading || core.loading} error={g.error ?? core.error} onRetry={() => void g.refresh()} />
       <YearNotice g={g}>
-        Una ausencia de {date.slice(0, 4)} que falte se registra en <a href="#/permisos-adm">Ausencias</a>: queda guardada en {g.active}.
+        Una ausencia de {date.slice(0, 4)} que falte se <a href="#/permisos-adm">registra en Ausencias</a> y queda guardada en {g.active}.
       </YearNotice>
       <MuroNoticias />
       {g.ready ? (
@@ -179,7 +180,7 @@ export function HoyUtp({ date, setDate }: { date: string; setDate: (d: string) =
 /** Tareas que se muestran de entrada en Hoy: el resto se despliega, para no alejar las ausencias del día. */
 const PLAN_VISIBLES = 5;
 
-/** Lo que vence, parte o está en manos de alguien esta semana en la Carta Gantt (plan UTP). */
+/** Lo que vence, parte o está en manos de alguien esta semana en el plan de trabajo. */
 function WeekPlan({ date, readOnly, plan }: { date: string; readOnly: boolean; plan: TablesState }) {
   const { user, sync, queue } = useApp();
   const days = useMemo(() => weekDays(date), [date]);
@@ -255,7 +256,7 @@ function WeekPlan({ date, readOnly, plan }: { date: string; readOnly: boolean; p
               </option>
             ))}
           </select>
-          <a href="#/plan-utp">Carta Gantt</a>
+          <a href="#/plan-utp">Plan de trabajo</a>
         </div>
       </header>
       <Status loading={plan.loading} error={plan.error} onRetry={() => void plan.refresh()} />
@@ -277,7 +278,7 @@ function WeekPlan({ date, readOnly, plan }: { date: string; readOnly: boolean; p
       )}
       {conPlazo.length ? (
         <p className="muted sm">
-          Además, {conPlazo.length === 1 ? 'hay 1 tarea abierta' : `hay ${conPlazo.length} tareas abiertas`} con más plazo en la <a href="#/plan-utp">Carta Gantt</a>.
+          Además, {conPlazo.length === 1 ? 'hay 1 tarea abierta' : `hay ${conPlazo.length} tareas abiertas`} con más plazo en el <a href="#/plan-utp">Plan de trabajo</a>.
         </p>
       ) : null}
       {late.length ? (
@@ -318,7 +319,7 @@ function DayActivities({ date, events, suspensions, users, courses }: { date: st
             {list.map((e) => {
               const items = parseDetail(e.detail_lines).map((i) => ('sub' in i ? i.sub : `${i.hora ? `${i.hora} ` : ''}${itemText(i)}`));
               return (
-                <li key={e.id} className={SECTION_CLASS[str(e.section)] ?? 'k-est'}>
+                <li key={e.id} className={claseEvento(e, courses)}>
                   <time>{str(e.time).replace('-', '–') || 'Día'}</time>
                   <div>
                     {str(e.title)}

@@ -11,23 +11,6 @@
   --a-gray: #8a919e;
 }
 
-/* ---------- encabezado de página ---------- */
-.act .page-head {
-  border-bottom: 1px solid var(--line);
-  margin: 8px 0 16px;
-  padding-bottom: 14px;
-  align-items: center;
-}
-.act .page-head h1 {
-  font-size: 1.62rem;
-}
-.act .page-head p {
-  font-size: 14px;
-  color: var(--muted);
-}
-.act .page-actions {
-  align-items: center;
-}
 .act .back {
   display: inline-flex;
   align-items: center;
@@ -677,8 +660,8 @@ dialog.modal:has(.tf-form) .tf-foot {
 .tram-page > * {
   min-width: 0;
 }
-.tram-page > .page-head {
-  margin-bottom: 0;
+.tram-page > .enc {
+  margin: 0;
 }
 .tram-page .g-card {
   margin: 0;
@@ -1386,17 +1369,3 @@ dialog.modal:has(.tf-form) .tf-foot {
 /* Campo al que lleva «Corregir». */
 .por-corregir :is(input, select, textarea) { outline: 2px solid var(--accent, #174fc1); outline-offset: 1px; }
 .rev-n { margin: 0 0 6px; }
-
-/* La vista y el tipo de ausencia son dos preguntas distintas: van separadas. */
-.tram-filtros {
-  gap: 0 14px;
-}
-.tram-filtros > .pills {
-  flex-wrap: wrap;
-}
-@media (min-width: 720px) {
-  .tram-filtros > .pills + .pills {
-    padding-left: 14px;
-    border-left: 1px solid var(--line-strong);
-  }
-}

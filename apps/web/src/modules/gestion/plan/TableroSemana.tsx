@@ -1,5 +1,4 @@
 /** Vista «Semana» del plan: Por tomar → En curso → Esperando a otros → Por revisar, con arrastre entre columnas. */
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { addDays } from '../../../lib/dates';
 import { esperaA, faltanDe,
@@ -7,7 +6,6 @@ import { esperaA, faltanDe,
   type Columna,
   columnaDe,
   conDia,
-  corta,
   devolver,
   dimensionDe,
   dimensionLabel,
@@ -19,12 +17,11 @@ import { esperaA, faltanDe,
   recibir,
   recordatorio,
   roster,
-  tablero,
+  type Tablero,
   terminar,
   tomar,
 } from '../../../lib/planUtp';
 import type { Cambiar, Dialogo } from './Plan';
-import { EnTitulo, NavLista } from '../../../ui/Fecha';
 
 const COLUMNAS: { id: Exclude<Columna, 'hecha'>; titulo: string; ayuda: string; vacio: string }[] = [
   { id: 'tomar', titulo: 'Por tomar', ayuda: 'Vence, parte o vuelve esta semana.', vacio: 'Nada por tomar esta semana.' },
@@ -35,14 +32,12 @@ const COLUMNAS: { id: Exclude<Columna, 'hecha'>; titulo: string; ayuda: string; 
 
 interface Props {
   tasks: PlanTask[];
-  visible: PlanTask[];
+  /** Lo que muestra el tablero en la semana elegida. */
+  b: Tablero;
   equipo: Equipo;
-  weeks: string[];
   week: string;
-  semanaActual: string;
   owner: string;
   editable: boolean;
-  onWeek: (w: string) => void;
   onOwner: (p: string) => void;
   onAbrir: (d: Dialogo) => void;
   onAnotar: (title: string) => void;
@@ -50,13 +45,12 @@ interface Props {
   onAviso: (texto: string) => void;
 }
 
-export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActual, owner, editable, onWeek, onOwner, onAbrir, onAnotar, cambiar, onAviso }: Props) {
+export function TableroSemana({ tasks, b, equipo, week, owner, editable, onOwner, onAbrir, onAnotar, cambiar, onAviso }: Props) {
   const [conPlazo, setConPlazo] = useState(false);
   const [nota, setNota] = useState('');
   const [arrastre, setArrastre] = useState('');
   const [sobre, setSobre] = useState<Columna | ''>('');
   const sun = addDays(week, 6);
-  const b = tablero(visible, week, week === semanaActual);
 
   const pedirTomar = (t: PlanTask) => {
     if (!roster(equipo).includes(t.owner)) return onAbrir({ tipo: 'tomar', task: t });
@@ -174,32 +168,21 @@ export function TableroSemana({ tasks, visible, equipo, weeks, week, semanaActua
 
   return (
     <>
-      <div className="plan-semana">
-        <EnTitulo>
-          <NavLista
-            label="Semana"
-            pasos={['Semana anterior', 'Semana siguiente']}
-            value={week}
-            onChange={onWeek}
-            hoy={{ label: 'Semana actual', id: semanaActual }}
-            opciones={weeks.map((d) => ({ id: d, label: `${corta(d)} – ${corta(addDays(d, 4))} · vencen ${tasks.filter((t) => !t.trashed && t.status !== 'hecha' && t.date_end >= d && t.date_end <= addDays(d, 6)).length}` }))}
-          />
-        </EnTitulo>
-        {editable ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!nota.trim()) return;
-              onAnotar(nota.trim());
-              setNota('');
-            }}
-          >
-            <input value={nota} maxLength={220} placeholder="Anotar algo para esta semana y presionar Enter" aria-label="Anotar algo para esta semana" onChange={(e) => setNota(e.target.value)} />
-          </form>
-        ) : null}
-      </div>
+      {editable ? (
+        <form
+          className="plan-anotar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!nota.trim()) return;
+            onAnotar(nota.trim());
+            setNota('');
+          }}
+        >
+          <input value={nota} maxLength={220} placeholder="Anotar algo para esta semana y presionar Enter" aria-label="Anotar algo para esta semana" onChange={(e) => setNota(e.target.value)} />
+        </form>
+      ) : null}
       <div className="plan-personas" role="group" aria-label="Personas">
-        {persona('', 'Todos los equipos', `${b.hechasSemana} ${b.hechasSemana === 1 ? 'hecha' : 'hechas'} con plazo esta semana`)}
+        {persona('', 'Todos los equipos', `${b.hechasSemana.length} ${b.hechasSemana.length === 1 ? 'hecha' : 'hechas'} con plazo esta semana`)}
         {equipo.team.map((p) => persona(p, p, `${enCurso(tasks, p)} de ${LIMITE} en curso`, enCurso(tasks, p) >= LIMITE))}
         {otros.map(({ p, n }) => persona(p, p, `${n} esta semana`))}
         {editable ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternativasDe, blockConflicts, ownFields, swapPlan } from '../../apps/web/src/lib/horarios';
+import { alternativasDe, blockConflicts, cellsOf, claseBloque, filasDePersona, firmaBloque, gimnasiosDe, ownFields, personalDe, rowsFor, swapPlan, tramosDelDia, unido, usoGimnasios } from '../../apps/web/src/lib/horarios';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
 const blk = (id: string, day: number, start: string, end: string): Rec => ({ id, rev: 3, day, start, end, type: 'clase', course_id: 'crs_a', subject: id });
@@ -122,5 +122,94 @@ describe('alternativasDe (espacio ocupado)', () => {
   it('no ofrece salas ocupadas ni no reservables', () => {
     const alt = alternativasDe('spc_lab', '2026-10-14', '09:45', '10:30', data([reserva('spc_lab', '09:45', '10:30'), reserva('spc_bib', '10:00', '11:00')]), spaces);
     expect(alt.espacios.map((x) => x.id)).toEqual(['spc_otro']);
+  });
+});
+
+describe('tramosDelDia (horas seguidas en una sola tarjeta)', () => {
+  const rows = rowsFor([], 'manana');
+  const tramos = (bloques: Rec[], o: Parameters<typeof tramosDelDia>[4] = {}) => tramosDelDia(rows, cellsOf(bloques), 1, firmaBloque, o).filter((t) => t.grupos.length);
+  const clase = (id: string, start: string, end: string, subject = 'Lenguaje', extra: Partial<Rec> = {}): Rec => ({ ...blk(id, 1, start, end), subject, ...extra });
+  const forma = (l: ReturnType<typeof tramos>) => l.map((t) => [rows[t.fila]!.code, t.alto]);
+
+  it('une dos horas seguidas de la misma clase', () => {
+    const l = tramos([clase('a', '08:00', '08:45'), clase('b', '08:45', '09:30')]);
+    expect(forma(l)).toEqual([['M1', 2]]);
+    expect(unido(l[0]!.grupos[0]!)).toMatchObject({ id: 'a', start: '08:00', end: '09:30' });
+  });
+
+  it('no une con un recreo entremedio ni con otra asignatura, curso o docente', () => {
+    expect(forma(tramos([clase('a', '08:45', '09:30'), clase('b', '09:45', '10:30')]))).toEqual([['M2', 1], ['M3', 1]]);
+    for (const otra of [{ subject: 'Historia' }, { course_id: 'crs_b' }, { user_id: 'usr_z' }]) expect(tramos([clase('a', '08:00', '08:45'), clase('b', '08:45', '09:30', 'Lenguaje', otra)])).toHaveLength(2);
+  });
+
+  it('une horas seguidas fuera de la pauta y el bloque que ya es largo', () => {
+    expect(forma(tramos([clase('a', '10:00', '10:45'), clase('b', '10:45', '11:30')]))).toEqual([['M3', 2]]);
+    expect(forma(tramos([clase('a', '09:45', '11:15')]))).toEqual([['M3', 2]]);
+  });
+
+  it('al editar quedan separadas', () => {
+    expect(tramos([clase('a', '08:00', '08:45'), clase('b', '08:45', '09:30')], { unir: false })).toHaveLength(2);
+  });
+
+  it('varios electivos se unen solo si siguen todos', () => {
+    const e = (id: string, h: 1 | 2, user_id: string) => clase(id, h === 1 ? '08:00' : '08:45', h === 1 ? '08:45' : '09:30', 'Electivo · A', { user_id });
+    expect(forma(tramos([e('a', 1, 'u1'), e('b', 1, 'u2'), e('c', 2, 'u1'), e('d', 2, 'u2')]))).toEqual([['M1', 2]]);
+    expect(tramos([e('a', 1, 'u1'), e('b', 1, 'u2'), e('c', 2, 'u1')])).toHaveLength(2);
+  });
+
+  it('el apoyo PIE acompaña a la clase unida aunque esté en una sola hora', () => {
+    const pie = { ...clase('p', '08:45', '09:30', ''), type: 'codocencia', user_id: 'usr_pie' } as Rec;
+    const [t] = tramos([clase('a', '08:00', '08:45'), clase('b', '08:45', '09:30'), pie], { esExtra: (b) => b.type !== 'clase' });
+    expect(t).toMatchObject({ alto: 2, extras: [{ id: 'p' }] });
+  });
+});
+
+describe('horario de una persona', () => {
+  it('va desde su primer hasta su último bloque', () => {
+    expect(filasDePersona([blk('a', 1, '09:45', '10:30'), blk('b', 2, '12:15', '13:00')]).map((r) => r.code)).toEqual(['M3', 'M4', 'M5', 'M6']);
+  });
+
+  it('usa los colores del calendario: ciclo del curso, PIE, no lectivo y reuniones', () => {
+    const cursos = new Map<string, Rec>([['c1', { id: 'c1', rev: 1, name: '1° Básico A', ciclo: 'Primer ciclo' }], ['cm', { id: 'cm', rev: 1, name: '3° Medio A', ciclo: 'Enseñanza media' }]]);
+    const color = (type: string, course_id = '', subject = '') => claseBloque({ id: 'x', rev: 1, type, course_id, subject }, cursos);
+    expect([color('clase', 'c1'), color('codocencia', 'cm'), color('clase', '', '7° básico Historia'), color('clase')]).toEqual(['k-c1', 'k-em', 'k-c2', 'k-est']);
+    expect([color('recurso', 'c1'), color('no_lectivo'), color('consejo'), color('acle')]).toEqual(['k-pie', 'k-ext', 'k-col', 'k-tal']);
+  });
+
+  it('cada persona está en una sola pestaña', () => {
+    const u = (id: string, extra: Record<string, unknown>): Rec => ({ id, rev: 1, nombres: id, apellidos: 'Prueba', status: 'active', ...extra });
+    const users = [u('doc', { estamento: 'Docente' }), u('ges', { estamento: 'Gestión' }), u('sin', {}), u('pie', { estamento: 'Asistente', departamento: 'PIE' }), u('dif', { estamento: 'Docente', cargo: 'Educadora PIE' }), u('asi', { estamento: 'Asistente' })];
+    const ids = (v: 'docente' | 'pie' | 'asistente') => personalDe(users, v).flatMap((g) => g.users.map((x) => x.id)).sort();
+    expect([ids('docente'), ids('pie'), ids('asistente')]).toEqual([['doc', 'ges', 'sin'], ['dif', 'pie'], ['asi']]);
+  });
+});
+
+describe('uso de los gimnasios', () => {
+  const sp = (id: string, name: string, tipo = 'Espacio Común'): Rec => ({ id, rev: 1, name, tipo });
+  const spaces = [sp('cm', 'Gimnasio Ciclo Menor'), sp('mz', 'Gimnasio Matriz'), sp('of', 'Gimnasio / Sala', 'Oficina'), sp('s1', 'Sala 1')];
+
+  it('numera por el nombre y no cuenta las oficinas', () => {
+    expect([...gimnasiosDe(spaces)].sort()).toEqual([['cm', 2], ['mz', 1]]);
+    expect(gimnasiosDe([...spaces, sp('tres', 'Gim. 3')]).get('tres')).toBe(3);
+    expect(gimnasiosDe([sp('x', 'Gimnasio techado')]).get('x')).toBe(1);
+  });
+
+  it('suma las clases de Ed. Física por ciclo, une las seguidas y no repite el uso fijo del mismo curso', () => {
+    const courses: Rec[] = [{ id: 'c3', rev: 1, name: '3° Básico B', ciclo: 'Primer ciclo' }, { id: 'c7', rev: 1, name: '7° Básico A', ciclo: 'Segundo ciclo' }, { id: 'm1', rev: 1, name: '1° Medio A', ciclo: 'Enseñanza media' }];
+    const b = (id: string, course_id: string, day: number, start: string, end: string, subject = 'Ed.Física', space_id = 's1'): Rec => ({ id, rev: 1, type: 'clase', user_id: 'u', course_id, day, start, end, subject, space_id });
+    const matrix: Rec[] = [
+      { id: 'f', rev: 1, category: 'USO_ESPACIO', title: 'Ed. Física 3° Básico B', group: '3° BÁSICO B', day: 1, start: '08:00', end: '09:30', space_id: 'cm' },
+      { id: 't', rev: 1, category: 'TALLER_ACLE', title: 'Danza', day: 1, start: '15:00', end: '16:30', space_id: 'cm' },
+      { id: 'otra', rev: 1, category: 'USO_ESPACIO', title: 'Aula de recursos PIE', day: 1, start: '15:00', end: '16:30', space_id: 's1' },
+    ];
+    const blocks = [b('1', 'c3', 1, '08:00', '08:45'), b('2', 'c7', 2, '14:00', '14:45'), b('3', 'c7', 2, '14:45', '15:30'), b('4', 'm1', 3, '08:00', '08:45', 'Educación Física'), b('5', 'm1', 4, '08:00', '08:45', 'Física'), b('6', 'c7', 5, '14:00', '14:45', 'Ed. Física', 'mz')];
+    const uso = usoGimnasios({ matrix, blocks, courses, spaces, users: [] });
+    expect(uso.map((x) => [x.title, x.day, x.start, x.end, x.gim])).toEqual([
+      ['Ed. Física 3° Básico B', 1, '08:00', '09:30', 2],
+      ['Danza', 1, '15:00', '16:30', 2],
+      ['Ed. Física 7° Básico A', 2, '14:00', '15:30', 3],
+      ['Ed. Física 1° Medio A', 3, '08:00', '08:45', 1],
+      ['Ed. Física 7° Básico A', 5, '14:00', '14:45', 1],
+    ]);
   });
 });

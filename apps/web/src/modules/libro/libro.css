@@ -2,23 +2,6 @@
  * Libro de Clases con la estética de la plataforma anterior: tarjetas blancas de borde fino, títulos azul
  * marino, botón principal oscuro, pestañas segmentadas y registros con etiqueta de color por grupo.
  */
-.app-libro .page-head {
-  align-items: flex-end;
-  margin-bottom: 1.25rem;
-}
-.app-libro .page-head h1 {
-  font-size: 1.72rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-.app-libro .page-head p {
-  font-size: 0.98rem;
-  margin-top: 0.35rem;
-}
-.app-libro .page-actions {
-  align-items: center;
-  flex-wrap: wrap;
-}
 
 .lib-primary {
   display: inline-flex;

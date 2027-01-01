@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adminDatesText,
   adminDaysByUser,
+  ciclosPorPersona,
   currentAndUpcoming,
   fmtDays,
   licenseDaysByUser,
@@ -129,6 +130,15 @@ describe('permisos administrativos y licencias médicas', () => {
     expect(adm.total).toBe(4.5);
     const lic = licenseDaysByUser(abs, 2026, nameOf, staff);
     expect(lic.rows.map((x) => [x.name, x.count])).toEqual([['Beto Prueba', 1], ['Ana Prueba', 2], ['Zoe', 0], ['Alba', 0]]);
+  });
+
+  it('ciclos de cada persona: ficha, horario y jefatura; el cargo solo si no hay otro dato', () => {
+    const users = [r({ id: 'a', cargo: 'Psicóloga Primer Ciclo' }), r({ id: 'b', ciclos: ['Enseñanza media'] }), r({ id: 'c', cargo: 'TENS' }), r({ id: 'd' })];
+    const courses = [r({ id: 'c3', name: '3° Básico A', ciclo: 'Primer ciclo' }), r({ id: 'c7', name: '7° Básico A', ciclo: 'Segundo ciclo', profesor_jefe_id: 'b' })];
+    const blocks = [r({ id: 'x', user_id: 'a', course_id: 'c7' }), r({ id: 'y', user_id: 'd', course_id: 'c3' }), r({ id: 'z', user_id: 'd', course_id: 'c7' })];
+    const m = ciclosPorPersona(users, blocks, courses);
+    expect(['a', 'b', 'c', 'd'].map((id) => m.get(id))).toEqual([['C2'], ['C2', 'EM'], undefined, ['C1', 'C2']]);
+    expect(ciclosPorPersona(users, [], []).get('a')).toEqual(['C1']);
   });
 
   it('une el libro activo y el de otro año sin perder ni repetir ausencias', () => {

@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseDetail } from '../../apps/web/src/lib/detalle';
 import {
-  bulletin,
   byStartTime,
   meetingKind,
   meetingShortTitle,
   monthCounts,
   monthDayEvents,
   monthGrid,
-  possibleDuplicates,
   routineOn,
   serializeDetail,
   shortName,
@@ -51,7 +49,6 @@ const matrix = [
 ];
 const absences = [r('abs_1', { user_id: 'usr_a', date_from: MON, date_to: '2026-10-13' }), r('abs_2', { user_id: 'usr_b', date_from: '2026-10-13', date_to: '2026-10-13' })];
 const model = weekModel({ monday: MON, events, matrix, users, absences, weeks });
-const names = { person: shortName, space: (id: string) => (id === 'spc_1' ? 'Sala 1' : ''), course: (id: string) => id };
 
 describe('semana', () => {
   it('encabezado con la semana de clases, el rango y el semestre', () => {
@@ -108,12 +105,6 @@ describe('semana', () => {
     expect(list.sort(byStartTime).map((e) => e.id)).toEqual(['c', 'a', 'd', 'b']);
   });
 
-  it('posibles duplicados del mismo día', () => {
-    const d = possibleDuplicates([r('a', { title: 'SIMCE II° Medio' }), r('b', { title: 'Simce 2° medio' }), r('c', { title: 'Acto' }), r('d', { title: 'Acto' })]);
-    expect([...d]).toEqual(['b', 'd']);
-    expect([...possibleDuplicates([r('a', { title: 'Ensayo general SIMCE' }), r('b', { title: 'Ensayo general SIMCE 4° básico' })])]).toEqual(['b']);
-  });
-
   it('tipo de reunión y título dentro del grupo', () => {
     expect(meetingKind('Trabajo Colaborativo PIE')).toBe('PIE');
     expect(meetingKind('Reunión coordinadores de departamento')).toBe('GEN');
@@ -122,23 +113,21 @@ describe('semana', () => {
   });
 });
 
-describe('boletín del viernes', () => {
-  it('por bandas, con el detalle, los grupos y los talleres', () => {
-    const { text, subject } = bulletin(model, names);
-    expect(subject).toBe('Boletín semanal · Semana 3 de clases');
-    const lines = text.split('\n');
-    expect(lines[0]).toBe('BOLETÍN SEMANAL — Semana 3 de clases (12 Oct al 16 Oct)');
-    expect(text).toContain('INFORMACIÓN\n  LUNES 12 Oct\n   [!] Feriado de prueba\n  MARTES 13 Oct\n   ¡FELIZ CUMPLEAÑOS! Paula Prueba');
-    expect(text).toContain('   • Aniversario\n       08:00 Bienvenida (Sala)\n       -- E. Media --\n       09:00 Juegos');
-    expect(text).toContain('   • Reuniones de departamento:\n       14:45–15:45 Lenguaje\n       15:00–16:00 Historia (Sala 1)');
-    expect(text).toContain('   • 16:00-17:30 Consejo de profesores');
-    expect(text).toContain('TALLERES Y REFORZAMIENTOS\n  MARTES 13 Oct\n   • Reforzamiento:\n       10:00–11:00 Reforzamiento Lenguaje 5°\n   • Talleres extraescolares:');
+describe('dónde aparece cada actividad', () => {
+  const con = (extra: Rec[]) => weekModel({ monday: MON, events: [...events, ...extra], matrix, users, absences, weeks }).days[2]!;
+  it('la que no va en la semana no se lista, pero sigue reemplazando a la reunión fija', () => {
+    const d = con([r('cal_m', { date: '2026-10-14', title: 'Solo del mes', section: 'ESTUDIANTES', weekly: false, monthly: true }), r('cal_h', { date: '2026-10-14', title: 'Historia', section: 'COLEGIO', weekly: false, fixed_override_id: 'mtx_d1' })]);
+    expect(d.students).toEqual([]);
+    expect(d.staff.flatMap((b) => (b.kind === 'group' ? b.items.map((m) => m.id) : b.kind === 'event' ? [b.e.id] : []))).toEqual(['cal_u1', 'mtx_d2', 'cal_c1', 'cal_x1']);
   });
-
-  it('en orden cronológico, por día', () => {
-    const { text } = bulletin(model, names, true);
-    expect(text).not.toContain('ACTIVIDADES ESTUDIANTES');
-    expect(text).toContain('MARTES 13 Oct\n   ¡FELIZ CUMPLEAÑOS! Paula Prueba\n   • Aniversario');
+  it('un feriado que solo va en el mes igual deja el día sin talleres', () => {
+    const d = weekModel({ monday: MON, events: [r('cal_f', { date: '2026-10-13', title: 'Feriado', section: 'INFO', weekly: false })], matrix, users: [], absences: [], weeks }).days[1]!;
+    expect([d.info, d.tal, d.ref]).toEqual([[], [], []]);
+  });
+  it('las de la sección Talleres van con los talleres fijos', () => {
+    const d = con([r('cal_t', { date: '2026-10-14', title: 'Muestra de talleres', section: 'TALLERES' })]);
+    expect(d.talleres.map((e) => e.id)).toEqual(['cal_t']);
+    expect(d.chrono.some((b) => b.kind === 'event' && b.e.id === 'cal_t')).toBe(true);
   });
 });
 

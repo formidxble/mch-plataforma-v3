@@ -296,43 +296,6 @@ input[type='search'] {
 }
 
 /* Page & layout */
-.page-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 8px 2px 16px;
-  padding-bottom: 12px;
-  border-bottom: 2px solid var(--gold);
-  border-bottom-color: var(--line);
-  border-bottom-width: 1px;
-}
-.page-head h1 {
-  line-height: 1.15;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -.02em;
-}
-.page-head p {
-  margin: 0.3rem 0 0;
-  font-size: 0.98rem;
-  max-width: 80ch;
-}
-.app-libro .page-head {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin: 0 0 1.5rem;
-}
-.app-libro .page-head h1 {
-  font-size: 2rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.app-libro .page-head p {
-  font-size: 1.05rem;
-}
-.page-actions,
 .row {
   display: flex;
   gap: 0.5rem;
@@ -1445,7 +1408,6 @@ ul.plain {
 @media print {
   .topbar,
   .sidebar,
-  .page-actions,
   .filters,
   .toasts,
   .bars,
@@ -1465,7 +1427,7 @@ ul.plain {
   .card {
     break-inside: avoid;
   }
-  .page:has(.print-doc) > .page-head,
+  .page:has(.print-doc) > .enc,
   .page:has(.print-doc) > .alert {
     display: none;
   }
@@ -1818,6 +1780,11 @@ button.cov-subject.on {
 .print-doc.print-only-head > .print-doc-head {
   display: none;
 }
+@media print {
+  .print-doc.print-only-head > .print-doc-head {
+    display: flex;
+  }
+}
 
 
 /* ---------- Trayectorias SIMCE ---------- */
@@ -1840,13 +1807,6 @@ button.cov-subject.on {
 }
 
 /* ---------- Actividades: barra del día y tarjetas como en la plataforma publicada ---------- */
-.daybar {
-  padding: 0 0 9px;
-  margin-bottom: 10px;
-  border-bottom: 2px solid var(--gold);
-  border-color: var(--line) !important;
-  box-shadow: none !important;
-}
 .icon-sq {
   width: 28px;
   height: 28px;
@@ -1862,11 +1822,6 @@ button.cov-subject.on {
 }
 .icon-sq:hover {
   background: var(--soft);
-}
-.daybar-line {
-  margin: 1px 0 0;
-  font-size: 13px;
-  color: var(--muted);
 }
 .g-card {
   border-radius: 14px;
@@ -2146,9 +2101,7 @@ h4.cob-g.g-gris {
 }
 /* Burbujas de actividades (mismo color por sección en Hoy, Semana y Calendario). */
 .ev.grp {
-  --bg: #e1eafa;
-  --bd: #2f62c4;
-  --tx: #18346e;
+  --ev-bg: var(--bg);
   display: block;
   margin: 0 0 6px;
   padding: 7px 12px;
@@ -2184,35 +2137,52 @@ h4.cob-g.g-gris {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+/* Color por sección y ciclo (ver lib/secciones.ts). Azul: colegio o más de un ciclo. */
 .k-nota {
   --bg: #fde6e6;
   --bd: #e05a5a;
   --tx: #8c1d1d;
 }
-.k-est {
+.k-est,
+.k-col {
   --bg: #e1eafa;
   --bd: #2f62c4;
   --tx: #18346e;
 }
-.k-func {
-  --bg: #fdf6d6;
-  --bd: #d6b43a;
+.k-c1 {
+  --bg: #def4fd;
+  --bd: #38b6e8;
+  --tx: #0d4f6b;
+}
+.k-c2 {
+  --bg: #fdf5cf;
+  --bd: #e6bf1f;
   --tx: #5f4b00;
+}
+.k-em {
+  --bg: #ffe6cd;
+  --bd: #f08a24;
+  --tx: #7a3b00;
 }
 .k-pie {
   --bg: #fde3ef;
   --bd: #e0559a;
   --tx: #7a1747;
 }
-.k-col {
-  --bg: #dff3e4;
-  --bd: #2f9e5b;
-  --tx: #14532d;
-}
 .k-ext {
   --bg: #eceef1;
   --bd: #8a919e;
   --tx: #3b414c;
+}
+.k-tal {
+  --bg: #e6f6ea;
+  --bd: #8fd0a3;
+  --tx: #1f5a35;
+}
+.k-cum {
+  --bg: #efe9fc;
+  --bd: #8b6fd6;
+  --tx: #4c1d95;
 }
 .ciclo-tbl tr.sel td {
   background: var(--gold-soft);
@@ -2242,14 +2212,6 @@ h4.cob-g.g-gris {
 }
 .collapsed .side-profile {
   display: none;
-}
-.daybar-title {
-  margin: 0;
-  color: var(--ink);
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
 }
 /* Los botones de Actividades no heredan el azul del botón general al pasar el cursor. */
 .hoy button.chip:hover:not(:disabled) {
@@ -2327,7 +2289,7 @@ button.icon-sq:hover:not(:disabled),
 .app-actividades dialog.modal :is(input, select, textarea):not([type='checkbox'], [type='radio'], :focus, [aria-invalid='true']) {
   border-color: var(--line);
 }
-.app-actividades dialog.modal :is(.fld-l, .field-lbl, .webchk span) {
+.app-actividades dialog.modal :is(.fld-l, .field-lbl) {
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 500;
@@ -2347,19 +2309,13 @@ button.icon-sq:hover:not(:disabled),
   font-weight: 300;
   line-height: 1;
 }
-.app-actividades :is(.pchk, .webchk) input[type='checkbox'] {
+.app-actividades .pchk input[type='checkbox'] {
   width: 20px;
   height: 20px;
 }
 @media (max-width: 640px) {
   .app-actividades .g-card {
     padding: 14px;
-  }
-  .app-actividades .daybar-title {
-    font-size: 18px;
-  }
-  .app-actividades .daybar-line {
-    font-size: 12px;
   }
 }
 html {
@@ -2636,30 +2592,12 @@ td.cob-quien:has(select) {
   color: var(--navy);
   font-size: 12px;
 }
-.daybar:has(.daybar-acts) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-.daybar-acts {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 @media (max-width: 1100px) {
   .con-lado {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 760px) {
-  .daybar:has(.daybar-acts) {
-    display: block;
-  }
-  .daybar-acts {
-    margin-top: 8px;
-  }
   .cob thead {
     display: none;
   }

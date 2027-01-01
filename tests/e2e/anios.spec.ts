@@ -33,7 +33,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
   test('Hoy, lunes 28 de diciembre: horario de 2026, solo lectura y con aviso', async ({ page, login, backend }) => {
     seed2026(backend);
     await login('utp');
-    await expect(page.getByText('2026 está cerrado:')).toBeVisible();
+    // El aviso va al pie del menú, sobre el nombre, y no en la página.
+    await expect(page.locator('.side-avisos + .side-cuenta')).toBeAttached();
+    await expect(page.locator('.side-avisos').getByText('2026 está cerrado:')).toBeVisible();
+    await expect(page.getByRole('main').getByText('2026 está cerrado:')).toHaveCount(0);
     const card = page.locator('.aus').filter({ hasText: 'Daniela Prueba' });
     await expect(card).toContainText('Historia');
     await expect(card).not.toContainText('Lenguaje');
@@ -134,8 +137,10 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(page.locator('.hg')).toContainText('Historia');
     await expect(page.locator('.hg-add')).toHaveCount(0);
     await expect(page.getByText('Esta semana cruza de año')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Editar', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Semana siguiente' }).click();
     await expect(page.locator('.hg')).not.toContainText('Historia');
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
     await expect(page.locator('.hg-add').first()).toBeAttached();
   });
 
@@ -179,5 +184,19 @@ test.describe('cambio de año: 2026 cerrado y 2027 activo', () => {
     await expect(page.locator('.hg')).toContainText('4 Ene');
     await expect(page.locator('.hg')).toContainText('Lenguaje');
     await expect(page.locator('.hg')).not.toContainText('Historia');
+  });
+});
+
+test.describe('enero con 2026 todavía abierto', () => {
+  test.use({ momento: { today: '2027-01-04', activeYear: 2026 } });
+
+  test('avisa al pie del menú que 2027 no tiene libro, en cada pantalla de Actividades y fuera de la página', async ({ page, login }) => {
+    await login('utp');
+    for (const s of ['Hoy', 'Semana', 'Horarios']) {
+      if (s !== 'Hoy') await goTo(page, s);
+      await expect(page.locator('.side-avisos .alert')).toHaveCount(1);
+      await expect(page.locator('.side-avisos')).toContainText('2027 todavía no tiene libro: se crea al cerrar 2026.');
+      await expect(page.getByRole('main').locator('.year-note')).toHaveCount(0);
+    }
   });
 });

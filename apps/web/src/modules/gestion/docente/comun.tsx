@@ -3,7 +3,7 @@
  * Separado de `Docente.tsx` para evitar importaciones estáticas desde `Hoy.tsx` o `Datos.tsx`.
  */
 import { useSyncExternalStore } from 'react';
-import { itemText, parseDetail, SECTION_CLASS, sectionRank, startMinutes } from '../../../lib/detalle';
+import { itemText, parseDetail, sectionRank, startMinutes } from '../../../lib/detalle';
 import { can } from '../../../lib/nav';
 import { shortName } from '../../../lib/semana';
 import { dayMonth } from '../../../lib/semanas';
@@ -12,6 +12,7 @@ import { onLogout, useViewProfile } from '../../../lib/vista';
 import { useBooks } from '../../../ui/books';
 import { str, useApp, useTables } from '../../../ui/context';
 import { navigate } from '../../../ui/router';
+import { useClase } from '../semanaComun';
 
 // ---------- quién soy (o a quién ve UTP) ----------
 
@@ -124,11 +125,12 @@ export function idsFor(me: string, user: { id: string; replacesUserId: string | 
 
 /** Actividad del calendario en la lista del docente: hora, título, lugar y detalle por hora. */
 export function DocEvent({ e, mine, spaces }: { e: Rec; mine?: boolean; spaces: Map<string, Rec> }) {
+  const clase = useClase();
   const items = parseDetail(e.detail_lines);
   const time = str(e.time).replace('-', '–');
   const place = !items.length ? str(spaces.get(str(e.space_id))?.name) : '';
   return (
-    <li className={`ev ${SECTION_CLASS[str(e.section)] ?? 'k-est'} ${mine ? 'mia' : ''}`}>
+    <li className={`ev ${clase(e)} ${mine ? 'mia' : ''}`}>
       {time ? <b>{time}</b> : null} {str(e.title)}
       {mine ? <span className="tag blue">tus cursos</span> : null}
       {place ? <small>{place}</small> : null}
