@@ -22,7 +22,7 @@ La web va al final. Las API nuevas atienden a la web actual durante la ventana; 
 |---|---|---|---|
 | 1 | `npm run check` y E2E sobre todos los PR juntos; revisión final | Desarrollo | Todo aprobado |
 | 2 | Comprobar lo previo (sección 2.1) y respaldar los tres servicios en **Mantenimiento → Estado de la plataforma** | Administración | Tres «Respaldado» con la hora del día |
-| 3 | Compilar y subir el código a los tres proyectos desde la misma copia probada (`npm run push:gas`). Lo publicado no cambia | Desarrollo | Lo descargado con `clasp pull` es igual a lo compilado |
+| 3 | Compilar y subir el código a los tres proyectos desde la misma copia probada (`npm run push:gas`). Lo publicado no cambia | Desarrollo | Lo descargado con `clasp pull` **en otra carpeta** es igual a lo compilado |
 | 4 | En el editor de `api-core`, ejecutar `bootstrapSpreadsheets` | Cuenta institucional | `DB_CORE` informa las 4 pestañas en `addedSheets`, y todos los libros `drift: []` y `created: false` |
 | 5 | Publicar «Nueva versión» de `api-core`, luego `api-libro` y `api-material` | Cuenta institucional | `health` responde 0.21.0, 0.12.0 y 0.8.0 |
 | 6 | Fusionar todo en `main` **con una sola actualización** | Desarrollo | CI y «Publicar frontend» terminan bien |
@@ -43,7 +43,7 @@ La web va al final. Las API nuevas atienden a la web actual durante la ventana; 
 ### 2.1 Antes de empezar
 
 - Los tres servicios responden en «Revisar de nuevo», con el mismo año activo y sin avisos nuevos. Anotar el año y el total de estudiantes.
-- En `api-core` existen `DB_CORE_ID`, `DB_GESTION_<año activo>_ID` y una `DB_AUDIT_<AAAA>_ID`.
+- En `api-core` existen `DB_CORE_ID`, `DB_GESTION_<año activo>_ID` y `DB_AUDIT_<año activo>_ID`. La bitácora debe ser la del año activo: si solo existe la de otro año, el paso 4 crea una nueva.
 - En `api-libro` y `api-material` existe `DB_CORE_ID`, igual a la de `api-core`. Sin ella, el Libro no comprueba el curso vigente ni si la cuenta sigue activa.
 - En `api-core` **no** existe `PREMATRICULA_FAMILIAR_ANIO`.
 - Anotar qué versión tiene publicada cada API. El 02-01-2027 eran 22, 16 y 11.
@@ -96,5 +96,12 @@ No devolver `api-core` ni la web: la versión anterior cuenta como activos a los
   - Quien pasa de nivel sin constancia del año anterior se anota como promovido. Conviene contrastar con las actas.
   - Si después de activar se cambia el nivel de una matrícula, la anotación del año anterior se corrige en «Paso de curso».
   - Una matrícula formalizada sin letra no mueve al estudiante hasta que se le asigna curso.
+- **Corregir antes de conciliar o activar 2027.** Hallazgos de la revisión final; ninguno ocurre al publicar:
+  - La conciliación de un año futuro puede cambiar desde hoy al apoderado titular o suplente sin la confirmación que pide la ficha.
+  - La nómina SIGE puede reemplazar la fecha de ingreso de una matrícula formalizada. Mientras tanto, no marcar esos cambios.
+  - Quien tiene carga masiva sin lectura de matrícula puede cambiar el curso de una ficha con matrícula anual. No dar ese permiso por separado.
+  - La pantalla de Matrícula no anuncia los retiros pendientes al activar. Usar **Mantenimiento**, que sí los muestra.
+  - Corregir una matrícula ya retirada, antes de activar, puede dejar activo al estudiante.
+  - La confirmación de que repite no detecta todos los cambios posteriores a la vista previa.
 - **Escritura interrumpida dos veces seguidas.** Si falla el guardado de un alta y también su limpieza, el Libro puede mostrar esa ficha hasta la siguiente escritura de matrícula.
 - **Docente con dos paralelos.** El Libro comprueba que el estudiante esté en alguno de sus cursos, no que el registro lleve exactamente el curso vigente.
