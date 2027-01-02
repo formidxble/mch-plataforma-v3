@@ -5,36 +5,13 @@
  * No reutiliza el lector del SIGE ni el emparejamiento general (`emparejar`), que aceptan coincidencias por nombre: aquí solo
  * un RUN válido y único vincula una fila con una ficha. El resto queda como candidatos para que decida una persona.
  */
+import type { Enrollment, EnrollmentStatus } from '../../../../backends/shared/enrollment';
 import { clave, cursoEnTexto, fechaIso, norm, runFormato, runNorm, runValido, separarNombre, titulo, txt, type Celda, type HojaLeida } from './libroPlanillas';
 import { estaActivo, nivelDe } from './pasoCurso';
 import type { Rec } from './sync';
 
 // ---------- Contrato ----------
-// INTEGRACIÓN (Ronda 1): `EnrollmentStatus` y `Enrollment` son copias locales para que esta rama compile sola. Al integrar se
-// borran y se importan desde `backends/shared/enrollment.ts`; los demás tipos son propios de esta vista. Aquí no se leen
-// los movimientos, por eso quedan como `unknown[]`: el `Enrollment` compartido es asignable a este.
-
-export type EnrollmentStatus = 'pendiente' | 'borrador' | 'enviada' | 'matriculada' | 'retirada' | 'anulada';
-export interface Enrollment {
-  id: string;
-  rev: number;
-  student_id: string;
-  anio: number;
-  numero: string;
-  /** Nivel en texto, sin letra. */
-  nivel: string;
-  /** Vacío: sin curso asignado. */
-  course_id: string;
-  status: EnrollmentStatus;
-  fecha_envio?: string;
-  fecha_matricula?: string;
-  fecha_ingreso?: string;
-  fecha_retiro?: string;
-  fecha_reincorporacion?: string;
-  procedencia?: string;
-  movimientos: unknown[];
-  deleted_at?: number | '';
-}
+export type { Enrollment, EnrollmentStatus };
 
 export type ResultadoFila = 'alta' | 'actualizacion' | 'reincorporacion' | 'pendiente' | 'exclusion' | 'conflicto';
 

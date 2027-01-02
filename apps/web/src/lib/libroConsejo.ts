@@ -4,7 +4,7 @@
  */
 import { storedTotals } from '../../../../backends/shared/attendance';
 import { diasTotales } from './libroConfig';
-import { cursoOrigen, estaActivo, nivelDe, yaPaso, type Decision } from './pasoCurso';
+import { altaPosterior, cursoOrigen, estaActivo, nivelDe, yaPaso, type Decision } from './pasoCurso';
 import type { MutateOp, Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -203,7 +203,7 @@ export function situaciones(students: Rec[], grades: Rec[], attendance: Rec[], d
 
 /** Estudiantes de un curso en `year`; tras el paso de curso, quienes estaban en él el año anterior. */
 export function estudiantesDelCurso(students: Rec[], courseId: string, year: number, activeYear: number): Rec[] {
-  return students.filter((x) => (year < activeYear && yaPaso(x, activeYear) ? cursoOrigen(x, activeYear) : s(x.course_id)) === courseId && (estaActivo(x) || (year < activeYear && yaPaso(x, activeYear) && obj(x.paso_curso).accion !== 'retira')));
+  return students.filter((x) => !altaPosterior(x, year) && (year < activeYear && yaPaso(x, activeYear) ? cursoOrigen(x, activeYear) : s(x.course_id)) === courseId && (estaActivo(x) || (year < activeYear && yaPaso(x, activeYear) && obj(x.paso_curso).accion !== 'retira')));
 }
 
 export interface Brecha {
