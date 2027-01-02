@@ -314,6 +314,32 @@ describe('aplicación por lotes', () => {
     expect(stu('stu_4')).toMatchObject({ paso_curso: { accion: 'nuevo' } });
   });
 
+  it.each([
+    ['reincorporación', 'retirar', { 'Fecha retiro': '10/04/2027', 'Fecha reincorporación': '20/05/2027' }],
+    ['sigue retirado', 'retirar', { Estado: 'Retirada', 'Fecha retiro': '10/04/2027' }],
+    ['anulada', 'anular', {}],
+  ] as const)('ingreso del año nuevo tras retirar o anular en el año activo (%s): tampoco se marca solo', async (_, accion, cambio) => {
+    sembrar('students', [ficha(1)]);
+    const sube: Celdas = { 'Nivel 2027': '2° Básico', 'Fecha ingreso': '03/03/2027' };
+    const m0 = new Mesa(archivo([fila(1, sube)]));
+    m0.aprobarTodas();
+    await m0.aplicar();
+    env.props.set('ACTIVE_YEAR', String(ANIO));
+    pedir(ADMIN, 'enrollment.activateYear', { anio: ANIO });
+    const m = matriculas()[0]!;
+    pedir(ADMIN, 'enrollment.save', { requestId: 'sale-1', accion, anio: ANIO, id: m.id, student_id: 'stu_1', expectedRev: m.rev, expectedStudentRev: stu('stu_1').rev, motivo: 'Motivo', ...(accion === 'retirar' ? { fecha: '2027-04-10' } : {}) });
+    expect(stu('stu_1').course_id).toBe('');
+    const mesa = new Mesa(archivo([fila(1, { ...sube, ...cambio })]));
+    expect(ingresoDudoso(mesa.f(2), mesa.e)).toBe(true);
+    expect(propuestos(mesa.f(2), mesa.e).filter((c) => c.endsWith('fecha_ingreso'))).toEqual([]);
+    if (!('Estado' in cambio)) {
+      mesa.aprobar(2);
+      await mesa.aplicar();
+      expect(stu('stu_1')).toMatchObject({ status: 'activo', course_id: 'crs_2a' });
+    }
+    expect(stu('stu_1')).toMatchObject({ paso_curso: { desde: 'crs_1a', accion: 'promueve' }, historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }] });
+  });
+
   it('una matrícula anulada después no figura aplicada y se puede volver a aprobar', async () => {
     sembrar('students', [ficha(1)]);
     const mesa = new Mesa(archivo([fila(1)]));

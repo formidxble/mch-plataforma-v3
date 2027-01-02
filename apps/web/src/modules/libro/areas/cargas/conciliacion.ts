@@ -151,14 +151,16 @@ export function impedimento(d: DiferenciaCampo, f: FilaAnual, m: Enrollment | un
 export const aprobables = (f: FilaAnual, e: Entorno): DiferenciaCampo[] => f.diferencias.filter((d) => !impedimento(d, f, matriculaDe(f, e)));
 const INGRESO = new Set(['fecha_ingreso', 'matricula.fecha_ingreso']);
 /**
- * La ficha ya tiene un curso y el archivo dice que ingresó en el año de la matrícula. Muchas planillas repiten ahí el inicio
+ * La ficha ya tiene un curso (o lo tenía antes de retirar o anular la matrícula de este año) y el archivo dice que ingresó en el año de la matrícula. Muchas planillas repiten ahí el inicio
  * de clases: guardarla haría pasar por matrícula nueva a quien continúa, y saldría de su curso del año anterior.
  */
 export function ingresoDudoso(f: FilaAnual, e: Entorno): boolean {
   const s = e.estudiantes.get(f.student_id);
-  if (!s || !s.course_id || !f.fecha_ingreso.startsWith(`${e.anio}-`) || !aprobables(f, e).some((d) => INGRESO.has(d.campo))) return false;
+  if (!s || !f.fecha_ingreso.startsWith(`${e.anio}-`) || !aprobables(f, e).some((d) => INGRESO.has(d.campo))) return false;
   const paso = objeto(s.paso_curso);
-  return !(paso.anio === e.anio && paso.accion === 'nuevo');
+  if (paso.anio === e.anio) return paso.accion !== 'nuevo';
+  const o = objeto(objeto(s.matricula).origen);
+  return !!(s.course_id || (o.anio === e.anio && o.status !== 'prematricula' && o.course_id));
 }
 /** Se propone completar lo que falta; cambiar un dato ya guardado, o un ingreso dudoso, lo marca la persona. */
 export const propuestos = (f: FilaAnual, e: Entorno): string[] => {
