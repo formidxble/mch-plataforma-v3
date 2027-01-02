@@ -871,7 +871,7 @@ export function corregirPasoMatriculado(s: HeadlessRecord, d: { accion: string; 
  * Ficha con la matrícula del año recién activado (`data` es `null` si ya la tenía). `repite`: una persona confirmó que
  * cursó ese nivel el año anterior; sin eso, un caso dudoso queda `porConfirmar` y no recibe historial.
  */
-function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean, repite: boolean): { data: Data | null; porConfirmar: boolean; revisar?: boolean } {
+function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean, repite: boolean): { data: Data | null; porConfirmar: boolean; revisar?: boolean; nuevoConCurso?: boolean } {
   const o = origenDe(s, m.anio);
   const p = pasoDe(s, o, m, courses, hayAnioAnterior);
   const aplicada = obj(s.matricula).enrollment_id === m.id;
@@ -883,7 +883,7 @@ function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, Headless
   const falta = !hecho && (p.tipo === 'nuevo' || (p.tipo === 'previo' && !porConfirmar));
   if (alDia && !falta) return { data: null, porConfirmar };
   const base = falta ? pasar(s, o, m, p, courses, repite) : s;
-  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '') }, porConfirmar };
+  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '') }, porConfirmar, nuevoConCurso: falta && p.tipo === 'nuevo' && o.course_id !== '' && o.status === 'activo' };
 }
 
 // ───────────── Acciones ─────────────
@@ -1003,6 +1003,7 @@ export function enrollmentActions(): Record<string, ActionDef> {
           let skipped = 0;
           const confirmar: string[] = [];
           const distintos: string[] = [];
+          const nuevosConCurso: string[] = [];
           const hayAnioAnterior = tieneAnioAnterior(ctx, anio);
           for (const m of leido.filas.enrollments as unknown as Enrollment[]) {
             const s = students.get(m.student_id);
@@ -1011,8 +1012,9 @@ export function enrollmentActions(): Record<string, ActionDef> {
               continue;
             }
             repiten.delete(s.id);
-            const { data, porConfirmar, revisar } = activar(s, m, courses, hayAnioAnterior, pedidos.includes(s.id));
+            const { data, porConfirmar, revisar, nuevoConCurso } = activar(s, m, courses, hayAnioAnterior, pedidos.includes(s.id));
             if (porConfirmar) confirmar.push(s.id);
+            if (nuevoConCurso) nuevosConCurso.push(s.id);
             if (revisar) {
               distintos.push(s.id);
               continue;
@@ -1023,9 +1025,9 @@ export function enrollmentActions(): Record<string, ActionDef> {
           if (repiten.size) throw validation(`repiten incluye estudiantes sin matrícula formalizada con curso en ${anio}`, { field: 'repiten', ids: [...repiten] });
           let rev = leido.rev;
           if (!dryRun) for (let i = 0; i < ops.length; i += ENGINE_LIMITS.maxOpsPerBatch) rev = escribir(book, ops.slice(i, i + ENGINE_LIMITS.maxOpsPerBatch), u.sub);
-          return { anio, activated: ops.length, alreadyActive, skipped, porConfirmar: confirmar, distintos, rev };
+          return { anio, activated: ops.length, alreadyActive, skipped, porConfirmar: confirmar, distintos, nuevosConCurso, rev };
         });
-        if (!dryRun && data.activated) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} rev=${data.rev}` }]);
+        if (!dryRun && data.activated) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} nuevos_con_curso=${data.nuevosConCurso.length} rev=${data.rev}` }]);
         return { ok: true, rev: data.rev, data };
       },
     },

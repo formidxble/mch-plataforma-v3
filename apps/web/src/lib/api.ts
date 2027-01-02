@@ -81,6 +81,8 @@ export function friendlyError(err: unknown): string {
       if (err.message && !Array.isArray(err.details?.conflicts) && !/fue modificado por otro usuario/.test(err.message)) return err.message;
       return 'Otra persona modificó este registro. Se actualizaron los datos: revise y vuelva a guardar.';
     case 'FORBIDDEN':
+      // Cambio de curso mientras la página estaba abierta: se dice qué pasó y qué hacer.
+      if (err.details?.motivo === 'curso_vigente') return err.message;
       return 'No tiene permiso para esta acción.';
     case 'READONLY_ARCHIVE':
       return 'Este año escolar está cerrado y es solo de consulta. Si ya empezó el año nuevo, recargue la página para trabajar en él.';

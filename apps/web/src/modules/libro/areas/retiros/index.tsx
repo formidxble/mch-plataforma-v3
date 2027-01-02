@@ -5,7 +5,7 @@ import { addDays, longDate, todayIso } from '../../../../lib/dates';
 import { autorizadosDe, autorizadosEnFicha, detalleRetiro, faltaRetiro, opAnularRetiro, opAutorizados, opNuevoRetiro, opRegreso, puedeRetirar, restriccionDe, retirosDe, sinRegreso, type FormRetiro, type Persona } from '../../../../lib/libroRetiros';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import { newId, type Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useOnce, useTables } from '../../../../ui/context';
 import { Badge, Check, Empty, Modal, Page, Status, TextArea, TextInput } from '../../../../ui/kit';
@@ -16,7 +16,7 @@ import { EnTitulo, NavFecha } from '../../../../ui/Fecha';
 const SIN: Rec[] = [];
 
 function useDatos() {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const core = useTables(['courses', 'users']);
   const st = useTables(['students']);
   const ev = useTables(['student_events']);
@@ -24,8 +24,8 @@ function useDatos() {
   const todos = st.data.students ?? SIN;
   const base = useMemo(() => {
     const ve = (id: string) => user.role === 'admin' || user.courses.includes('*') || user.courses.includes(id);
-    return { students: todos.filter((s) => estaActivo(s) && ve(str(s.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es')), studentById: byId(todos), courseById: byId(courses), users: byId(users) };
-  }, [courses, users, todos, user]);
+    return { students: todos.filter((s) => enNomina(s, info.activeYear) && ve(str(s.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es')), studentById: byId(todos), courseById: byId(courses), users: byId(users) };
+  }, [courses, users, todos, user, info.activeYear]);
   return { ...base, eventos: ev.data.student_events ?? SIN, loading: ev.loading || st.loading, error: ev.error ?? st.error ?? core.error, refresh: () => void Promise.all([ev.refresh(), st.refresh(), core.refresh()]) };
 }
 type Datos = ReturnType<typeof useDatos>;

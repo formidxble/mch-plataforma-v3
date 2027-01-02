@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { createPortal } from 'react-dom';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../../../ui/context';
 import './cartas.css';
@@ -13,7 +13,7 @@ const SIN: Rec[] = [];
 
 /** Cursos y estudiantes dentro del alcance del usuario, funcionarios y configuración del Libro. */
 export function useBase() {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const core = useTables(['courses', 'users']);
   const st = useTables(['students'], { enabled: can(user, 'libro.view_fichas') });
   const conf = useTables(['libro_config']);
@@ -23,10 +23,10 @@ export function useBase() {
   const base = useMemo(() => {
     const ve = (id: string) => user.courses.includes('*') || user.courses.includes(id);
     const courses = cs.filter((c) => c.status !== 'inactivo' && ve(c.id)).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name)));
-    const students = todos.filter((s) => estaActivo(s) && ve(str(s.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
+    const students = todos.filter((s) => enNomina(s, info.activeYear) && ve(str(s.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
     const staff = us.filter((u) => u.status === 'active').sort((a, b) => personName(a).localeCompare(personName(b)));
     return { courses, students, staff, users: byId(us), courseById: byId(cs), studentById: byId(todos) };
-  }, [cs, us, todos, user.courses]);
+  }, [cs, us, todos, user.courses, info.activeYear]);
   return { ...base, config, configLista: !conf.loading || config.length > 0, loading: core.loading || st.loading, error: core.error ?? st.error ?? conf.error, refresh: () => void Promise.all([core.refresh(), st.refresh(), conf.refresh()]) };
 }
 export type Base = ReturnType<typeof useBase>;

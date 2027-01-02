@@ -23,6 +23,7 @@ const ADMIN = 'Administración o quien tenga «Importar datos»';
 export const CARGAS: Carga[] = [
   { id: 'nomina', grupo: 'Estudiantes', titulo: 'Nómina del SIGE', sirve: 'Agrega estudiantes nuevos, registra cambios de curso y muestra los retiros para que usted los confirme.', archivo: 'Nómina en CSV o Excel, o el texto copiado de la lista de curso en PDF. Se pueden subir varios cursos.', queda: 'Fichas de estudiantes y cursos', quien: `${ADMIN}, con acceso a todos los cursos`, puede: (u) => can(u, 'core.imports') && u.courses.includes('*'), ruta: '/libro/cargas/nomina', boton: 'Cargar nómina' },
   { id: 'matricula', grupo: 'Estudiantes', titulo: 'Datos de matrícula', sirve: 'Completa domicilio, apoderados, teléfonos y correos. Muestra campo por campo lo que cambiaría.', archivo: 'Excel o CSV de fichas de matrícula, con RUN o nombre.', queda: 'Ficha de cada estudiante', quien: 'UTP y Administración', puede: fichas, ruta: '/libro/cargas/matricula', boton: 'Cargar matrícula' },
+  { id: 'matricula-anual', grupo: 'Estudiantes', titulo: 'Conciliar matrícula anual', sirve: 'Compara la exportación del proceso de matrícula con la plataforma y aplica, fila por fila, lo que usted apruebe.', archivo: 'Excel o CSV exportado del proceso, con RUN, nivel, estado y número de matrícula.', queda: 'Matrícula del año y ficha de cada estudiante', quien: `${ADMIN}, con permiso de matrícula`, puede: (u) => can(u, 'core.imports') && can(u, 'core.enrollment_read') && u.courses.includes('*'), ruta: '/libro/cargas/matricula-anual', boton: 'Conciliar matrícula' },
   { id: 'sin-curso', grupo: 'Estudiantes', titulo: 'Fichas sin curso', sirve: 'Ubica en su curso, o retira, a quienes tienen ficha activa y ningún curso vigente.', archivo: 'Ninguno: se trabaja sobre las fichas guardadas.', queda: 'Ficha de cada estudiante', quien: 'UTP y Administración', puede: (u) => fichas(u) && u.courses.includes('*'), ruta: '/libro/cargas/sin-curso', boton: 'Ver fichas' },
   { id: 'inasistencias', grupo: 'Asistencia', titulo: 'Inasistencias del mes', sirve: 'Carga las inasistencias de un curso desde la planilla mensual.', archivo: 'Excel de inasistencias del curso.', queda: 'Asistencia', quien: 'Quien registra asistencia', puede: (u) => can(u, 'libro.attendance_edit'), ruta: '/control-asistencia', boton: 'Ir al control' },
   { id: 'justificados', grupo: 'Asistencia', titulo: 'Días justificados', sirve: 'Marca las inasistencias que tienen respaldo.', archivo: 'Planilla de asistencia con los días justificados.', queda: 'Asistencia', quien: 'Quien registra asistencia', puede: (u) => can(u, 'libro.attendance_edit'), ruta: '/control-asistencia', boton: 'Ir al control' },
@@ -43,6 +44,7 @@ export const CARGAS: Carga[] = [
 export const TENGO: [string, string][] = [
   ['nomina', 'Lista de curso o nómina del SIGE'],
   ['matricula', 'Planilla de fichas de matrícula'],
+  ['matricula-anual', 'Exportación del proceso de matrícula del año'],
   ['inasistencias', 'Excel de inasistencias por mes'],
   ['justificados', 'Planilla con días justificados'],
   ['notas', 'Planilla de notas o informe de calificaciones'],

@@ -25,6 +25,7 @@ import {
 import { normMonth } from '../../../../../../../backends/shared/attendance';
 import { findAttendance, monthAbsences, type AttStatus } from '../../../../lib/libroDiario';
 import { nombreLista } from '../../../../lib/libroRegistro';
+import { vigenteDesde } from '../../../../lib/pasoCurso';
 import { chunks } from '../../../../lib/csv';
 import { buildXlsx } from '../../../../lib/xlsx';
 import type { Rec } from '../../../../lib/sync';
@@ -104,7 +105,8 @@ export function Planilla({ d, fijo = '', estudiante }: { d: Datos; fijo?: string
     let x = b;
     for (const s of students) {
       const cur = valor(s.id, dia);
-      if (!cur.st) x = marcar(x, s.id, dia, 'P', cur.guardado);
+      // Antes de su ingreso o reincorporación no estaba en el colegio.
+      if (!cur.st && `${mes}-${dia}` >= vigenteDesde(s)) x = marcar(x, s.id, dia, 'P', cur.guardado);
     }
     setB(x);
   };

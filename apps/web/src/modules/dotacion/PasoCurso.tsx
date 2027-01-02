@@ -13,6 +13,7 @@ import { ACCION_LABEL, armarPedido, cursoOrigen, decisionInicial, decode, destin
 import type { Rec } from '../../lib/sync';
 import { str, useApp, useTables } from '../../ui/context';
 import { Badge, Modal, Status, TextInput } from '../../ui/kit';
+import { ActivarMatriculas } from './ActivarMatriculas';
 
 export function PasoCurso({ diags }: { diags: Diags }) {
   const { info } = useApp();
@@ -80,6 +81,7 @@ function Editor({ toYear }: { toYear: number }) {
 
   return (
     <div className="m-paso">
+      <ActivarMatriculas toYear={toYear} students={students} names={names} onDone={reload} />
       <p className="m-p">
         Revise a qué curso pasa cada uno, abra la lista para marcar a quienes repiten, cambian de curso o se retiran, y marque los cursos que ya están listos. Puede hacerlo por partes: lo que quede por decidir se pasa otro día.
       </p>

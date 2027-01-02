@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { asignables, calzarEstudiantes, comoNuevo, composicion, cursosEnOrden, fichaNuevo, filasCurso, filasDe, opBorrador, opsCursoNuevo, SECCION, tieneContenido, traerDeOrigen, type Coincidencias } from '../../../../lib/libroTraspaso';
 import { nombresOcultos, pedidoFusion } from '../../../../lib/libroTraspasoIa';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
-import { estaActivo, nivelDe } from '../../../../lib/pasoCurso';
+import { enNomina, nivelDe } from '../../../../lib/pasoCurso';
 import type { Rec } from '../../../../lib/sync';
 import { leerXlsx } from '../../../../lib/xlsxLeer';
 import { byId, personName, str, useApp } from '../../../../ui/context';
@@ -46,7 +46,7 @@ export function Nuevos({ t, det }: { t: Fichas; det: Detalle }) {
 }
 
 function EditarNuevo({ t, det, courseId, onClose }: { t: Fichas; det: Detalle; courseId: string; onClose: () => void }) {
-  const { toast } = useApp();
+  const { toast, info } = useApp();
   const { guardar } = useGuardar();
   const ficha = fichaNuevo(t.year + 1);
   const previo = t.nuevos.find((n) => str(n.fila.course_id) === courseId);
@@ -65,7 +65,7 @@ function EditarNuevo({ t, det, courseId, onClose }: { t: Fichas; det: Detalle; c
   // Primero el nivel anterior al de destino: de ahí viene la mayoría.
   const origenes = cursosEnOrden(t.todos).sort((a, b) => Number(nivelDe(b)?.nivel === (nivel ?? -9) - 1) - Number(nivelDe(a)?.nivel === (nivel ?? -9) - 1));
   const marcados = new Set(ids);
-  const ver = det.students.filter((x) => estaActivo(x) && (origen ? x.course_id === origen : q.trim().length > 1) && coincideEstudiante(x, q)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es'));
+  const ver = det.students.filter((x) => enNomina(x, info.activeYear) && (origen ? x.course_id === origen : q.trim().length > 1) && coincideEstudiante(x, q)).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es'));
   const sumar = (l: string[]) => setIds((p) => [...new Set([...p, ...l])]);
   const buscar = (lineas: string[]) => {
     const r = calzarEstudiantes(lineas, det.students);

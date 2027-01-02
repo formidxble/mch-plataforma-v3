@@ -33,7 +33,7 @@ import {
 } from '../../lib/libroRegistro';
 import { faltasDe, textoFalta } from '../../lib/libroConfig';
 import { can } from '../../lib/nav';
-import { estaActivo } from '../../lib/pasoCurso';
+import { enNomina } from '../../lib/pasoCurso';
 import { displayName } from '../../lib/session';
 import { newId, type Rec } from '../../lib/sync';
 import { onLogout } from '../../lib/vista';
@@ -95,7 +95,7 @@ onLogout(() => BORRADORES.clear());
 const GRUPOS = ['Entrevistas', 'Anotaciones', 'Asistencia', 'Salud', 'Convivencia', 'Seguimiento'] as const;
 
 function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onClose }: NuevoOpts & { registro?: Rec; onClose: () => void }) {
-  const { user, sync, run, call, toast } = useApp();
+  const { user, info, sync, run, call, toast } = useApp();
   const editando = !!registro;
   const disponibles = useMemo(() => tiposDisponibles(user), [user]);
   // Cada estudiante o curso tiene su borrador: lo escrito sobre uno nunca aparece al abrir otro.
@@ -136,7 +136,7 @@ function RegistroModal({ tipo: tipoInicial, studentIds, courseId, registro, onCl
   const att = useTables(['attendance'], { enabled: can(user, 'libro.attendance_edit') });
   const evid = useTables(['evidences'], { enabled: editando });
   const adjuntosPrevios = useMemo(() => (registro ? (evid.data.evidences ?? []).filter((x) => x.event_id === registro.id) : []), [evid.data.evidences, registro]);
-  const students = useMemo(() => (studentsT.data.students ?? []).filter((x) => estaActivo(x) && (user.courses.includes('*') || user.courses.includes(str(x.course_id)))), [studentsT.data.students, user.courses]);
+  const students = useMemo(() => (studentsT.data.students ?? []).filter((x) => enNomina(x, info.activeYear) && (user.courses.includes('*') || user.courses.includes(str(x.course_id)))), [studentsT.data.students, user.courses, info.activeYear]);
   const porId = useMemo(() => byId(studentsT.data.students ?? []), [studentsT.data.students]);
   const courses = useMemo(
     () => (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') || user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name))),
