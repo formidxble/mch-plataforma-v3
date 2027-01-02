@@ -51,6 +51,11 @@ export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResu
               Siguen en el mismo nivel y no consta qué curso hicieron en {anio - 1}: {nombres(revision.porConfirmar)}. Pasan a su curso sin anotar nada en su historial; si repiten, se confirma en Mantenimiento → Cierre y paso de curso.
             </p>
           ) : null}
+          {revision.nuevosConCurso.length ? (
+            <p className="alert warn">
+              Entrarán como matrícula nueva de {anio}, aunque ya tenían curso: {nombres(revision.nuevosConCurso)}. Su fecha de ingreso es de {anio}. Si alguno continúa en el colegio, corrija esa fecha antes de pasarlo a la nómina: de lo contrario dejará de figurar en su curso de {anio - 1}.
+            </p>
+          ) : null}
           {revision.distintos.length ? <p>Su ficha no coincide con su matrícula y no se modifica aquí: {nombres(revision.distintos)}. Ábralos y use «Asignar o cambiar curso» o registre el retiro.</p> : null}
           <div className="row end wrap">
             <button type="button" className="ghost" onClick={() => setRevision(null)}>
