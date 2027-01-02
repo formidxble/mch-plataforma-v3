@@ -556,14 +556,22 @@ Respuesta:
   "ok": true,
   "rev": 415,
   "data": {
+    "lote": "lote-migracion-2027-001",
+    "applied": 1,
+    "failed": 0,
     "results": [
       {
-        "id": "enr_2027_ejemplo_02",
-        "student_id": "stu_ejemplo_02",
-        "rev": 415,
-        "studentRev": 415,
-        "numero": "2027-010",
-        "status": "matriculada"
+        "index": 0,
+        "requestId": "lote-migracion-2027-001-f2",
+        "ok": true,
+        "result": {
+          "id": "enr_2027_ejemplo_02",
+          "student_id": "stu_ejemplo_02",
+          "rev": 415,
+          "studentRev": 415,
+          "numero": "2027-010",
+          "status": "matriculada"
+        }
       }
     ]
   }

@@ -45,7 +45,7 @@ const CONFLICTO = 'La matrícula o la ficha del estudiante fue modificada por ot
 /** Campos de la ficha que se guardan desde la matrícula, con su largo máximo. El resto de `students` no se toca por aquí. */
 const CAMPOS_FICHA = { nombres: 120, apellido_paterno: 80, apellido_materno: 80, fecha_nacimiento: 10, sexo: 40, direccion: 240, comuna: 80 } as const;
 /** Lo único de `students` que entregan `enrollment.list` y `.get`: sin salud, retiro autorizado ni otros datos del Libro. */
-const CAMPOS_IDENTIDAD = ['id', 'rev', 'rut', 'rut_norm', 'rutes_anteriores', ...Object.keys(CAMPOS_FICHA), 'contacto', 'course_id', 'status'];
+const CAMPOS_IDENTIDAD = ['id', 'rev', 'rut', 'rut_norm', 'rutes_anteriores', ...Object.keys(CAMPOS_FICHA), 'contacto', 'course_id', 'status', 'paso_curso'];
 
 const FECHAS = ['fecha_envio', 'fecha_matricula', 'fecha_ingreso', 'fecha_retiro', 'fecha_reincorporacion'] as const;
 type CampoFecha = (typeof FECHAS)[number];

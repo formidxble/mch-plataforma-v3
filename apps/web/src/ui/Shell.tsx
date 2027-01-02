@@ -54,6 +54,7 @@ const ROLE_LABELS: Record<string, string> = {
   docente: 'Docente',
   asistente_enfermeria: 'Enfermería',
   paradocente: 'Paradocente / Inspectoría',
+  secretaria: 'Secretaría',
 };
 
 function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): ReactNode {
