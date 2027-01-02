@@ -359,6 +359,7 @@ export class SyncClient {
   private readonly watchers = new Map<string, BookWatcher>();
   private lifecycleCleanup: (() => void) | null = null;
   private generation = 0;
+  private closed = false;
   /** Revisiones que avanzaron por cambios propios: un formulario abierto antes sigue siendo válido. */
   private readonly ownRevs = new Map<string, Map<number, number>>();
   /** Revisión en que se confirmó cada eliminación propia, para que una lectura anterior no la reviva. */
@@ -416,6 +417,7 @@ export class SyncClient {
    * Si solo avanzó la revisión basta la nota `{ base, rev }`, que vale mientras las filas guardadas sean las de `base`.
    */
   private persist(key: string, state: BookState, tables: Iterable<string>, changed: ReadonlySet<string>): void {
+    if (this.closed) return;
     const entries: Record<string, unknown> = {};
     for (const t of tables) {
       const rev = state.rev[t];
@@ -478,6 +480,7 @@ export class SyncClient {
     const got = await this.readMany(tables.flatMap((t) => [this.tableStoreKey(key, t), this.revStoreKey(key, t)])).catch(() => ({}) as Record<string, unknown>);
     // Compatibilidad con la caché anterior, guardada completa bajo una sola clave `sync:<libro>[:<año>]`.
     const legacy = tables.some((t) => !got[this.tableStoreKey(key, t)]) ? await this.loadLegacy(key) : undefined;
+    if (this.closed) return;
     // Desde aquí, sin esperas: otra carga o una respuesta del servidor puede haber cambiado el estado entretanto.
     const current = this.states.get(key) ?? emptyState();
     const next: BookState = { rev: { ...current.rev }, tables: { ...current.tables } };
@@ -663,6 +666,7 @@ export class SyncClient {
 
   /** Descarta buffers y timers pendientes (p. ej. al cerrar sesión en equipos compartidos). */
   cancelPending(): void {
+    this.closed = true;
     this.dropWrites(new Error('Sesión cerrada.'));
     for (const w of this.watchers.values()) {
       clearInterval(w.timer);
@@ -714,7 +718,7 @@ export class SyncClient {
 
   /** Guarda la cola en la caché local (se borra completa en `logout`, como el resto). */
   private saveQueue(): void {
-    if (!this.queueOwner || !this.queueRestored) return;
+    if (this.closed || !this.queueOwner || !this.queueRestored) return;
     const stored: StoredUnit[] = [];
     for (const lot of [...this.writeInFlight.values(), ...this.writeBuffers.values()]) {
       for (const u of unitsOf(lot.entries)) stored.push({ year: lot.year, ops: [...u.entries.values()].map((e) => e.op) });
@@ -945,7 +949,9 @@ export class SyncClient {
       return !opts.maxAgeMs || (this.askedAt.get(tk) ?? -Infinity) <= now - opts.maxAgeMs;
     });
     if (uniqueTables.length === 0) return;
+    const gen = this.generation;
     await this.ensureTablesLoaded(key, uniqueTables);
+    if (this.closed || gen !== this.generation) return;
 
     if (opts.full) {
       return this.executeSync(loc, key, year, uniqueTables, 0, true);
@@ -1493,8 +1499,11 @@ export class SyncClient {
 
   /** Incorpora registros devueltos por acciones propias (p. ej. `files.upload`, `leave.resolve`). */
   absorb(table: string, records: Rec[], year?: number): void {
+    if (this.closed) return;
     const { key } = this.resolve([table], year);
+    const gen = this.generation;
     const apply = () => {
+      if (this.closed || gen !== this.generation) return;
       const next = applyMutation(this.states.get(key) ?? emptyState(), records.map((r) => ({ table, id: r.id, op: 'upsert', status: 'applied', rev: r.rev, record: r })));
       this.states.set(key, next);
       this.version++;
