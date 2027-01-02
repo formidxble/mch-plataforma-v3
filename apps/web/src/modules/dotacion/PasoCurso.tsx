@@ -251,9 +251,10 @@ function Corregir({ s, toYear, name, names, origen, options }: { s: Rec; toYear:
   const [value, setValue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Con matrícula vigente, su curso de este año se cambia en Matrícula: aquí solo se corrige cómo terminó el anterior.
-  const mat = (s.matricula ?? {}) as { enrollment_id?: string; anio?: number };
+  const mat = (s.matricula ?? {}) as { enrollment_id?: string; anio?: number; origen?: { pasado?: boolean; desde?: string; course_id?: string } };
   const matriculado = !!mat.enrollment_id && mat.anio === toYear;
   const curso = str(s.course_id);
+  const anterior = names.get(str(mat.origen?.pasado ? mat.origen.desde : mat.origen?.course_id));
   const quedo = accion === 'egresa' || accion === 'retira' ? (accion === 'egresa' ? 'Egresó' : 'Retirado') : accion === 'repite' ? `Repite en ${names.get(str(s.course_id))}` : accion === 'nuevo' ? `Matrícula nueva en ${names.get(str(s.course_id))}` : `Pasó a ${names.get(str(s.course_id))}`;
   const save = async () => {
     setBusy(true);
@@ -283,8 +284,16 @@ function Corregir({ s, toYear, name, names, origen, options }: { s: Rec; toYear:
             <option value="">Elija lo correcto…</option>
             {matriculado ? (
               <>
-                <option value={`cambia:${curso}`}>Pasó a {names.get(curso)}</option>
-                <option value={`repite:${curso}`}>Repite en {names.get(curso)}</option>
+                {curso && anterior ? (
+                  <>
+                    <option value={`cambia:${curso}`}>
+                      En {toYear - 1} estuvo en {anterior} y pasó a {names.get(curso)}
+                    </option>
+                    <option value={`repite:${curso}`}>
+                      En {toYear - 1} estuvo en {anterior} y repite en {names.get(curso)}
+                    </option>
+                  </>
+                ) : null}
                 <option value="nuevo:">Matrícula nueva {toYear}: no estuvo en {toYear - 1}</option>
               </>
             ) : (

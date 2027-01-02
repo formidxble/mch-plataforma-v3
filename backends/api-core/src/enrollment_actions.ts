@@ -651,7 +651,7 @@ interface Origen {
   pasado: boolean;
   /** Prueba específica de `anio - 1`. Un ingreso o un historial más antiguos no dicen en qué curso estuvo ese año. */
   evidencia: boolean;
-  /** Con `pasado`: curso de `anio - 1` desde el que se hizo ese paso (vacío si entró como nuevo). */
+  /** Con `pasado`: curso desde el que se hizo ese paso. Si lo marcaron «nuevo», el que tenía entonces: solo se usa si una persona lo corrige. */
   desde?: string;
   /** Paso de un año anterior que tenía la ficha, para reponerlo si se rehace el de este. */
   paso?: Data;
@@ -674,7 +674,7 @@ function origenDe(s: Data, anio: number): Origen {
     fecha_ingreso: str(antes.fecha_ingreso),
     fecha_retiro: str(antes.fecha_retiro),
     pasado: s.promoted_year === anio,
-    ...(s.promoted_year === anio ? { desde: obj(s.paso_curso).accion === 'nuevo' ? '' : str(obj(s.paso_curso).desde) } : {}),
+    ...(s.promoted_year === anio ? { desde: str(obj(s.paso_curso).desde) || str(obj(s.paso_curso).curso_actual) } : {}),
     ...(s.promoted_year !== undefined && s.promoted_year !== anio ? { paso: { promoted_year: s.promoted_year, ...(s.paso_curso !== undefined ? { paso_curso: s.paso_curso } : {}) } } : {}),
     evidencia: Number(s.promoted_year) === anio - 1 || Number(antes.anio) === anio - 1,
   };
@@ -846,6 +846,7 @@ export function corregirPasoMatriculado(s: HeadlessRecord, d: { accion: string; 
   const historial = historialDe(s).filter((h) => actual.accion === 'nuevo' || !(Number(h?.anio) === anio - 1 && h?.curso === actual.desde));
   const matricula = { ...obj(s.matricula), origen: o };
   const base: Data = { ...s, matricula, ...(historial.length !== historialDe(s).length ? { historial_cursos: historial } : {}) };
+  if (d.accion === 'repite' && !s.course_id) throw validation('Asigne primero su curso en Matrícula', { id: s.id });
   if (d.accion === 'nuevo') return { ...base, paso_curso: { anio, desde: '', curso_actual: str(s.course_id), estado: 'activo', accion: 'nuevo' } };
 
   // Una prematrícula, o quien se había ido antes de `anio - 1`, no tiene curso de ese año aunque la ficha conserve uno.
