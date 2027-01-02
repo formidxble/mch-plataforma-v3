@@ -311,3 +311,50 @@ describe('D5 · diferencias, resumen y continuidad', () => {
     for (const c of v.filas.flatMap((f) => [...f.conflictos, ...f.advertencias])) expect(MENSAJES[c], c).toBeTruthy();
   });
 });
+
+describe('regresiones Ronda 1 (Claude Opus + Gemini Neon)', () => {
+  it('excluye matrículas anuladas de unicidad, número ocupado y continuidad pendiente', () => {
+    const anulada = enr(1, { id: 'enr_1_anu', rev: 5, status: 'anulada', numero: '101' });
+    const vigente = enr(1, { id: 'enr_1_vig', rev: 8, status: 'matriculada', numero: '205' });
+    // 1. Anulada + vigente: solo enlaza a la vigente sin `matriculas_multiples`.
+    const conDos = una({ 'N° matrícula': '205' }, [st(1)], [anulada, vigente]);
+    expect(conDos.conflictos).toEqual([]);
+    expect([conDos.id, conDos.expectedRev]).toEqual(['enr_1_vig', 8]);
+    // 2. Solo anulada: la fila nueva entra con id vacío y expectedRev 0.
+    const soloAnulada = una({ 'N° matrícula': '205' }, [st(1)], [anulada]);
+    expect(soloAnulada.conflictos).toEqual([]);
+    expect([soloAnulada.id, soloAnulada.expectedRev, soloAnulada.resultado]).toEqual(['', 0, 'actualizacion']);
+    // 3. Número de una anulada ajena no bloquea como `numero_ocupado`.
+    const reuso = una({ 'N° matrícula': '101' }, [st(2)], [anulada], 2);
+    expect(reuso.conflictos).toEqual([]);
+    // 4. Estudiante activo con matrícula anulada y sin fila sí aparece en `continuidadPendiente`.
+    const v = ver([], [st(1)], [anulada]);
+    expect(v.continuidadPendiente).toEqual(['stu_1']);
+  });
+
+  it('detecta columnas sinónimas contradictorias, preserva salud repetida y excluye encabezados ajenos', () => {
+    const rowsA = [
+      ['RUN', 'Nombres', 'Apellido paterno', 'Nivel 2027', 'Curso', 'Estado ficha', 'Estado matrícula', 'Observaciones', 'Observaciones', 'Fecha de ingreso al país', 'Teléfono clínica', 'Dirección hospital', 'Correo colegio anterior'],
+      [run(1), 'Nombreb', 'Pruebab', '1° Básico', 'Taller', 'Matriculada', 'Anulada', 'Nota uno', 'Nota dos', '2020-01-10', '900000099', 'Av Salud 1', 'info@example.cl'],
+    ];
+    const rowsB = rowsA.map((r) => [...r.slice(0, 5), r[6]!, r[5]!, r[8]!, r[7]!, ...r.slice(9)]);
+    const va = previsualizarMatricula([{ name: 'x', rows: rowsA }], 2027, [], [], cursos);
+    const vb = previsualizarMatricula([{ name: 'x', rows: rowsB }], 2027, [], [], cursos);
+    expect(va.filas[0]!.conflictos).toEqual(vb.filas[0]!.conflictos);
+    expect(va.filas[0]!.conflictos).toContain('columnas_contradictorias');
+    expect(va.filas[0]!.conflictos).toContain('nivel_no_reconocido');
+    expect(va.filas[0]!.salud.observaciones).toBe('Nota dos | Nota uno');
+    expect(va.filas[0]!.fecha_ingreso).toBe('');
+    expect(va.filas[0]!.datos['contacto.telefono']).toBeUndefined();
+    expect(va.filas[0]!.datos.direccion).toBeUndefined();
+    expect(va.filas[0]!.datos['contacto.email']).toBeUndefined();
+    expect(va.columnasIgnoradas.map((c) => c.encabezado)).toEqual(
+      expect.arrayContaining(['Fecha de ingreso al país', 'Teléfono clínica', 'Dirección hospital', 'Correo colegio anterior']),
+    );
+  });
+
+  it('acota la hora Excel cerca de medianoche para no producir T24:00', () => {
+    const f = una({ 'Última modificación': 46371.999999 });
+    expect(f.modificacion).toMatch(/T23:59$/);
+  });
+});

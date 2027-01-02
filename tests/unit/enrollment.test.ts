@@ -20,6 +20,7 @@ describe('contrato de matrícula (backends/shared/enrollment.ts)', () => {
   it('expone las constantes exactas de estados, acciones, permisos y límites', () => {
     expect(ENROLLMENT_STATUSES).toEqual(['pendiente', 'borrador', 'enviada', 'matriculada', 'retirada', 'anulada']);
     expect(ENROLLMENT_ACTIONS).toEqual([
+      'registrar_pendiente',
       'guardar',
       'enviar',
       'formalizar',
@@ -43,6 +44,7 @@ describe('contrato de matrícula (backends/shared/enrollment.ts)', () => {
       'enrollment.list': 'core.enrollment_read',
       'enrollment.get': 'core.enrollment_read',
       'enrollment.applyBatch': 'core.imports',
+      'enrollment.activateYear': 'core.enrollment_formalize',
     });
 
     // Cada acción tiene asignado un permiso válido de ENROLLMENT_PERMS.
@@ -52,6 +54,7 @@ describe('contrato de matrícula (backends/shared/enrollment.ts)', () => {
       expect(permSet.has(ENROLLMENT_ACTION_PERM[accion])).toBe(true);
     }
     expect(ENROLLMENT_ACTION_PERM).toEqual({
+      registrar_pendiente: 'core.enrollment_edit',
       guardar: 'core.enrollment_edit',
       enviar: 'core.enrollment_edit',
       formalizar: 'core.enrollment_formalize',
@@ -134,6 +137,7 @@ describe('integraNomina()', () => {
 describe('esTransicionValida() y estadoResultante()', () => {
   const matrizEsperada: Record<string, Partial<Record<EnrollmentAction, EnrollmentStatus>>> = {
     nueva: {
+      registrar_pendiente: 'pendiente',
       guardar: 'borrador',
       enviar: 'enviada',
       formalizar: 'matriculada',
@@ -177,7 +181,7 @@ describe('esTransicionValida() y estadoResultante()', () => {
     anulada: {},
   };
 
-  it('cubre exhaustivamente las 63 combinaciones de (estado origen × acción)', () => {
+  it('cubre exhaustivamente las 70 combinaciones de (estado origen × acción)', () => {
     const origenes: Array<EnrollmentStatus | undefined> = [undefined, ...ENROLLMENT_STATUSES];
     for (const from of origenes) {
       const clave = from ?? 'nueva';

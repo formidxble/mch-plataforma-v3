@@ -99,6 +99,7 @@ export const SIN_CURSO = 'Sin curso';
 export const MENSAJES: Record<string, string> = {
   anio_distinto: 'La fila, su hoja o su encabezado corresponden a otro año',
   anio_ilegible: 'No se entiende el año de la fila',
+  columnas_contradictorias: 'Dos columnas del mismo dato traen valores distintos en la fila',
   duplicado_complementario: 'Está repetida y cada fila trae datos que la otra no',
   duplicado_curso: 'Está repetida con distinto nivel o letra',
   duplicado_datos: 'Está repetida con datos distintos',
@@ -168,7 +169,7 @@ const PROCESO: [RegExp, string][] = [
   [new RegExp(`^${F}(?:envio|enviad[ao])\\b|^enviad[ao](?: el| en)?$`), 'fecha_envio'],
   [new RegExp(`^${F}(?:matricula(?:cion)?|formalizacion)$`), 'fecha_matricula'],
   [new RegExp(`^${F}(?:reincorporacion|reingreso|reintegro)\\b`), 'fecha_reincorporacion'],
-  [new RegExp(`^${F}(?:ingreso|incorporacion)\\b`), 'fecha_ingreso'],
+  [new RegExp(`^${F}(?:ingreso|incorporacion)(?: (?:al? )?(?:colegio|establecimiento|escuela|liceo|curso|estudiante|alumn[oa]))?$`), 'fecha_ingreso'],
   [new RegExp(`^${F}retiro(?: (?:de )?(?:la )?matricula)?$`), 'fecha_retiro'],
   [/^motivo(?: del?)? retiro$/, 'motivo_retiro'],
   [new RegExp(`^(?:${F})?(?:ultima )?(?:modificacion|actualizacion)$|^(?:modificad[ao]|actualizad[ao])(?: el| en)?$`), 'modificacion'],
@@ -212,6 +213,7 @@ function columna(v: unknown): Columna | null {
   if (proceso) return { quien: 'est', que: proceso[1], n: 1 };
   if (SALUD.test(k)) return { quien: 'est', que: `salud:${k.replace(/ /g, '_')}`, n: 1 };
   if (NEGADO.test(k)) return null;
+  if (/\b(?:clinica|hospital|colegio anterior|establecimiento anterior|escuela anterior|liceo anterior)\b/.test(k)) return null;
   const quien: Persona = /\b(?:eme|emergencias?)\b/.test(k) ? 'emergencia'
     : /\b(?:aut|autorizad[oa]s?|retiran?)\b/.test(k) ? 'autorizado'
     : /\bsup(?:lente)?\b/.test(k) ? 'suplente'
@@ -268,7 +270,7 @@ function instante(v: Celda): string {
   const dia = fechaIso(v);
   if (!dia) return txt(v);
   let min = -1;
-  if (typeof v === 'number') min = Math.round((v % 1) * 1440) || -1;
+  if (typeof v === 'number') min = Math.min(1439, Math.round((v % 1) * 1440)) || -1;
   const m = /\b(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(txt(v));
   if (typeof v === 'string' && m) {
     const h = Number(m[1]);
@@ -334,17 +336,41 @@ interface Contexto {
   cursos: Rec[];
 }
 
+const CRITICAS_REPETIDAS = new Set([
+  'estado', 'numero', 'fecha_envio', 'fecha_matricula', 'fecha_ingreso', 'fecha_retiro', 'fecha_reincorporacion',
+  'nivel', 'curso', 'letra', 'run', 'provisorio', 'anio',
+]);
+
 function leerFila(row: Celda[], fila: number, c: Contexto): Leida {
   const conflictos = new Set<string>();
   const advertencias = new Set<string>();
   const columnas = new Set<string>();
   const datos: Record<string, string> = {};
   const salud: Record<string, string> = {};
-  // Solo la primera columna de cada dato: un segundo «RUN» sin rótulo suele ser del apoderado.
-  const indice = (quien: Persona, que: string, n = 1) => c.cab.cols.findIndex((x) => x?.quien === quien && x.que === que && x.n === n);
-  const v = (quien: Persona, que: string, n = 1): Celda => celda(row[indice(quien, que, n)]);
+  const indices = (quien: Persona, que: string, n = 1) => c.cab.cols.flatMap((x, i) => (x?.quien === quien && x.que === que && x.n === n ? [i] : []));
+  const normCritica = (que: string, raw: Celda): string => {
+    const s = txt(raw);
+    if (!s) return '';
+    if (que === 'numero') return claveNumero(s);
+    if (que.startsWith('fecha_')) return fechaIso(raw) || clave(s);
+    if (que === 'run') return runNorm(raw) || claveId(s);
+    if (que === 'provisorio') return claveId(s);
+    if (que === 'anio') return String(aniosDe(s)[0] ?? clave(s));
+    return clave(s);
+  };
+  const v = (quien: Persona, que: string, n = 1): Celda => {
+    const idxs = indices(quien, que, n);
+    if (!idxs.length) return '';
+    if (quien === 'est' && CRITICAS_REPETIDAS.has(que) && idxs.length > 1) {
+      const noVacias = idxs.map((i) => ({ raw: celda(row[i]), k: normCritica(que, celda(row[i])) })).filter((x) => x.k);
+      if (new Set(noVacias.map((x) => x.k)).size > 1) conflictos.add('columnas_contradictorias');
+      if (noVacias.length) return noVacias.sort((a, b) => orden(a.k, b.k))[0]!.raw;
+      return '';
+    }
+    return celda(row[idxs[0]!]);
+  };
   const t = (quien: Persona, que: string, n = 1) => txt(v(quien, que, n));
-  const hay = (quien: Persona, que: string, n = 1) => indice(quien, que, n) >= 0;
+  const hay = (quien: Persona, que: string, n = 1) => indices(quien, que, n).length > 0;
   const poner = (ruta: string, existe: boolean, valor: string) => {
     if (existe) columnas.add(ruta);
     if (valor) datos[ruta] = valor;
@@ -426,10 +452,16 @@ function leerFila(row: Celda[], fila: number, c: Contexto): Leida {
       else contacto(`retiro.autorizados.${n}`, q, n, 'relacion');
     }
   }
+  const saludList = new Map<string, Set<string>>();
   c.cab.cols.forEach((x, i) => {
     const valor = txt(celda(row[i]));
-    if (x?.que.startsWith('salud:') && valor) salud[x.que.slice(6)] = valor;
+    if (!x?.que.startsWith('salud:') || !valor) return;
+    const key = x.que.slice(6);
+    const set = saludList.get(key) ?? new Set<string>();
+    set.add(valor);
+    saludList.set(key, set);
   });
+  for (const [k, vals] of saludList) salud[k] = [...vals].sort(orden).join(' | ');
 
   // Año
   const dicho = t('est', 'anio');
@@ -446,7 +478,7 @@ function leerFila(row: Celda[], fila: number, c: Contexto): Leida {
   const niveles = [...leidos, ...(c.grupo ? [c.grupo] : [])];
   const q = niveles[0];
   const escrito = textoNivel || (soloLetra ? '' : textoCurso);
-  if (escrito && !leidos.length) conflictos.add('nivel_no_reconocido');
+  if ((textoNivel && !cursoEnTexto(textoNivel)) || (textoCurso && !soloLetra && !cursoEnTexto(textoCurso))) conflictos.add('nivel_no_reconocido');
   const letraCol = /^(?:letra )?([a-z])$/.exec(clave(t('est', 'letra')))?.[1] ?? '';
   if (t('est', 'letra') && !letraCol) advertencias.add('letra_no_reconocida');
   const letras = [...new Set([letraCol, soloLetra, ...niveles.filter((x) => x.nivel === q?.nivel).map((x) => x.letra)].filter(Boolean))];
@@ -509,7 +541,20 @@ function leerHojas(hojas: HojaLeida[], anio: number, cursos: Rec[]): { filas: Le
       const nueva = cabecera(row, anio, cab);
       if (nueva) {
         cab = nueva;
-        row.forEach((x, j) => txt(x) && !nueva.cols[j] && ignoradas.set(`${h.name}\n${txt(x)}`, { hoja: h.name, encabezado: txt(x) }));
+        const vistas = new Set<string>();
+        row.forEach((x, j) => {
+          const enc = txt(x);
+          if (!enc) return;
+          const col = nueva.cols[j];
+          if (!col) {
+            ignoradas.set(`${h.name}\n${enc}`, { hoja: h.name, encabezado: enc });
+            return;
+          }
+          if (col.que.startsWith('salud:') || (col.quien === 'est' && CRITICAS_REPETIDAS.has(col.que))) return;
+          const sig = `${col.quien}|${col.que}|${col.n}`;
+          if (vistas.has(sig)) ignoradas.set(`${h.name}\n${enc}`, { hoja: h.name, encabezado: enc });
+          else vistas.add(sig);
+        });
         return;
       }
       const linea = escritas.join(' ');
@@ -704,9 +749,9 @@ function resultado({ f, conflictos }: Leida, s: Rec | undefined, m: Enrollment |
 function continuidad(filas: Leida[], anio: number, estudiantes: Rec[], matriculas: Enrollment[]): string[] {
   // Una fila de otro año, o cuya identidad está en duda, no confirma a nadie.
   const presentes = new Set(filas.filter((l) => !l.conflictos.has('anio_distinto') && !l.f.candidatos.length).map((l) => l.f.student_id));
-  const delAnio = matriculas.filter((m) => m.anio === anio);
+  const delAnio = matriculas.filter((m) => m.anio === anio && m.status !== 'anulada');
   const enTramite = new Set(delAnio.filter((m) => AVANCE[m.status] < AVANCE.matriculada).map((m) => m.student_id));
-  const resueltos = new Set(delAnio.filter((m) => AVANCE[m.status] >= AVANCE.matriculada).map((m) => m.student_id));
+  const resueltos = new Set(delAnio.filter((m) => m.status === 'matriculada' || m.status === 'retirada').map((m) => m.student_id));
   const fichas = new Map(estudiantes.map((s) => [s.id, s]));
   const esperados = new Set([...estudiantes.filter(estaActivo).map((s) => s.id), ...enTramite]);
   for (const m of matriculas) {
@@ -742,7 +787,7 @@ function resumir(filas: FilaAnual[]): ResumenMatricula {
 export function previsualizarMatricula(hojas: HojaLeida[], anio: number, estudiantes: Rec[], matriculas: Enrollment[] = [], cursos: Rec[] = []): VistaMatricula {
   const fichas = estudiantes.filter((s) => !s.deleted_at);
   const vigentes = matriculas.filter((m) => !m.deleted_at);
-  const delAnio = vigentes.filter((m) => m.anio === anio);
+  const delAnio = vigentes.filter((m) => m.anio === anio && m.status !== 'anulada');
   const { filas, columnasIgnoradas, hojasSinLeer } = leerHojas(hojas, anio, cursos.filter((c) => !c.deleted_at && c.status !== 'inactivo'));
   filas.sort(porLugar);
 

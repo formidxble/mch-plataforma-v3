@@ -17,6 +17,7 @@ export const ENROLLMENT_STATUSES = [
 export type EnrollmentStatus = (typeof ENROLLMENT_STATUSES)[number];
 
 export const ENROLLMENT_ACTIONS = [
+  'registrar_pendiente',
   'guardar',
   'enviar',
   'formalizar',
@@ -43,6 +44,7 @@ export type EnrollmentPerm = (typeof ENROLLMENT_PERMS)[number];
 
 /** Permiso requerido para ejecutar cada acción de `enrollment.save`. */
 export const ENROLLMENT_ACTION_PERM: Record<EnrollmentAction, EnrollmentPerm> = {
+  registrar_pendiente: 'core.enrollment_edit',
   guardar: 'core.enrollment_edit',
   enviar: 'core.enrollment_edit',
   formalizar: 'core.enrollment_formalize',
@@ -59,6 +61,7 @@ export const ENROLLMENT_OPERATION_PERM = {
   'enrollment.list': 'core.enrollment_read',
   'enrollment.get': 'core.enrollment_read',
   'enrollment.applyBatch': 'core.imports',
+  'enrollment.activateYear': 'core.enrollment_formalize',
 } as const;
 
 /** Límite máximo de filas por lote en `enrollment.applyBatch`. */
@@ -217,9 +220,39 @@ export interface EnrollmentBatchRequest {
   rows: EnrollmentRequest[];
 }
 
-/** Salida de `enrollment.applyBatch` con el resultado por fila en el mismo orden de entrada. */
+/** Detalle de error individual de una fila en `enrollment.applyBatch`. */
+export interface EnrollmentBatchRowError {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+/** Resultado discriminado por fila en `enrollment.applyBatch` (permite aislar conflictos `409` sin abortar filas válidas). */
+export type EnrollmentBatchRowOutcome =
+  | { index: number; requestId: string; ok: true; result: EnrollmentResult }
+  | { index: number; requestId: string; ok: false; error: EnrollmentBatchRowError };
+
+/** Salida de `enrollment.applyBatch` con resumen de aplicación y resultado individual por fila. */
 export interface EnrollmentBatchResult {
-  results: EnrollmentResult[];
+  lote: string;
+  applied: number;
+  failed: number;
+  results: EnrollmentBatchRowOutcome[];
+}
+
+/** Entrada de `enrollment.activateYear` para traspasar matrículas formalizadas al iniciar un año escolar. */
+export interface EnrollmentActivateYearRequest {
+  anio: number;
+  dryRun?: boolean;
+}
+
+/** Salida idempotente de `enrollment.activateYear`. */
+export interface EnrollmentActivateYearResult {
+  anio: number;
+  activated: number;
+  alreadyActive: number;
+  skipped: number;
+  rev: number;
 }
 
 /** Contrato tipado de las operaciones de matrícula expuestas por `API_CORE`. */
@@ -228,6 +261,7 @@ export interface EnrollmentOperations {
   'enrollment.get': { input: { id: string }; output: EnrollmentDetailResult };
   'enrollment.save': { input: EnrollmentRequest; output: EnrollmentResult };
   'enrollment.applyBatch': { input: EnrollmentBatchRequest; output: EnrollmentBatchResult };
+  'enrollment.activateYear': { input: EnrollmentActivateYearRequest; output: EnrollmentActivateYearResult };
 }
 
 /**
@@ -242,6 +276,7 @@ export function integraNomina(
 }
 
 const VALID_FROM: Record<EnrollmentAction, ReadonlySet<EnrollmentStatus | undefined>> = {
+  registrar_pendiente: new Set<EnrollmentStatus | undefined>([undefined]),
   guardar: new Set<EnrollmentStatus | undefined>([undefined, 'pendiente', 'borrador', 'enviada']),
   enviar: new Set<EnrollmentStatus | undefined>([undefined, 'pendiente', 'borrador']),
   formalizar: new Set<EnrollmentStatus | undefined>([undefined, 'pendiente', 'borrador', 'enviada']),
@@ -267,6 +302,8 @@ export function estadoResultante(from: EnrollmentStatus | undefined, accion: Enr
     throw new Error(`Transición de matrícula inválida: ${from ?? 'nueva'} -> ${accion}`);
   }
   switch (accion) {
+    case 'registrar_pendiente':
+      return 'pendiente';
     case 'guardar':
       return 'borrador';
     case 'enviar':

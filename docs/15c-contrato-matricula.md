@@ -26,7 +26,7 @@ Ambas tablas operan bajo el motor headless de `Sheets API v4` en modo `valueInpu
 - **Columnas índice:** `id`, `rev`, `student_id`, `anio`, `numero`, `nivel`, `course_id`, `status`, `updated_at`, `updated_by`, `deleted_at`, `schema_v`
 - **Campos del payload:**
   - `anio` (`number`): año escolar al que corresponde la matrícula.
-  - `numero` (`string`): correlativo anual de matrícula (único entre matrículas no anuladas/eliminadas del mismo `anio`; vacío mientras no se formaliza).
+  - `numero` (`string`): correlativo anual de matrícula (único entre matrículas no anuladas/eliminadas del mismo `anio`; vacío mientras no se formaliza). **Regla provisional (sujeta a D-02):** la reutilización del número de una matrícula `anulada` debe ser ratificada o restringida por Secretaría antes del corte productivo.
   - `nivel` (`string`): nivel textual sin letra (ej. `"1° Medio"`, `"4° Básico"`).
   - `course_id` (`string`): identificador de curso en `DB_CORE.courses` (`crs_*`) o `""` si está formalizada pero pendiente de distribución de letra.
   - `status` (`EnrollmentStatus`): `'pendiente' | 'borrador' | 'enviada' | 'matriculada' | 'retirada' | 'anulada'`.
@@ -82,15 +82,15 @@ Al desplegar esta versión sobre un `DB_CORE` ya existente en producción, `boot
 
 `esTransicionValida(from, accion)` y `estadoResultante(from, accion)` implementan exactamente la siguiente matriz (donde `undefined` representa un alta nueva sin registro previo en `enrollments`):
 
-| Estado origen (`from`) | `guardar` | `enviar` | `formalizar` | `corregir` | `asignar` | `retirar` | `reincorporar` | `anular` | `corregir_run` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `undefined` (alta) | `borrador` | `enviada` | `matriculada` | — | — | — | — | — | — |
-| `pendiente` | `borrador` | `enviada` | `matriculada` | `pendiente` | — | — | — | `anulada` | `pendiente` |
-| `borrador` | `borrador` | `enviada` | `matriculada` | `borrador` | — | — | — | `anulada` | `borrador` |
-| `enviada` | `borrador` | — | `matriculada` | `enviada` | — | — | — | `anulada` | `enviada` |
-| `matriculada` | — | — | — | `matriculada` | `matriculada` | `retirada` | — | `anulada` | `matriculada` |
-| `retirada` | — | — | — | `retirada` | — | — | `matriculada` | `anulada` | `retirada` |
-| `anulada` (terminal) | — | — | — | — | — | — | — | — | — |
+| Estado origen (`from`) | `registrar_pendiente` | `guardar` | `enviar` | `formalizar` | `corregir` | `asignar` | `retirar` | `reincorporar` | `anular` | `corregir_run` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `undefined` (alta) | `pendiente` | `borrador` | `enviada` | `matriculada` | — | — | — | — | — | — |
+| `pendiente` | — | `borrador` | `enviada` | `matriculada` | `pendiente` | — | — | — | `anulada` | `pendiente` |
+| `borrador` | — | `borrador` | `enviada` | `matriculada` | `borrador` | — | — | — | `anulada` | `borrador` |
+| `enviada` | — | `borrador` | — | `matriculada` | `enviada` | — | — | — | `anulada` | `enviada` |
+| `matriculada` | — | — | — | — | `matriculada` | `matriculada` | `retirada` | — | `anulada` | `matriculada` |
+| `retirada` | — | — | — | — | `retirada` | — | — | `matriculada` | `anulada` | `retirada` |
+| `anulada` (terminal) | — | — | — | — | — | — | — | — | — | — |
 
 Reglas clave de la máquina de estados:
 1. **`anulada` es estrictamente terminal:** ninguna acción puede reactivar o editar una matrícula anulada.
@@ -98,6 +98,7 @@ Reglas clave de la máquina de estados:
 3. **Reincorporación vs. formalización:** un estudiante `retirada` vuelve a `matriculada` exclusivamente mediante `reincorporar` (conservando su `numero` original y registrando `fecha_reincorporacion`), nunca mediante una segunda `formalizar`.
 4. **Traslado de establecimiento:** se registra con `accion: 'retirar'`, `fecha` ISO y `motivo` explícito.
 5. **Reapertura de `enviada`:** `guardar` sobre `enviada` devuelve el estado a `borrador`; para corregir datos sin perder el estado `enviada`, usar `corregir`.
+6. **Alta en estado `pendiente`:** `registrar_pendiente` permite persistir explícitamente desde `undefined` una fila `Sin iniciar / En proceso / Desbloqueada` o un seguimiento de continuidad pendiente sin convertirla en `borrador`, `enviada` ni `matriculada`.
 
 ---
 
@@ -121,11 +122,12 @@ Reglas clave de la máquina de estados:
 | --- | --- | --- |
 | `enrollment.list` | `core.enrollment_read` | Devuelve registros del año y catálogo de identidades históricas para búsqueda previa al alta. |
 | `enrollment.get` | `core.enrollment_read` | Devuelve la matrícula, todas sus versiones en `enrollment_forms` y la ficha de identidad en `students`. |
-| `enrollment.save` (`guardar`, `enviar`, `corregir`, `asignar`) | `core.enrollment_edit` | No otorga permiso para aprobar planes pedagógicos, leer salud clínica ni importar lotes. |
+| `enrollment.save` (`registrar_pendiente`, `guardar`, `enviar`, `corregir`, `asignar`) | `core.enrollment_edit` | No otorga permiso para aprobar planes pedagógicos, leer salud clínica ni importar lotes. |
 | `enrollment.save` (`formalizar`, `retirar`, `reincorporar`) | `core.enrollment_formalize` | Valida correlativo anual único y fechas bajo `LockService`. |
 | `enrollment.save` (`anular`) | `core.enrollment_cancel` | Exige `motivo` y deja rastro en `movimientos` y `DB_AUDIT_<AAAA>`. |
 | `enrollment.save` (`corregir_run`) | `core.enrollment_identity` | Exige `motivo` y verifica que el nuevo RUN no colisione con otro estudiante (`rut_norm` ni `rutes_anteriores[]`). |
 | `enrollment.applyBatch` | `core.imports` + permiso correspondiente a cada `accion` de las filas | Módulo lazy-loaded en Administración; máximo 50 filas por solicitud. |
+| `enrollment.activateYear` | `core.enrollment_formalize` (o `core.year_close` / `admin`) | Activa en `students` las matrículas formalizadas del nuevo año activo (idempotente). |
 
 ### 3.3 Bloqueo obligatorio de `mutate` genérico
 
@@ -156,7 +158,10 @@ Todas las operaciones usan el protocolo estándar de [`docs/03-contrato-api.md`]
   - `asignar`: exige `course_id` no vacío y perteneciente al catálogo de cursos del año.
   - `retirar` y `reincorporar`: exigen `fecha` ISO válida (`esFechaIso`). En traslado se usa `retirar` con `motivo`.
   - `anular` y `corregir_run`: exigen `motivo` no vacío (`corregir_run` exige además el nuevo `student.rut`).
-- **Atomicidad y auditoría:** todas las validaciones de unicidad (RUN actual, `rutes_anteriores[]`, matrícula vigente por `(student_id, anio)`, `numero` anual) y las escrituras sobre `students`, `enrollments` y `enrollment_forms` se ejecutan dentro del mismo `LockService` y se persisten en lotes `RAW` de `Sheets API v4`, incrementando `rev` de forma monotónica y registrando el movimiento en `DB_AUDIT_<AAAA>`.
+- **Restricción de campos por acción:**
+  - `registrar_pendiente`, `guardar`, `enviar` y `corregir` **NO pueden modificar** `student.rut` (exige `corregir_run` con `core.enrollment_identity`), ni el `numero` de una matrícula ya formalizada, ni el `course_id` de una matrícula en estado `matriculada` (exige `asignar`). Cualquier intento se rechaza con `FORBIDDEN` o `VALIDATION_ERROR`.
+- **Rechazo de fecha ambigua:** si una solicitud incluye simultáneamente `fecha` y el campo específico de la acción (`fecha_matricula`, `fecha_retiro` o `fecha_reincorporacion`) con valores distintos, el servidor rechaza con `VALIDATION_ERROR`.
+- **Atomicidad y auditoría:** todas las validaciones de unicidad (RUN actual, `rutes_anteriores[]`, matrícula vigente por `(student_id, anio)`, `numero` anual) y las escrituras sobre `students`, `enrollments` y `enrollment_forms` de cada operación se ejecutan dentro del mismo `LockService` y se persisten en lotes `RAW` de `Sheets API v4`, incrementando `rev` de forma monotónica y registrando el movimiento en `DB_AUDIT_<AAAA>`.
 
 ### 4.2 `enrollment.list`
 
@@ -184,12 +189,28 @@ Ejecuta una acción individual de matrícula con idempotencia por `requestId` y 
 
 ### 4.5 `enrollment.applyBatch`
 
-Aplica hasta **50 filas** (`ENROLLMENT_BATCH_MAX = 50`) de matrícula conciliada en una misma operación trazable por lote.
+Aplica hasta **50 filas** (`ENROLLMENT_BATCH_MAX = 50`) de matrícula conciliada en una misma llamada trazable por lote, **evaluando y devolviendo el resultado discriminado por fila** (no aborta las filas válidas cuando otra falla por conflicto o validación).
 
-- **Permiso:** `core.imports` + permiso de cada acción incluida en `rows`.
+- **Permiso:** `core.imports` + permiso correspondiente a cada `accion` incluida en `rows`.
 - **Entrada (`payload`):** `{ "lote": string, "rows": EnrollmentRequest[] }` (cada fila incluye su `requestId` estable y su `origen: EnrollmentSource`; si `rows.length === 0` o `rows.length > 50`, responde `VALIDATION_ERROR`).
-- **Salida (`data`):** `{ "results": EnrollmentResult[] }` en el mismo orden de `rows`.
-- **Reanudación segura:** si una red se corta a mitad de una migración de varios lotes, reenviar las mismas filas con los mismos `requestId` devuelve los resultados ya aplicados sin crear duplicados ni avanzar correlativos dos veces; si otro usuario editó una ficha entre la vista previa y el lote, la fila falla con `CONFLICT` para volver a conciliar.
+- **Salida (`data`):** `{ "lote": string, "applied": number, "failed": number, "results": EnrollmentBatchRowOutcome[] }`, en el mismo orden de `rows`. Cada elemento es:
+  - Éxito: `{ index, requestId, ok: true, result: EnrollmentResult }`
+  - Fallo aislado de la fila: `{ index, requestId, ok: false, error: { code, message, details? } }`
+- **Reanudación segura:** cada fila valida idempotencia (`requestId`), unicidad y revisiones optimistas de forma independiente bajo `LockService`. Si una red se corta a mitad de una migración de varios lotes, reenviar las mismas filas con los mismos `requestId` devuelve `ok: true` con los resultados ya aplicados sin crear duplicados ni avanzar correlativos dos veces; si otro usuario editó una ficha entre la vista previa y el lote, solo esa fila retorna `ok: false` con `code: "CONFLICT"` para volver a conciliar.
+
+### 4.6 `enrollment.activateYear`
+
+Traspasa a `students` las matrículas formalizadas (`status === 'matriculada'`) de `anio` cuando ese año pasa a ser `active_year`. Operación estrictamente idempotente.
+
+- **Permiso:** `core.enrollment_formalize` (o `core.year_close` / `admin`).
+- **Entrada (`payload`):** `{ "anio": number, "dryRun"?: boolean }` (exige `anio === active_year`; de lo contrario responde `VALIDATION_ERROR` o `READONLY_ARCHIVE`).
+- **Salida (`data`):** `{ "anio": number, "activated": number, "alreadyActive": number, "skipped": number, "rev": number }`.
+- **Reglas de activación:**
+  - Estudiante con `students.status === 'prematricula'` (alta nueva registrada cuando `anio` era futuro): pasa a `status: 'activo'`, `course_id: enrollment.course_id`, `promoted_year: anio` y `paso_curso: { anio, desde: '', curso_actual: enrollment.course_id, estado: 'activo', accion: 'nuevo' }`, sin inventar historial del año anterior.
+  - Estudiante existente del año anterior con matrícula formalizada en `anio`: preserva su curso previo en `historial_cursos[]` (si no estaba registrado ya), actualiza `course_id: enrollment.course_id`, `status: 'activo'`, `promoted_year: anio` y `paso_curso: { anio, desde: cursoAnterior, estado: estadoAnterior, accion: cursoAnterior === enrollment.course_id ? 'repite' : 'promueve' }`.
+  - Si el estudiante ya tiene `promoted_year === anio` y `students.course_id === enrollment.course_id` con `status === 'activo'`, se contabiliza en `alreadyActive` sin reescribir.
+  - Matrículas no formalizadas (`pendiente`, `borrador`, `enviada`, `retirada`, `anulada`) o sin `course_id` se omiten (`skipped`).
+- **Precedencia con `admin.promoteStudents`:** una matrícula `matriculada` en `toYear` tiene **precedencia** sobre el mapa automático de `admin.promoteStudents`. El paso de curso omite a todo estudiante que ya tenga `promoted_year === toYear` o una matrícula `matriculada` para `toYear` (la cual se aplica vía `enrollment.activateYear`).
 
 ---
 
@@ -200,7 +221,9 @@ Aplica hasta **50 filas** (`ENROLLMENT_BATCH_MAX = 50`) de matrícula conciliada
 | Escenario | Efecto en `enrollments` | Efecto en `students` |
 | --- | --- | --- |
 | Matrícula en año **siguiente** (`anio === active_year + 1`) | Crea/actualiza fila `enr_*` del año futuro con su `status`, `numero`, `nivel` y `course_id`. | Si el estudiante es nuevo, crea `stu_*` sin `course_id` activo (`course_id: ""`, `status: "prematricula"`). Si ya existe en el año activo, **no altera `course_id`, `status` ni `matricula` del año activo**; conserva `historial_cursos[]`, `nombre_social` y `retiro`. |
-| Matrícula en año **activo** (`anio === active_year`): `formalizar` / `asignar` / `reincorporar` | Deja `status: "matriculada"` y actualiza `course_id`, `numero` y fechas. | Actualiza en la misma escritura `students.course_id`, `students.status: "activo"` y metadatos derivados en `students.matricula`, preservando `historial_cursos[]`, `rutes_anteriores[]`, `nombre_social`, `retiro`, `promoted_year` y `paso_curso`. |
+| Matrícula nueva en año **activo** (`anio === active_year`): `formalizar` / `asignar` (sin trayectoria en `active_year - 1`) | Deja `status: "matriculada"` y actualiza `course_id`, `numero` y fechas. | Actualiza en la misma escritura `students.course_id`, `students.status: "activo"`, `promoted_year: anio`, **`paso_curso: { anio, desde: "", curso_actual: course_id, estado: "activo", accion: "nuevo" }`** y metadatos derivados en `students.matricula`, garantizando que no aparezca en el histórico de `active_year - 1`. |
+| Matrícula existente en año **activo** (`anio === active_year`): `formalizar` / `asignar` / `reincorporar` | Deja `status: "matriculada"` y actualiza `course_id`, `numero` y fechas. | Actualiza en la misma escritura `students.course_id`, `students.status: "activo"` y metadatos derivados en `students.matricula`, preservando `historial_cursos[]`, `rutes_anteriores[]`, `nombre_social`, `retiro`, `promoted_year` y `paso_curso`. |
+| Cambio de año (`active_year` avanza a `anio`) | Mantiene intactas las matrículas formalizadas de `anio`. | Al ejecutar `enrollment.activateYear`, promueve las `prematricula` a `activo` con `paso_curso.accion: 'nuevo'` y traslada los existentes preservando `historial_cursos[]`. |
 | Matrícula en año **activo**: `retirar` o `anular` | Cambia `status` a `"retirada"` o `"anulada"`, registra fecha/motivo y limpia su vigencia en nómina. | Limpia `students.course_id` (`""`) y refleja `students.status: "retirado"` (o estado correspondiente si se anuló un alta errónea), sin borrar historial ni registros previos. |
 
 ### 5.2 Revocación de accesos ante cambio de curso o retiro

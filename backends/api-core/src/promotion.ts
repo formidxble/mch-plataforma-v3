@@ -88,7 +88,7 @@ export function undoPromotion(s: HeadlessRecord, toYear: number): HeadlessRecord
   const { promoted_year: _p, paso_curso: _c, ...rest } = s;
   const nuevo = paso.accion === 'nuevo';
   // Las matrículas nuevas registradas antes de `curso_actual` guardaron su curso en `desde`.
-  const curso = nuevo ? str(paso.curso_actual) || str(paso.desde) || str(s.course_id) : str(paso.desde);
+  const curso = nuevo ? (typeof paso.curso_actual === 'string' ? paso.curso_actual : str(paso.desde) || str(s.course_id)) : str(paso.desde);
   const restored: Record<string, unknown> = { ...rest, course_id: curso, status: str(paso.estado) || 'activo' };
   // Solo se quita el historial que este paso agregó: ni una matrícula nueva ni quien no tenía curso agregan uno.
   if (!nuevo && paso.desde) restored.historial_cursos = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === paso.desde));
@@ -128,6 +128,8 @@ export function planPromotion({ students, mapping, exceptions, toYear }: PlanInp
     }
     // Sin curso de origen no hay mapa que aplicar: solo entra quien viene en las excepciones.
     if (!from && !exception) continue;
+    // Una prematrícula del año siguiente no se promueve ni retira automáticamente sin excepción explícita.
+    if (s.status === 'prematricula' && !exception) continue;
     if (inactivo(s)) {
       // Ya no estaba al cerrar el año: se registra su situación y deja el curso (si tenía uno).
       if (exception && exception.accion !== 'pendiente') throw validation('Un estudiante retirado o egresado no se mueve de curso: reincorpórelo antes', { id: s.id });
@@ -203,17 +205,18 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         const students = changes.students?.upserts ?? [];
         const courses = new Map((changes.courses?.upserts ?? []).map((c) => [c.id, c]));
 
-        const rawMap = ctx.payload.mapping;
-        if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap) || Object.keys(rawMap).length === 0) throw validation('mapping debe ser un objeto curso → curso | "egresado" | "por_estudiante"');
+        const rawMap = ctx.payload.mapping ?? {};
+        const rawEx = ctx.payload.exceptions ?? {};
+        if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) throw validation('mapping debe ser un objeto curso → curso | "egresado" | "por_estudiante"');
+        if (typeof rawEx !== 'object' || Array.isArray(rawEx)) throw validation('exceptions debe ser un objeto estudiante → decisión');
         const mapping = rawMap as Record<string, string>;
+        if (Object.keys(mapping).length === 0 && Object.keys(rawEx as Record<string, unknown>).length === 0) throw validation('mapping debe ser un objeto curso → curso | "egresado" | "por_estudiante"');
         for (const [from, to] of Object.entries(mapping)) {
           if (!courses.has(from)) throw validation(`El curso de origen ${from} no existe`, { course: from });
           if (to === EGRESADO || to === POR_ESTUDIANTE) continue;
           if (typeof to !== 'string' || to === from) throw validation(`Mapa inválido en ${from}: indique otro curso, "egresado" o "por_estudiante"`, { course: from });
           assertDestino(courses, to);
         }
-        const rawEx = ctx.payload.exceptions ?? {};
-        if (typeof rawEx !== 'object' || Array.isArray(rawEx)) throw validation('exceptions debe ser un objeto estudiante → decisión');
         const exceptions = new Map(Object.entries(rawEx as Record<string, unknown>).map(([id, d]) => [id, parseDecision(d, courses, id)]));
 
         const input: PlanInput = { students, courses, mapping, exceptions, toYear };

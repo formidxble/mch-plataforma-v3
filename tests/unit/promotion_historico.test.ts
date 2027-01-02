@@ -52,6 +52,11 @@ describe('matrícula nueva', () => {
     const legado = ficticio('stu_l', { course_id: 'crs_2b', promoted_year: 2027, paso_curso: { anio: 2027, desde: 'crs_2a', estado: 'activo', accion: 'nuevo' }, historial_cursos: historia });
     expect(undoPromotion(legado, 2027)).toMatchObject({ course_id: 'crs_2a', historial_cursos: historia });
   });
+
+  it('deshace un nuevo sin curso aunque luego se le haya asignado curso', () => {
+    const sinCurso = ficticio('stu_sc', { course_id: 'crs_2a', promoted_year: 2027, paso_curso: { anio: 2027, desde: '', curso_actual: '', estado: 'activo', accion: 'nuevo' } });
+    expect(undoPromotion(sinCurso, 2027).course_id).toBe('');
+  });
 });
 
 interface Preview {
@@ -174,5 +179,18 @@ describe('paso de curso con quienes no tienen curso de origen', () => {
     run();
     expect(code(corregir('stu_sin_pasa', { accion: 'repite' }))).toBe('VALIDATION_ERROR');
     expect(stu('stu_sin_pasa').course_id).toBe('crs_2a');
+  });
+
+  it('admite mapping vacío cuando hay excepciones sin curso y omite prematrículas sin excepción', () => {
+    seed('students', [
+      { id: 'stu_pre', course_id: 'crs_1a', status: 'prematricula', nombres: 'Estudiante Ficticio' },
+    ]);
+    const p = data<Preview>(post('admin.promoteStudents', { toYear: 2027, mapping: {}, exceptions: { stu_sin_pasa: { accion: 'cambia', destino: 'crs_2b' } }, dryRun: true }));
+    expect(p.total).toBe(1);
+    expect(p.moves).toEqual([{ desde: '', accion: 'cambia', destino: 'crs_2b', n: 1 }]);
+    const res = post('admin.promoteStudents', { toYear: 2027, mapping: { crs_1a: 'crs_2a' }, expectedRev: data<Preview>(post('admin.promoteStudents', { toYear: 2027, mapping: { crs_1a: 'crs_2a' }, exceptions: {}, dryRun: true })).rev });
+    expect(code(res)).toBe('OK');
+    expect(stu('stu_pre')).toMatchObject({ status: 'prematricula', course_id: 'crs_1a' });
+    expect(stu('stu_pre').promoted_year).toBeUndefined();
   });
 });

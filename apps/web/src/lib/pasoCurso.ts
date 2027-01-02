@@ -53,7 +53,7 @@ export function destinosCercanos(c: Rec, courses: Rec[]): { repite: Rec[]; sigue
   return { repite, sigue, otros: list.filter((x) => !cerca.has(x.id)) };
 }
 
-export const estaActivo = (s: Rec) => s.status !== 'retirado' && s.status !== 'egresado';
+export const estaActivo = (s: Rec) => s.status !== 'retirado' && s.status !== 'egresado' && s.status !== 'prematricula';
 export const yaPaso = (s: Rec, toYear: number) => s.promoted_year === toYear;
 interface Paso {
   anio?: number;
