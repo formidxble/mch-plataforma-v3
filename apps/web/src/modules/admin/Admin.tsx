@@ -27,7 +27,7 @@ export default function Admin({ path }: { path: string }) {
   );
 }
 
-const ROLE_LABEL: Record<string, string> = { admin: 'Administración', directivo_utp: 'Directivo / UTP', convivencia: 'Convivencia', pie: 'PIE', docente: 'Docente', asistente_enfermeria: 'Enfermería', paradocente: 'Paradocente / Inspectoría' };
+const ROLE_LABEL: Record<string, string> = { admin: 'Administración', secretaria: 'Secretaría', directivo_utp: 'Directivo / UTP', convivencia: 'Convivencia', pie: 'PIE', docente: 'Docente', asistente_enfermeria: 'Enfermería', paradocente: 'Paradocente / Inspectoría' };
 
 function Usuarios() {
   const t = useTables(['users', 'courses']);
@@ -144,7 +144,7 @@ function UserEditor({ record: original, users, courses, onClose }: { record: Rec
           <Select label="Reemplaza a" value={f.replaces_user_id} onChange={set('replaces_user_id')} placeholder="—" options={users.filter((u) => u.id !== record?.id).map((u) => ({ value: u.id, label: personName(u) }))} />
         </div>
         <fieldset className="chips">
-          <legend>Cursos asignados (vacío = todo el colegio solo para Administración, UTP, Convivencia y Paradocente)</legend>
+          <legend>Cursos asignados (vacío = todo el colegio solo para Administración, Secretaría, UTP, Convivencia y Paradocente)</legend>
           {courses
             .slice()
             .sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0))

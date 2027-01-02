@@ -109,7 +109,7 @@ const APP_OF: Record<string, string> = {
   'Revisión docente': 'Clases y Material',
   'Aportes y reubicaciones': 'Clases y Material',
   'Usuarios y accesos': 'Mantenimiento',
-  Matrícula: 'Mantenimiento',
+  Matrícula: 'Actividades',
   'Importar planillas': 'Mantenimiento',
   'Año, respaldo y plataforma': 'Mantenimiento',
   'Docentes y carga': 'Mantenimiento',

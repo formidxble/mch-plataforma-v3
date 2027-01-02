@@ -32,7 +32,7 @@ interface Props {
   gestor: GestorEnvio;
   onAbrir: (studentId: string) => void;
   onCreado: (studentId: string) => Promise<void>;
-  onRecargar: () => Promise<void>;
+  onRecargar: () => Promise<EnrollmentListResult | undefined | void>;
 }
 
 function Personas({ lista, datos, anio, onAbrir }: { lista: EnrollmentStudentRecord[]; datos: EnrollmentListResult; anio: number; onAbrir: (id: string) => void }) {

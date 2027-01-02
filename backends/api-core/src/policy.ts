@@ -6,10 +6,7 @@
  * - `users`: directorio para todos, sin datos internos (horas, permisos, versión de sesión) salvo `core.users`.
  * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `libro.attendance_edit`, `core.imports` o admin, y dentro de sus cursos.
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
- * - `enrollments`: con `core.enrollment_read` o admin se lee todo el establecimiento; perfiles de Libro (`libro.view_fichas`
- *   o `libro.attendance_edit`) leen estrictamente filas `status === 'matriculada'` con `course_id` dentro de su alcance,
- *   omitiendo `movimientos`.
- * - `enrollment_forms`: exclusivo para `core.enrollment_read` o admin.
+ * - `enrollments` y `enrollment_forms`: exclusivos para `core.enrollment_read` o admin en `sync` (docs/15c §3.3).
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
  * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`. Además, el perfil Convivencia ve y edita las tareas
@@ -97,11 +94,25 @@ const STUDENT_PROTECTED_FIELDS = [
   'paso_curso',
   'historial_cursos',
   'ficha_matricula',
-  'matricula',
   'rut',
   'rut_norm',
   'rutes_anteriores',
 ] as const;
+/** Subclaves derivadas de `students.matricula`: protegidas siempre en `mutate` sin `core.imports` ni `admin`. */
+const MATRICULA_ALWAYS_PROTECTED_KEYS = [
+  'enrollment_id',
+  'anio',
+  'numero',
+  'nivel',
+  'fecha_matricula',
+  'fecha_reincorporacion',
+  'procedencia',
+  'curso_previo',
+] as const;
+/** Subclaves de `students.matricula` protegidas cuando el estudiante ya tiene una matrícula gestionada en `enrollments`. */
+const MATRICULA_MANAGED_PROTECTED_KEYS = ['estado', 'fecha_ingreso', 'fecha_retiro', 'motivo_retiro'] as const;
+
+const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 function anyPerm(u: SessionClaims, perms: string[]): boolean {
   return isAdmin(u) || perms.some((p) => hasPerm(u, p));
@@ -119,20 +130,56 @@ function canReadStudents(u: SessionClaims): boolean {
 }
 
 const canReadEnrollmentFull = (u: SessionClaims) => anyPerm(u, ['core.enrollment_read']);
-const canReadEnrollmentRoster = (u: SessionClaims) => anyPerm(u, ['libro.view_fichas', 'libro.attendance_edit']);
 
-function enrollmentVisibleForRoster(u: SessionClaims, status: unknown, courseId: unknown): boolean {
-  return status === 'matriculada' && typeof courseId === 'string' && courseId.trim() !== '' && leeFicha(u, courseId);
+function activeEnrolledStudentIds(ctx: AccessContext): Set<string> {
+  try {
+    const out = new Set<string>();
+    for (const r of ctx.current('enrollments').values()) {
+      if (r.status === 'anulada') continue;
+      if (ctx.activeYear !== undefined && Number(r.anio) !== ctx.activeYear) continue;
+      if (typeof r.student_id === 'string' && r.student_id.trim() !== '') out.add(r.student_id);
+    }
+    return out;
+  } catch {
+    return new Set();
+  }
 }
 
-function touchesProtectedStudentFields(cur: HeadlessRecord | undefined, data: Record<string, unknown> | undefined): boolean {
+function hasEnrollmentId(cur: HeadlessRecord | undefined): boolean {
+  const eid = asObj(cur?.matricula).enrollment_id;
+  return typeof eid === 'string' && eid.trim() !== '';
+}
+
+function isManagedStudent(cur: HeadlessRecord | undefined, getEnrolledIds: () => Set<string>): boolean {
+  if (!cur) return false;
+  if (hasEnrollmentId(cur)) return true;
+  return getEnrolledIds().has(cur.id);
+}
+
+function differs(prev: unknown, next: unknown): boolean {
+  if (isEmpty(prev) && isEmpty(next)) return false;
+  return canon(prev) !== canon(next);
+}
+
+function touchesProtectedStudentFields(cur: HeadlessRecord | undefined, data: Record<string, unknown> | undefined, managed: boolean): boolean {
   if (!data) return false;
   for (const field of STUDENT_PROTECTED_FIELDS) {
     if (!(field in data)) continue;
-    const prev = cur?.[field];
-    const next = data[field];
-    if (isEmpty(prev) && isEmpty(next)) continue;
-    if (canon(prev) !== canon(next)) return true;
+    if (differs(cur?.[field], data[field])) return true;
+  }
+  if ('matricula' in data) {
+    const rawMat = data.matricula;
+    if (rawMat !== undefined && rawMat !== null && (typeof rawMat !== 'object' || Array.isArray(rawMat))) return true;
+    const prevMat = asObj(cur?.matricula);
+    const nextMat = asObj(rawMat);
+    const keys = managed ? [...MATRICULA_ALWAYS_PROTECTED_KEYS, ...MATRICULA_MANAGED_PROTECTED_KEYS] : MATRICULA_ALWAYS_PROTECTED_KEYS;
+    for (const k of keys) {
+      if (differs(prevMat[k], nextMat[k])) return true;
+    }
+  }
+  if (managed) {
+    if ('course_id' in data && differs(cur?.course_id ?? '', data.course_id ?? '')) return true;
+    if ('status' in data && differs(cur?.status ?? '', data.status ?? '')) return true;
   }
   return false;
 }
@@ -140,8 +187,7 @@ function touchesProtectedStudentFields(cur: HeadlessRecord | undefined, data: Re
 function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
-  if (table === 'enrollments') return canReadEnrollmentFull(u) || canReadEnrollmentRoster(u);
-  if (table === 'enrollment_forms') return canReadEnrollmentFull(u);
+  if (table === 'enrollments' || table === 'enrollment_forms') return canReadEnrollmentFull(u);
   if (table === 'student_health') return canReadHealth(u);
   if (table.startsWith('plan_') && u.role === 'convivencia') return true;
   if (table.startsWith('pme_') || table.startsWith('plan_')) return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
@@ -160,11 +206,9 @@ function omit(r: HeadlessRecord, fields: string[]): HeadlessRecord {
 export function corePreFilter(u: SessionClaims): PreFilter | undefined {
   const allCourses = isAdmin(u) || u.courses.includes('*');
   const gestion = anyPerm(u, ['core.gestion_edit']);
-  const enrollmentFull = canReadEnrollmentFull(u);
-  if (allCourses && gestion && enrollmentFull) return undefined;
+  if (allCourses && gestion) return undefined;
   return (table, getCol) => {
     if (table === 'students' && !allCourses) return leeFicha(u, getCol('course_id'));
-    if (table === 'enrollments' && !enrollmentFull) return enrollmentVisibleForRoster(u, getCol('status'), getCol('course_id'));
     if (table === 'leave_requests' && !gestion) return getCol('user_id') === u.sub;
     return true;
   };
@@ -185,8 +229,6 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
         if (!admin && !leeFicha(u, r.course_id)) return null;
         return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
       case 'enrollments':
-        if (enrollmentFull) return r;
-        return enrollmentVisibleForRoster(u, r.status, r.course_id) ? omit(r, ['movimientos']) : null;
       case 'enrollment_forms':
         return enrollmentFull ? r : null;
       case 'plan_tasks':
@@ -244,6 +286,8 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (scoped || (!byPerm && OWN_ROWS.has(op.table))) needed.set(op.table, [...(needed.get(op.table) ?? []), op.id]);
   }
   for (const [table, ids] of needed) ctx.currentByIds(table, ids);
+  let enrolledCache: Set<string> | null = null;
+  const getActiveEnrolledIds = () => (enrolledCache ??= activeEnrolledStudentIds(ctx));
   for (const op of ctx.ops ?? []) {
     // `enrollments` y `enrollment_forms` nunca se mutan por `mutate` genérico (solo `enrollment.save` / `enrollment.applyBatch`).
     if (ENROLLMENT_ONLY_TABLES.has(op.table)) return false;
@@ -257,7 +301,10 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
         // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos y sin alterar campos derivados de matrícula/identidad.
         const cur = ctx.currentByIds('students', [op.id]).get(op.id);
         if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
-        if (op.op === 'upsert' && touchesProtectedStudentFields(cur, op.data)) return false;
+        const necesitaMatricula = !!cur && !hasEnrollmentId(cur) && (op.op === 'delete' || (op.op === 'upsert' && !!op.data && ('course_id' in op.data || 'status' in op.data || 'matricula' in op.data)));
+        const managed = necesitaMatricula ? isManagedStudent(cur, getActiveEnrolledIds) : hasEnrollmentId(cur);
+        if (op.op === 'delete' && managed) return false;
+        if (op.op === 'upsert' && touchesProtectedStudentFields(cur, op.data, managed)) return false;
       }
       continue;
     }
@@ -357,6 +404,8 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     }
     return teachers;
   };
+  let enrolledCache: Set<string> | null = null;
+  const getActiveEnrolledIds = () => (enrolledCache ??= activeEnrolledStudentIds(ctx));
   return ops.map((op) => {
     // Id fijo por año (`stc_<AAAA>`): si se eliminara, el año no podría volver a crearse con `expectedRev: 0`.
     if (op.table === 'staffing_config' && op.op === 'delete') throw validation('La configuración del año no se elimina: guárdela vacía para reiniciarla', { id: op.id });
@@ -373,6 +422,22 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
         if (cur) {
           for (const field of STUDENT_PROTECTED_FIELDS) {
             if (!(field in prepared) && cur[field] !== undefined) prepared[field] = cur[field];
+          }
+          const managed = isManagedStudent(cur, getActiveEnrolledIds);
+          if (!('matricula' in prepared)) {
+            if (cur.matricula !== undefined) prepared.matricula = cur.matricula;
+          } else if (cur.matricula !== undefined && cur.matricula !== null && typeof cur.matricula === 'object' && !Array.isArray(cur.matricula)) {
+            const curMat = asObj(cur.matricula);
+            const nextMat = { ...asObj(prepared.matricula) };
+            const keys = managed ? [...MATRICULA_ALWAYS_PROTECTED_KEYS, ...MATRICULA_MANAGED_PROTECTED_KEYS] : MATRICULA_ALWAYS_PROTECTED_KEYS;
+            for (const k of keys) {
+              if (!(k in nextMat) && curMat[k] !== undefined) nextMat[k] = curMat[k];
+            }
+            prepared.matricula = nextMat;
+          }
+          if (managed) {
+            if (!('course_id' in prepared) && cur.course_id !== undefined) prepared.course_id = cur.course_id;
+            if (!('status' in prepared) && cur.status !== undefined) prepared.status = cur.status;
           }
         }
       }

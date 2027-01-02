@@ -152,7 +152,7 @@ Todas las operaciones usan el protocolo estándar de [`docs/03-contrato-api.md`]
   - Para un estudiante nuevo: `expectedStudentRev: 0` y omitir `student_id`.
   - Para actualizaciones: enviar las revisiones vigentes conocidas; si alguna cambió en `DB_CORE`, el servidor aborta sin escribir y retorna `CONFLICT` (HTTP 409) con `details` indicando las revisiones actuales del servidor.
 - **Validación de campos obligatorios por acción:**
-  - `student`: `{ rut, nombres, apellido_paterno, apellido_materno?, fecha_nacimiento?, sexo?, direccion?, comuna?, contacto? }`. En alta de estudiante nuevo exige al menos `rut` (RUN chileno o identificador provisorio), `nombres` y `apellido_paterno`.
+  - `student`: `{ rut, nombres, apellido_paterno, apellido_materno?, fecha_nacimiento?, sexo?, direccion?, comuna?, contacto? }`. En alta de estudiante nuevo exige al menos `rut` (RUN chileno o identificador provisorio), `nombres` y `apellido_paterno`. En `student.contacto`, las claves omitidas (`undefined`) se preservan (fusión parcial para `applyBatch`) y las claves enviadas explícitamente con `null` o `""` se eliminan (limpiando subobjetos que queden vacíos).
   - `form`: `{ datos, aceptaciones: string[], documentos: string[] }`. Cuando viene presente y aporta cambios, crea una nueva fila en `enrollment_forms` con `version = maxVersion + 1`.
   - `formalizar`: exige `nivel` no vacío y fecha ISO válida (`fecha` o `fecha_matricula`). `numero` es string opcional; si se omite, el servidor asigna automáticamente el siguiente correlativo libre del año bajo `LockService`; si se entrega, valida unicidad en `anio`.
   - `asignar`: exige `course_id` no vacío y perteneciente al catálogo de cursos del año.

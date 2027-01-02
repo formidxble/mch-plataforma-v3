@@ -279,6 +279,56 @@ describe('armado de enrollment.save', () => {
     expect(armar('corregir_run')).toEqual({ ...comun, accion: 'corregir_run', motivo: 'Motivo ficticio', student: { rut: 'rut-ficticio-10' } });
   });
 
+  it('al cambiar titular, vaciar suplente o quitar emergencia2, emite null explícito para borrar en servidor (P0-1)', () => {
+    const rico = alumno(1, {
+      contacto: {
+        titular: { nombre: 'Patricia Demo', run: 'rut-apo-01', telefono: '+56900000001', telefono2: '+56900000002', email: 'patricia@example.cl' },
+        suplente: { nombre: 'Suplente Demo', telefono: '+56900000003' },
+        emergencia: { nombre: 'Emerg Uno', parentesco: 'Tía', telefono: '+56900000004' },
+        emergencia2: { nombre: 'Emerg Dos', parentesco: 'Abuelo', telefono: '+56900000005' },
+        otro: 'se conserva',
+      },
+    });
+    const base = fichaDesde(rico);
+    const ficha: FichaForm = {
+      ...base,
+      titular: { nombre: 'Nuevo Titular Demo', run: '', parentesco: '', telefono: '+56900000099', telefono2: '', correo: '', direccion: '', comuna: '' },
+      suplente: { nombre: '', run: '', parentesco: '', telefono: '', telefono2: '', correo: '', direccion: '', comuna: '' },
+      emergencias: [base.emergencias[0]!],
+    };
+    const req = armarSolicitud({ accion: 'corregir', anio: ANIO, matricula: matricula(1), student: rico, ficha, base });
+    expect(req.student?.contacto).toEqual({
+      titular: { nombre: 'Nuevo Titular Demo', telefono: '+56900000099', run: null, telefono2: null, email: null },
+      suplente: null,
+      emergencia: { nombre: 'Emerg Uno', parentesco: 'Tía', telefono: '+56900000004' },
+      emergencia2: null,
+      otro: 'se conserva',
+    });
+  });
+
+  it('asignar permite cambiar nivel y curso juntos (P1-6)', () => {
+    const m = matricula(1, { nivel: '1° Medio', course_id: 'crs_1ma' });
+    const ctx = { matricula: m, student: DATOS.students[0]!, students: DATOS.students };
+    expect(validarMovimiento('asignar', { ...movimientoVacio(''), nivel: '1° Medio', course_id: 'crs_1ma' }, ctx)).toHaveProperty('course_id');
+    expect(validarMovimiento('asignar', { ...movimientoVacio(''), nivel: '2° Medio', course_id: 'crs_1ma' }, ctx)).toEqual({});
+    const req = armarSolicitud({ accion: 'asignar', anio: ANIO, matricula: m, student, movimiento: { ...movimientoVacio(''), nivel: '2° Medio', course_id: 'crs_2ma' } });
+    expect(req).toEqual({ accion: 'asignar', anio: ANIO, id: 'enr_1', student_id: 'stu_1', expectedRev: 201, expectedStudentRev: 101, course_id: 'crs_2ma', nivel: '2° Medio' });
+  });
+
+  it('corregir solo envía fecha_matricula en estados formalizados y permite vaciar fecha_ingreso (P1-7)', () => {
+    const envM = matricula(1, { status: 'enviada', fecha_ingreso: '2027-03-03' });
+    const baseEnv = { ...fichaDesde(student, envM), fecha_matricula: '2027-01-05' };
+    const fichaEnv = { ...baseEnv, fecha_matricula: '2027-01-10', fecha_ingreso: '' };
+    const reqEnv = armarSolicitud({ accion: 'corregir', anio: ANIO, matricula: envM, student, ficha: fichaEnv, base: baseEnv });
+    expect(reqEnv).not.toHaveProperty('fecha_matricula');
+    expect(reqEnv.fecha_ingreso).toBe('');
+
+    const matM = matricula(1, { status: 'matriculada', fecha_matricula: '2027-01-05' });
+    const baseMat = fichaDesde(student, matM);
+    const reqMat = armarSolicitud({ accion: 'corregir', anio: ANIO, matricula: matM, student, ficha: { ...baseMat, fecha_matricula: '2027-01-08' }, base: baseMat });
+    expect(reqMat.fecha_matricula).toBe('2027-01-08');
+  });
+
   it('valida lo obligatorio antes de enviar', () => {
     const { ficha } = altaNueva();
     expect(validarFicha('formalizar', ficha, { nuevo: true })).toEqual({});

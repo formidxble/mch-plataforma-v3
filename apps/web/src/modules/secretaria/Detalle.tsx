@@ -20,7 +20,7 @@ interface Props {
   gestor: GestorEnvio;
   onVolver: () => void;
   /** Vuelve a pedir el panel del año. */
-  onRecargar: () => Promise<void>;
+  onRecargar: () => Promise<EnrollmentListResult | undefined | void>;
 }
 
 interface Estado {
@@ -130,11 +130,10 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
 
   const comparar = async () => {
     try {
-      await onRecargar();
-      // La lista recargada puede traer una matrícula creada entretanto por otra persona.
-      const lista = (await api.call<EnrollmentListResult>('API_CORE', 'enrollment.list', { anio })).data;
+      const lista = (await onRecargar()) ?? (await api.call<EnrollmentListResult>('API_CORE', 'enrollment.list', { anio })).data;
       const vigente = matriculaDe(lista.enrollments, studentId, anio);
-      const nuevo = await leer(vigente?.id, lista);
+      const idComparar = nuevaTrasAnular && vigente?.status === 'anulada' ? undefined : vigente?.id;
+      const nuevo = await leer(idComparar, lista);
       const { ficha: fusion, diferencias } = fusionarFicha(base, ficha, nuevo.base);
       setComparacion({ nuevo, fusion, diferencias });
     } catch (err) {
@@ -147,7 +146,9 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
     primera.current = nuevo.matricula?.id;
     setEstado({ ...nuevo, ficha: conservar ? fusion : nuevo.base });
     setComparacion(null);
-    setOtra(false);
+    if (!nuevaTrasAnular) setOtra(false);
+    else if (nuevo.matricula && nuevo.matricula.status !== 'anulada') setOtra(false);
+    else setOtra(true);
     limpiar();
   };
 

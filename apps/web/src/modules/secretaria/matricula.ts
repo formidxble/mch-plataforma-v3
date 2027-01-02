@@ -384,8 +384,21 @@ export function contactoOperativo(ficha: FichaForm, base: FichaForm, existente: 
   campo(out, 'telefono', ficha.telefono, base.telefono);
   campo(out, 'email', ficha.correo, base.correo);
   for (const q of PERSONAS) {
-    const persona = { ...objeto(out[q]) };
-    for (const k of CAMPOS_PERSONA) campo(persona, k === 'correo' ? 'email' : k, ficha[q][k], base[q][k]);
+    const cambioPersona =
+      claveId(base[q].nombre) !== claveId(ficha[q].nombre) ||
+      (claveId(base[q].run) !== '' && claveId(ficha[q].run) !== '' && claveId(base[q].run) !== claveId(ficha[q].run)) ||
+      (conContenido(base[q]) && !conContenido(ficha[q]));
+    let persona: Record<string, unknown>;
+    if (cambioPersona) {
+      persona = {};
+      for (const k of CAMPOS_PERSONA) {
+        const v = ficha[q][k].trim();
+        if (v) persona[k === 'correo' ? 'email' : k] = v;
+      }
+    } else {
+      persona = { ...objeto(out[q]) };
+      for (const k of CAMPOS_PERSONA) campo(persona, k === 'correo' ? 'email' : k, ficha[q][k], base[q][k]);
+    }
     if (Object.keys(persona).length) out[q] = persona;
     else delete out[q];
   }
@@ -395,6 +408,21 @@ export function contactoOperativo(ficha: FichaForm, base: FichaForm, existente: 
       for (const k of Object.keys(out)) if (/^emergencia\d*$/.test(k)) delete out[k];
       nuevas.forEach((p, i) => (out[i ? `emergencia${i + 1}` : 'emergencia'] = p));
     }
+  }
+  return out;
+}
+
+/** Añade `null` explícito para toda clave existente en `antes` que ya no esté en `despues` (el servidor borra con `null`). */
+function conBorrados(antes: Record<string, unknown>, despues: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(despues)) {
+    const prev = antes[k];
+    const ambosObj =
+      v && typeof v === 'object' && !Array.isArray(v) && prev && typeof prev === 'object' && !Array.isArray(prev);
+    out[k] = ambosObj ? conBorrados(prev as Record<string, unknown>, v as Record<string, unknown>) : v;
+  }
+  for (const k of Object.keys(antes)) {
+    if (!(k in despues)) out[k] = null;
   }
   return out;
 }
@@ -415,7 +443,7 @@ export function estudianteEntrada(ficha: FichaForm, base: FichaForm, student?: E
   }
   const existente = objeto(student?.contacto);
   const contacto = contactoOperativo(ficha, base, existente);
-  if (huella(contacto) !== huella(existente)) out.contacto = contacto;
+  if (huella(contacto) !== huella(existente)) out.contacto = conBorrados(existente, contacto);
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -491,6 +519,7 @@ export function validarFicha(accion: EnrollmentAction, f: FichaForm, opts: { nue
 }
 
 export interface Movimiento {
+  nivel: string;
   course_id: string;
   fecha: string;
   motivo: string;
@@ -498,13 +527,14 @@ export interface Movimiento {
   /** Solo en `retirar`: un traslado exige decir a dónde o por qué. */
   traslado: boolean;
 }
-export const movimientoVacio = (fecha: string): Movimiento => ({ course_id: '', fecha, motivo: '', rut: '', traslado: false });
+export const movimientoVacio = (fecha: string, nivel = ''): Movimiento => ({ nivel, course_id: '', fecha, motivo: '', rut: '', traslado: false });
 
 export function validarMovimiento(accion: EnrollmentAction, m: Movimiento, ctx: { matricula: Enrollment; student: EnrollmentStudentRecord; students: EnrollmentStudentRecord[] }): Errores {
   const e: Errores = {};
   if (accion === 'asignar') {
+    const nivel = m.nivel.trim() || ctx.matricula.nivel;
     if (!m.course_id) e.course_id = 'Elija el curso.';
-    else if (m.course_id === ctx.matricula.course_id) e.course_id = 'Ya está en ese curso.';
+    else if (m.course_id === ctx.matricula.course_id && nivel === ctx.matricula.nivel) e.course_id = 'Ya está en ese curso y nivel.';
   }
   if (accion === 'retirar' || accion === 'reincorporar') {
     if (!esFechaIso(m.fecha)) e.fecha = 'Indique una fecha válida.';
@@ -557,12 +587,12 @@ export function armarSolicitud(d: DatosSolicitud): SolicitudSinId {
       if (accion === 'formalizar' || ficha.course_id || ficha.course_id !== base.course_id) req.course_id = ficha.course_id;
     }
     if (ficha.procedencia.trim() || ficha.procedencia !== base.procedencia) req.procedencia = ficha.procedencia.trim();
-    if (ficha.fecha_ingreso) req.fecha_ingreso = ficha.fecha_ingreso;
+    if (ficha.fecha_ingreso || ficha.fecha_ingreso !== base.fecha_ingreso) req.fecha_ingreso = ficha.fecha_ingreso;
     if (accion === 'formalizar') {
       req.fecha_matricula = ficha.fecha_matricula;
       if (!matricula?.numero && ficha.numero.trim()) req.numero = ficha.numero.trim();
     }
-    if (accion === 'corregir' && ficha.fecha_matricula && ficha.fecha_matricula !== base.fecha_matricula) req.fecha_matricula = ficha.fecha_matricula;
+    if (accion === 'corregir' && fija && ficha.fecha_matricula && ficha.fecha_matricula !== base.fecha_matricula) req.fecha_matricula = ficha.fecha_matricula;
     if (accion === 'enviar' && d.hoy) req.fecha_envio = d.hoy;
     const entrada = estudianteEntrada(ficha, base, student);
     if (entrada) req.student = entrada;
@@ -573,7 +603,10 @@ export function armarSolicitud(d: DatosSolicitud): SolicitudSinId {
   const m = d.movimiento;
   if (!m || !matricula) throw new Error('Falta la matrícula o los datos del movimiento.');
   const motivo = m.motivo.trim();
-  if (accion === 'asignar') req.course_id = m.course_id;
+  if (accion === 'asignar') {
+    req.course_id = m.course_id;
+    if (m.nivel.trim() && m.nivel.trim() !== matricula.nivel) req.nivel = m.nivel.trim();
+  }
   if (accion === 'retirar' || accion === 'reincorporar') req.fecha = m.fecha;
   if (accion === 'retirar' && m.traslado) req.motivo = `Traslado: ${motivo}`;
   else if (motivo) req.motivo = motivo;

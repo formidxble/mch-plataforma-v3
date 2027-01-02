@@ -29,16 +29,18 @@ export default function Secretaria() {
   const [gestor] = useState(() => crearGestorEnvio(nuevoRequestId));
   const pedido = useRef(0);
 
-  const cargar = useCallback(async () => {
+  const cargar = useCallback(async (): Promise<EnrollmentListResult | undefined> => {
     const n = ++pedido.current;
     setCargando(true);
     try {
       const lista = (await api.call<EnrollmentListResult>('API_CORE', 'enrollment.list', { anio })).data;
-      if (n !== pedido.current) return;
+      if (n !== pedido.current) return undefined;
       setDatos({ anio, lista });
       setError(null);
+      return lista;
     } catch (err) {
       if (n === pedido.current) setError(friendlyError(err));
+      return undefined;
     } finally {
       if (n === pedido.current) setCargando(false);
     }

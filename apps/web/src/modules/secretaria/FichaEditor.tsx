@@ -157,7 +157,7 @@ export function FichaEditor({ ficha, base, onChange, errores, anio, cursos, enro
           {campo('fecha_matricula', 'Fecha de matrícula', 'date')}
           {campo('fecha_ingreso', 'Fecha de ingreso al colegio', 'date')}
           {campo('procedencia', 'Procedencia')}
-          <Campo label="N° de matrícula" value={ficha.numero} onChange={(v) => set({ numero: v })} disabled={!!matricula?.numero} hint={matricula?.numero ? undefined : 'Opcional: si queda vacío, se asigna al formalizar.'} />
+          <Campo label="N° de matrícula" value={ficha.numero} onChange={(v) => set({ numero: v })} disabled={!!matricula?.numero} hint={matricula?.numero ? undefined : 'Opcional (solo al formalizar): si queda vacío, se asigna automáticamente.'} />
         </div>
         {fija ? <p className="muted small">El nivel y el curso de una matrícula formalizada se cambian en Movimientos.</p> : null}
       </Card>

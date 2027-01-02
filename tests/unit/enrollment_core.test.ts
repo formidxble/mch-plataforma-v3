@@ -180,6 +180,51 @@ describe('enrollment.save · acciones', () => {
     expect(s.contacto).toEqual({ titular: { nombre: 'Persona Ficticia', telefono: '+56900000002' }, suplente: { nombre: 'Otra Persona' } });
   });
 
+  it('contacto: null o vacío eliminan claves y subobjetos vacíos, mientras las omitidas se preservan (P0-1)', () => {
+    sembrar('students', [
+      {
+        id: 'stu_contacto',
+        rut: 'rut-ficticio-70',
+        rut_norm: 'ficticio70',
+        nombres: 'Sofía',
+        apellido_paterno: 'Prueba',
+        course_id: 'crs_1a',
+        status: 'activo',
+        contacto: {
+          titular: { nombre: 'Titular Antiguo', run: 'rut-apo-ant', telefono: '+56900000001', telefono2: '+56900000002', email: 'antiguo@example.cl' },
+          suplente: { nombre: 'Suplente Quitado', telefono: '+56900000003' },
+          emergencia: { nombre: 'Emerg Uno', parentesco: 'Tía', telefono: '+56900000004' },
+          emergencia2: { nombre: 'Emerg Dos', parentesco: 'Abuelo', telefono: '+56900000005' },
+          otro: 'se conserva',
+        },
+      },
+    ]);
+    const altaRes = guardar(deExistente('stu_contacto', { course_id: 'crs_1a' }));
+    // Actualización parcial (applyBatch): omitir suplente no lo borra.
+    guardar(sobre(altaRes.id, 'corregir', { student: { contacto: { titular: { telefono: '+56900000010' } } } }));
+    expect(stu('stu_contacto').contacto).toMatchObject({
+      titular: { nombre: 'Titular Antiguo', email: 'antiguo@example.cl', telefono: '+56900000010' },
+      suplente: { nombre: 'Suplente Quitado' },
+    });
+    // Borrado explícito con null / '': elimina email, run, telefono2, suplente (vacío) y emergencia2.
+    guardar(
+      sobre(altaRes.id, 'corregir', {
+        student: {
+          contacto: {
+            titular: { nombre: 'Titular Nuevo', telefono: '+56900000099', run: null, telefono2: '', email: null },
+            suplente: null,
+            emergencia2: { nombre: null, parentesco: null, telefono: '' },
+          },
+        },
+      }),
+    );
+    expect(stu('stu_contacto').contacto).toEqual({
+      titular: { nombre: 'Titular Nuevo', telefono: '+56900000099' },
+      emergencia: { nombre: 'Emerg Uno', parentesco: 'Tía', telefono: '+56900000004' },
+      otro: 'se conserva',
+    });
+  });
+
   it('rechaza transiciones fuera del contrato, y anulada es terminal', () => {
     for (const accion of ['corregir', 'asignar', 'retirar', 'reincorporar', 'anular', 'corregir_run']) {
       expect(falla(alta(1, { accion, motivo: 'x', student_id: 'stu_otro', expectedStudentRev: stu('stu_otro').rev, student: undefined }))).toBe('VALIDATION_ERROR');
@@ -464,16 +509,99 @@ describe('año siguiente y activación', () => {
   });
 
   it('formalizado con el año ya activo y sin paso de curso: activar completa su historial', () => {
+    sembrar('students', [{ id: 'stu_listo', rut: 'rut-ficticio-93', nombres: 'Lista', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo', promoted_year: ACTIVO }]);
+    const mListo = guardar(deExistente('stu_listo', { course_id: 'crs_1a' }));
+    expect(mListo.status).toBe('matriculada');
     guardar(deExistente('stu_antiguo', { course_id: 'crs_2a' }));
     guardar(deExistente('stu_otro', { course_id: 'crs_1a' }));
     expect(stu('stu_antiguo')).toMatchObject({ course_id: 'crs_2a', matricula: { curso_previo: 'crs_1a' } });
     expect(stu('stu_antiguo')).not.toHaveProperty('promoted_year');
-    // Quien ya estaba en ese curso no se cuenta como repitente.
-    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 1, alreadyActive: 1 });
+    expect(stu('stu_otro')).toMatchObject({ course_id: 'crs_1a', matricula: { curso_previo: 'crs_1a' } });
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 2, alreadyActive: 1 });
     expect(stu('stu_antiguo')).toMatchObject({ course_id: 'crs_2a', promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'promueve' } });
     expect(stu('stu_antiguo').matricula).not.toHaveProperty('curso_previo');
     expect((stu('stu_antiguo').historial_cursos as { anio: number }[]).map((h) => h.anio)).toEqual([2025, 2026]);
-    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 0, alreadyActive: 2 });
+    expect(stu('stu_otro')).toMatchObject({ course_id: 'crs_1a', promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'repite' } });
+    expect(stu('stu_otro').historial_cursos).toEqual([{ anio: 2026, curso: 'crs_1a', curso_nombre: '1° Básico A', situacion: 'repitente' }]);
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 0, alreadyActive: 3 });
+  });
+
+  it('conserva curso_previo en las cuatro secuencias críticas antes de activar el año (P1-1)', () => {
+    // 1. Formalizar sin curso → corregir → asignar a otro curso → activateYear.
+    sembrar('students', [
+      { id: 'stu_s1', rut: 'rut-ficticio-81', nombres: 'Sec1', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo' },
+      { id: 'stu_s2', rut: 'rut-ficticio-82', nombres: 'Sec2', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo' },
+      { id: 'stu_s3', rut: 'rut-ficticio-83', nombres: 'Sec3', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo' },
+      { id: 'stu_s4', rut: 'rut-ficticio-84', nombres: 'Sec4', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo' },
+    ]);
+    const m1 = guardar(deExistente('stu_s1', { course_id: '' }));
+    guardar(sobre(m1.id, 'corregir', { procedencia: 'Escuela Demo' }));
+    guardar(sobre(m1.id, 'asignar', { course_id: 'crs_2a' }));
+    expect(stu('stu_s1').matricula).toMatchObject({ curso_previo: 'crs_1a' });
+
+    // 2. Formalizar en el mismo curso → corregir (repitente) → activateYear.
+    const m2 = guardar(deExistente('stu_s2', { course_id: 'crs_1a' }));
+    guardar(sobre(m2.id, 'corregir', { procedencia: 'Mismo Colegio' }));
+    expect(stu('stu_s2').matricula).toMatchObject({ curso_previo: 'crs_1a' });
+
+    // 3. Formalizar y retirar antes de activateYear → no desaparece del historial 2026.
+    const m3 = guardar(deExistente('stu_s3', { course_id: 'crs_2a' }));
+    guardar(sobre(m3.id, 'retirar', { fecha: '2027-04-10', motivo: 'Traslado' }));
+    expect(stu('stu_s3')).toMatchObject({ course_id: '', status: 'retirado', matricula: { curso_previo: 'crs_1a' } });
+    expect(stu('stu_s3').historial_cursos).toEqual([{ anio: 2026, curso: 'crs_1a', curso_nombre: '1° Básico A', situacion: 'promovido' }]);
+
+    // 4. Formalizar → anular → volver a formalizar → activateYear actualiza historial a promovido.
+    const m4 = guardar(deExistente('stu_s4', { course_id: 'crs_2a' }));
+    guardar(sobre(m4.id, 'anular', { motivo: 'Error de ficha' }));
+    expect(stu('stu_s4')).toMatchObject({ course_id: '', status: 'retirado', matricula: { curso_previo: 'crs_1a' } });
+    expect(stu('stu_s4').historial_cursos).toEqual([{ anio: 2026, curso: 'crs_1a', curso_nombre: '1° Básico A', situacion: 'retirado' }]);
+    guardar(deExistente('stu_s4', { course_id: 'crs_1b' }));
+    expect(stu('stu_s4')).toMatchObject({ course_id: 'crs_1b', status: 'activo', matricula: { curso_previo: 'crs_1a' } });
+
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 3, alreadyActive: 0, skipped: 2 });
+    expect(stu('stu_s1')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'promueve' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
+    expect(stu('stu_s2')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'repite' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'repitente' }] });
+    expect(stu('stu_s4')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'promueve' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
+  });
+
+  it('trata como nuevo al estudiante que reingresa tras un retiro antiguo sin inventar historial (P1-2)', () => {
+    sembrar('students', [
+      { id: 'stu_reing_27', rut: 'rut-ficticio-85', nombres: 'Reing27', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'retirado', matricula: { estado: 'Retirado', fecha_retiro: '2024-06-15' } },
+      { id: 'stu_reing_28', rut: 'rut-ficticio-86', nombres: 'Reing28', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'retirado', matricula: { estado: 'Retirado', fecha_retiro: '2024-08-20' } },
+    ]);
+    guardar(deExistente('stu_reing_27', { course_id: 'crs_2a' }));
+    expect(stu('stu_reing_27')).toMatchObject({
+      course_id: 'crs_2a',
+      status: 'activo',
+      promoted_year: ACTIVO,
+      paso_curso: { anio: ACTIVO, desde: '', curso_actual: 'crs_2a', estado: 'activo', accion: 'nuevo' },
+    });
+    expect(stu('stu_reing_27')).not.toHaveProperty('historial_cursos');
+
+    guardar(deExistente('stu_reing_28', { anio: SIGUIENTE, course_id: 'crs_2a' }));
+    env.props.set('ACTIVE_YEAR', String(SIGUIENTE));
+    data(activarAnio({ anio: SIGUIENTE }));
+    expect(stu('stu_reing_28')).toMatchObject({
+      course_id: 'crs_2a',
+      status: 'activo',
+      promoted_year: SIGUIENTE,
+      paso_curso: { anio: SIGUIENTE, desde: '', curso_actual: 'crs_2a', estado: 'activo', accion: 'nuevo' },
+    });
+    expect(stu('stu_reing_28')).not.toHaveProperty('historial_cursos');
+  });
+
+  it('limpiar fecha_ingreso con corregir la elimina de enrollments y de students.matricula (P1-7) y expone nombre_social (P2-1)', () => {
+    const a = guardar(deExistente('stu_antiguo', { fecha_ingreso: '2027-03-03' }));
+    expect(enr(a.id).fecha_ingreso).toBe('2027-03-03');
+    expect(stu('stu_antiguo').matricula).toMatchObject({ fecha_ingreso: '2027-03-03' });
+    guardar(sobre(a.id, 'corregir', { fecha_ingreso: '' }));
+    expect(enr(a.id).fecha_ingreso ?? '').toBe('');
+    expect(stu('stu_antiguo').matricula).not.toHaveProperty('fecha_ingreso');
+
+    const lista = data<EnrollmentListResult>(post('enrollment.list', { anio: ACTIVO }));
+    expect(lista.students.find((s) => s.id === 'stu_antiguo')?.nombre_social).toBe('Anto');
+    const detalle = data<EnrollmentDetailResult>(post('enrollment.get', { id: a.id }));
+    expect(detalle.student.nombre_social).toBe('Anto');
   });
 
   it('la matrícula formalizada manda sobre el paso de curso automático', () => {

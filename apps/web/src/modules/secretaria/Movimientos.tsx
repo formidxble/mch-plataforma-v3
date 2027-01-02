@@ -7,7 +7,7 @@ import { personName, useApp, useTables } from '../../ui/context';
 import { Card, Check, Modal, Table, TextArea } from '../../ui/kit';
 import { Fallo, useEnvio } from './envio';
 import { Campo, etiquetaCurso } from './FichaEditor';
-import { ACCIONES, ACCIONES_MOVIMIENTO, armarSolicitud, cursosDeNivel, ESTADOS, movimientoVacio, texto, validarMovimiento, type Errores, type GestorEnvio, type Movimiento } from './matricula';
+import { ACCIONES, ACCIONES_MOVIMIENTO, armarSolicitud, cursosDeNivel, ESTADOS, movimientoVacio, NIVELES, texto, validarMovimiento, type Errores, type GestorEnvio, type Movimiento } from './matricula';
 
 interface Props {
   matricula: Enrollment;
@@ -21,7 +21,7 @@ interface Props {
   /** Hay cambios sin guardar en la ficha, que un movimiento descartaría. */
   sucia: boolean;
   onHecho: (enrollmentId: string) => Promise<void>;
-  onRecargar: () => Promise<void>;
+  onRecargar: () => Promise<unknown>;
   onVerVersion: (version: number) => void;
 }
 
@@ -109,7 +109,7 @@ export function Movimientos({ matricula, student, forms, students, enrollments, 
 
 function Dialogo({ accion, matricula, student, students, enrollments, cursos, gestor, onCerrar, onHecho, onRecargar }: Pick<Props, 'matricula' | 'student' | 'students' | 'enrollments' | 'cursos' | 'gestor' | 'onHecho' | 'onRecargar'> & { accion: EnrollmentAction; onCerrar: () => void }) {
   const { info } = useApp();
-  const [m, setM] = useState<Movimiento>(() => movimientoVacio(todayIso()));
+  const [m, setM] = useState<Movimiento>(() => movimientoVacio(todayIso(), matricula.nivel));
   const [errores, setErrores] = useState<Errores>({});
   const { enviar, ocupado, fallo, limpiar } = useEnvio(gestor);
   const set = (patch: Partial<Movimiento>) => {
@@ -129,19 +129,31 @@ function Dialogo({ accion, matricula, student, students, enrollments, cursos, ge
   return (
     <Modal title={ACCIONES[accion]} onClose={onCerrar}>
       {accion === 'asignar' ? (
-        <div className="field">
-          <label htmlFor="sec-curso">Curso</label>
-          <select id="sec-curso" value={m.course_id} onChange={(e) => set({ course_id: e.target.value })}>
-            <option value="">Elija un curso</option>
-            {cursosDeNivel(cursos, matricula.nivel).map((c) => (
-              <option key={c.id} value={c.id}>
-                {etiquetaCurso(c, enrollments, matricula.anio)}
-              </option>
-            ))}
-          </select>
-          {errores.course_id ? <small className="error-text">{errores.course_id}</small> : null}
-          {matricula.anio === info.activeYear && matricula.course_id ? <small className="muted">El equipo del curso anterior deja de ver al estudiante en su nómina.</small> : null}
-        </div>
+        <>
+          <div className="field">
+            <label htmlFor="sec-nivel">Nivel</label>
+            <select id="sec-nivel" value={m.nivel} onChange={(e) => set({ nivel: e.target.value, course_id: '' })}>
+              {[...new Set([...NIVELES, matricula.nivel, m.nivel].filter(Boolean))].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="sec-curso">Curso</label>
+            <select id="sec-curso" value={m.course_id} onChange={(e) => set({ course_id: e.target.value })}>
+              <option value="">Elija un curso</option>
+              {cursosDeNivel(cursos, m.nivel || matricula.nivel).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {etiquetaCurso(c, enrollments, matricula.anio)}
+                </option>
+              ))}
+            </select>
+            {errores.course_id ? <small className="error-text">{errores.course_id}</small> : null}
+            {matricula.anio === info.activeYear && matricula.course_id ? <small className="muted">El equipo del curso anterior deja de ver al estudiante en su nómina.</small> : null}
+          </div>
+        </>
       ) : null}
       {accion === 'retirar' ? (
         <>

@@ -258,11 +258,11 @@ describe('matriz de perfiles y revocación por session_ver', () => {
       { nombre: 'admin', u: ADMIN, enrollments: 'full', expectedIds: ['enr_mat_1a', 'enr_mat_2a', 'enr_sin_curso', 'enr_pend', 'enr_borr', 'enr_env', 'enr_ret', 'enr_anu'], forms: 'OK', students: 'OK', health: 'OK' },
       { nombre: 'secretaria', u: SECRETARIA, enrollments: 'full', expectedIds: ['enr_mat_1a', 'enr_mat_2a', 'enr_sin_curso', 'enr_pend', 'enr_borr', 'enr_env', 'enr_ret', 'enr_anu'], forms: 'OK', students: 'FORBIDDEN', health: 'FORBIDDEN' },
       { nombre: 'directivo_utp', u: UTP, enrollments: 'full', expectedIds: ['enr_mat_1a', 'enr_mat_2a', 'enr_sin_curso', 'enr_pend', 'enr_borr', 'enr_env', 'enr_ret', 'enr_anu'], forms: 'OK', students: 'OK', health: 'OK' },
-      { nombre: 'docente', u: DOC_1A, enrollments: 'roster', expectedIds: ['enr_mat_1a'], forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
-      { nombre: 'docente_simce', u: DOC_SIMCE, enrollments: 'roster', expectedIds: ['enr_mat_1a', 'enr_mat_2a'], forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
-      { nombre: 'pie', u: PIE_1A, enrollments: 'roster', expectedIds: ['enr_mat_1a'], forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
-      { nombre: 'convivencia', u: CONV, enrollments: 'roster', expectedIds: ['enr_mat_1a', 'enr_mat_2a'], forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
-      { nombre: 'paradocente', u: PARA, enrollments: 'roster', expectedIds: ['enr_mat_1a', 'enr_mat_2a'], forms: 'FORBIDDEN', students: 'OK', health: 'FORBIDDEN' },
+      { nombre: 'docente', u: DOC_1A, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
+      { nombre: 'docente_simce', u: DOC_SIMCE, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
+      { nombre: 'pie', u: PIE_1A, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
+      { nombre: 'convivencia', u: CONV, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
+      { nombre: 'paradocente', u: PARA, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'FORBIDDEN' },
       { nombre: 'asistente_enfermeria', u: ENF, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
     ];
 
@@ -290,7 +290,12 @@ describe('matriz de perfiles y revocación por session_ver', () => {
     }
   });
 
-  it('preFilter y recordFilter coinciden exactamente en carga completa y delta, y emiten deletes al retirar o cambiar curso', () => {
+  it('preFilter y recordFilter coinciden exactamente, docentes no ven matrículas 2028 y students emite deletes al cambiar curso o retirar (P1-5)', () => {
+    seedCore('enrollments', 'enr_2028_1a', { student_id: 'stu_1', anio: 2028, numero: '2028-001', nivel: '1° Medio', course_id: 'crs_1a', status: 'matriculada', movimientos: MOVIMIENTO_DEMO });
+    seedCore('courses', 'crs_1a', { name: '1° Medio A', status: 'activo' });
+    seedCore('courses', 'crs_2a', { name: '2° Medio A', status: 'activo' });
+    env.props.set('ACTIVE_YEAR', '2027');
+
     const usuarios = [ADMIN, SECRETARIA, UTP, DOC_1A, DOC_2A, DOC_SIMCE, PIE_1A, CONV, PARA, ENF];
     for (const u of usuarios) {
       for (const table of ['enrollments', 'enrollment_forms']) {
@@ -299,37 +304,59 @@ describe('matriz de perfiles y revocación por session_ver', () => {
         expect([u.sub, table, conPre]).toEqual([u.sub, table, sinPre]);
       }
     }
+    for (const doc of [DOC_1A, DOC_2A, DOC_SIMCE, PIE_1A, CONV, PARA, ENF]) {
+      expect(code(postCore(doc, 'sync', { tables: ['enrollments'], sinceRev: 0 }))).toBe('FORBIDDEN');
+    }
 
-    const inicial1A = syncRows(DOC_1A, 'enrollments');
-    expect(inicial1A.upserts.map((r) => r.id)).toEqual(['enr_mat_1a']);
+    // Revocación en students al cambiar de curso y al retirar mediante enrollment.save.
+    const inicial1A = syncRows(DOC_1A, 'students');
+    expect(inicial1A.upserts.map((r) => r.id)).toEqual(['stu_1']);
     const curEnr = coreBook().sync({ sinceRev: 0, tables: ['enrollments'] }).changes.enrollments!.upserts.find((r) => r.id === 'enr_mat_1a')!;
+    const curStu = coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts.find((r) => r.id === 'stu_1')!;
 
-    // Cambio de curso de crs_1a a crs_2a: DOC_1A pierde acceso por deletes, DOC_2A lo recibe sin movimientos.
-    coreBook().mutate(
-      [{ table: 'enrollments', op: 'upsert', id: 'enr_mat_1a', expectedRev: curEnr.rev, data: { ...curEnr, course_id: 'crs_2a' } }],
-      { userId: 'usr_sec' },
-    );
+    expect(
+      code(
+        postCore(SECRETARIA, 'enrollment.save', {
+          requestId: 'sec-asignar-2a',
+          id: 'enr_mat_1a',
+          student_id: 'stu_1',
+          expectedRev: curEnr.rev,
+          expectedStudentRev: curStu.rev,
+          anio: 2027,
+          accion: 'asignar',
+          course_id: 'crs_2a',
+        }),
+      ),
+    ).toBe('OK');
 
-    const delta1A = syncRows(DOC_1A, 'enrollments', inicial1A.rev);
+    const delta1A = syncRows(DOC_1A, 'students', inicial1A.rev);
     expect(delta1A.upserts).toEqual([]);
-    expect(delta1A.deletes).toContain('enr_mat_1a');
-    expect(postCore(DOC_1A, 'sync', { tables: ['enrollments'], sinceRev: inicial1A.rev }, { withPreFilter: true })).toEqual(
-      postCore(DOC_1A, 'sync', { tables: ['enrollments'], sinceRev: inicial1A.rev }, { withPreFilter: false }),
-    );
+    expect(delta1A.deletes).toContain('stu_1');
 
-    const delta2A = syncRows(DOC_2A, 'enrollments', inicial1A.rev);
-    expect(delta2A.upserts.map((r) => r.id)).toContain('enr_mat_1a');
-    expect(delta2A.upserts.find((r) => r.id === 'enr_mat_1a')).not.toHaveProperty('movimientos');
+    const delta2A = syncRows(DOC_2A, 'students', inicial1A.rev);
+    expect(delta2A.upserts.map((r) => r.id)).toContain('stu_1');
 
-    // Retiro posterior: DOC_2A recibe delete en su siguiente delta.
     const curEnr2 = coreBook().sync({ sinceRev: 0, tables: ['enrollments'] }).changes.enrollments!.upserts.find((r) => r.id === 'enr_mat_1a')!;
-    coreBook().mutate(
-      [{ table: 'enrollments', op: 'upsert', id: 'enr_mat_1a', expectedRev: curEnr2.rev, data: { ...curEnr2, status: 'retirada', course_id: '' } }],
-      { userId: 'usr_sec' },
-    );
-    const retiro2A = syncRows(DOC_2A, 'enrollments', delta2A.rev);
+    const curStu2 = coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts.find((r) => r.id === 'stu_1')!;
+    expect(
+      code(
+        postCore(SECRETARIA, 'enrollment.save', {
+          requestId: 'sec-retirar-stu1',
+          id: 'enr_mat_1a',
+          student_id: 'stu_1',
+          expectedRev: curEnr2.rev,
+          expectedStudentRev: curStu2.rev,
+          anio: 2027,
+          accion: 'retirar',
+          fecha: '2027-05-05',
+          motivo: 'Traslado ficticio',
+        }),
+      ),
+    ).toBe('OK');
+
+    const retiro2A = syncRows(DOC_2A, 'students', delta2A.rev);
     expect(retiro2A.upserts).toEqual([]);
-    expect(retiro2A.deletes).toContain('enr_mat_1a');
+    expect(retiro2A.deletes).toContain('stu_1');
   });
 
   it('un docente con core.enrollment_read extra no recibe campos sensibles ni restricción de retiro al sincronizar students', () => {
@@ -544,6 +571,109 @@ describe('protección de campos derivados en students frente a mutate genérico'
       ficha_matricula: BASE_STUDENT.ficha_matricula,
       matricula: BASE_STUDENT.matricula,
     });
+  });
+
+  it('con matrícula gestionada bloquea course_id, status, subclaves derivadas y delete; mantiene compatibilidad de cargas en no gestionados (P1-3, P1-4)', () => {
+    // Estudiante con matrícula gestionada (enrollments / matricula.enrollment_id).
+    seedCore('students', 'stu_gest', {
+      ...BASE_STUDENT,
+      matricula: { enrollment_id: 'enr_g1', anio: 2027, numero: '2027-010', estado: 'Matriculado', vive_con: 'Madre', fecha_ingreso: '2027-03-03' },
+    });
+    seedCore('enrollments', 'enr_g1', { student_id: 'stu_gest', anio: 2027, numero: '2027-010', nivel: '1° Medio', course_id: 'crs_1a', status: 'matriculada', movimientos: [] });
+    // Estudiante legado sin matrícula gestionada (compatible con SinCurso.tsx y cargas/Matricula.tsx).
+    seedCore('students', 'stu_leg', {
+      course_id: '',
+      status: 'activo',
+      nombres: 'Legado Demo',
+      matricula: { estado: 'Matriculado', vive_con: 'Ambos' },
+    });
+    seedCore('students', 'stu_leg_ok', {
+      course_id: 'crs_1a',
+      status: 'activo',
+      nombres: 'Legado Curso',
+      matricula: { estado: 'Matriculado', vive_con: 'Padre' },
+    });
+    env.props.set('ACTIVE_YEAR', '2027');
+
+    const getStu = (id: string) => coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts.find((s) => s.id === id)!;
+    const gest = () => getStu('stu_gest');
+    const sinSis = (r: HeadlessRecord) => {
+      const { id: _i, rev: _r, updated_at: _a, updated_by: _b, deleted_at: _d, schema_v: _v, ...rest } = r;
+      return rest;
+    };
+
+    for (const [nombre, cambio] of [
+      ['course_id', { course_id: 'crs_2a' }],
+      ['status', { status: 'retirado' }],
+      ['matricula.estado', { matricula: { ...(gest().matricula as Record<string, unknown>), estado: 'Retirado' } }],
+      ['matricula.fecha_ingreso', { matricula: { ...(gest().matricula as Record<string, unknown>), fecha_ingreso: '2027-04-01' } }],
+      ['matricula.fecha_retiro', { matricula: { ...(gest().matricula as Record<string, unknown>), fecha_retiro: '2027-05-01' } }],
+      ['matricula.enrollment_id', { matricula: { ...(gest().matricula as Record<string, unknown>), enrollment_id: 'enr_otra' } }],
+    ] as [string, Record<string, unknown>][]) {
+      const cur = gest();
+      expect([nombre, code(postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'upsert', id: 'stu_gest', expectedRev: cur.rev, data: { ...sinSis(cur), ...cambio } }] }))]).toEqual([nombre, 'FORBIDDEN']);
+    }
+    expect(code(postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'delete', id: 'stu_gest', expectedRev: gest().rev }] }))).toBe('FORBIDDEN');
+
+    // Edición permitida (vive_con + contacto) en gestionado: OK y preserva subclaves derivadas.
+    const gestActual = gest();
+    expect(
+      code(
+        postCore(UTP, 'mutate', {
+          ops: [
+            {
+              table: 'students',
+              op: 'upsert',
+              id: 'stu_gest',
+              expectedRev: gestActual.rev,
+              data: {
+                ...sinSis(gestActual),
+                matricula: { ...(gestActual.matricula as Record<string, unknown>), vive_con: 'Ambos' },
+                contacto: { titular: { telefono: '+56900000055' } },
+              },
+            },
+          ],
+        }),
+      ),
+    ).toBe('OK');
+    expect(gest().matricula).toMatchObject({ enrollment_id: 'enr_g1', numero: '2027-010', estado: 'Matriculado', vive_con: 'Ambos', fecha_ingreso: '2027-03-03' });
+
+    // En estudiante legado sin enrollment_id: retiro y edición de vive_con / fecha_ingreso siguen funcionando.
+    const leg = getStu('stu_leg');
+    expect(
+      code(
+        postCore(UTP, 'mutate', {
+          ops: [
+            {
+              table: 'students',
+              op: 'upsert',
+              id: 'stu_leg',
+              expectedRev: leg.rev,
+              data: { ...sinSis(leg), status: 'retirado', matricula: { ...(leg.matricula as Record<string, unknown>), estado: 'Retirado', fecha_retiro: '2027-05-05', motivo_retiro: 'Cambio de ciudad' } },
+            },
+          ],
+        }),
+      ),
+    ).toBe('OK');
+    expect(getStu('stu_leg')).toMatchObject({ status: 'retirado', matricula: { estado: 'Retirado', motivo_retiro: 'Cambio de ciudad' } });
+
+    const legOk = getStu('stu_leg_ok');
+    expect(
+      code(
+        postCore(UTP, 'mutate', {
+          ops: [
+            {
+              table: 'students',
+              op: 'upsert',
+              id: 'stu_leg_ok',
+              expectedRev: legOk.rev,
+              data: { ...sinSis(legOk), matricula: { ...(legOk.matricula as Record<string, unknown>), vive_con: 'Madre', fecha_ingreso: '2027-03-02' } },
+            },
+          ],
+        }),
+      ),
+    ).toBe('OK');
+    expect(getStu('stu_leg_ok').matricula).toMatchObject({ vive_con: 'Madre', fecha_ingreso: '2027-03-02' });
   });
 
   it('secretaria no puede mutar students directamente; core.imports y admin sí', () => {
