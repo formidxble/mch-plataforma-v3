@@ -1,4 +1,4 @@
-# 15d · Nómina anual en Libro
+# 15e · Nómina anual en Libro
 
 Cómo usa Libro la matrícula anual ([15c](15c-contrato-matricula.md)). Los docentes no reciben `enrollments`: la fuente es la ficha `students` que deriva `API_CORE`.
 
@@ -35,3 +35,8 @@ Los nombres en registros ya hechos se buscan en todas las fichas recibidas, para
 - `API_LIBRO` comprueba en `DB_CORE` el curso vigente al crear un registro o asociarlo a otro estudiante (`backends/api-libro/src/nomina.ts`). Rige también para reemplazos y archivos. El autor puede seguir completando o cerrando lo que ya registró.
 - Necesita `DB_CORE_ID` en las propiedades de `api-libro`; sin ella no se comprueba.
 - La asistencia es un registro por estudiante y mes: el mes del cambio queda entero en el curso de origen.
+
+## Límites conocidos
+
+- Tras un cambio de paralelo, el autor de un registro antiguo puede editarlo, pero no agregarle un acuerdo nuevo: un acuerdo es un registro nuevo sobre un estudiante que ya no está en sus cursos. Lo agrega el docente actual o quien tiene acceso a todo el colegio.
+- Quien aparece en `porConfirmar` y **no** repite sigue apareciendo en cada revisión: no hay dónde anotar «no repite». No impide activar ni hacer el paso de curso.

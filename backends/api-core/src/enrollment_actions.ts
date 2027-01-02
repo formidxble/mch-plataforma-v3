@@ -653,7 +653,7 @@ interface Origen {
   pasado: boolean;
   /** Prueba específica de `anio - 1`. Un ingreso o un historial más antiguos no dicen en qué curso estuvo ese año. */
   evidencia: boolean;
-  /** Con `pasado`: curso de `anio - 1` desde el que se hizo ese paso (vacío si entró como nuevo). */
+  /** Con `pasado`: curso desde el que se hizo ese paso. Si lo marcaron «nuevo», el que tenía entonces: solo se usa si una persona lo corrige. */
   desde?: string;
   /** Paso de un año anterior que tenía la ficha, para reponerlo si se rehace el de este. */
   paso?: Data;
@@ -676,7 +676,7 @@ function origenDe(s: Data, anio: number): Origen {
     fecha_ingreso: str(antes.fecha_ingreso),
     fecha_retiro: str(antes.fecha_retiro),
     pasado: s.promoted_year === anio,
-    ...(s.promoted_year === anio ? { desde: obj(s.paso_curso).accion === 'nuevo' ? '' : str(obj(s.paso_curso).desde) } : {}),
+    ...(s.promoted_year === anio ? { desde: str(obj(s.paso_curso).desde) || str(obj(s.paso_curso).curso_actual) } : {}),
     ...(s.promoted_year !== undefined && s.promoted_year !== anio ? { paso: { promoted_year: s.promoted_year, ...(s.paso_curso !== undefined ? { paso_curso: s.paso_curso } : {}) } } : {}),
     evidencia: Number(s.promoted_year) === anio - 1 || Number(antes.anio) === anio - 1,
   };
@@ -848,6 +848,7 @@ export function corregirPasoMatriculado(s: HeadlessRecord, d: { accion: string; 
   const historial = historialDe(s).filter((h) => actual.accion === 'nuevo' || !(Number(h?.anio) === anio - 1 && h?.curso === actual.desde));
   const matricula = { ...obj(s.matricula), origen: o };
   const base: Data = { ...s, matricula, ...(historial.length !== historialDe(s).length ? { historial_cursos: historial } : {}) };
+  if (d.accion === 'repite' && !s.course_id) throw validation('Asigne primero su curso en Matrícula', { id: s.id });
   if (d.accion === 'nuevo') return { ...base, paso_curso: { anio, desde: '', curso_actual: str(s.course_id), estado: 'activo', accion: 'nuevo' } };
 
   // Una prematrícula, o quien se había ido antes de `anio - 1`, no tiene curso de ese año aunque la ficha conserve uno.
@@ -872,7 +873,7 @@ export function corregirPasoMatriculado(s: HeadlessRecord, d: { accion: string; 
  * Ficha con la matrícula del año recién activado (`data` es `null` si ya la tenía). `repite`: una persona confirmó que
  * cursó ese nivel el año anterior; sin eso, un caso dudoso queda `porConfirmar` y no recibe historial.
  */
-function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean, repite: boolean): { data: Data | null; porConfirmar: boolean; revisar?: boolean } {
+function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean, repite: boolean): { data: Data | null; porConfirmar: boolean; revisar?: boolean; nuevoConCurso?: boolean } {
   const o = origenDe(s, m.anio);
   const p = pasoDe(s, o, m, courses, hayAnioAnterior);
   const aplicada = obj(s.matricula).enrollment_id === m.id;
@@ -884,7 +885,7 @@ function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, Headless
   const falta = !hecho && (p.tipo === 'nuevo' || (p.tipo === 'previo' && !porConfirmar));
   if (alDia && !falta) return { data: null, porConfirmar };
   const base = falta ? pasar(s, o, m, p, courses, repite) : s;
-  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '') }, porConfirmar };
+  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '') }, porConfirmar, nuevoConCurso: falta && p.tipo === 'nuevo' && o.course_id !== '' && o.status === 'activo' };
 }
 
 // ───────────── Acciones ─────────────
@@ -1005,6 +1006,7 @@ export function enrollmentActions(): Record<string, ActionDef> {
           let skipped = 0;
           const confirmar: string[] = [];
           const distintos: string[] = [];
+          const nuevosConCurso: string[] = [];
           const hayAnioAnterior = tieneAnioAnterior(ctx, anio);
           for (const m of leido.filas.enrollments as unknown as Enrollment[]) {
             const s = students.get(m.student_id);
@@ -1013,8 +1015,9 @@ export function enrollmentActions(): Record<string, ActionDef> {
               continue;
             }
             repiten.delete(s.id);
-            const { data, porConfirmar, revisar } = activar(s, m, courses, hayAnioAnterior, pedidos.includes(s.id));
+            const { data, porConfirmar, revisar, nuevoConCurso } = activar(s, m, courses, hayAnioAnterior, pedidos.includes(s.id));
             if (porConfirmar) confirmar.push(s.id);
+            if (nuevoConCurso) nuevosConCurso.push(s.id);
             if (revisar) {
               distintos.push(s.id);
               continue;
@@ -1025,9 +1028,9 @@ export function enrollmentActions(): Record<string, ActionDef> {
           if (repiten.size) throw validation(`repiten incluye estudiantes sin matrícula formalizada con curso en ${anio}`, { field: 'repiten', ids: [...repiten] });
           let rev = leido.rev;
           if (!dryRun) for (let i = 0; i < ops.length; i += ENGINE_LIMITS.maxOpsPerBatch) rev = escribir(book, ops.slice(i, i + ENGINE_LIMITS.maxOpsPerBatch), u.sub);
-          return { anio, activated: ops.length, alreadyActive, skipped, porConfirmar: confirmar, distintos, rev };
+          return { anio, activated: ops.length, alreadyActive, skipped, porConfirmar: confirmar, distintos, nuevosConCurso, rev };
         });
-        if (!dryRun && data.activated) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} rev=${data.rev}` }]);
+        if (!dryRun && data.activated) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} nuevos_con_curso=${data.nuevosConCurso.length} rev=${data.rev}` }]);
         return { ok: true, rev: data.rev, data };
       },
     },

@@ -87,6 +87,14 @@ export interface Entorno {
   estudiantes: Map<string, Rec>;
   /** Matrículas vigentes del año. */
   matriculas: Map<string, Enrollment>;
+  /** Estudiantes cuya matrícula del año se anuló y que no tienen otra vigente → última anulada y su revisión. */
+  anuladas: Map<string, string>;
+}
+/** Matrículas del año tal como las usa la conciliación. */
+export function matriculasDe(todas: Enrollment[]): Pick<Entorno, 'matriculas' | 'anuladas'> {
+  const vigentes = todas.filter((m) => m.status !== 'anulada' && !m.deleted_at);
+  const con = new Set(vigentes.map((m) => m.student_id));
+  return { matriculas: new Map(vigentes.map((m) => [m.id, m])), anuladas: new Map([...todas].sort((a, b) => a.rev - b.rev).filter((m) => m.status === 'anulada' && !con.has(m.student_id)).map((m) => [m.student_id, `${m.id}.${m.rev}`])) };
 }
 
 /** Conflictos del propio archivo: nadie puede saber cuál es el dato correcto, así que solo cabe corregirlo u omitir la fila. */
@@ -141,8 +149,22 @@ export function impedimento(d: DiferenciaCampo, f: FilaAnual, m: Enrollment | un
   }
 }
 export const aprobables = (f: FilaAnual, e: Entorno): DiferenciaCampo[] => f.diferencias.filter((d) => !impedimento(d, f, matriculaDe(f, e)));
-/** Se propone completar lo que falta; cambiar un dato ya guardado lo marca la persona, campo por campo. */
-export const propuestos = (f: FilaAnual, e: Entorno): string[] => aprobables(f, e).filter((d) => d.campo === 'status' || d.actual === '').map((d) => d.campo);
+const INGRESO = new Set(['fecha_ingreso', 'matricula.fecha_ingreso']);
+/**
+ * La ficha ya tiene un curso y el archivo dice que ingresó en el año de la matrícula. Muchas planillas repiten ahí el inicio
+ * de clases: guardarla haría pasar por matrícula nueva a quien continúa, y saldría de su curso del año anterior.
+ */
+export function ingresoDudoso(f: FilaAnual, e: Entorno): boolean {
+  const s = e.estudiantes.get(f.student_id);
+  if (!s || !s.course_id || !f.fecha_ingreso.startsWith(`${e.anio}-`) || !aprobables(f, e).some((d) => INGRESO.has(d.campo))) return false;
+  const paso = objeto(s.paso_curso);
+  return !(paso.anio === e.anio && paso.accion === 'nuevo');
+}
+/** Se propone completar lo que falta; cambiar un dato ya guardado, o un ingreso dudoso, lo marca la persona. */
+export const propuestos = (f: FilaAnual, e: Entorno): string[] => {
+  const dudoso = ingresoDudoso(f, e);
+  return aprobables(f, e).filter((d) => (d.campo === 'status' || d.actual === '') && !(dudoso && INGRESO.has(d.campo))).map((d) => d.campo);
+};
 
 // ---------- De la decisión a las acciones ----------
 
@@ -262,7 +284,8 @@ function cuerpoDe(f: FilaAnual, x: Eleccion, accion: EnrollmentAction, e: Entorn
   return out;
 }
 
-const requestIdDe = (lote: string, f: FilaAnual, cuerpo: Cuerpo): string => `cm-${resumen(`${lote}\n${claveFila(f)}`).slice(0, 16)}-${resumen(`${lote}\n${claveFila(f)}\n${huella(cuerpo)}`)}`;
+/** Incluye las revisiones aprobadas y la matrícula anulada que reemplaza: volver a aprobar después de un cambio ajeno es otra solicitud, no la repetición de la anterior. */
+const requestIdDe = (lote: string, f: FilaAnual, cuerpo: Cuerpo, revs: string): string => `cm-${resumen(`${lote}\n${claveFila(f)}`).slice(0, 16)}-${resumen(`${lote}\n${claveFila(f)}\n${revs}\n${huella(cuerpo)}`)}`;
 
 // ---------- Validación y aprobación ----------
 
@@ -320,6 +343,7 @@ export type Decisiones = Record<string, Decision>;
 export function aprobar(f: FilaAnual, x: Eleccion, e: Entorno): Decision {
   if (x.tipo === 'omitir') return { ...x, student_id: '', campos: [], fecha: '', rev: 0, studentRev: 0, pasos: [] };
   const vincula = x.tipo === 'vincular';
+  const revs = vincula ? `${f.expectedRev}.${f.expectedStudentRev}.${e.anuladas.get(x.student_id) ?? ''}` : '';
   return {
     tipo: x.tipo,
     student_id: vincula ? x.student_id : '',
@@ -327,7 +351,7 @@ export function aprobar(f: FilaAnual, x: Eleccion, e: Entorno): Decision {
     fecha: faltaFecha(f, x, e) ? x.fecha : '',
     rev: vincula ? f.expectedRev : 0,
     studentRev: vincula ? f.expectedStudentRev : 0,
-    pasos: accionesDe(f, x, e).map((accion) => ({ accion, requestId: requestIdDe(e.lote, f, cuerpoDe(f, x, accion, e)) })),
+    pasos: accionesDe(f, x, e).map((accion) => ({ accion, requestId: requestIdDe(e.lote, f, cuerpoDe(f, x, accion, e), revs) })),
   };
 }
 
@@ -377,12 +401,12 @@ const revisionesDe = (d: Decision) => {
 export function estadoDe(f: FilaAnual, d: Decision | undefined, hecha: boolean, e: Entorno): EstadoFila {
   if (d?.tipo === 'omitir') return 'omitida';
   if (d) {
-    if (d.pasos.length && d.pasos.every((p) => p.ok)) return 'aplicada';
+    if (d.pasos.length && d.pasos.every((p) => p.ok)) return e.anuladas.has(d.pasos[0]!.ok!.student_id) ? 'revisar' : 'aplicada';
     if (d.error) return d.error.code === 'CONFLICT' ? 'cambio' : 'rechazada';
     const v = revisionesDe(d);
     return v.rev === f.expectedRev && v.studentRev === f.expectedStudentRev ? 'lista' : 'cambio';
   }
-  if (hecha) return 'aplicada';
+  if (hecha) return e.anuladas.has(f.student_id) ? 'revisar' : 'aplicada';
   if (f.duplicadaDe) return 'no_aplica';
   if (soloOmitir(f).length) return 'bloqueada';
   if (f.conflictos.length) return 'revisar';

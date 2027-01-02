@@ -59,13 +59,17 @@ interface Paso {
   anio?: number;
   desde?: string;
   curso_actual?: string;
+  /** Estado de la ficha antes del paso. */
+  estado?: string;
   accion?: Accion;
 }
 const pasoDe = (s: Rec): Paso => (s.paso_curso ?? {}) as Paso;
 interface Ficha {
   anio?: number;
   curso_previo?: string;
-  estado_previo?: string;
+  fecha_retiro?: string;
+  /** Cómo estaba la ficha antes de la matrícula de `anio` (docs/15c). */
+  origen?: { anio?: number; status?: string; fecha_retiro?: string; pasado?: boolean };
   fecha_ingreso?: string;
   fecha_reincorporacion?: string;
 }
@@ -145,12 +149,22 @@ export function cursoDeProcedencia(s: Rec, year: number): string {
   return cursoHistorico(s, year) || (p.accion !== 'nuevo' && Number(p.anio) === year + 1 ? str(p.desde) : '') || (!altaPosterior(s, year) && Number(m.anio) === year + 1 ? str(m.curso_previo) : '');
 }
 
-/** Terminó `year` en su curso: no se retiró ni egresó antes de pasar al año siguiente. */
+/** Ya estaba retirado al hacer el paso a `year + 1`. Un retiro de enero o febrero es de quien sí terminó `year`. */
+function retiradoDurante(s: Rec, year: number): boolean {
+  const m = matriculaDe(s);
+  const p = pasoDe(s);
+  const o = m.origen?.anio === year + 1 && !m.origen.pasado ? m.origen : undefined;
+  const estado = o ? o.status : Number(p.anio) === year + 1 ? p.estado : '';
+  const fecha = str(o ? o.fecha_retiro : m.fecha_retiro);
+  return estado === 'retirado' && !fecha.startsWith(`${year + 1}-`);
+}
+
+/** Terminó `year` en su curso: no se retiró antes de pasar al año siguiente. */
 export function terminoElAnio(s: Rec, year: number): boolean {
+  if (retiradoDurante(s, year)) return false;
   if (cursoHistorico(s, year) !== undefined) return true;
   if (Number(s.promoted_year) > year) return pasoDe(s).accion !== 'retira';
-  const m = matriculaDe(s);
-  return Number(m.anio) > year ? !str(m.estado_previo) : estaActivo(s);
+  return Number(matriculaDe(s).anio) > year || estaActivo(s);
 }
 
 /** Decisión inicial de un estudiante: quien ingresó en el año nuevo ya está en su curso. */

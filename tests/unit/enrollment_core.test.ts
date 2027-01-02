@@ -479,7 +479,7 @@ describe('año siguiente y activación', () => {
     expect(code(activarAnio({ anio: ACTIVO }))).toBe('READONLY_ARCHIVE');
 
     const rev = revGlobal();
-    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], rev });
+    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], nuevosConCurso: [], rev });
     expect(revGlobal()).toBe(rev);
     expect(data(activarAnio())).toMatchObject({ activated: 3, alreadyActive: 0, skipped: 2 });
     // Sin prueba de que cursó ese nivel, solo la confirmación expresa anota «repitente».
@@ -495,7 +495,7 @@ describe('año siguiente y activación', () => {
     expect(stu(sinCurso.student_id).status).toBe('prematricula');
 
     const fin = revGlobal();
-    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], rev: fin });
+    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], nuevosConCurso: [], rev: fin });
     expect(revGlobal()).toBe(fin);
     // Al asignar curso después, entra como estudiante nuevo.
     guardar(sobre(sinCurso.id, 'asignar', { course_id: 'crs_1b' }));
@@ -760,6 +760,13 @@ describe('año siguiente y activación', () => {
     const rechaza = (x: string, decision: object) => expect(code(post('admin.correctPromotion', { toYear: ACTIVO, id: g(x).id, expectedRev: g(x).rev, ...decision }, ADMIN)), JSON.stringify(decision)).toBe('VALIDATION_ERROR');
     // Con matrícula vigente, el paso de curso no mueve, retira ni deshace: solo decide cómo terminó 2026.
     for (const d of [{ accion: 'pendiente' }, { accion: 'retira' }, { accion: 'egresa' }, { accion: 'cambia', destino: 'crs_1b' }, { accion: 'repite' }]) rechaza('deshace', d);
+    // UTP lo marcó «nuevo» por error antes de la matrícula: también se puede corregir.
+    sembrar('students', [{ id: 'stu_g_antes', rut: 'rut-ficticio-156', nombres: 'Antes', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'activo', promoted_year: ACTIVO, paso_curso: { anio: ACTIVO, desde: '', curso_actual: 'crs_1a', estado: 'activo', accion: 'nuevo' } }]);
+    con('antes');
+    expect(previos('antes')).toEqual([]);
+    utp('antes', { accion: 'cambia', destino: 'crs_2a' });
+    expect(previos('antes')).toEqual(['crs_1a promovido']);
+    expect(g('antes')).toMatchObject({ course_id: 'crs_2a', status: 'activo' });
     // «Nuevo» por error y de vuelta: no pierde 1° A.
     for (let i = 0; i < 2; i++) {
       utp('deshace', { accion: 'nuevo' });

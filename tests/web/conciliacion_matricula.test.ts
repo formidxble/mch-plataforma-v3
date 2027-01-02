@@ -16,7 +16,7 @@ import { claveFila, previsualizarMatricula, type FilaAnual } from '../../apps/we
 import { MemoryStore } from '../../apps/web/src/lib/store';
 import type { Rec } from '../../apps/web/src/lib/sync';
 import {
-  aplicadasEn, aplicar, aprobableEnGrupo, aprobar, claveGuardada, estadoDe, fichasParaComparar, impedimento, loteDe, ponerAlDia, problemas, propias, propuestos, reporte, usadasPor,
+  aplicadasEn, aplicar, aprobableEnGrupo, aprobar, claveGuardada, estadoDe, fichasParaComparar, impedimento, ingresoDudoso, loteDe, matriculasDe, ponerAlDia, problemas, propias, propuestos, reporte, usadasPor,
   type Decisiones, type Eleccion, type Entorno, type Servidor,
 } from '../../apps/web/src/modules/libro/areas/cargas/conciliacion';
 import { crearGuardado } from '../../apps/web/src/modules/libro/areas/cargas/conciliacionGuardada';
@@ -83,7 +83,7 @@ class Mesa {
     const estudiantes = fichasParaComparar(lista.students, filasDe('students') as unknown as Rec[]);
     const cursos = filasDe('courses') as unknown as Rec[];
     this.hechas = aplicadasEn(lista.enrollments, this.lote);
-    this.e = { anio: ANIO, lote: this.lote, puede: (p) => this.u.role === 'admin' || this.u.perms.includes(p), estudiantes: new Map(estudiantes.map((s) => [s.id, s])), matriculas: new Map(lista.enrollments.filter((m) => m.status !== 'anulada').map((m) => [m.id, m])) };
+    this.e = { anio: ANIO, lote: this.lote, puede: (p) => this.u.role === 'admin' || this.u.perms.includes(p), estudiantes: new Map(estudiantes.map((s) => [s.id, s])), ...matriculasDe(lista.enrollments) };
     const ver = (v?: Map<string, string>) => previsualizarMatricula(this.hojas, ANIO, estudiantes, lista.enrollments, cursos, v).filas;
     const vinculos = new Map<string, string>();
     for (const f of ver()) {
@@ -295,6 +295,44 @@ describe('aplicación por lotes', () => {
     await m2.aplicar();
     expect(matriculas()[0]).toMatchObject({ course_id: 'crs_1b', numero: '101', fecha_matricula: '2026-12-15' });
     expect(stu('stu_1').matricula).toMatchObject({ fecha_ingreso: '2019-03-05' });
+  });
+
+  it('un ingreso del año nuevo en quien ya tiene curso no se aprueba en grupo: sigue siendo de su curso anterior', async () => {
+    sembrar('students', [ficha(1), ficha(2, { matricula: { fecha_ingreso: '2020-03-01' } }), ficha(3), ficha(4)]);
+    const sube = { 'Nivel 2027': '2° Básico', 'Fecha ingreso': '03/03/2027' };
+    const mesa = new Mesa(archivo([fila(1, sube), fila(2, sube), fila(3, { ...sube, 'Fecha ingreso': '' }), fila(4, sube)]));
+    expect([2, 3, 4, 5].map((n) => ingresoDudoso(mesa.f(n), mesa.e))).toEqual([true, true, false, true]);
+    // A una la marca una persona: es la única que entra como nueva, y la activación lo avisa.
+    mesa.aprobar(5, { campos: ['matricula.fecha_ingreso'] });
+    mesa.aprobarTodas();
+    await mesa.aplicar();
+    expect([2, 3, 4, 5].map((n) => mesa.estado(n))).toEqual(Array(4).fill('aplicada'));
+    env.props.set('ACTIVE_YEAR', String(ANIO));
+    expect(pedir(ADMIN, 'enrollment.activateYear', { anio: ANIO, dryRun: true })).toMatchObject({ activated: 4, porConfirmar: [], nuevosConCurso: ['stu_4'] });
+    pedir(ADMIN, 'enrollment.activateYear', { anio: ANIO });
+    for (const id of ['stu_1', 'stu_2', 'stu_3']) expect(stu(id), id).toMatchObject({ course_id: 'crs_2a', paso_curso: { desde: 'crs_1a', accion: 'promueve' }, historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }] });
+    expect(stu('stu_4')).toMatchObject({ paso_curso: { accion: 'nuevo' } });
+  });
+
+  it('una matrícula anulada después no figura aplicada y se puede volver a aprobar', async () => {
+    sembrar('students', [ficha(1)]);
+    const mesa = new Mesa(archivo([fila(1)]));
+    mesa.aprobarTodas();
+    await mesa.aplicar();
+    const m = matriculas()[0]!;
+    pedir(ADMIN, 'enrollment.save', { requestId: 'anula-1', accion: 'anular', anio: ANIO, id: m.id, student_id: 'stu_1', expectedRev: m.rev, expectedStudentRev: stu('stu_1').rev, motivo: 'Error' });
+    mesa.leer();
+    expect(mesa.estado(2)).toBe('revisar');
+    mesa.decisiones = {};
+    mesa.leer();
+    expect(mesa.estado(2)).toBe('revisar');
+    mesa.aprobarTodas();
+    expect(mesa.decisiones).toEqual({});
+    mesa.aprobar(2);
+    expect(mesa.estado(2)).toBe('lista');
+    await mesa.aplicar();
+    expect(mesa.estado(2)).toBe('aplicada');
+    expect(matriculas().filter((x) => x.status === 'matriculada')).toHaveLength(1);
   });
 
   it('corregir datos y cambiar de curso son dos pasos que se reanudan tras un corte', async () => {
