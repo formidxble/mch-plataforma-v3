@@ -547,7 +547,7 @@ describe('año siguiente y activación', () => {
     // 2. Formalizar en el mismo curso con evidencia de 2026 → corregir (repitente) → activateYear.
     const m2 = guardar(deExistente('stu_s2', { course_id: 'crs_1a' }));
     guardar(sobre(m2.id, 'corregir', { procedencia: 'Mismo Colegio' }));
-    expect(stu('stu_s2').matricula).toMatchObject({ curso_previo: 'crs_1a', previo_confirmado: true });
+    expect(stu('stu_s2')).toMatchObject({ promoted_year: 2026, matricula: { curso_previo: 'crs_1a' } });
 
     // 3. Formalizar y retirar antes de activateYear → no desaparece del historial 2026.
     const m3 = guardar(deExistente('stu_s3', { course_id: 'crs_2a' }));
@@ -563,10 +563,14 @@ describe('año siguiente y activación', () => {
     guardar(deExistente('stu_s4', { course_id: 'crs_1b' }));
     expect(stu('stu_s4')).toMatchObject({ course_id: 'crs_1b', status: 'activo', matricula: { curso_previo: 'crs_1a' } });
 
-    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 3, alreadyActive: 0, skipped: 2 });
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 2, alreadyActive: 1, skipped: 2, porConfirmar: ['stu_s4'] });
+    // La anotación «retirado» era de la matrícula anulada: no queda ni sirve de prueba.
+    expect(stu('stu_s4')).not.toHaveProperty('promoted_year');
+    expect(stu('stu_s4').historial_cursos ?? []).toEqual([]);
+    expect(data(activarAnio({ anio: ACTIVO, repiten: ['stu_s4'] }))).toMatchObject({ activated: 1, porConfirmar: [] });
     expect(stu('stu_s1')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'promueve' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
     expect(stu('stu_s2')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'repite' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'repitente' }] });
-    // Termina en el paralelo del mismo nivel: repite.
+    // Termina en el paralelo del mismo nivel y alguien confirmó que repite.
     expect(stu('stu_s4')).toMatchObject({ promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'repite' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'repitente' }] });
   });
 
@@ -623,10 +627,10 @@ describe('año siguiente y activación', () => {
     expect(stu('stu_cont').matricula).toMatchObject({ fecha_ingreso: '2019-03-05' });
 
     guardar(deExistente('stu_ret_ene', { course_id: 'crs_2a' }));
-    expect(stu('stu_ret_ene').matricula).toMatchObject({ curso_previo: 'crs_1a', previo_confirmado: true });
+    expect(stu('stu_ret_ene').matricula).toMatchObject({ curso_previo: 'crs_1a' });
 
     guardar(deExistente('stu_ret_26', { course_id: 'crs_2a' }));
-    expect(stu('stu_ret_26').matricula).toMatchObject({ curso_previo: 'crs_1a', previo_confirmado: true, estado_previo: 'retirado' });
+    expect(stu('stu_ret_26').matricula).toMatchObject({ curso_previo: 'crs_1a', origen: { status: 'retirado', course_id: 'crs_1a' } });
 
     data(activarAnio({ anio: ACTIVO }));
     expect(stu('stu_cont').matricula).toMatchObject({ fecha_ingreso: '2019-03-05' });
@@ -675,7 +679,7 @@ describe('año siguiente y activación', () => {
     const re = guardar(deExistente('stu_reinc', { course_id: 'crs_1a' }));
     guardar(sobre(re.id, 'retirar', { fecha: '2027-01-20', motivo: 'Traslado' }));
     guardar(sobre(re.id, 'reincorporar', { fecha: '2027-01-25', course_id: 'crs_1a' }));
-    expect(stu('stu_reinc').matricula).not.toHaveProperty('previo_confirmado');
+    expect(stu('stu_reinc').matricula).toMatchObject({ origen: { evidencia: false, fecha_retiro: '' } });
     guardar(deExistente('stu_rep', { course_id: 'crs_1b' }));
 
     const r = data<{ porConfirmar: string[] }>(activarAnio({ anio: ACTIVO }));
@@ -686,6 +690,52 @@ describe('año siguiente y activación', () => {
     expect(stu('stu_rep')).toMatchObject({ course_id: 'crs_1b', paso_curso: { accion: 'repite', desde: 'crs_1a' } });
     expect(previos('stu_rep')).toMatchObject([{ curso: 'crs_1a', situacion: 'repitente' }]);
     expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 0, porConfirmar: r.porConfirmar });
+  });
+
+  it('corregir la fecha de ingreso recalcula el paso desde la ficha original, en ambos sentidos', () => {
+    sembrar('courses', [
+      { id: 'crs_raro1', name: '1ºA', status: 'activo' },
+      { id: 'crs_raro2', name: '1B', status: 'activo' },
+    ]);
+    const ids = ['a2019', 'borra', 'anula', 'ret', 'anuret', 'tarde', 'misma', 'raro'];
+    sembrar('students', ids.map((x, i) => ({ id: `stu_f_${x}`, rut: `rut-ficticio-${31 + i}`, nombres: x, apellido_paterno: 'Inventada', course_id: x === 'raro' ? 'crs_raro1' : 'crs_1a', status: 'activo' })));
+    const previos = (x: string) => ((stu(`stu_f_${x}`).historial_cursos ?? []) as { anio: number }[]).filter((h) => h.anio === 2026);
+    const con = (x: string, fecha?: string, curso = 'crs_2a') => guardar(deExistente(`stu_f_${x}`, { course_id: curso, ...(fecha === undefined ? {} : { fecha_ingreso: fecha }) })).id;
+    const fecha = (id: string, fecha_ingreso: string) => guardar(sobre(id, 'corregir', { fecha_ingreso }));
+    const promovido = [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }];
+
+    // De 2027 (por error) a 2019, a vacía, y anulando para volver a formalizar.
+    fecha(con('a2019', '2027-03-03'), '2019-03-05');
+    fecha(con('borra', '2027-03-03'), '');
+    guardar(sobre(con('anula', '2027-03-03'), 'anular', { motivo: 'Error' }));
+    con('anula', '2019-03-05');
+    // De sin fecha a 2027: después de retirar, después de anular y después de activar.
+    const ret = con('ret');
+    guardar(sobre(ret, 'retirar', { fecha: '2027-06-10', motivo: 'Traslado' }));
+    expect(previos('ret')).toMatchObject(promovido);
+    fecha(ret, '2027-03-03');
+    guardar(sobre(con('anuret'), 'anular', { motivo: 'Error' }));
+    con('anuret', '2027-03-03');
+    const tarde = con('tarde');
+    con('misma', '2027-03-03', 'crs_1b');
+    con('raro', undefined, 'crs_raro2');
+
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ porConfirmar: ['stu_f_raro'] });
+    for (const x of ['a2019', 'borra', 'anula']) {
+      expect(previos(x), x).toMatchObject(promovido);
+      expect(stu(`stu_f_${x}`), x).toMatchObject({ course_id: 'crs_2a', status: 'activo', paso_curso: { accion: 'promueve', desde: 'crs_1a' } });
+    }
+    expect(previos('tarde')).toMatchObject(promovido);
+    fecha(tarde, '2027-03-03');
+    expect(stu('stu_f_tarde')).toMatchObject({ course_id: 'crs_2a', paso_curso: { accion: 'nuevo', curso_actual: 'crs_2a' } });
+    for (const x of ['ret', 'anuret', 'tarde', 'misma', 'raro']) expect(previos(x), x).toEqual([]);
+    expect(stu('stu_f_ret')).toMatchObject({ course_id: '', status: 'retirado' });
+
+    expect(code(activarAnio({ anio: ACTIVO, repiten: ['stu_no_existe'] }))).toBe('VALIDATION_ERROR');
+    expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 0 });
+    // El paso de curso no puede devolver a la nómina a quien tiene la matrícula retirada.
+    const r = stu('stu_f_ret');
+    expect(code(post('admin.correctPromotion', { toYear: ACTIVO, id: r.id, expectedRev: r.rev, accion: 'repite', destino: 'crs_1a' }, ADMIN))).toBe('VALIDATION_ERROR');
   });
 
   it('trata como nuevo al estudiante que reingresa tras un retiro antiguo sin inventar historial (P1-2)', () => {

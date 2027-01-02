@@ -108,8 +108,7 @@ const MATRICULA_ALWAYS_PROTECTED_KEYS = [
   'fecha_reincorporacion',
   'procedencia',
   'curso_previo',
-  'previo_confirmado',
-  'estado_previo',
+  'origen',
 ] as const;
 /** Subclaves de `students.matricula` protegidas cuando el estudiante ya tiene una matrícula gestionada en `enrollments`. */
 const MATRICULA_MANAGED_PROTECTED_KEYS = ['estado', 'fecha_ingreso', 'fecha_retiro', 'motivo_retiro'] as const;

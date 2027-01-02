@@ -276,6 +276,9 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         if (!Number.isInteger(ctx.payload.expectedRev)) throw validation('expectedRev es obligatorio');
         if (ctx.payload.expectedRev !== s.rev) throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: s.rev });
         const decision = parseDecision(ctx.payload, courses, id);
+        // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
+        const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
+        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
         const before = undoPromotion(s, toYear);
         assertOrigenRepite(before, decision);
         if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
