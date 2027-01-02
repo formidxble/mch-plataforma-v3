@@ -37,7 +37,7 @@ para que funcione el botón de Google.
 2. Settings → Pages → Source: «GitHub Actions».
 3. En el cliente OAuth del proyecto de Google Cloud del colegio, agregar el origen publicado
    (`https://<usuario>.github.io` o el dominio propio) a «Orígenes autorizados de JavaScript».
-4. Dominio propio (`plataforma.colegiomarinadechile.cl`): registro `CNAME` hacia `<usuario>.github.io` y luego
+4. Dominio propio (`p3.colegiomarinadechile.cl`): registro `CNAME` hacia `<usuario>.github.io` y luego
    Settings → Pages → Custom domain (con «Enforce HTTPS»).
 
 ## Seguridad

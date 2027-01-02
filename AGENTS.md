@@ -7,7 +7,7 @@ Este archivo define el marco técnico y las reglas estrictas para cualquier pers
 ## 1. Contexto rápido del proyecto
 
 - **Institución:** Colegio Marina de Chile (Concepción, Chile · RBD 4531 · dominio `@andaliensur.cl`).
-- **Objetivo:** Construir desde cero la plataforma interna unificada (`plataforma.colegiomarinadechile.cl`) que integra:
+- **Objetivo:** Construir desde cero la plataforma interna unificada (`p3.colegiomarinadechile.cl`) que integra:
   1. **`API_CORE`** — Gestión técnico-pedagógica, mantenimiento, usuarios/RBAC, matrícula/estudiantes, horarios, ausencias/coberturas, calendario, espacios, planeación PME, cargas masivas (solo admin), auditoría y feed público para `colegiomarinadechile.cl`.
   2. **`API_LIBRO`** — Seguimiento de cursos y estudiantes: `student_events`, `course_events` (reuniones lineales, apoderados, consejo de evaluación y paneo continuo), `agreements` (acuerdos con fecha), `attendance`, `grades`, `plans`, `evidences` y visor simple de DIA.
   3. **`API_MATERIAL`** — Banco de material docente en Google Drive, cobertura OA MINEDUC, Estándares/Trayectorias SIMCE y planificación de unidades y clases.
@@ -42,7 +42,7 @@ Este archivo define el marco técnico y las reglas estrictas para cualquier pers
 
 ## 3. Stack recomendado para la construcción
 
-- **Frontend (`apps/web`):** Vite + TypeScript + React (o Preact) con code-splitting por ruta/rol (`React.lazy` para Administración/Planificación, Libro y Material) e `IndexedDB` para caché efímera de sesión. Despliegue estático en GitHub Pages (`plataforma.colegiomarinadechile.cl`).
+- **Frontend (`apps/web`):** Vite + TypeScript + React (o Preact) con code-splitting por ruta/rol (`React.lazy` para Administración/Planificación, Libro y Material) e `IndexedDB` para caché efímera de sesión. Despliegue estático en GitHub Pages (`p3.colegiomarinadechile.cl`).
   - *Ventaja:* comparte stack con el actual `mch-material` (Vite + React + TS), elimina el monkey-patching global de scripts y facilita mantener formularios tipados y pruebas unitarias.
 - **Backends (`backends/`):** TypeScript compilado a Google Apps Script (o JS moderno ES2020 compatible con motor V8 de Apps Script) gestionado con **`clasp`**, compartiendo un núcleo común `backends/shared/` (motor Sheets v4, Drive v3, JWT HMAC-SHA256, RBAC, auditoría y validación de esquemas).
 - **Motor de pruebas:** Vitest para lógica de dominio/motor headless + Playwright para flujos E2E (escritorio y móvil 390px).

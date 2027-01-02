@@ -7,7 +7,7 @@
 ```text
                     ┌──────────────────────────────────────────────────┐
                     │   Frontend Unificado (GitHub Pages / PWA)        │
-                    │   plataforma.colegiomarinadechile.cl             │
+                    │   p3.colegiomarinadechile.cl                     │
                     │   • Shell + Auth Google (@andaliensur.cl)        │
                     │   • Módulo Gestión (Hoy, Semana, Horarios, PME)  │
                     │   • Módulo Libro (Estudiantes, Cursos, Acuerdos) │

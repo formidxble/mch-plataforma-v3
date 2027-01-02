@@ -1,6 +1,6 @@
 # `mch-plataforma` · Plataforma Unificada Colegio Marina de Chile
 
-Ecosistema digital unificado del **Colegio Marina de Chile** (`plataforma.colegiomarinadechile.cl`, RBD 4531, dominio institucional `@andaliensur.cl`), construido desde cero bajo una arquitectura de **planillas headless + Google Apps Script avanzado** con costo de operación **$0** sobre Google Workspace institucional.
+Ecosistema digital unificado del **Colegio Marina de Chile** (`p3.colegiomarinadechile.cl`, RBD 4531, dominio institucional `@andaliensur.cl`), construido desde cero bajo una arquitectura de **planillas headless + Google Apps Script avanzado** con costo de operación **$0** sobre Google Workspace institucional.
 
 Este repositorio contiene **exclusivamente arquitectura, especificación, código fuente y catálogos curriculares públicos** (0 datos personales, 0 PII, 0 credenciales).
 
