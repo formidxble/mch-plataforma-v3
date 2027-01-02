@@ -252,6 +252,8 @@ export interface EnrollmentActivateYearResult {
   activated: number;
   alreadyActive: number;
   skipped: number;
+  /** `student_id` de quienes siguen en el mismo nivel sin prueba del año anterior: no reciben historial hasta confirmarlos. */
+  porConfirmar: string[];
   rev: number;
 }
 
