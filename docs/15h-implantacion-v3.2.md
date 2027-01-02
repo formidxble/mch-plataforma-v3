@@ -26,7 +26,7 @@ La web va al final. Las API nuevas deben atender a la web actual durante la vent
 | 4 | En el editor de `api-core`, ejecutar `bootstrapSpreadsheets` | Cuenta institucional | `DB_CORE` informa las 4 pestañas en `addedSheets`, y todos los libros `drift: []` y `created: false` |
 | 5 | Publicar «Nueva versión» de `api-core`, luego `api-libro` y `api-material` | Cuenta institucional | `health` responde 0.21.0, 0.12.0 y 0.8.0 |
 | 6 | Fusionar los PR en `main` | Desarrollo | CI y «Publicar frontend» terminan bien |
-| 7 | Cerrar las sesiones del personal de Inspectoría y Secretaría (Usuarios → Cerrar sesiones) | Administración | Vuelven a ingresar con sus permisos nuevos |
+| 7 | Cerrar las sesiones del personal de Inspectoría y Secretaría (Usuarios → editar a la persona → «Revocar sesiones») | Administración | Vuelven a ingresar con sus permisos nuevos |
 | 8 | Prueba corta (sección 3) | Administración e Inspectoría | Todo conforme |
 
 **No publicar con `clasp deploy`:** la aplicación pasaría a ejecutarse con la cuenta de desarrollo y perdería el acceso a los libros.
