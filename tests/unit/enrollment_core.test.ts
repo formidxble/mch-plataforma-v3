@@ -754,7 +754,7 @@ describe('año siguiente y activación', () => {
     guardar(sobre(sige, 'corregir', { student: { comuna: 'Comuna Ficticia' } }));
     expect(g('sige').matricula).toMatchObject({ fecha_ingreso: '2019-03-05' });
 
-    // UTP había pasado a 2° A, Secretaría matricula y después UTP deshace: el curso anterior sigue siendo 1° A.
+    // UTP había pasado a 2° A, Inspectoría matricula y después UTP deshace: el curso anterior sigue siendo 1° A.
     editar('deshace', { course_id: 'crs_2a', promoted_year: ACTIVO, paso_curso: { anio: ACTIVO, desde: 'crs_1a', estado: 'activo', accion: 'promueve' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
     con('deshace');
     const rechaza = (x: string, decision: object) => expect(code(post('admin.correctPromotion', { toYear: ACTIVO, id: g(x).id, expectedRev: g(x).rev, ...decision }, ADMIN)), JSON.stringify(decision)).toBe('VALIDATION_ERROR');
@@ -832,7 +832,7 @@ describe('año siguiente y activación', () => {
     expect(previos('persona')).toEqual(['crs_1a repitente']);
     for (const x of ['pend', 'enero', 'viejo', 'sinorigen']) expect(previos(x), x).toEqual([]);
     expect(activa()).toMatchObject({ activated: 0, distintos: ['stu_g_repite'] });
-    // Secretaría resuelve la diferencia.
+    // Inspectoría resuelve la diferencia.
     const e = book().sync({ sinceRev: 0, tables: ['enrollments'] }).changes.enrollments!.upserts.find((x) => x.student_id === 'stu_g_repite')!;
     guardar(sobre(e.id, 'asignar', { course_id: 'crs_1b', nivel: '1° Básico' }));
     expect(activa()).toMatchObject({ activated: 0, distintos: [] });

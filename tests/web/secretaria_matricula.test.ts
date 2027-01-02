@@ -148,7 +148,7 @@ describe('acciones disponibles', () => {
     }
   });
 
-  it('Secretaría no anula ni corrige RUN; administración sí', () => {
+  it('Inspectoría no anula ni corrige RUN; administración sí', () => {
     const sec = accionesDisponibles(SECRETARIA, { status: 'matriculada' }, ANIO, ANIO);
     expect(sec).toEqual(['corregir', 'asignar', 'retirar']);
     expect(accionesDisponibles(ADMIN, { status: 'matriculada' }, ANIO, ANIO)).toEqual(['corregir', 'asignar', 'retirar', 'anular', 'corregir_run']);

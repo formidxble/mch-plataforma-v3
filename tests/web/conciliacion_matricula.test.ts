@@ -33,7 +33,7 @@ const nombres = (n: number) => ({ nombres: `Nombre${letras(n)}`, apellido_patern
 
 const sesion = (sub: string, role: Role, extra: string[] = [], menos: string[] = []): SessionInput => ({ sub, email: `${sub}@example.cl`, role, perms: effectivePerms(role, extra, menos), courses: courseScope(role, []), replacesUserId: null, sessionVer: 0 });
 const ADMIN = sesion('usr_admin', 'admin');
-const SECRETARIA = sesion('usr_sec', 'secretaria');
+const SECRETARIA = sesion('usr_sec', 'paradocente');
 const UTP = sesion('usr_utp', 'directivo_utp');
 
 let env: SimEnv;

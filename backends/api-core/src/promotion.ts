@@ -280,7 +280,7 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         const decision = parseDecision(ctx.payload, courses, id);
         // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
         const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
-        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
+        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Inspectoría', { id });
         let data: Record<string, unknown>;
         if (mat.enrollment_id && mat.anio === toYear) data = corregirPasoMatriculado(s, decision, toYear, courses);
         else {

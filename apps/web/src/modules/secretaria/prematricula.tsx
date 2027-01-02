@@ -1,5 +1,5 @@
 /**
- * Prematrícula familiar vista por Secretaría (V3.2, docs/15g): invitar, revocar, ver en qué va y revisar lo enviado.
+ * Prematrícula familiar vista por Inspectoría (V3.2, docs/15g): invitar, revocar, ver en qué va y revisar lo enviado.
  * Solo aparece si el servidor la tiene habilitada para el año. El código se muestra una vez y no se guarda en ninguna parte.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';

@@ -23,7 +23,10 @@ Cada funcionario tiene **1 perfil base** (que define permisos por defecto) + aju
 | **`pie`** | Vista docente + lectura calendario/horarios | Fichas de sus cursos/estudiantes PIE, eventos área PIE, planes PIE, respaldos | Lectura + planificación |
 | **`docente`** | **Vista docente** (Mi día, Mi semana, Pedir espacio, Permisos con material) | Sus cursos asignados (`assigned_courses`): registro de eventos, acuerdos, paneo de curso, asistencia/notas lectura | Banco de material + Planificación de unidades y clases |
 | **`asistente_enfermeria`** | Vista docente | Registro rápido (`anotacion`, `enfermeria` + Seguro ISL, asistencia/atrasos) **sin acceso a historial confidencial ni fichas sensibles** | Sin acceso o solo lectura básica |
-| **`paradocente`** | Vista docente | Solo **toma y corrección de asistencia** (`libro.attendance_edit`) de todo el colegio, o de sus cursos si tiene `assigned_courses`. Ve la lista de estudiantes sin RUN ni dirección; **no ve fichas, acuerdos ni planes**; de los registros, solo los **retiros durante la jornada**, que también anota | Sin acceso |
+| **`secretaria`** | **Matrícula**, solo consulta e impresión | Sin acceso | Sin acceso |
+| **`paradocente`** | Vista docente + **gestión de la matrícula** de todo el colegio, con RUN, domicilio y contactos en ese módulo ([15c](15c-contrato-matricula.md) §3) | Solo **toma y corrección de asistencia** (`libro.attendance_edit`) de todo el colegio, o de sus cursos si tiene `assigned_courses`. Ve la lista de estudiantes sin RUN ni dirección; **no ve fichas, acuerdos ni planes**; de los registros, solo los **retiros durante la jornada**, que también anota | Sin acceso |
+
+> **Matrícula (decisión del colegio, 02-01-2027):** la modifica Inspectoría, con el perfil `paradocente`. Secretaría y UTP solo la consultan. Anular y corregir un RUN quedan en Administración.
 
 > **Asistencia (decisión del colegio, diciembre de 2026):** la marcan y corrigen el equipo directivo (`admin`, `directivo_utp`, `convivencia`) y los paradocentes (`paradocente`). Los docentes solo la consultan.
 

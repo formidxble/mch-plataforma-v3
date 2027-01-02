@@ -58,8 +58,8 @@ Un registro de `enrollments` integra la nómina diaria vigente de un año `anio`
 
 Con esta regla el sistema distingue tres universos sin mezclarlos:
 - **Confirmados con curso (`integraNomina === true`):** aparecen una sola vez en asistencia, notas, intervenciones, convivencia, enfermería e informes del curso.
-- **Confirmados por distribuir (`status === 'matriculada'` y `course_id === ''`):** son matrículas válidas con número correlativo, visibles en el panel de Secretaría/UTP para asignar letra, pero excluidas de listas diarias de curso hasta tener `course_id`.
-- **Pendientes, borradores, enviadas, retiradas y anuladas:** localizables en Secretaría según permiso, nunca visibles en listas diarias de curso.
+- **Confirmados por distribuir (`status === 'matriculada'` y `course_id === ''`):** son matrículas válidas con número correlativo, visibles en el panel de Inspectoría/UTP para asignar letra, pero excluidas de listas diarias de curso hasta tener `course_id`.
+- **Pendientes, borradores, enviadas, retiradas y anuladas:** localizables en Inspectoría según permiso, nunca visibles en listas diarias de curso.
 
 ### 1.4 Actualización en caliente (`bootstrapSpreadsheets`)
 
@@ -72,7 +72,7 @@ Al desplegar esta versión sobre un `DB_CORE` ya existente en producción, `boot
 ### 2.1 Estados (`ENROLLMENT_STATUSES`)
 
 - `pendiente`: continuidad esperada sin confirmación del proceso del año.
-- `borrador`: ficha en preparación o reabierta por Secretaría antes de envío/formalización.
+- `borrador`: ficha en preparación o reabierta por Inspectoría antes de envío/formalización.
 - `enviada`: declaración enviada (p. ej. prematrícula familiar o importación previa a formalización).
 - `matriculada`: matrícula formalizada con nivel, fecha de matrícula y número anual único.
 - `retirada`: baja formal de matrícula con fecha (incluye traslados mediante `motivo`).
@@ -116,6 +116,15 @@ Reglas clave de la máquina de estados:
 | `core.enrollment_export` | Exportar nóminas, fichas o comprobantes de matrícula bajo auditoría. |
 | `core.imports` | Ejecutar cargas y conciliaciones por lote (`enrollment.applyBatch`) desde Administración / Planificación (carga diferida). |
 
+**Quién los tiene (decisión del colegio, 02-01-2027):**
+
+| Perfil | Matrícula |
+| --- | --- |
+| `paradocente` (Inspectoría) | Consulta, ingresa, corrige, asigna curso, formaliza, retira, reincorpora e imprime, de **todo el colegio** aunque tenga `assigned_courses`. No anula, no corrige RUN ni carga planillas. |
+| `secretaria` | Solo consulta e imprime. |
+| `directivo_utp` | Solo consulta. |
+| `admin` | Todo, incluidos anular, corregir RUN, cargar planillas y activar el año. |
+
 ### 3.2 Mapa permiso por operación / acción
 
 | Operación / Acción | Permiso exigido en servidor | Notas |
@@ -133,7 +142,7 @@ Reglas clave de la máquina de estados:
 
 - Las tablas `enrollments` y `enrollment_forms` quedan **bloqueadas en `mutate` genérico** (respuesta `FORBIDDEN` incluso para perfiles con `libro.edit_fichas` o `core.enrollment_*`). Toda mutación debe pasar por `enrollment.save` o `enrollment.applyBatch`.
 - En `students`, los campos derivados de la matrícula vigente y la identidad formal (`course_id`, `status`, `matricula`, `rut`, `rut_norm`, `rutes_anteriores`) deben protegerse frente a escrituras genéricas no autorizadas para evitar desincronizar `students` y `enrollments`.
-- `sync` sobre `enrollments` y `enrollment_forms` exige `core.enrollment_read` (o `admin`); perfiles docentes, PIE, paradocentes y enfermería no acceden a `enrollment_forms` ni a datos restringidos de matrícula por `sync`, búsquedas ni exportaciones.
+- `sync` sobre `enrollments` y `enrollment_forms` exige `core.enrollment_read` (o `admin`); perfiles docentes, PIE, convivencia y enfermería no acceden a `enrollment_forms` ni a datos restringidos de matrícula por `sync`, búsquedas ni exportaciones.
 
 ---
 
@@ -239,7 +248,7 @@ Traspasa a `students` las matrículas formalizadas (`status === 'matriculada'`) 
   - El docente del curso anterior pierde acceso vigente al estudiante en su siguiente `sync`: `API_CORE` y `API_LIBRO` emiten el `id` en `deletes` para la vista vigente y `student_health` (tabla de `fullSyncTables`) deja de incluir al estudiante.
   - Los registros históricos del curso/año anterior permanecen intactos en su curso de origen y no se trasladan al curso nuevo.
   - El docente del curso nuevo recibe al estudiante una sola vez (`integraNomina === true`).
-- **Retiro o anulación (`retirar` / `anular`):** el estudiante sale inmediatamente de `integraNomina` y de las nóminas docentes; sigue localizable por Secretaría (`core.enrollment_read`) y por equipos con alcance institucional según sus permisos.
+- **Retiro o anulación (`retirar` / `anular`):** el estudiante sale inmediatamente de `integraNomina` y de las nóminas docentes; sigue localizable por Inspectoría (`core.enrollment_read`) y por equipos con alcance institucional según sus permisos.
 - **Limpieza de sesión local:** al cerrar sesión (`auth.logout`) o vencer la inactividad, el cliente borra el JWT y limpia completamente `IndexedDB` para que ninguna caché local conserve fichas de matrícula ni datos restringidos.
 
 ---

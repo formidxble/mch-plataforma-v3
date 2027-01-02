@@ -67,7 +67,7 @@ describe('declaración de la familia', () => {
     expect(pedir({})).not.toHaveProperty('student');
     expect(pedir({})).not.toHaveProperty('form');
     expect(pedir({ recibidos: ['certificado_nacimiento'] }).form?.datos).toMatchObject({ domicilio: declarado.domicilio, documentos_recibidos: ['certificado_nacimiento'] });
-    // Si Secretaría edita a ese apoderado, pasa completo en vez de mezclarse con el anterior.
+    // Si Inspectoría edita a ese apoderado, pasa completo en vez de mezclarse con el anterior.
     expect(pedir({ titular: { ...base.titular, telefono: '222' } }).student?.contacto).toMatchObject({ titular: { nombre: 'Titular Dos', telefono: '222', email: 'dos@example.cl' } });
   });
 

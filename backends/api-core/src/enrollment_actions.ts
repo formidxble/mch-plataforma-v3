@@ -103,7 +103,7 @@ const claveNumero = (v: string): string => v.toUpperCase().replace(/\s/g, '').re
 
 /**
  * Siguiente correlativo del año. Cuenta también los números de matrículas anuladas: reutilizarlos queda como decisión
- * expresa de Secretaría (D-02) y nunca ocurre solo.
+ * expresa de Inspectoría (D-02) y nunca ocurre solo.
  */
 function siguienteNumero(e: Estado, anio: number): string {
   const re = new RegExp(`^(?:${anio}-)?(\\d{1,6})$`);

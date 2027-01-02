@@ -1,6 +1,6 @@
 /**
  * Pruebas cruzadas interfaz ↔ servidor de matrícula anual (V3.1 Ronda 2).
- * Ejercitan `armarSolicitud` (Secretaría), `libroCargas.ts` (UTP) y las vistas históricas de Libro directamente contra `API_CORE`.
+ * Ejercitan `armarSolicitud` (Inspectoría), `libroCargas.ts` (UTP) y las vistas históricas de Libro directamente contra `API_CORE`.
  * Datos 100 % ficticios (sin PII ni RUTs reales).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ function session(sub: string, role: Role, courses: string[] = []): SessionInput 
   };
 }
 
-const SECRETARIA = session('usr_sec', 'secretaria');
+const SECRETARIA = session('usr_sec', 'paradocente');
 const UTP = session('usr_utp', 'directivo_utp');
 
 let env: SimEnv;
@@ -88,7 +88,7 @@ beforeEach(() => {
   ]);
 });
 
-describe('integración Secretaría ↔ API_CORE', () => {
+describe('integración Inspectoría ↔ API_CORE', () => {
   it('al cambiar titular, vaciar suplente y quitar emergencia2 en armarSolicitud, enrollment.save los borra de students.contacto (P0-1)', () => {
     sembrar('students', [
       {

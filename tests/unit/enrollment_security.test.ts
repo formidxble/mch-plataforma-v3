@@ -1,5 +1,5 @@
 /**
- * Seguridad, permisos de Secretaría y protección de datos para matrícula anual (docs/15c §3 y §5).
+ * Seguridad, permisos de Inspectoría y protección de datos para matrícula anual (docs/15c §3 y §5).
  * Todos los datos de prueba son 100% ficticios (sin PII ni RUTs reales).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -160,13 +160,12 @@ describe('RBAC · permisos de matrícula y rol secretaria', () => {
     expect(ROLE_AREAS.secretaria).toEqual([]);
     expect(roleAreas('secretaria')).toEqual([]);
 
-    expect(ROLE_PERMS.secretaria).toEqual([
-      'core.enrollment_read',
+    // Decisión del colegio (02-01-2027): Inspectoría modifica la matrícula; Secretaría solo consulta e imprime.
+    expect(ROLE_PERMS.secretaria).toEqual(['core.enrollment_read', 'core.enrollment_export']);
+    expect(ROLE_PERMS.paradocente).toEqual(['core.enrollment_read', 'core.enrollment_edit', 'core.enrollment_formalize', 'core.enrollment_export', 'libro.attendance_edit']);
+    for (const prohibido of [
       'core.enrollment_edit',
       'core.enrollment_formalize',
-      'core.enrollment_export',
-    ]);
-    for (const prohibido of [
       'core.enrollment_cancel',
       'core.enrollment_identity',
       'core.imports',
@@ -262,7 +261,7 @@ describe('matriz de perfiles y revocación por session_ver', () => {
       { nombre: 'docente_simce', u: DOC_SIMCE, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
       { nombre: 'pie', u: PIE_1A, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
       { nombre: 'convivencia', u: CONV, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
-      { nombre: 'paradocente', u: PARA, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'FORBIDDEN' },
+      { nombre: 'paradocente', u: PARA, enrollments: 'full', expectedIds: ['enr_mat_1a', 'enr_mat_2a', 'enr_sin_curso', 'enr_pend', 'enr_borr', 'enr_env', 'enr_ret', 'enr_anu'], forms: 'OK', students: 'OK', health: 'FORBIDDEN' },
       { nombre: 'asistente_enfermeria', u: ENF, enrollments: 'denied', forms: 'FORBIDDEN', students: 'OK', health: 'OK' },
     ];
 
@@ -304,7 +303,7 @@ describe('matriz de perfiles y revocación por session_ver', () => {
         expect([u.sub, table, conPre]).toEqual([u.sub, table, sinPre]);
       }
     }
-    for (const doc of [DOC_1A, DOC_2A, DOC_SIMCE, PIE_1A, CONV, PARA, ENF]) {
+    for (const doc of [DOC_1A, DOC_2A, DOC_SIMCE, PIE_1A, CONV, ENF]) {
       expect(code(postCore(doc, 'sync', { tables: ['enrollments'], sinceRev: 0 }))).toBe('FORBIDDEN');
     }
 
@@ -316,7 +315,7 @@ describe('matriz de perfiles y revocación por session_ver', () => {
 
     expect(
       code(
-        postCore(SECRETARIA, 'enrollment.save', {
+        postCore(PARA, 'enrollment.save', {
           requestId: 'sec-asignar-2a',
           id: 'enr_mat_1a',
           student_id: 'stu_1',
@@ -340,7 +339,7 @@ describe('matriz de perfiles y revocación por session_ver', () => {
     const curStu2 = coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts.find((r) => r.id === 'stu_1')!;
     expect(
       code(
-        postCore(SECRETARIA, 'enrollment.save', {
+        postCore(PARA, 'enrollment.save', {
           requestId: 'sec-retirar-stu1',
           id: 'enr_mat_1a',
           student_id: 'stu_1',

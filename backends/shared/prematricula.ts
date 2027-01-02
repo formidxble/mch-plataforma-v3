@@ -1,5 +1,5 @@
 /**
- * Contrato de la prematrícula familiar (V3.2, docs/15g-prematricula-familiar.md): lo que comparten API_CORE, Secretaría y el
+ * Contrato de la prematrícula familiar (V3.2, docs/15g-prematricula-familiar.md): lo que comparten API_CORE, Inspectoría y el
  * formulario de las familias. Lógica pura, sin datos del servidor.
  *
  * El acceso familiar está apagado mientras Dirección no resuelva D-06: solo existe si la propiedad
@@ -44,7 +44,7 @@ export interface PersonaDeclarada {
   comuna?: string;
 }
 
-/** Lo único que una familia puede declarar. Son las mismas claves de `enrollment_forms.datos` que edita Secretaría. */
+/** Lo único que una familia puede declarar. Son las mismas claves de `enrollment_forms.datos` que edita Inspectoría. */
 export interface DatosFamilia {
   vive_con?: string;
   domicilio?: { direccion?: string; comuna?: string };
@@ -125,7 +125,7 @@ export interface VistaFamilia {
   rev: number;
   datos: DatosFamilia;
   aceptaciones: string[];
-  /** Mensaje de Secretaría al devolver. */
+  /** Mensaje de Inspectoría al devolver. */
   mensaje?: string;
   enviada_at?: number;
 }

@@ -19,6 +19,7 @@ import { bootstrapService, createServiceEnvs, type SimEnv } from '../unit/simula
 
 const ANIO = 2027;
 const SEC = sesion('usr_sec', 'secretaria');
+const INSP = sesion('usr_insp', 'paradocente');
 const UTP = sesion('usr_utp', 'directivo_utp');
 const ADMIN = sesion('usr_admin', 'admin');
 const DOC_A = sesion('usr_doc_a', 'docente', ['crs_1a']);
@@ -41,7 +42,7 @@ const ficha = (id: string) => fichas().find((s) => s.id === id)!;
 const lista = (curso: string, year = ANIO, u: SessionInput = UTP, activo = ANIO) => estudiantesDelCurso(fichas(u), curso, year, activo).map((s) => s.id).sort();
 const matricula = (accion: string, extra: Record<string, unknown>, previa?: EnrollmentResult): EnrollmentResult => {
   const student = extra.student_id as string | undefined;
-  const r = core.post(SEC, 'enrollment.save', {
+  const r = core.post(INSP, 'enrollment.save', {
     requestId: `nomina-${++n}`,
     anio: ANIO,
     accion,
@@ -201,7 +202,7 @@ describe('altas, prematrículas y retiros', () => {
   });
 
   it('una prematrícula de 2028 no aparece en 2027', () => {
-    const r = core.post(SEC, 'enrollment.save', { requestId: `pre-${++n}`, anio: 2028, accion: 'formalizar', expectedRev: 0, expectedStudentRev: 0, nivel: '1° Básico', course_id: 'crs_1a', fecha: '2027-05-03', student: { nombres: 'Futuro', apellido_paterno: 'Ficticio', rut: 'IPE-FICTICIO-28' } });
+    const r = core.post(INSP, 'enrollment.save', { requestId: `pre-${++n}`, anio: 2028, accion: 'formalizar', expectedRev: 0, expectedStudentRev: 0, nivel: '1° Básico', course_id: 'crs_1a', fecha: '2027-05-03', student: { nombres: 'Futuro', apellido_paterno: 'Ficticio', rut: 'IPE-FICTICIO-28' } });
     expect(code(r)).toBe('OK');
     const id = ((r as ApiSuccess).data as EnrollmentResult).student_id;
     expect(fueraDeNomina(ficha(id), ANIO)).toBe('Prematrícula');
@@ -234,7 +235,7 @@ describe('altas, prematrículas y retiros', () => {
   });
 });
 
-describe('Secretaría no llega al contenido pedagógico ni clínico', () => {
+describe('Secretaría e Inspectoría no llegan al contenido pedagógico ni clínico', () => {
   it('API_LIBRO rechaza lectura, escritura, archivos y años cerrados', () => {
     for (const t of ['student_events', 'agreements', 'attendance', 'grades', 'plans', 'evidences', 'cases', 'results']) {
       expect([t, code(libro.post(SEC, 'sync', { tables: [t], sinceRev: 0 }))]).toEqual([t, 'FORBIDDEN']);
@@ -243,5 +244,9 @@ describe('Secretaría no llega al contenido pedagógico ni clínico', () => {
     expect(code(libro.guardar(SEC, 'agreements', 'agr_s', 0, { scope_type: 'student', scope_id: 'stu_ana', course_id: 'crs_1a', text: 'x' }))).toBe('FORBIDDEN');
     expect(code(libro.post(SEC, 'archive.read', { year: 2026, tables: ['student_events'], scope: { studentId: 'stu_ana' } }))).toBe('FORBIDDEN');
     expect(code(core.post(SEC, 'sync', { tables: ['student_health'], sinceRev: 0 }))).toBe('FORBIDDEN');
+  });
+  it('gestionar la matrícula no abre a Inspectoría acuerdos, notas, planes ni salud', () => {
+    for (const t of ['agreements', 'grades', 'plans', 'evidences', 'results']) expect([t, code(libro.post(INSP, 'sync', { tables: [t], sinceRev: 0 }))]).toEqual([t, 'FORBIDDEN']);
+    expect(code(core.post(INSP, 'sync', { tables: ['student_health'], sinceRev: 0 }))).toBe('FORBIDDEN');
   });
 });

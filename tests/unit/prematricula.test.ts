@@ -14,7 +14,7 @@ import { bootstrapService, createSimEnv, TEST_SECRET, type SimEnv } from './simu
 const ACTIVO = 2027;
 const ANIO = 2028;
 const DIA = 86_400_000;
-const SECRETARIA: SessionInput = { ...sesion('usr_secretaria', 'secretaria'), perms: [...ENROLLMENT_PERMS] };
+const SECRETARIA: SessionInput = { ...sesion('usr_secretaria', 'paradocente'), perms: [...ENROLLMENT_PERMS] };
 const ADMIN = sesion('usr_admin', 'admin');
 const DOCENTE = sesion('usr_docente', 'docente', ['crs_1a']);
 
@@ -299,7 +299,7 @@ describe('declaración de la familia', () => {
     expect(abrir(codigo).datos).toEqual(DATOS);
   });
 
-  it('si Secretaría ya formalizó en persona, la declaración queda cerrada', () => {
+  it('si Inspectoría ya formalizó en persona, la declaración queda cerrada', () => {
     const { codigo } = invitar('stu_uno');
     guardar(solicitud('stu_uno', 'formalizar', { nivel: '2° Básico', fecha: '2027-11-10' }));
     expect(abrir(codigo).editable).toBe(false);
@@ -308,7 +308,7 @@ describe('declaración de la familia', () => {
   });
 });
 
-describe('Secretaría', () => {
+describe('Inspectoría', () => {
   it('cada operación exige su permiso', () => {
     const { codigo, id } = invitar('stu_uno');
     enviar(codigo);
@@ -373,7 +373,7 @@ describe('Secretaría', () => {
     expect(code(revisar('stu_uno', 'aceptar'))).toBe('OK');
   });
 
-  it('el borrador es solo de la familia: Secretaría lo sabe en curso, pero no lo lee', () => {
+  it('el borrador es solo de la familia: Inspectoría lo sabe en curso, pero no lo lee', () => {
     const { codigo } = invitar('stu_uno');
     data(familia('family.save', envio(codigo, 0)));
     const d = invitacionDe('stu_uno').declaracion!;
@@ -390,7 +390,7 @@ describe('Secretaría', () => {
     const vista = abrir(codigo);
     expect(vista).toMatchObject({ estado: 'devuelta', editable: true, mensaje: 'Falta el segundo teléfono.', datos: DATOS });
     const corregidos = { ...DATOS, apoderado_titular: { ...DATOS.apoderado_titular, telefono2: '+56900000079' } };
-    // Guardar un avance y volver otro día no pierde lo que pidió Secretaría; al enviar, deja de mostrarse.
+    // Guardar un avance y volver otro día no pierde lo que pidió Inspectoría; al enviar, deja de mostrarse.
     data(familia('family.save', envio(codigo, vista.rev, { datos: corregidos })));
     expect(abrir(codigo)).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
     expect(invitacionDe('stu_uno').declaracion).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
@@ -415,7 +415,7 @@ describe('Secretaría', () => {
     expect(auditoria()).not.toMatch(/Persona Declarada|segundo teléfono|Pasaje/);
   });
 
-  it('reabrir una aceptada y volver a aceptar agrega otra versión y respeta lo que anotó Secretaría', () => {
+  it('reabrir una aceptada y volver a aceptar agrega otra versión y respeta lo que anotó Inspectoría', () => {
     const { codigo } = invitar('stu_uno');
     enviar(codigo);
     data(revisar('stu_uno', 'aceptar'));

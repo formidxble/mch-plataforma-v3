@@ -1,6 +1,6 @@
 /**
- * Matrícula de Secretaría (V3.1 Ronda 2, C1–C6): flujo completo contra el backend real simulado
- * (permisos de Secretaría, ingreso con búsqueda previa, borrador, formalización con correlativo e idempotencia,
+ * Matrícula de Inspectoría (V3.1 Ronda 2, C1–C6): flujo completo contra el backend real simulado
+ * (permisos de Inspectoría, ingreso con búsqueda previa, borrador, formalización con correlativo e idempotencia,
  * asignación de curso y vacantes, conflicto 409 concurrente, retiro/reincorporación, comprobante y cierre de sesión).
  * Datos 100 % ficticios (sin RUT reales).
  */
@@ -14,7 +14,7 @@ test.use({ momento: { today: `${ANIO}-03-04`, activeYear: ANIO } });
 
 function seedSecretaria(b: Backend) {
   b.seed('DB_CORE', 'users', [
-    { id: 'usr_secretaria', email: `secretaria@${DOMAIN}`, role: 'secretaria', status: 'active', nombres: 'Sofía', apellidos: 'Prueba', assigned_courses: [] },
+    { id: 'usr_secretaria', email: `secretaria@${DOMAIN}`, role: 'paradocente', status: 'active', nombres: 'Sofía', apellidos: 'Prueba', assigned_courses: [] },
   ]);
   const crs1a = b.rows('DB_CORE', 'courses').find((c) => c.id === 'crs_1a')!;
   b.edit('DB_CORE', 'courses', 'crs_1a', { ...crs1a, capacity: 2 });
@@ -29,12 +29,30 @@ async function entrarSecretaria(page: Page) {
   await expect(page.getByRole('heading', { name: 'Matrícula' })).toBeVisible();
 }
 
-test.describe('matrícula de Secretaría (Ronda 2)', () => {
+test.describe('matrícula de Inspectoría (Ronda 2)', () => {
+  test('Secretaría consulta e imprime, pero no modifica', async ({ page, backend }) => {
+    seedSecretaria(backend);
+    const u = backend.rows('DB_CORE', 'users').find((x) => x.id === 'usr_secretaria')!;
+    backend.edit('DB_CORE', 'users', u.id, { ...u, role: 'secretaria' });
+    backend.seed('DB_CORE', 'enrollments', [{ id: 'enr_ana', student_id: 'stu_1', anio: ANIO, numero: `${ANIO}-001`, nivel: '1° Básico', course_id: 'crs_1a', status: 'matriculada', fecha_matricula: '2026-12-15', movimientos: [] }]);
+    await entrarSecretaria(page);
+    await expect(page.getByText('1 estudiante', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nuevo ingreso' })).toHaveCount(0);
+    await page.locator('.sec-lista').getByRole('button').first().click();
+    await expect(page.locator('.sec-cabecera')).toContainText(`N° ${ANIO}-001`);
+    await expect(page.getByLabel('Dirección').first()).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Guardar corrección' })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Movimientos' }).click();
+    for (const name of ['Asignar o cambiar curso', /Retirar/, /Anular/]) await expect(page.getByRole('button', { name })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Documentos' }).click();
+    await expect(page.getByRole('button', { name: 'Imprimir o guardar como PDF' })).toBeVisible();
+  });
+
   test('flujo completo: permisos, alta, formalización, asignación, vacantes, 409, retiro, reincorporación, comprobante y logout', async ({ page, backend }) => {
     seedSecretaria(backend);
     await entrarSecretaria(page);
 
-    // 1. Secretaría ve Matrícula y NO ve Importar planillas ni Casos.
+    // 1. Inspectoría ve Matrícula y NO ve Importar planillas ni Casos.
     await expect(page.getByRole('link', { name: 'Importar planillas' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /Casos/i })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Nuevo ingreso' })).toBeVisible();

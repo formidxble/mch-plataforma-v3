@@ -53,8 +53,9 @@ export type Role = (typeof ROLES)[number];
  * - `admin` recibe todos salvo `libro.protocolos` (explícito) y `libro.quick_only`; incluye todos los `core.enrollment_*`.
  * - `directivo_utp` incluye `core.enrollment_read` (consulta del panel anual y seguimiento de distribución de cursos según docs/15c §1.3),
  *   sin escritura, formalización, anulación ni cambio de RUN salvo otorgamiento explícito.
- * - `secretaria` gestiona matrícula anual (lectura, edición, formalización y exportación), sin anulación, sin corrección de RUN,
- *   sin importación masiva, sin salud clínica, sin protocolos ni permisos de aprobación pedagógica.
+ * - `paradocente` (Inspectoría) gestiona la matrícula anual de todo el colegio (decisión del colegio, 02-01-2027): lectura,
+ *   edición, formalización y exportación; sin anulación, corrección de RUN, importación masiva ni salud clínica.
+ * - `secretaria` solo consulta e imprime la matrícula.
  */
 export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
   admin: ALL_PERMS.filter((p) => p !== 'libro.protocolos' && p !== 'libro.quick_only'),
@@ -75,13 +76,13 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
     'material.relocate',
     'material.copies',
   ],
-  secretaria: ['core.enrollment_read', 'core.enrollment_edit', 'core.enrollment_formalize', 'core.enrollment_export'],
+  secretaria: ['core.enrollment_read', 'core.enrollment_export'],
   convivencia: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'libro.protocolos', 'libro.attendance_edit', 'libro.reports', 'material.view'],
   pie: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
   docente: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
   asistente_enfermeria: ['libro.create_events', 'libro.quick_only'],
-  /** Paradocentes (inspectoría): toman y corrigen la asistencia; no ven fichas ni registros. */
-  paradocente: ['libro.attendance_edit'],
+  /** Paradocentes (Inspectoría): asistencia y matrícula; no ven fichas del Libro ni registros. */
+  paradocente: ['core.enrollment_read', 'core.enrollment_edit', 'core.enrollment_formalize', 'core.enrollment_export', 'libro.attendance_edit'],
 };
 
 /** Perfiles para los que `assigned_courses` vacío significa todo el establecimiento. */

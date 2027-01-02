@@ -82,5 +82,5 @@ export function documentoMatricula(tipo: TipoDocumento, d: { matricula: Enrollme
   }
   const pendientes = documentosPendientes(f, m.anio);
   if (tipo !== 'compromisos' && pendientes.length) secciones.push({ titulo: 'Documentos pendientes', filas: pendientes.map((p, i): [string, string] => [String(i + 1), p]) });
-  return { titulo: `${TITULO_DOCUMENTO[tipo]} ${m.anio}`, secciones: secciones.filter((s) => s.filas.length > 0), firmas: ['Apoderado titular', 'Secretaría'] };
+  return { titulo: `${TITULO_DOCUMENTO[tipo]} ${m.anio}`, secciones: secciones.filter((s) => s.filas.length > 0), firmas: ['Apoderado titular', 'Inspectoría'] };
 }

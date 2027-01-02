@@ -10,7 +10,7 @@ import { Entrada, guardarLotes, Pagina, useNucleo } from './comun';
 export function Matricula() {
   const { user, info, sync, toast } = useApp();
   const n = useNucleo();
-  // Con matrícula anual, la fecha de ingreso, el curso y el estado los guarda Secretaría: el servidor rechazaría el lote entero.
+  // Con matrícula anual, la fecha de ingreso, el curso y el estado los guarda Inspectoría: el servidor rechazaría el lote entero.
   const veMatriculas = can(user, 'core.enrollment_read');
   const t = useTables(['enrollments'], { enabled: veMatriculas });
   const [leido, setLeido] = useState<Lectura | null>(null);
@@ -66,8 +66,8 @@ export function Matricula() {
           </div>
           {!c.cambios.length && !c.sinFicha.length && !c.apartados.length ? <p className="alert ok">Las fichas ya tienen estos datos.</p> : null}
           {c.apartados.length ? (
-            <section className="lib-card" aria-label="Datos que guarda Secretaría">
-              <h2 className="lib-ch">Datos que guarda Secretaría ({c.apartados.length})</h2>
+            <section className="lib-card" aria-label="Datos que guarda Inspectoría">
+              <h2 className="lib-ch">Datos que guarda Inspectoría ({c.apartados.length})</h2>
               <p className="muted small">{sabe ? 'Estos estudiantes ya tienen matrícula anual' : 'No se pudo comprobar quién tiene matrícula anual'}: los siguientes datos no se cambian con esta carga. El resto de su ficha sí se actualiza.</p>
               <ul className="car-lista">
                 {c.apartados.map((x) => (
