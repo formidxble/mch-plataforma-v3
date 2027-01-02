@@ -103,7 +103,13 @@ describe('criterio común de nómina', () => {
     for (const f of [estudiantesDe, estudiantesDelCurso]) expect([f([s], 'crs_1a', 2026, 2027).length, f([s], 'crs_2a', 2026, 2027).length]).toEqual([1, 0]);
     expect(cursosDeOrigen([s], 'crs_2a', 2026, new Map()).map((o) => o.courseId)).toEqual(['crs_1a']);
     // Quien ya se había retirado en 2026 no terminó ese año en el curso.
-    expect(estudiantesDelCurso([rec({ course_id: 'crs_2a', matricula: { anio: 2027, curso_previo: 'crs_1a', estado_previo: 'retirado' } })], 'crs_1a', 2026, 2027)).toEqual([]);
+    expect(estudiantesDelCurso([rec({ course_id: 'crs_2a', matricula: { anio: 2027, curso_previo: 'crs_1a', origen: { anio: 2027, status: 'retirado', fecha_retiro: '2026-08-01' } } })], 'crs_1a', 2026, 2027)).toEqual([]);
+    const historial_cursos = [{ anio: 2026, curso: 'crs_1a', situacion: 'retirado' }];
+    const con = (x: object) => estudiantesDelCurso([rec({ course_id: 'crs_2a', promoted_year: 2027, historial_cursos, ...x })], 'crs_1a', 2026, 2027).length;
+    expect(con({ paso_curso: { anio: 2027, desde: 'crs_1a', estado: 'retirado', accion: 'retira' } })).toBe(0);
+    // Terminó 2026 y no continúa, o se fue en enero: sí lo cursó completo.
+    expect(con({ paso_curso: { anio: 2027, desde: 'crs_1a', estado: 'activo', accion: 'retira' } })).toBe(1);
+    expect(con({ matricula: { anio: 2027, origen: { anio: 2027, status: 'retirado', fecha_retiro: '2027-01-10' } } })).toBe(1);
   });
 });
 

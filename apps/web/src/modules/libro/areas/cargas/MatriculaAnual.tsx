@@ -28,6 +28,8 @@ import {
   etiqueta,
   faltaFecha,
   fichasParaComparar,
+  ingresoDudoso,
+  matriculasDe,
   identificador,
   impedimento,
   loteDe,
@@ -113,7 +115,7 @@ export function MatriculaAnual() {
   const entorno = useMemo<Entorno | null>(
     () =>
       datos && datos.anio === anio
-        ? { anio, lote, puede: (p) => can(user, p), estudiantes: new Map(estudiantes.map((s) => [s.id, s])), matriculas: new Map(datos.actual.enrollments.filter((m) => m.status !== 'anulada' && !m.deleted_at).map((m) => [m.id, m])) }
+        ? { anio, lote, puede: (p) => can(user, p), estudiantes: new Map(estudiantes.map((s) => [s.id, s])), ...matriculasDe(datos.actual.enrollments) }
         : null,
     [datos, anio, lote, estudiantes, user],
   );
@@ -180,14 +182,16 @@ export function MatriculaAnual() {
   const enGrupo = () => {
     if (!entorno || !vista) return;
     const nuevas = { ...decisiones };
+    let ingresos = 0;
     const aprobadas = filas.filter(({ k, f, estado }) => {
       if (estado !== 'por_aprobar') return false;
       const x = aprobableEnGrupo(f, entorno, usadasPor(vista.filas, nuevas, f));
       if (x) nuevas[k] = aprobar(f, x, entorno);
+      if (x && ingresoDudoso(f, entorno)) ingresos++;
       return !!x;
     }).length;
     guardar(nuevas);
-    setAviso({ tono: aprobadas ? 'ok' : 'warn', texto: aprobadas ? `${aprobadas} ${aprobadas === 1 ? 'fila aprobada' : 'filas aprobadas'}, aún sin aplicar. Los datos que reemplazarían algo ya guardado quedaron sin marcar.` : 'Ninguna fila se puede aprobar en grupo: ábralas y decida una por una.' });
+    setAviso({ tono: aprobadas ? 'ok' : 'warn', texto: aprobadas ? `${aprobadas} ${aprobadas === 1 ? 'fila aprobada' : 'filas aprobadas'}, aún sin aplicar. Los datos que reemplazarían algo ya guardado quedaron sin marcar.${ingresos ? ` ${ingresos} ${ingresos === 1 ? 'estudiante ya tenía' : 'estudiantes ya tenían'} curso y el archivo dice que ${ingresos === 1 ? 'ingresó' : 'ingresaron'} en ${anio}: esa fecha de ingreso no se guardará, salvo que la marque en cada fila.` : ''}` : 'Ninguna fila se puede aprobar en grupo: ábralas y decida una por una.' });
   };
 
   const ejecutar = () =>
@@ -438,7 +442,9 @@ function Detalle({ f, e, usadas, estado, error, x, hecho, decidida, ocupado, cur
   const [busca, setBusca] = useState('');
   const m = f.id ? e.matriculas.get(f.id) : undefined;
   const cerrada = soloOmitir(f).length > 0;
-  const dudosa = f.conflictos.length > 0 || estado === 'cambio';
+  const anulada = estado === 'revisar' && e.anuladas.has(f.student_id);
+  const marcaIngreso = !!x && ingresoDudoso(f, e) && x.campos.some((c) => c === 'fecha_ingreso' || c === 'matricula.fecha_ingreso');
+  const dudosa = f.conflictos.length > 0 || estado === 'cambio' || anulada || marcaIngreso;
   const ver = (campo: string, v: string) => (!v ? 'vacío' : campo === 'course_id' ? curso(v) : campo === 'status' ? (ESTADOS[v as keyof typeof ESTADOS] ?? v) : v);
   const trabas = x ? problemas(f, x, e, usadas) : ['Elija qué hacer con esta fila.'];
   const falta = x && x.tipo !== 'omitir' ? faltaFecha(f, x, e) : undefined;
@@ -467,6 +473,7 @@ function Detalle({ f, e, usadas, estado, error, x, hecho, decidida, ocupado, cur
         <p className="alert warn">La ficha o la matrícula cambió después de que usted aprobó esta fila. Compare con los datos actuales y apruebe otra vez.</p>
       ) : null}
       {estado === 'aplicada' ? <p className="alert ok">Aplicada{hecho ? ` con el N° ${hecho}` : ''}. Para corregir algo más use Secretaría, o apruebe abajo las diferencias que queden.</p> : null}
+      {anulada ? <p className="alert warn">Esta fila se aplicó, pero después se anuló la matrícula. Apruébela solo si corresponde matricular otra vez a este estudiante; si no, omítala.</p> : null}
       {f.duplicadaDe ? <p className="muted small">Repite la hoja {f.duplicadaDe.hoja}, fila {f.duplicadaDe.fila}: se usa esa.</p> : null}
       {f.conflictos.length + f.advertencias.length ? (
         <ul className="con-obs" aria-label="Observaciones">
@@ -533,6 +540,11 @@ function Detalle({ f, e, usadas, estado, error, x, hecho, decidida, ocupado, cur
                   );
                 })}
               </ul>
+              {ingresoDudoso(f, e) ? (
+                <p className="alert warn">
+                  Ya tiene curso en la plataforma y el archivo dice que ingresó en {e.anio}. Marque la fecha de ingreso solo si es una matrícula nueva: si continúa en el colegio, dejaría de figurar en su curso de {e.anio - 1}.
+                </p>
+              ) : null}
               {['madre', 'padre', 'titular', 'suplente'].some((q) => x.campos.includes(`contacto.${q}.nombre`) && f.diferencias.some((y) => y.campo === `contacto.${q}.nombre` && y.actual)) ? <p className="alert warn">Cambia el nombre de un contacto. Si es otra persona, revise también su RUN, teléfonos y correo.</p> : null}
             </fieldset>
           ) : null}

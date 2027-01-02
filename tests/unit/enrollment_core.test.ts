@@ -479,7 +479,7 @@ describe('año siguiente y activación', () => {
     expect(code(activarAnio({ anio: ACTIVO }))).toBe('READONLY_ARCHIVE');
 
     const rev = revGlobal();
-    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], rev });
+    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], nuevosConCurso: [], rev });
     expect(revGlobal()).toBe(rev);
     expect(data(activarAnio())).toMatchObject({ activated: 3, alreadyActive: 0, skipped: 2 });
     // Sin prueba de que cursó ese nivel, solo la confirmación expresa anota «repitente».
@@ -495,7 +495,7 @@ describe('año siguiente y activación', () => {
     expect(stu(sinCurso.student_id).status).toBe('prematricula');
 
     const fin = revGlobal();
-    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], rev: fin });
+    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], nuevosConCurso: [], rev: fin });
     expect(revGlobal()).toBe(fin);
     // Al asignar curso después, entra como estudiante nuevo.
     guardar(sobre(sinCurso.id, 'asignar', { course_id: 'crs_1b' }));

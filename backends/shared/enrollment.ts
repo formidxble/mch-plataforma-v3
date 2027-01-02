@@ -258,6 +258,11 @@ export interface EnrollmentActivateYearResult {
   porConfirmar: string[];
   /** `student_id` con la matrícula ya aplicada cuyo curso o estado se cambió después desde el paso de curso: no se pisan. */
   distintos: string[];
+  /**
+   * `student_id` que entran como matrícula nueva aunque su ficha ya tenía curso, porque su fecha de ingreso es de `anio` y no
+   * consta que cursaran el anterior. Si en realidad continúan, hay que corregir esa fecha antes de activar.
+   */
+  nuevosConCurso: string[];
   rev: number;
 }
 

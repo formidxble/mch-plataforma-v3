@@ -51,6 +51,11 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
           })}
         </fieldset>
       ) : null}
+      {vista?.nuevosConCurso.length ? (
+        <div className="alert warn" role="status">
+          Quedarán como matrícula nueva de {toYear}, aunque ya tenían curso: {vista.nuevosConCurso.map((id) => `${nombreLista(ficha(id) ?? { id, rev: 0 })} (${names.get(str(ficha(id)?.course_id)) ?? 'sin curso'})`).join('; ')}. Su fecha de ingreso es de {toYear} y no consta que cursaran {toYear - 1}. Si alguno continúa en el colegio, Secretaría debe corregir esa fecha en Matrícula <strong>antes de activar</strong>: de lo contrario dejará de figurar en su curso de {toYear - 1}.
+        </div>
+      ) : null}
       {vista?.distintos.length ? (
         <div className="alert warn" role="status">
           Su curso o estado se cambió en el paso de curso y no coincide con su matrícula: {vista.distintos.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}. No se modifican aquí: Secretaría debe asignarles el curso correcto o registrar el retiro en Matrícula.
