@@ -131,6 +131,7 @@ export function FichaEditor({ ficha, base, onChange, errores, anio, cursos, enro
 
       <Filas<ContactoBreve> titulo="Contactos de emergencia" singular="contacto" filas={ficha.emergencias} vacia={{ nombre: '', parentesco: '', telefono: '' }} columnas={[['nombre', 'Nombre'], ['parentesco', 'Parentesco'], ['telefono', 'Teléfono']]} onChange={(emergencias) => set({ emergencias })} />
       <Filas<Autorizado> titulo="Autorizados para retirar" singular="persona autorizada" filas={ficha.autorizados} vacia={{ nombre: '', parentesco: '', run: '', telefono: '' }} columnas={[['nombre', 'Nombre'], ['parentesco', 'Relación'], ['run', 'RUN o identificador'], ['telefono', 'Teléfono']]} onChange={(autorizados) => set({ autorizados })} />
+      <p className="muted small">Los autorizados aquí quedan en la declaración de matrícula; los permisos de retiro en portería se gestionan en el Libro de Clases.</p>
 
       <div className="alert info">
         Salud, alergias, medicamentos y diagnósticos no se anotan en la matrícula: se gestionan en Enfermería. {veEnfermeria ? <a href="#/libro/enfermeria">Ir a Enfermería</a> : null}
@@ -154,7 +155,7 @@ export function FichaEditor({ ficha, base, onChange, errores, anio, cursos, enro
               </option>
             ))}
           </Lista>
-          {campo('fecha_matricula', 'Fecha de matrícula', 'date')}
+          <Campo label="Fecha de matrícula" type="date" value={ficha.fecha_matricula} onChange={(v) => set({ fecha_matricula: v })} error={errores.fecha_matricula} hint={fija ? undefined : 'Se guarda al formalizar la matrícula.'} />
           {campo('fecha_ingreso', 'Fecha de ingreso al colegio', 'date')}
           {campo('procedencia', 'Procedencia')}
           <Campo label="N° de matrícula" value={ficha.numero} onChange={(v) => set({ numero: v })} disabled={!!matricula?.numero} hint={matricula?.numero ? undefined : 'Opcional (solo al formalizar): si queda vacío, se asigna automáticamente.'} />

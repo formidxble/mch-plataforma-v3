@@ -33,7 +33,7 @@ Ambas tablas operan bajo el motor headless de `Sheets API v4` en modo `valueInpu
   - Fechas en formato ISO estricto `YYYY-MM-DD` (validadas en calendario real con `esFechaIso`):
     - `fecha_envio?`: envío de prematrícula / declaración.
     - `fecha_matricula?`: fecha oficial de formalización de matrícula.
-    - `fecha_ingreso?`: fecha efectiva de ingreso al establecimiento (independiente de `fecha_matricula`).
+    - `fecha_ingreso?`: fecha efectiva de ingreso al establecimiento (independiente de `fecha_matricula`). Si la matrícula no la trae, se conserva la de `students.matricula`; enviar `''` la borra de forma expresa.
     - `fecha_retiro?`: fecha de retiro definitivo de matrícula (distinta de una salida durante la jornada registrada en `API_LIBRO`).
     - `fecha_reincorporacion?`: fecha de reingreso tras un retiro previo.
   - `procedencia?` (`string`): curso o establecimiento de procedencia.

@@ -330,7 +330,8 @@ export function fichaDesde(student?: EnrollmentStudentRecord, matricula?: Enroll
     course_id: texto(matricula?.course_id),
     numero: texto(matricula?.numero),
     fecha_matricula: texto(matricula?.fecha_matricula),
-    fecha_ingreso: texto(matricula?.fecha_ingreso),
+    // En continuidad la fecha puede estar solo en la ficha del estudiante: se muestra para no perderla de vista.
+    fecha_ingreso: texto(matricula?.fecha_ingreso ?? objeto(student?.matricula).fecha_ingreso),
     procedencia: texto(matricula?.procedencia),
     aceptaciones: [...(form?.aceptaciones ?? [])],
     recibidos: textos(d.documentos_recibidos),
@@ -398,6 +399,7 @@ export function contactoOperativo(ficha: FichaForm, base: FichaForm, existente: 
     } else {
       persona = { ...objeto(out[q]) };
       for (const k of CAMPOS_PERSONA) campo(persona, k === 'correo' ? 'email' : k, ficha[q][k], base[q][k]);
+      if (ficha[q].correo !== base[q].correo) delete persona.correo;
     }
     if (Object.keys(persona).length) out[q] = persona;
     else delete out[q];

@@ -676,6 +676,40 @@ describe('protección de campos derivados en students frente a mutate genérico'
     expect(getStu('stu_leg_ok').matricula).toMatchObject({ vive_con: 'Madre', fecha_ingreso: '2027-03-02' });
   });
 
+  it('policy falla cerrado ante error al leer enrollments y protege prematrículas y fichas con matrícula 2028 (P2-2, P2-3)', () => {
+    seedCore('students', 'stu_pre28', { course_id: '', status: 'prematricula', nombres: 'Premat 2028' });
+    seedCore('students', 'stu_act28', { course_id: 'crs_1a', status: 'activo', nombres: 'Activo con 2028' });
+    seedCore('enrollments', 'enr_fut_1', { student_id: 'stu_pre28', anio: 2028, numero: '2028-001', nivel: '1° Medio', course_id: 'crs_1a', status: 'matriculada', movimientos: [] });
+    seedCore('enrollments', 'enr_fut_2', { student_id: 'stu_act28', anio: 2028, numero: '2028-002', nivel: '2° Medio', course_id: 'crs_2a', status: 'matriculada', movimientos: [] });
+    env.props.set('ACTIVE_YEAR', '2027');
+
+    const getStu = (id: string) => coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts.find((s) => s.id === id)!;
+    const sinSis = (r: HeadlessRecord) => {
+      const { id: _i, rev: _r, updated_at: _a, updated_by: _b, deleted_at: _d, schema_v: _v, ...rest } = r;
+      return rest;
+    };
+
+    // UTP no puede activar ni borrar una prematrícula ni borrar una ficha con matrícula 2028.
+    const pre = getStu('stu_pre28');
+    expect(code(postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'upsert', id: 'stu_pre28', expectedRev: pre.rev, data: { ...sinSis(pre), status: 'activo', course_id: 'crs_1a' } }] }))).toBe('FORBIDDEN');
+    expect(code(postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'delete', id: 'stu_pre28', expectedRev: pre.rev }] }))).toBe('FORBIDDEN');
+    const act = getStu('stu_act28');
+    expect(code(postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'delete', id: 'stu_act28', expectedRev: act.rev }] }))).toBe('FORBIDDEN');
+
+    // Error real al leer enrollments (no missingTables): debe fallar cerrado (nunca OK).
+    const orig = env.sheets.batchGet.bind(env.sheets);
+    env.sheets.batchGet = ((id: string, ranges: string[]) => {
+      if (ranges.some((r) => r.includes('enrollments'))) throw new Error('Falla transitoria de Sheets');
+      return orig(id, ranges);
+    }) as typeof env.sheets.batchGet;
+    try {
+      const res = postCore(UTP, 'mutate', { ops: [{ table: 'students', op: 'upsert', id: 'stu_act28', expectedRev: act.rev, data: { ...sinSis(act), course_id: 'crs_2a' } }] });
+      expect(code(res)).not.toBe('OK');
+    } finally {
+      env.sheets.batchGet = orig;
+    }
+  });
+
   it('secretaria no puede mutar students directamente; core.imports y admin sí', () => {
     const rev1 = coreBook().sync({ sinceRev: 0, tables: ['students'] }).changes.students!.upserts[0]!.rev;
     expect(code(postCore(SECRETARIA, 'mutate', { ops: [{ table: 'students', op: 'upsert', id: 'stu_1', expectedRev: rev1, data: { ...BASE_STUDENT, nombres: 'Cambio' } }] }))).toBe('FORBIDDEN');

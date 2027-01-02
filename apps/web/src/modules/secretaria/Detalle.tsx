@@ -103,6 +103,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
 
   const { student, forms, base, ficha } = estado;
   const anulada = estado.matricula?.status === 'anulada';
+  const creandoOtra = otra && (!estado.matricula || estado.matricula.status === 'anulada');
   const nuevaTrasAnular = anulada && otra;
   const matricula = nuevaTrasAnular ? undefined : estado.matricula;
   const acciones = accionesDisponibles(user, matricula, anio, info.activeYear);
@@ -124,7 +125,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
     const errs = validarFicha(accion, ficha, { nuevo: false });
     setErrores(errs);
     if (Object.keys(errs).length) return;
-    const solicitud = armarSolicitud({ accion, anio, matricula, student, ficha, base, formPrevio: nuevaTrasAnular ? undefined : ultimaVersion(forms), hoy: todayIso() });
+    const solicitud = armarSolicitud({ accion, anio, matricula, student, ficha, base, formPrevio: creandoOtra ? undefined : ultimaVersion(forms), hoy: todayIso() });
     void enviar(solicitud, `${ACCIONES[accion]}: listo.`, (r) => hecho(r.id));
   };
 
@@ -132,7 +133,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
     try {
       const lista = (await onRecargar()) ?? (await api.call<EnrollmentListResult>('API_CORE', 'enrollment.list', { anio })).data;
       const vigente = matriculaDe(lista.enrollments, studentId, anio);
-      const idComparar = nuevaTrasAnular && vigente?.status === 'anulada' ? undefined : vigente?.id;
+      const idComparar = creandoOtra && vigente?.status === 'anulada' ? undefined : vigente?.id;
       const nuevo = await leer(idComparar, lista);
       const { ficha: fusion, diferencias } = fusionarFicha(base, ficha, nuevo.base);
       setComparacion({ nuevo, fusion, diferencias });
@@ -146,7 +147,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
     primera.current = nuevo.matricula?.id;
     setEstado({ ...nuevo, ficha: conservar ? fusion : nuevo.base });
     setComparacion(null);
-    if (!nuevaTrasAnular) setOtra(false);
+    if (!creandoOtra) setOtra(false);
     else if (nuevo.matricula && nuevo.matricula.status !== 'anulada') setOtra(false);
     else setOtra(true);
     limpiar();

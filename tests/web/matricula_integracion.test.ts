@@ -226,6 +226,78 @@ describe('integración Secretaría ↔ API_CORE', () => {
     expect(estudiantesDe([stu('stu_reing28') as unknown as Rec], 'crs_1a', 2027, SIGUIENTE)).toEqual([]);
     expect(estudiantesDelCurso([stu('stu_reing28') as unknown as Rec], 'crs_1a', 2027, SIGUIENTE)).toEqual([]);
   });
+
+  it('ingreso 2027 cargado por nómina tras formalizar y retirar no aparece en 2026 (P1-A) y borrar clave legada correo vacía correosDe (Gemini P2-2)', () => {
+    sembrar('students', [
+      { id: 'stu_nom27', rut: 'rut-ficticio-54', rut_norm: 'ficticio54', nombres: 'Nom', apellido_paterno: 'Ingreso', course_id: 'crs_1a', status: 'activo', matricula: { fecha_ingreso: '2027-03-03' } },
+      { id: 'stu_leg_mail', rut: 'rut-ficticio-55', rut_norm: 'ficticio55', nombres: 'Mail', apellido_paterno: 'Legado', course_id: 'crs_1a', status: 'activo', contacto: { titular: { nombre: 'Titular Legado', correo: 'legado@example.cl', telefono: '+56900000001' } } },
+    ]);
+    const mNom = data<EnrollmentResult>(
+      post(SECRETARIA, 'enrollment.save', {
+        requestId: `nom-alta-${++reqN}`,
+        expectedRev: 0,
+        expectedStudentRev: stu('stu_nom27').rev,
+        anio: ACTIVO,
+        accion: 'formalizar',
+        nivel: '1° Básico',
+        course_id: 'crs_1a',
+        fecha: '2027-03-05',
+        student_id: 'stu_nom27',
+      }),
+    );
+    data<EnrollmentResult>(
+      post(SECRETARIA, 'enrollment.save', {
+        requestId: `nom-ret-${++reqN}`,
+        id: mNom.id,
+        student_id: 'stu_nom27',
+        expectedRev: mNom.rev,
+        expectedStudentRev: mNom.studentRev,
+        anio: ACTIVO,
+        accion: 'retirar',
+        fecha: '2027-06-10',
+        motivo: 'Traslado ficticio',
+      }),
+    );
+    expect(estudiantesDe([stu('stu_nom27') as unknown as Rec], 'crs_1a', 2026, ACTIVO)).toEqual([]);
+    expect(estudiantesDelCurso([stu('stu_nom27') as unknown as Rec], 'crs_1a', 2026, ACTIVO)).toEqual([]);
+
+    const mMail = data<EnrollmentResult>(
+      post(SECRETARIA, 'enrollment.save', {
+        requestId: `mail-alta-${++reqN}`,
+        expectedRev: 0,
+        expectedStudentRev: stu('stu_leg_mail').rev,
+        anio: ACTIVO,
+        accion: 'formalizar',
+        nivel: '1° Básico',
+        course_id: 'crs_1a',
+        fecha: '2027-01-05',
+        student_id: 'stu_leg_mail',
+      }),
+    );
+    const det = data<EnrollmentDetailResult>(post(SECRETARIA, 'enrollment.get', { id: mMail.id }));
+    const base = fichaDesde(det.student, det.enrollment, det.forms.at(-1));
+    const ficha = { ...base, titular: { ...base.titular, correo: '' } };
+    const req = armarSolicitud({ accion: 'corregir', anio: ACTIVO, matricula: det.enrollment, student: det.student, ficha, base, formPrevio: det.forms.at(-1) });
+    data<EnrollmentResult>(post(SECRETARIA, 'enrollment.save', { ...req, requestId: `mail-del-${++reqN}` }));
+    expect(correosDe(stu('stu_leg_mail') as unknown as Rec, true)).toEqual([]);
+  });
+
+  it('muestra la fecha de ingreso histórica en la ficha y permite borrarla expresamente', () => {
+    sembrar('students', [
+      { id: 'stu_hist', rut: 'rut-ficticio-59', rut_norm: 'ficticio59', nombres: 'Hist', apellido_paterno: 'Continuidad', course_id: 'crs_1a', status: 'activo', matricula: { fecha_ingreso: '2019-03-05' } },
+    ]);
+    const m = data<EnrollmentResult>(
+      post(SECRETARIA, 'enrollment.save', { requestId: `hist-alta-${++reqN}`, expectedRev: 0, expectedStudentRev: stu('stu_hist').rev, anio: ACTIVO, accion: 'formalizar', nivel: '1° Básico', course_id: 'crs_1a', fecha: '2027-01-05', student_id: 'stu_hist' }),
+    );
+    const det = data<EnrollmentDetailResult>(post(SECRETARIA, 'enrollment.get', { id: m.id }));
+    const base = fichaDesde(det.student, det.enrollment, det.forms.at(-1));
+    expect(base.fecha_ingreso).toBe('2019-03-05');
+    const req = armarSolicitud({ accion: 'corregir', anio: ACTIVO, matricula: det.enrollment, student: det.student, ficha: { ...base, fecha_ingreso: '' }, base, formPrevio: det.forms.at(-1) });
+    data<EnrollmentResult>(post(SECRETARIA, 'enrollment.save', { ...req, requestId: `hist-borra-${++reqN}` }));
+    expect(stu('stu_hist').matricula).not.toHaveProperty('fecha_ingreso');
+    const otra = data<EnrollmentDetailResult>(post(SECRETARIA, 'enrollment.get', { id: m.id }));
+    expect(fichaDesde(otra.student, otra.enrollment, otra.forms.at(-1)).fecha_ingreso).toBe('');
+  });
 });
 
 describe('integración libroCargas.ts ↔ policy.ts (UTP sin core.imports)', () => {

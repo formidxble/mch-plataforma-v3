@@ -34,6 +34,7 @@ import {
 import { ApiError, isApiError, validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { ActionContext, ActionDef } from '../../shared/router';
+import { bookPropertyKey } from '../../shared/schema';
 import { ENGINE_LIMITS, HeadlessBook, type HeadlessRecord, type MutateOp, type PreFilter } from '../../shared/sheets_engine';
 import { clave, entero, lista, objeto, texto, type Data } from '../../shared/validar';
 import { applyDecision } from './promotion';
@@ -171,7 +172,10 @@ function sinConfirmar(book: HeadlessBook, filas: Record<string, HeadlessRecord[]
 }
 
 function identidad(s: HeadlessRecord): EnrollmentStudentRecord {
-  return Object.fromEntries(CAMPOS_IDENTIDAD.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])) as unknown as EnrollmentStudentRecord;
+  // De `matricula` solo se entrega la fecha de ingreso histórica; el resto son metadatos internos.
+  const ingreso = str(obj(s.matricula).fecha_ingreso);
+  const campos = Object.fromEntries(CAMPOS_IDENTIDAD.filter((k) => s[k] !== undefined).map((k) => [k, s[k]]));
+  return { ...campos, ...(ingreso ? { matricula: { fecha_ingreso: ingreso } } : {}) } as unknown as EnrollmentStudentRecord;
 }
 
 // ───────────── Escritura bajo bloqueo ─────────────
@@ -224,6 +228,8 @@ function soloSueltas(book: HeadlessBook): PreFilter {
 /** Lo vigente, leído bajo el bloqueo, más lo que se va agregando al planificar (un lote ve sus propias filas). */
 interface Estado {
   anioActivo: number;
+  /** `true` si existe el libro anual `DB_GESTION` de `anioActivo - 1`. Sin año previo no se infiere historial. */
+  anioAnterior: boolean;
   /** `rev` que recibirá lo que se escriba. */
   rev: number;
   now: number;
@@ -234,6 +240,11 @@ interface Estado {
   courses: Map<string, HeadlessRecord>;
   ops: Map<string, MutateOp>;
   validarTamano(table: string, data: Data): void;
+}
+
+function tieneAnioAnterior(ctx: ActionContext, anio: number): boolean {
+  const gestion = ctx.schema.books.DB_GESTION;
+  return !!gestion && !!ctx.deps.props.get(bookPropertyKey(gestion, anio - 1));
 }
 
 function cargar(ctx: ActionContext, book: HeadlessBook, userId: string, conFormularios: boolean): Estado {
@@ -249,6 +260,7 @@ function cargar(ctx: ActionContext, book: HeadlessBook, userId: string, conFormu
   const porId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
   return {
     anioActivo,
+    anioAnterior: tieneAnioAnterior(ctx, anioActivo),
     rev: book.getMeta(true).globalRev + 1,
     now: ctx.deps.clock.now(),
     students: porId(students!),
@@ -450,7 +462,7 @@ function planificar(e: Estado, r: Solicitud, u: SessionClaims): Aplicada {
   if (procedencia !== (actual?.procedencia ?? '') && !CON_FICHA.has(r.accion)) throw validation(`${r.accion} no cambia la procedencia: use corregir`, { field: 'procedencia' });
   const course_id = planCurso(e, r, actual, formalizada);
   const numero = planNumero(e, r, actual, anio);
-  const fechas = planFechas(e, r, actual, formalizada);
+  const fechas = planFechas(e, r, actual, formalizada, student);
 
   // 3. Declaración: solo se agrega una versión si trae contenido distinto del último.
   const versiones = actual ? e.forms.filter((f) => f.enrollment_id === actual!.id) : [];
@@ -467,7 +479,7 @@ function planificar(e: Estado, r: Solicitud, u: SessionClaims): Aplicada {
   const studentId = student?.id ?? nuevoId('stu_', e.students, e.now);
   const matricula: Omit<Enrollment, 'rev' | 'movimientos'> = { ...sinSistema(actual), id, student_id: studentId, anio, numero, nivel, course_id, status, ...fechas, ...(procedencia || actual?.procedencia ? { procedencia } : {}) };
   const base: Data = student ? { ...student, ...ficha, ...rut } : { course_id: '', status: 'prematricula', ...ficha, ...rut };
-  const futura = anio !== e.anioActivo ? base : reflejar(base, matricula as Enrollment, r.accion, from, e.courses);
+  const futura = anio !== e.anioActivo ? base : reflejar(base, matricula as Enrollment, r.accion, from, e.courses, e.anioAnterior);
   const escribeFicha = !student || !igual(futura, student);
 
   const result: EnrollmentResult = { id, student_id: studentId, rev: e.rev, studentRev: escribeFicha ? e.rev : student!.rev, numero, status };
@@ -605,13 +617,15 @@ function planNumero(e: Estado, r: Solicitud, actual: Enrollment | undefined, ani
   return pedido;
 }
 
-function planFechas(e: Estado, r: Solicitud, actual: Enrollment | undefined, formalizada: boolean): Partial<Record<CampoFecha, string>> {
+function planFechas(e: Estado, r: Solicitud, actual: Enrollment | undefined, formalizada: boolean, student: Data | undefined): Partial<Record<CampoFecha, string>> {
   const out: Partial<Record<CampoFecha, string>> = {};
   const permitidas = FECHAS_DE[r.accion];
   for (const k of FECHAS) {
     const antes = actual?.[k] ?? '';
     const v = r.fechas[k];
-    if (v === undefined || v === antes) continue;
+    // La fecha de ingreso puede venir solo de la ficha (continuidad): un '' expreso la borra y queda anotado en la matrícula.
+    const borraHeredada = k === 'fecha_ingreso' && v === '' && actual?.[k] === undefined && str(obj(student?.matricula).fecha_ingreso) !== '';
+    if (v === undefined || (v === antes && !borraHeredada)) continue;
     const etapa = k === 'fecha_envio' || k === 'fecha_ingreso';
     const corregible = r.accion !== 'corregir' || etapa || (v !== '' && (k === 'fecha_matricula' ? formalizada : antes !== ''));
     if (!permitidas.includes(k) || !corregible) throw validation(`${r.accion} no puede cambiar ${k} en este estado`, { field: k });
@@ -622,62 +636,100 @@ function planFechas(e: Estado, r: Solicitud, actual: Enrollment | undefined, for
   return out;
 }
 
+/** Retiro durante `anio - 1` o en enero/febrero de `anio` (antes del inicio escolar): corresponde a quien cursó `anio - 1`. */
+function retiroEnTransicion(fechaRetiro: string, anio: number): boolean {
+  return fechaRetiro.startsWith(`${anio - 1}-`) || (fechaRetiro >= `${anio}-01-01` && fechaRetiro < `${anio}-03-01`);
+}
+
+/** Hay prueba explícita de que la ficha viene de `anio - 1` (evita inventar `repite` en el mismo curso). */
+function evidenciaAnioAnterior(s: Data, anio: number): boolean {
+  const antes = obj(s.matricula);
+  const historial = Array.isArray(s.historial_cursos) ? (s.historial_cursos as Data[]) : [];
+  const ingreso = str(antes.fecha_ingreso);
+  const anioIngreso = ingreso ? Number(ingreso.slice(0, 4)) : 0;
+  return (
+    Number(s.promoted_year) === anio - 1 ||
+    Number(antes.anio) === anio - 1 ||
+    (Number(antes.anio) === anio && antes.previo_confirmado === true) ||
+    (anioIngreso > 1900 && anioIngreso < anio) ||
+    historial.some((h) => Number(h?.anio) > 0 && Number(h?.anio) < anio) ||
+    retiroEnTransicion(str(antes.fecha_retiro), anio)
+  );
+}
+
 /**
  * Determina si quien se matricula en `anio` entra como estudiante nuevo o reingreso sin trayectoria pendiente en `anio - 1`
- * (prematrícula, sin curso previo ni marca de continuidad del mismo año, o retirado/egresado antes de `anio - 1`).
+ * (prematrícula, ingreso del mismo `anio` sin evidencia previa, sin curso previo, o retirado/egresado antes de `anio - 1`).
  */
 function esNuevoOReingreso(s: Data, anio: number): boolean {
   if (s.status === 'prematricula') return true;
   const antes = obj(s.matricula);
   if (Number(antes.anio) === anio && str(antes.curso_previo) !== '') return false;
+  if (str(antes.fecha_ingreso).startsWith(`${anio}-`) && !evidenciaAnioAnterior(s, anio)) return true;
   const curso = str(s.course_id);
   if (s.status === 'retirado' || s.status === 'egresado') {
     const historial = Array.isArray(s.historial_cursos) ? (s.historial_cursos as Data[]) : [];
     const yaEnHistorial = historial.some((h) => Number(h?.anio) === anio - 1);
-    const fueDeAnioPrevio = !yaEnHistorial && curso !== '' && (Number(antes.anio) === anio - 1 || str(antes.fecha_retiro).startsWith(`${anio - 1}-`) || Number(s.promoted_year) === anio - 1);
+    const fueDeAnioPrevio = !yaEnHistorial && curso !== '' && (Number(antes.anio) === anio - 1 || retiroEnTransicion(str(antes.fecha_retiro), anio) || Number(s.promoted_year) === anio - 1);
     return !fueDeAnioPrevio;
   }
   return curso === '';
 }
 
 /**
- * Curso de `m.anio - 1` antes de que la matrícula de `m.anio` mueva al estudiante. Se conserva entre acciones y nuevas
- * matrículas del mismo año para que `enrollment.activateYear` (o un retiro/anulación previo) no pierda el historial.
+ * Curso de `m.anio - 1` antes de que la matrícula de `m.anio` mueva al estudiante. Si no existe el libro anual de
+ * `m.anio - 1`, no se infiere curso previo ni historial.
  */
-function cursoPrevioDe(s: Data, m: Enrollment): string {
-  if (s.promoted_year === m.anio) return '';
+function cursoPrevioDe(s: Data, m: Enrollment, hayAnioAnterior: boolean): string {
+  if (!hayAnioAnterior || s.promoted_year === m.anio) return '';
   const antes = obj(s.matricula);
   if (Number(antes.anio) === m.anio && str(antes.curso_previo)) return str(antes.curso_previo);
   if (esNuevoOReingreso(s, m.anio)) return '';
   return str(s.course_id);
 }
 
+/** Situación de cierre de `m.anio - 1` para quien estaba retirado/egresado antes de formalizar en `m.anio`. */
+function estadoPrevioDe(s: Data, m: Enrollment, previo: string): string {
+  if (!previo) return '';
+  const antes = obj(s.matricula);
+  if (Number(antes.anio) === m.anio && (antes.estado_previo === 'retirado' || antes.estado_previo === 'egresado')) return str(antes.estado_previo);
+  if (Number(antes.anio) !== m.anio && (s.status === 'retirado' || s.status === 'egresado')) {
+    const retiro = str(antes.fecha_retiro);
+    if (retiro >= `${m.anio}-01-01` && retiro < `${m.anio}-03-01`) return '';
+    return str(s.status);
+  }
+  return '';
+}
+
 /**
  * Ficha del estudiante después de una acción sobre la matrícula del año activo. Conserva historial, RUN anteriores,
  * nombre social, retiro autorizado y paso de curso. Lo que no está formalizado nunca llega a la nómina.
  */
-function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, from: Enrollment['status'] | undefined, courses: Map<string, HeadlessRecord>): Data {
-  const previo = cursoPrevioDe(s, m);
+function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, from: Enrollment['status'] | undefined, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean): Data {
+  const previo = cursoPrevioDe(s, m, hayAnioAnterior);
+  const confirmado = previo !== '' && evidenciaAnioAnterior(s, m.anio);
+  const estadoPrevio = estadoPrevioDe(s, m, previo);
+  const transicion = { previo, confirmado, estadoPrevio };
   if (m.status === 'matriculada') {
-    if (!ACTIVA.has(accion)) return { ...s, matricula: resumenMatricula(s, m, previo) };
+    if (!ACTIVA.has(accion)) return { ...s, matricula: resumenMatricula(s, m, transicion) };
     const nuevo = s.promoted_year !== m.anio && esNuevoOReingreso(s, m.anio);
     const paso = obj(s.paso_curso);
     return {
       ...s,
       course_id: m.course_id,
       status: 'activo',
-      matricula: resumenMatricula(s, m, nuevo ? '' : previo),
+      matricula: resumenMatricula(s, m, nuevo ? { previo: '' } : transicion),
       ...(nuevo ? { promoted_year: m.anio, paso_curso: pasoNuevo(m) } : paso.anio === m.anio && paso.accion === 'nuevo' ? { paso_curso: { ...paso, curso_actual: m.course_id } } : {}),
     };
   }
-  if (m.status === 'retirada' && accion !== 'retirar') return { ...s, matricula: resumenMatricula(s, m, previo) };
+  if (m.status === 'retirada' && accion !== 'retirar') return { ...s, matricula: resumenMatricula(s, m, transicion) };
   // Anular un borrador no toca a quien ya estaba en un curso: esa matrícula nunca llegó a la nómina.
   if (accion === 'retirar' || (accion === 'anular' && (from === 'matriculada' || from === 'retirada'))) {
     let nuevoHistorial: Data[] | undefined;
-    if (previo && s.promoted_year !== m.anio) {
+    if (hayAnioAnterior && previo && s.promoted_year !== m.anio && (previo !== m.course_id || confirmado)) {
       const historial = Array.isArray(s.historial_cursos) ? (s.historial_cursos as Data[]) : [];
       if (!historial.some((h) => Number(h?.anio) === m.anio - 1)) {
-        const situacion = accion === 'retirar' ? (previo === m.course_id ? 'repitente' : 'promovido') : 'retirado';
+        const situacion = estadoPrevio || (accion === 'retirar' ? (previo === m.course_id ? 'repitente' : 'promovido') : 'retirado');
         nuevoHistorial = [...historial, { anio: m.anio - 1, curso: previo, curso_nombre: str(courses.get(previo)?.name) || previo, situacion }];
       }
     }
@@ -685,7 +737,7 @@ function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, from: Enroll
       ...s,
       course_id: '',
       status: 'retirado',
-      matricula: resumenMatricula(s, m, previo),
+      matricula: resumenMatricula(s, m, transicion),
       ...(nuevoHistorial ? { historial_cursos: nuevoHistorial } : {}),
     };
   }
@@ -694,10 +746,13 @@ function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, from: Enroll
 
 const pasoNuevo = (m: Enrollment): Data => ({ anio: m.anio, desde: '', curso_actual: m.course_id, estado: 'activo', accion: 'nuevo' });
 
-/** Metadatos derivados en `students.matricula`. Conserva lo que no viene de aquí (p. ej. `vive_con`). */
-function resumenMatricula(s: Data, m: Enrollment, previoOverride?: string): Data {
-  const { curso_previo: previoAntes, fecha_ingreso: _i, fecha_retiro: _f, fecha_reincorporacion: _g, procedencia: _p, ...antes } = obj(s.matricula);
-  const previo = previoOverride !== undefined ? previoOverride : Number(antes.anio) === m.anio ? str(previoAntes) : '';
+/** Metadatos derivados en `students.matricula`. Conserva lo que no viene de aquí (p. ej. `vive_con` o `fecha_ingreso` previa). */
+function resumenMatricula(s: Data, m: Enrollment, transicion?: { previo: string; confirmado?: boolean; estadoPrevio?: string }): Data {
+  const { curso_previo: previoAntes, previo_confirmado: confAntes, estado_previo: estAntes, fecha_ingreso: ingresoAntes, fecha_retiro: _f, fecha_reincorporacion: _g, procedencia: _p, ...antes } = obj(s.matricula);
+  const previo = transicion ? transicion.previo : Number(antes.anio) === m.anio ? str(previoAntes) : '';
+  const confirmado = previo ? (transicion ? !!transicion.confirmado : Number(antes.anio) === m.anio && confAntes === true) : false;
+  const estadoPrevio = previo ? (transicion ? str(transicion.estadoPrevio) : Number(antes.anio) === m.anio ? str(estAntes) : '') : '';
+  const fechaIngreso = m.fecha_ingreso !== undefined ? m.fecha_ingreso : str(ingresoAntes);
   return {
     ...antes,
     enrollment_id: m.id,
@@ -706,37 +761,47 @@ function resumenMatricula(s: Data, m: Enrollment, previoOverride?: string): Data
     nivel: m.nivel,
     estado: m.status === 'matriculada' ? 'Matriculado' : m.status === 'retirada' ? 'Retirado' : 'Anulado',
     fecha_matricula: m.fecha_matricula ?? '',
-    ...(m.fecha_ingreso ? { fecha_ingreso: m.fecha_ingreso } : {}),
+    ...(fechaIngreso ? { fecha_ingreso: fechaIngreso } : {}),
     ...(m.status === 'retirada' ? { fecha_retiro: m.fecha_retiro ?? '' } : {}),
     ...(m.fecha_reincorporacion ? { fecha_reincorporacion: m.fecha_reincorporacion } : {}),
     ...(m.procedencia ? { procedencia: m.procedencia } : {}),
     ...(previo ? { curso_previo: previo } : {}),
+    ...(confirmado ? { previo_confirmado: true } : {}),
+    ...(estadoPrevio ? { estado_previo: estadoPrevio } : {}),
   };
 }
 
 // ───────────── Activación del año ─────────────
 
 /** Ficha con la matrícula del año recién activado, o `null` si ya la tenía. */
-function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>): Data | null {
+function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, HeadlessRecord>, hayAnioAnterior: boolean): Data | null {
   const datos = obj(s.matricula);
   const aplicada = datos.enrollment_id === m.id;
   const previo = Number(datos.anio) === m.anio ? str(datos.curso_previo) : '';
-  if (aplicada && s.status === 'activo' && s.course_id === m.course_id && s.promoted_year === m.anio && !previo) return null;
-  const { curso_previo: _c, ...matricula } = resumenMatricula(s, m, '');
+  const confirmado = Number(datos.anio) === m.anio && datos.previo_confirmado === true;
+  const estadoPrevio = Number(datos.anio) === m.anio ? str(datos.estado_previo) : '';
+  const matricula = resumenMatricula(s, m, { previo: '' });
   const destino = { course_id: m.course_id, status: 'activo', matricula };
+  if (!hayAnioAnterior) {
+    if (s.promoted_year !== m.anio && esNuevoOReingreso(s, m.anio)) return { ...s, ...destino, promoted_year: m.anio, paso_curso: pasoNuevo(m) };
+    if (aplicada && s.status === 'activo' && s.course_id === m.course_id && !previo && !confirmado && !estadoPrevio) return null;
+    return { ...s, ...destino };
+  }
+  if (aplicada && s.status === 'activo' && s.course_id === m.course_id && (s.promoted_year === m.anio || !previo || (previo === m.course_id && !confirmado))) return null;
   // Ya había pasado a este año: solo se pone al día su curso y matrícula.
   if (s.promoted_year === m.anio) return { ...s, ...destino };
   if (esNuevoOReingreso(s, m.anio)) return { ...s, ...destino, promoted_year: m.anio, paso_curso: pasoNuevo(m) };
 
-  const origen = previo ? { ...s, course_id: previo, status: s.status === 'retirado' ? 'activo' : s.status } : s;
+  const estadoOrigen = estadoPrevio || (previo ? (s.status === 'retirado' ? 'activo' : str(s.status)) : str(s.status));
+  const origen = previo ? { ...s, course_id: previo, status: estadoOrigen } : s;
   const desde = str(origen.course_id);
   if (!desde) return { ...s, ...destino, promoted_year: m.anio, paso_curso: pasoNuevo(m) };
   const paso = applyDecision(origen, { accion: desde === m.course_id ? 'repite' : 'promueve', destino: m.course_id }, m.anio, courses);
   const historial = Array.isArray(s.historial_cursos) ? (s.historial_cursos as Data[]) : [];
   const existente = historial.find((h) => Number(h?.anio) === m.anio - 1 && h?.curso === desde);
-  if (existente && !(previo && existente.situacion === 'retirado')) paso.historial_cursos = historial;
-  else if (!existente && desde && (origen.status === 'retirado' || origen.status === 'egresado')) {
-    paso.historial_cursos = (paso.historial_cursos as Data[]).map((h, i, l) => (i === l.length - 1 ? { ...h, situacion: origen.status } : h));
+  if (existente && !(previo && !estadoPrevio && existente.situacion === 'retirado')) paso.historial_cursos = historial;
+  else if (!existente && desde && (estadoOrigen === 'retirado' || estadoOrigen === 'egresado')) {
+    paso.historial_cursos = (paso.historial_cursos as Data[]).map((h, i, l) => (i === l.length - 1 ? { ...h, situacion: estadoOrigen } : h));
   }
   return { ...paso, ...destino };
 }
@@ -853,13 +918,14 @@ export function enrollmentActions(): Record<string, ActionDef> {
           const ops: MutateOp[] = [];
           let alreadyActive = 0;
           let skipped = 0;
+          const hayAnioAnterior = tieneAnioAnterior(ctx, anio);
           for (const m of leido.filas.enrollments as unknown as Enrollment[]) {
             const s = students.get(m.student_id);
             if (m.status !== 'matriculada' || !s || !cursoVigente(courses, m.course_id)) {
               skipped++;
               continue;
             }
-            const data = activar(s, m, courses);
+            const data = activar(s, m, courses, hayAnioAnterior);
             if (data) ops.push({ table: 'students', op: 'upsert', id: s.id, expectedRev: s.rev, data });
             else alreadyActive++;
           }

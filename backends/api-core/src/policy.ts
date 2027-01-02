@@ -25,7 +25,7 @@
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
  */
-import { validation } from '../../shared/errors';
+import { isApiError, validation } from '../../shared/errors';
 import { canon, isEmpty } from '../../shared/fill';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
@@ -108,6 +108,8 @@ const MATRICULA_ALWAYS_PROTECTED_KEYS = [
   'fecha_reincorporacion',
   'procedencia',
   'curso_previo',
+  'previo_confirmado',
+  'estado_previo',
 ] as const;
 /** Subclaves de `students.matricula` protegidas cuando el estudiante ya tiene una matrícula gestionada en `enrollments`. */
 const MATRICULA_MANAGED_PROTECTED_KEYS = ['estado', 'fecha_ingreso', 'fecha_retiro', 'motivo_retiro'] as const;
@@ -131,17 +133,28 @@ function canReadStudents(u: SessionClaims): boolean {
 
 const canReadEnrollmentFull = (u: SessionClaims) => anyPerm(u, ['core.enrollment_read']);
 
-function activeEnrolledStudentIds(ctx: AccessContext): Set<string> {
+interface EnrolledIds {
+  active: Set<string>;
+  anyYear: Set<string>;
+}
+
+/** Lee `enrollments` en modo fail-closed: solo tolera que aún no exista la pestaña `enrollments` (`missingTables`). */
+function readEnrolledStudentIds(ctx: AccessContext): EnrolledIds {
+  const active = new Set<string>();
+  const anyYear = new Set<string>();
   try {
-    const out = new Set<string>();
     for (const r of ctx.current('enrollments').values()) {
       if (r.status === 'anulada') continue;
-      if (ctx.activeYear !== undefined && Number(r.anio) !== ctx.activeYear) continue;
-      if (typeof r.student_id === 'string' && r.student_id.trim() !== '') out.add(r.student_id);
+      if (typeof r.student_id !== 'string' || r.student_id.trim() === '') continue;
+      anyYear.add(r.student_id);
+      if (ctx.activeYear === undefined || Number(r.anio) === ctx.activeYear) active.add(r.student_id);
     }
-    return out;
-  } catch {
-    return new Set();
+    return { active, anyYear };
+  } catch (err) {
+    if (isApiError(err) && Array.isArray(err.details?.missingTables) && err.details.missingTables.includes('enrollments')) {
+      return { active, anyYear };
+    }
+    throw err;
   }
 }
 
@@ -150,10 +163,10 @@ function hasEnrollmentId(cur: HeadlessRecord | undefined): boolean {
   return typeof eid === 'string' && eid.trim() !== '';
 }
 
-function isManagedStudent(cur: HeadlessRecord | undefined, getEnrolledIds: () => Set<string>): boolean {
+function isManagedStudent(cur: HeadlessRecord | undefined, getEnrolled: () => EnrolledIds): boolean {
   if (!cur) return false;
-  if (hasEnrollmentId(cur)) return true;
-  return getEnrolledIds().has(cur.id);
+  if (hasEnrollmentId(cur) || cur.status === 'prematricula') return true;
+  return getEnrolled().active.has(cur.id);
 }
 
 function differs(prev: unknown, next: unknown): boolean {
@@ -286,8 +299,8 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     if (scoped || (!byPerm && OWN_ROWS.has(op.table))) needed.set(op.table, [...(needed.get(op.table) ?? []), op.id]);
   }
   for (const [table, ids] of needed) ctx.currentByIds(table, ids);
-  let enrolledCache: Set<string> | null = null;
-  const getActiveEnrolledIds = () => (enrolledCache ??= activeEnrolledStudentIds(ctx));
+  let enrolledCache: EnrolledIds | null = null;
+  const getEnrolled = () => (enrolledCache ??= readEnrolledStudentIds(ctx));
   for (const op of ctx.ops ?? []) {
     // `enrollments` y `enrollment_forms` nunca se mutan por `mutate` genérico (solo `enrollment.save` / `enrollment.applyBatch`).
     if (ENROLLMENT_ONLY_TABLES.has(op.table)) return false;
@@ -301,10 +314,14 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
         // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos y sin alterar campos derivados de matrícula/identidad.
         const cur = ctx.currentByIds('students', [op.id]).get(op.id);
         if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
-        const necesitaMatricula = !!cur && !hasEnrollmentId(cur) && (op.op === 'delete' || (op.op === 'upsert' && !!op.data && ('course_id' in op.data || 'status' in op.data || 'matricula' in op.data)));
-        const managed = necesitaMatricula ? isManagedStudent(cur, getActiveEnrolledIds) : hasEnrollmentId(cur);
-        if (op.op === 'delete' && managed) return false;
-        if (op.op === 'upsert' && touchesProtectedStudentFields(cur, op.data, managed)) return false;
+        if (op.op === 'delete') {
+          if (cur && (hasEnrollmentId(cur) || cur.status === 'prematricula' || getEnrolled().anyYear.has(cur.id))) return false;
+        } else if (op.op === 'upsert') {
+          const esPrematricula = cur?.status === 'prematricula';
+          const necesitaMatricula = !!cur && !hasEnrollmentId(cur) && !esPrematricula && !!op.data && ('course_id' in op.data || 'status' in op.data || 'matricula' in op.data);
+          const managed = necesitaMatricula ? isManagedStudent(cur, getEnrolled) : hasEnrollmentId(cur) || esPrematricula;
+          if (touchesProtectedStudentFields(cur, op.data, managed)) return false;
+        }
       }
       continue;
     }
@@ -404,8 +421,8 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     }
     return teachers;
   };
-  let enrolledCache: Set<string> | null = null;
-  const getActiveEnrolledIds = () => (enrolledCache ??= activeEnrolledStudentIds(ctx));
+  let enrolledCache: EnrolledIds | null = null;
+  const getEnrolled = () => (enrolledCache ??= readEnrolledStudentIds(ctx));
   return ops.map((op) => {
     // Id fijo por año (`stc_<AAAA>`): si se eliminara, el año no podría volver a crearse con `expectedRev: 0`.
     if (op.table === 'staffing_config' && op.op === 'delete') throw validation('La configuración del año no se elimina: guárdela vacía para reiniciarla', { id: op.id });
@@ -423,7 +440,13 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
           for (const field of STUDENT_PROTECTED_FIELDS) {
             if (!(field in prepared) && cur[field] !== undefined) prepared[field] = cur[field];
           }
-          const managed = isManagedStudent(cur, getActiveEnrolledIds);
+          const necesitaMatricula =
+            !hasEnrollmentId(cur) &&
+            cur.status !== 'prematricula' &&
+            (!('course_id' in prepared) ||
+              !('status' in prepared) ||
+              ('matricula' in prepared && cur.matricula !== undefined && cur.matricula !== null && typeof cur.matricula === 'object' && !Array.isArray(cur.matricula)));
+          const managed = necesitaMatricula ? isManagedStudent(cur, getEnrolled) : hasEnrollmentId(cur) || cur.status === 'prematricula';
           if (!('matricula' in prepared)) {
             if (cur.matricula !== undefined) prepared.matricula = cur.matricula;
           } else if (cur.matricula !== undefined && cur.matricula !== null && typeof cur.matricula === 'object' && !Array.isArray(cur.matricula)) {
