@@ -1,8 +1,11 @@
 /**
  * Cierre de año visto desde los 3 servicios: qué falta, quién va atrasado y qué hay que copiar a mano en Apps Script.
- * Lógica pura sobre las respuestas de `admin.diagnostico`.
+ * Lógica pura sobre las respuestas de `admin.diagnostico` y `admin.checkReopen`.
  */
+import { verifyReopenServices, type ReopenCheck, type ReopenVerdict } from '../../../../backends/shared/admin';
 import type { Service } from './api';
+
+export type { ReopenCheck, ReopenVerdict };
 
 /**
  * Orden del cierre. API_CORE va al final porque su año activo es el que ve toda la plataforma: mientras falte otro
@@ -119,6 +122,18 @@ export function manualSteps(diags: Diags): ManualStep[] {
     }
   }
   return out;
+}
+
+/** Respuesta de `admin.checkReopen` de cada servicio: su comprobación, el mensaje de error o nada todavía. */
+export type ReopenChecks = Partial<Record<Service, ReopenCheck | string>>;
+
+/** Algún servicio tiene congelado el año anterior a su año activo: hay un cierre cuya reapertura se puede comprobar. */
+export const hasClosedYear = (diags: Diags): boolean =>
+  Object.values(diags).some((d) => isDiag(d) && isCurrent(d) && Object.values(d.yearly).some((b) => b[d.activeYear - 1] === 'congelado'));
+
+/** Veredicto conjunto de reapertura; `null` mientras falte la respuesta de algún servicio. Nunca reabre nada. */
+export function reopenPlan(checks: ReopenChecks): ReopenVerdict | null {
+  return CLOSE_ORDER.some((s) => checks[s] === undefined) ? null : verifyReopenServices(checks);
 }
 
 /** Estado de la bitácora de un año en un servicio. */
