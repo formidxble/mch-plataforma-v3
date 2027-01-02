@@ -178,19 +178,20 @@ test.describe('pulido 2027', () => {
       await expect(page.getByText('Hoy cubres a otro docente')).toBeVisible();
       await expect(page.getByText('guia-clase.pdf')).toBeVisible();
     });
-  });
 
-  test('acuerdo en Inicio docente se marca como cumplido de forma optimista', async ({ page, login, backend }) => {
-    const { today } = todayParts();
-    backend.seed('DB_LIBRO', 'agreements', [
-      { id: 'agr_e2e1', scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', text: 'Llamar al apoderado para coordinar apoyo', responsible_id: 'usr_docente', due_date: today, status: 'pendiente' },
-    ]);
-    await login('docente');
-    await page.goto('/#/inicio-docente');
-    await expect(page.getByText('Llamar al apoderado para coordinar apoyo')).toBeVisible();
-    await page.getByRole('button', { name: 'Marcar como cumplido' }).first().click();
-    await expect(page.getByText('Llamar al apoderado para coordinar apoyo')).toHaveCount(0);
-    await expect.poll(() => backend.rows('DB_LIBRO', 'agreements').find((r) => r.id === 'agr_e2e1')?.status).toBe('cumplido');
+    // «Mi día» solo muestra los acuerdos en día hábil: con la fecha real, esta prueba fallaba los fines de semana.
+    test('acuerdo en Inicio docente se marca como cumplido de forma optimista', async ({ page, login, backend }) => {
+      const today = '2026-05-04';
+      backend.seed('DB_LIBRO', 'agreements', [
+        { id: 'agr_e2e1', scope_type: 'student', scope_id: 'stu_1', course_id: 'crs_1a', text: 'Llamar al apoderado para coordinar apoyo', responsible_id: 'usr_docente', due_date: today, status: 'pendiente' },
+      ]);
+      await login('docente');
+      await page.goto('/#/inicio-docente');
+      await expect(page.getByText('Llamar al apoderado para coordinar apoyo')).toBeVisible();
+      await page.getByRole('button', { name: 'Marcar como cumplido' }).first().click();
+      await expect(page.getByText('Llamar al apoderado para coordinar apoyo')).toHaveCount(0);
+      await expect.poll(() => backend.rows('DB_LIBRO', 'agreements').find((r) => r.id === 'agr_e2e1')?.status).toBe('cumplido');
+    });
   });
 
   test('servidor rechaza con CONFLICT reserva simultánea del mismo espacio/horario y revoca JWT al instante', async ({ page, login, backend }) => {
