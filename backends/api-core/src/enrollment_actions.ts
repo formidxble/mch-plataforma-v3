@@ -33,6 +33,7 @@ import {
 } from '../../shared/enrollment';
 import { ApiError, isApiError, validation } from '../../shared/errors';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
+import { anioPrematricula, PREMATRICULA_PROP } from '../../shared/prematricula';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import { bookPropertyKey } from '../../shared/schema';
 import { ENGINE_LIMITS, HeadlessBook, type HeadlessRecord, type MutateOp, type PreFilter } from '../../shared/sheets_engine';
@@ -111,7 +112,7 @@ function siguienteNumero(e: Estado, anio: number): string {
   return `${anio}-${String(max + 1).padStart(3, '0')}`;
 }
 
-function nuevoId(prefijo: string, usados: { has(id: string): boolean }, now: number): string {
+export function nuevoId(prefijo: string, usados: { has(id: string): boolean }, now: number): string {
   for (;;) {
     const azar = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
     const id = `${prefijo}${now.toString(36)}${azar()}${azar()}`;
@@ -120,13 +121,13 @@ function nuevoId(prefijo: string, usados: { has(id: string): boolean }, now: num
 }
 
 /** Fecha de hoy en Chile (UTC−3, igual que `santiagoYear`). */
-const hoy = (now: number): string => new Date(now - 3 * 3_600_000).toISOString().slice(0, 10);
+export const hoy = (now: number): string => new Date(now - 3 * 3_600_000).toISOString().slice(0, 10);
 
 // ───────────── Permisos ─────────────
 
 const puede = (u: SessionClaims, perms: readonly string[]): boolean => isAdmin(u) || perms.some((p) => hasPerm(u, p));
 
-function exigir(u: SessionClaims | null, ...perms: string[]): SessionClaims {
+export function exigir(u: SessionClaims | null, ...perms: string[]): SessionClaims {
   if (!u || !puede(u, perms)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
   return u;
 }
@@ -140,7 +141,7 @@ interface Leido {
   sueltas: { table: string; id: string; rev: number }[];
 }
 
-function leer(book: HeadlessBook, tables: string[], preFilter?: PreFilter): Leido {
+export function leer(book: HeadlessBook, tables: string[], preFilter?: PreFilter): Leido {
   const res = book.sync({ sinceRev: 0, tables, ...(preFilter ? { preFilter } : {}) });
   const filas: Leido['filas'] = Object.fromEntries(tables.map((t) => [t, res.changes[t]?.upserts ?? []]));
   const sueltas = sinConfirmar(book, filas);
@@ -158,7 +159,7 @@ function sinConfirmar(book: HeadlessBook, filas: Record<string, HeadlessRecord[]
   const buscar = (revs: Record<string, number>) => {
     const out: Leido['sueltas'] = [];
     const fichas = new Set<string>();
-    for (const table of ['enrollments', 'enrollment_forms']) {
+    for (const table of ['enrollments', 'enrollment_forms', 'enrollment_invites', 'enrollment_declarations']) {
       for (const r of filas[table] ?? []) {
         if (r.rev <= (revs[table] ?? 0)) continue;
         out.push({ table, id: r.id, rev: r.rev });
@@ -183,7 +184,7 @@ function identidad(s: HeadlessRecord): EnrollmentStudentRecord {
 /** El bloqueo ya está tomado: en Apps Script, soltarlo dentro de `mutate` dejaría el resto de la operación sin protección. */
 const YA_TOMADO = { withLock: <T>(_ms: number, fn: () => T): T => fn() };
 
-function conBloqueo<T>(ctx: ActionContext, fn: (book: HeadlessBook) => T): T {
+export function conBloqueo<T>(ctx: ActionContext, fn: (book: HeadlessBook) => T): T {
   return ctx.deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
     ctx.deps.props.refresh?.();
     const { book, spreadsheetId } = ctx.openBook('DB_CORE');
@@ -192,7 +193,7 @@ function conBloqueo<T>(ctx: ActionContext, fn: (book: HeadlessBook) => T): T {
 }
 
 /** Da de baja lo que dejó una escritura interrumpida, para que una confirmación posterior no lo haga visible. */
-function darDeBaja(book: HeadlessBook, sueltas: Leido['sueltas'], userId: string): void {
+export function darDeBaja(book: HeadlessBook, sueltas: Leido['sueltas'], userId: string): void {
   // El índice en caché es anterior a estas filas.
   book.invalidateCache();
   for (let i = 0; i < sueltas.length; i += ENGINE_LIMITS.maxOpsPerBatch) {
@@ -203,13 +204,14 @@ function darDeBaja(book: HeadlessBook, sueltas: Leido['sueltas'], userId: string
 /** Las altas se agregan tabla por tabla en este orden: si se corta, una ficha nueva nunca queda sin la matrícula que la delata. */
 const ORDEN = ['enrollment_forms', 'enrollments', 'students'];
 
-function escribir(book: HeadlessBook, ops: MutateOp[], userId: string): number {
+/** `tablas`: las que se revisan si la escritura falla (las de prematrícula pueden no existir todavía en el libro). */
+export function escribir(book: HeadlessBook, ops: MutateOp[], userId: string, tablas: string[] = ORDEN): number {
   try {
     return book.mutate([...ops].sort((a, b) => ORDEN.indexOf(a.table) - ORDEN.indexOf(b.table)), { userId }).rev;
   } catch (err) {
     if (!isApiError(err) || err.code === 'UPSTREAM_ERROR') {
       try {
-        const { sueltas } = leer(book, ORDEN, soloSueltas(book));
+        const { sueltas } = leer(book, tablas, soloSueltas(book));
         if (sueltas.length) darDeBaja(book, sueltas, userId);
       } catch {
         // Sheets sigue sin responder: la próxima escritura de matrícula las retira antes de guardar.
@@ -247,7 +249,7 @@ function tieneAnioAnterior(ctx: ActionContext, anio: number): boolean {
   return !!gestion && !!ctx.deps.props.get(bookPropertyKey(gestion, anio - 1));
 }
 
-function cargar(ctx: ActionContext, book: HeadlessBook, userId: string, conFormularios: boolean): Estado {
+export function cargar(ctx: ActionContext, book: HeadlessBook, userId: string, conFormularios: boolean): Estado {
   const anioActivo = ctx.activeYear();
   const tables = ['students', 'enrollments', 'courses', ...(conFormularios ? ['enrollment_forms'] : [])];
   const desdeActivo: PreFilter = (table, col) => (table !== 'enrollments' && table !== 'enrollment_forms') || Number(col('anio')) >= anioActivo;
@@ -308,7 +310,7 @@ interface Solicitud {
 }
 
 /** Revisa la forma de la solicitud y el permiso de su acción. No depende de lo guardado. */
-function leerSolicitud(raw: unknown, u: SessionClaims): Solicitud {
+export function leerSolicitud(raw: unknown, u: SessionClaims): Solicitud {
   const p = objeto(raw, 'solicitud');
   const requestId = p.requestId;
   if (typeof requestId !== 'string' || !ENROLLMENT_REQUEST_ID_RE.test(requestId)) throw validation('requestId es obligatorio (1 a 80 letras, números, guion o guion bajo)', { field: 'requestId' });
@@ -422,7 +424,7 @@ function validarAnio(anio: unknown, activo: number, siguiente: boolean): number 
 }
 
 /** Valida una solicitud contra `e` y anota sus escrituras. Si lanza, `e` queda como estaba. */
-function planificar(e: Estado, r: Solicitud, u: SessionClaims): Aplicada {
+export function planificar(e: Estado, r: Solicitud, u: SessionClaims): Aplicada {
   const anio = validarAnio(r.anio, e.anioActivo, true);
   const repetida = buscarSolicitud(e, r);
   if (repetida) return { result: repetida };
@@ -820,7 +822,8 @@ export function enrollmentActions(): Record<string, ActionDef> {
         exigir(ctx.user, ENROLLMENT_OPERATION_PERM['enrollment.list']);
         const anio = entero(ctx.payload.anio, 'anio', 2000, 2100);
         const { rev, filas } = leer(ctx.openBook('DB_CORE'), ['students', 'enrollments'], (table, col) => table !== 'enrollments' || col('anio') === anio);
-        const data: EnrollmentListResult = { enrollments: filas.enrollments as unknown as Enrollment[], students: filas.students!.map(identidad) };
+        const familiar = anioPrematricula(ctx.deps.props.get(PREMATRICULA_PROP), ctx.activeYear()) === anio;
+        const data: EnrollmentListResult = { enrollments: filas.enrollments as unknown as Enrollment[], students: filas.students!.map(identidad), ...(familiar ? { prematricula: true as const } : {}) };
         return { ok: true, rev, data };
       },
     },

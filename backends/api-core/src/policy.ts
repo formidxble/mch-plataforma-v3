@@ -7,6 +7,8 @@
  * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `libro.attendance_edit`, `core.imports` o admin, y dentro de sus cursos.
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
  * - `enrollments` y `enrollment_forms`: exclusivos para `core.enrollment_read` o admin en `sync` (docs/15c §3.3).
+ * - `enrollment_invites` y `enrollment_declarations` (prematrícula familiar): nadie las recibe por `sync`, tampoco admin;
+ *   se consultan con `enrollment.inviteList` y `enrollment.declarationGet` (docs/15g).
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
  * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`. Además, el perfil Convivencia ve y edita las tareas
@@ -87,7 +89,9 @@ const USER_INTERNAL_FIELDS = ['cursos_por_anio', 'horas', 'perms', 'revoked_perm
 /** `ficha_matricula`: datos completos de la matrícula (salud, familia, previsión). Solo admin, UTP y quien importa. */
 const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion', 'ficha_matricula'];
 /** Tablas de matrícula anual: bloqueadas en `mutate` y `admin.importBatch` incluso para `admin` y `secretaria`. */
-const ENROLLMENT_ONLY_TABLES = new Set(['enrollments', 'enrollment_forms']);
+const ENROLLMENT_ONLY_TABLES = new Set(['enrollments', 'enrollment_forms', 'enrollment_invites', 'enrollment_declarations']);
+/** Prematrícula familiar: fuera de `sync` para todos los perfiles. */
+const SIN_SYNC = new Set(['enrollment_invites', 'enrollment_declarations']);
 /** Campos derivados de matrícula, promoción e identidad formal en `students`: protegidos en `mutate` sin `core.imports` ni `admin`. */
 const STUDENT_PROTECTED_FIELDS = [
   'promoted_year',
@@ -198,6 +202,7 @@ function touchesProtectedStudentFields(cur: HeadlessRecord | undefined, data: Re
 }
 
 function canReadTable(u: SessionClaims, table: string): boolean {
+  if (SIN_SYNC.has(table)) return false;
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
   if (table === 'enrollments' || table === 'enrollment_forms') return canReadEnrollmentFull(u);
@@ -244,6 +249,9 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
       case 'enrollments':
       case 'enrollment_forms':
         return enrollmentFull ? r : null;
+      case 'enrollment_invites':
+      case 'enrollment_declarations':
+        return null;
       case 'plan_tasks':
         return planCompleto || esPlanGestion(r) ? r : null;
       case 'student_health':

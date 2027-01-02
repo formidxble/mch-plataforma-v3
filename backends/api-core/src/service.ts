@@ -5,12 +5,13 @@ import { coreAdminActions } from './admin_core';
 import { coreAuthActions } from './auth';
 import { enrollmentActions } from './enrollment_actions';
 import { coreGestionActions, coreGetActions } from './gestion';
+import { prematriculaActions } from './prematricula_actions';
 import { saveCoursesOfYear } from './promotion';
 import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, coreLockedCheck, corePreFilter, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.20.0';
+export const CORE_VERSION = '0.21.0';
 
-export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
+export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender; azar?: () => string }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
   return {
     servedBooks,
@@ -25,6 +26,7 @@ export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () =>
       ...coreGestionActions(io.drive),
       ...coreAdminActions({ drive: io.drive, mail: io.mail }),
       ...enrollmentActions(),
+      ...prematriculaActions(io.azar),
       ...adminActions(servedBooks, { importTables: CORE_IMPORT_TABLES, reviveTables: CORE_REVIVE_TABLES, preserveFields: CORE_PRESERVE_FIELDS, drive: io.drive, beforeYearChange: saveCoursesOfYear }),
     },
     getActions: coreGetActions(),

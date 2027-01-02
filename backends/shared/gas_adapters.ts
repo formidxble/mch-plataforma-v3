@@ -241,4 +241,7 @@ export function gasHttp(): HttpClient {
 export const gasHmac: HmacSha256 = (message, secret) =>
   Utilities.computeHmacSha256Signature(message, secret, Utilities.Charset.UTF_8).map((b) => b & 0xff);
 
+/** 244 bits del generador seguro de la plataforma (`Math.random` no sirve para secretos). */
+export const gasAzar = (): string => Utilities.getUuid() + Utilities.getUuid();
+
 export const systemClock: Clock = { now: () => Date.now() };

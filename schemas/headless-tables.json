@@ -126,6 +126,16 @@
             "schema_v"
           ],
           "payload": true
+        },
+        "enrollment_invites": {
+          "idPrefix": "inv_",
+          "indexColumns": ["id", "rev", "student_id", "anio", "localizador", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
+        },
+        "enrollment_declarations": {
+          "idPrefix": "edc_",
+          "indexColumns": ["id", "rev", "student_id", "anio", "hilo", "version", "status", "updated_at", "updated_by", "deleted_at", "schema_v"],
+          "payload": true
         }
       }
     },

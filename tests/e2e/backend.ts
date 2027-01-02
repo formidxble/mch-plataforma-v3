@@ -2,6 +2,7 @@
  * Backend simulado para E2E: los 3 routers reales (misma configuración que producción, vía `service.ts`)
  * sobre el simulador del motor headless. Datos 100 % ficticios (dominio example.cl).
  */
+import { randomUUID } from 'node:crypto';
 import { coreService } from '../../backends/api-core/src/service';
 import { libroService } from '../../backends/api-libro/src/service';
 import { materialService } from '../../backends/api-material/src/service';
@@ -61,7 +62,7 @@ export function createBackend({ now = Date.now(), activeYear, separate = false }
 
   const logger = { error: () => {}, warn: () => {} };
   const routers = {
-    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps: { ...envs.API_CORE }, minSessionVer: makeMinSessionVer(envs.API_CORE, env.schema), logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail }) }),
+    API_CORE: createRouter({ service: 'API_CORE', version: 'e2e', schema: env.schema, deps: { ...envs.API_CORE }, minSessionVer: makeMinSessionVer(envs.API_CORE, env.schema), logger, ...coreService({ tokenInfo: () => tokenInfo, drive: () => env.drive, mail: () => mail, azar: () => randomUUID() + randomUUID() }) }),
     API_LIBRO: createRouter({ service: 'API_LIBRO', version: 'e2e', schema: env.schema, deps: { ...envs.API_LIBRO }, minSessionVer: makeMinSessionVer(envs.API_LIBRO, env.schema), logger, ...libroService({ drive: () => env.drive, http: () => http, mail: () => mail }) }),
     API_MATERIAL: createRouter({ service: 'API_MATERIAL', version: 'e2e', schema: env.schema, deps: { ...envs.API_MATERIAL }, minSessionVer: makeMinSessionVer(envs.API_MATERIAL, env.schema), logger, ...materialService({ drive: () => env.drive, http: () => http }) }),
   };
