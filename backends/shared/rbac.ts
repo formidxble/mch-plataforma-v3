@@ -6,6 +6,8 @@
  * validarse con el colegio. Se ajustan por usuario con `perms[]` (agrega) y `revoked_perms[]` (quita).
  */
 
+import { ENROLLMENT_PERMS } from './enrollment';
+
 export const ALL_PERMS = [
   'core.admin',
   'core.users',
@@ -16,6 +18,7 @@ export const ALL_PERMS = [
   'core.pme_view',
   'core.pme_edit',
   'core.dotacion',
+  ...ENROLLMENT_PERMS,
   'libro.view_fichas',
   'libro.edit_fichas',
   'libro.create_events',
@@ -33,10 +36,26 @@ export const ALL_PERMS = [
 
 export type Perm = (typeof ALL_PERMS)[number];
 
-export const ROLES = ['admin', 'directivo_utp', 'convivencia', 'pie', 'docente', 'asistente_enfermeria', 'paradocente'] as const;
+export const ROLES = [
+  'admin',
+  'directivo_utp',
+  'secretaria',
+  'convivencia',
+  'pie',
+  'docente',
+  'asistente_enfermeria',
+  'paradocente',
+] as const;
 export type Role = (typeof ROLES)[number];
 
-/** `libro.protocolos` no es parte del perfil admin: se otorga explícitamente (docs/05 §2). */
+/**
+ * Permisos por defecto de cada perfil (docs/05 §2 y docs/15c §3):
+ * - `admin` recibe todos salvo `libro.protocolos` (explícito) y `libro.quick_only`; incluye todos los `core.enrollment_*`.
+ * - `directivo_utp` incluye `core.enrollment_read` (consulta del panel anual y seguimiento de distribución de cursos según docs/15c §1.3),
+ *   sin escritura, formalización, anulación ni cambio de RUN salvo otorgamiento explícito.
+ * - `secretaria` gestiona matrícula anual (lectura, edición, formalización y exportación), sin anulación, sin corrección de RUN,
+ *   sin importación masiva, sin salud clínica, sin protocolos ni permisos de aprobación pedagógica.
+ */
 export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
   admin: ALL_PERMS.filter((p) => p !== 'libro.protocolos' && p !== 'libro.quick_only'),
   directivo_utp: [
@@ -44,6 +63,7 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
     'core.pme_view',
     'core.pme_edit',
     'core.dotacion',
+    'core.enrollment_read',
     'libro.view_fichas',
     'libro.edit_fichas',
     'libro.create_events',
@@ -55,6 +75,7 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
     'material.relocate',
     'material.copies',
   ],
+  secretaria: ['core.enrollment_read', 'core.enrollment_edit', 'core.enrollment_formalize', 'core.enrollment_export'],
   convivencia: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'libro.protocolos', 'libro.attendance_edit', 'libro.reports', 'material.view'],
   pie: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
   docente: ['libro.view_fichas', 'libro.create_events', 'libro.course_events', 'material.view', 'material.plan_edit'],
@@ -64,7 +85,7 @@ export const ROLE_PERMS: Record<Role, readonly Perm[]> = {
 };
 
 /** Perfiles para los que `assigned_courses` vacío significa todo el establecimiento. */
-const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'convivencia', 'paradocente', 'asistente_enfermeria']);
+const SCHOOL_WIDE: ReadonlySet<Role> = new Set<Role>(['admin', 'directivo_utp', 'secretaria', 'convivencia', 'paradocente', 'asistente_enfermeria']);
 
 export function isRole(v: unknown): v is Role {
   return typeof v === 'string' && (ROLES as readonly string[]).includes(v);
@@ -94,10 +115,12 @@ export function courseScope(role: Role, assigned: unknown): string[] {
 /**
  * Áreas del registro único (schemas/event-catalog.json) en que cada perfil puede registrar y que comparten
  * la confidencialidad `area`. Se pueden ampliar por usuario en el futuro (`users.areas[]`).
+ * `secretaria` queda vacío (`[]`) para no conceder acceso a eventos reservados de estudiantes ni planes de apoyo.
  */
 export const ROLE_AREAS: Record<Role, readonly string[]> = {
   admin: ['direccion', 'utp', 'inspectoria', 'convivencia', 'orientacion', 'docente'],
   directivo_utp: ['utp', 'docente'],
+  secretaria: [],
   convivencia: ['convivencia', 'orientacion', 'inspectoria'],
   pie: ['pie'],
   docente: ['docente'],

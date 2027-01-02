@@ -6,6 +6,10 @@
  * - `users`: directorio para todos, sin datos internos (horas, permisos, versión de sesión) salvo `core.users`.
  * - `students`: solo con `libro.view_fichas`, `libro.quick_only`, `libro.attendance_edit`, `core.imports` o admin, y dentro de sus cursos.
  *   Sin `libro.edit_fichas`/`core.imports` no se entregan RUT ni dirección.
+ * - `enrollments`: con `core.enrollment_read` o admin se lee todo el establecimiento; perfiles de Libro (`libro.view_fichas`
+ *   o `libro.attendance_edit`) leen estrictamente filas `status === 'matriculada'` con `course_id` dentro de su alcance,
+ *   omitiendo `movimientos`.
+ * - `enrollment_forms`: exclusivo para `core.enrollment_read` o admin.
  * - `pme_*`: `core.pme_view` o `core.pme_edit`.
  * - `staffing_*` (planificación de dotación: contratos y carga): solo `core.dotacion`.
  * - `plan_*` (plan de trabajo UTP): los mismos permisos que `pme_*`. Además, el perfil Convivencia ve y edita las tareas
@@ -15,13 +19,17 @@
  * - `leave_requests`: las propias, o todas con `core.gestion_edit`. En `absences`, la nota solo al afectado y a gestión.
  *
  * Escritura (`mutate`):
- * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas`; `courses`/`spaces`/`variables` → `core.admin`.
+ * - `users` → `core.users`; `students` → `core.imports` o `libro.edit_fichas` (sin `core.imports`/admin no puede alterar campos
+ *   derivados de matrícula/promoción/identidad formal); `courses`/`spaces`/`variables` → `core.admin`.
+ * - `enrollments` y `enrollment_forms`: bloqueadas en `mutate` y `admin.importBatch` para todos los perfiles (incluso `admin` y `secretaria`);
+ *   toda escritura pasa por `enrollment.save` o `enrollment.applyBatch`.
  * - Gestión → `core.gestion_edit`; `pme_*` y `plan_*` → `core.pme_edit`; `staffing_*` → `core.dotacion` (validados en `corePrepareOps`).
  * - `class_suspensions` y los datos del personal (`cumpleanos`, `horas`) se validan en `corePrepareOps`.
  * - `leave_requests` y `space_bookings`: cada funcionario crea y edita solo las suyas; una solicitud propia
  *   solo puede quedar `pendiente` (la resuelve gestión con `leave.resolve`).
  */
 import { validation } from '../../shared/errors';
+import { canon, isEmpty } from '../../shared/fill';
 import { hasPerm, isAdmin, type SessionClaims } from '../../shared/jwt_auth';
 import type { AccessContext, RouterConfig } from '../../shared/router';
 import type { HeadlessRecord, MutateOp, PreFilter, RecordFilter } from '../../shared/sheets_engine';
@@ -81,6 +89,19 @@ const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
 const USER_INTERNAL_FIELDS = ['cursos_por_anio', 'horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
 /** `ficha_matricula`: datos completos de la matrícula (salud, familia, previsión). Solo admin, UTP y quien importa. */
 const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion', 'ficha_matricula'];
+/** Tablas de matrícula anual: bloqueadas en `mutate` y `admin.importBatch` incluso para `admin` y `secretaria`. */
+const ENROLLMENT_ONLY_TABLES = new Set(['enrollments', 'enrollment_forms']);
+/** Campos derivados de matrícula, promoción e identidad formal en `students`: protegidos en `mutate` sin `core.imports` ni `admin`. */
+const STUDENT_PROTECTED_FIELDS = [
+  'promoted_year',
+  'paso_curso',
+  'historial_cursos',
+  'ficha_matricula',
+  'matricula',
+  'rut',
+  'rut_norm',
+  'rutes_anteriores',
+] as const;
 
 function anyPerm(u: SessionClaims, perms: string[]): boolean {
   return isAdmin(u) || perms.some((p) => hasPerm(u, p));
@@ -97,9 +118,30 @@ function canReadStudents(u: SessionClaims): boolean {
   return anyPerm(u, ['libro.view_fichas', 'libro.quick_only', 'libro.attendance_edit', 'core.imports']);
 }
 
+const canReadEnrollmentFull = (u: SessionClaims) => anyPerm(u, ['core.enrollment_read']);
+const canReadEnrollmentRoster = (u: SessionClaims) => anyPerm(u, ['libro.view_fichas', 'libro.attendance_edit']);
+
+function enrollmentVisibleForRoster(u: SessionClaims, status: unknown, courseId: unknown): boolean {
+  return status === 'matriculada' && typeof courseId === 'string' && courseId.trim() !== '' && leeFicha(u, courseId);
+}
+
+function touchesProtectedStudentFields(cur: HeadlessRecord | undefined, data: Record<string, unknown> | undefined): boolean {
+  if (!data) return false;
+  for (const field of STUDENT_PROTECTED_FIELDS) {
+    if (!(field in data)) continue;
+    const prev = cur?.[field];
+    const next = data[field];
+    if (isEmpty(prev) && isEmpty(next)) continue;
+    if (canon(prev) !== canon(next)) return true;
+  }
+  return false;
+}
+
 function canReadTable(u: SessionClaims, table: string): boolean {
   if (ALL_STAFF_READ.has(table)) return true;
   if (table === 'students') return canReadStudents(u);
+  if (table === 'enrollments') return canReadEnrollmentFull(u) || canReadEnrollmentRoster(u);
+  if (table === 'enrollment_forms') return canReadEnrollmentFull(u);
   if (table === 'student_health') return canReadHealth(u);
   if (table.startsWith('plan_') && u.role === 'convivencia') return true;
   if (table.startsWith('pme_') || table.startsWith('plan_')) return anyPerm(u, ['core.pme_view', 'core.pme_edit']);
@@ -118,9 +160,11 @@ function omit(r: HeadlessRecord, fields: string[]): HeadlessRecord {
 export function corePreFilter(u: SessionClaims): PreFilter | undefined {
   const allCourses = isAdmin(u) || u.courses.includes('*');
   const gestion = anyPerm(u, ['core.gestion_edit']);
-  if (allCourses && gestion) return undefined;
+  const enrollmentFull = canReadEnrollmentFull(u);
+  if (allCourses && gestion && enrollmentFull) return undefined;
   return (table, getCol) => {
     if (table === 'students' && !allCourses) return leeFicha(u, getCol('course_id'));
+    if (table === 'enrollments' && !enrollmentFull) return enrollmentVisibleForRoster(u, getCol('status'), getCol('course_id'));
     if (table === 'leave_requests' && !gestion) return getCol('user_id') === u.sub;
     return true;
   };
@@ -132,6 +176,7 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
   const userAdmin = anyPerm(u, ['core.users']);
   const planCompleto = anyPerm(u, ['core.pme_view', 'core.pme_edit']);
   const fullStudents = anyPerm(u, ['libro.edit_fichas', 'core.imports']);
+  const enrollmentFull = canReadEnrollmentFull(u);
   return (table, r) => {
     switch (table) {
       case 'users':
@@ -139,6 +184,11 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
       case 'students':
         if (!admin && !leeFicha(u, r.course_id)) return null;
         return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
+      case 'enrollments':
+        if (enrollmentFull) return r;
+        return enrollmentVisibleForRoster(u, r.status, r.course_id) ? omit(r, ['movimientos']) : null;
+      case 'enrollment_forms':
+        return enrollmentFull ? r : null;
       case 'plan_tasks':
         return planCompleto || esPlanGestion(r) ? r : null;
       case 'student_health':
@@ -195,6 +245,8 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   }
   for (const [table, ids] of needed) ctx.currentByIds(table, ids);
   for (const op of ctx.ops ?? []) {
+    // `enrollments` y `enrollment_forms` nunca se mutan por `mutate` genérico (solo `enrollment.save` / `enrollment.applyBatch`).
+    if (ENROLLMENT_ONLY_TABLES.has(op.table)) return false;
     if (op.table === 'student_health') {
       if (!healthAuthorize(u, op, ctx)) return false;
       continue;
@@ -202,9 +254,10 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
     const perms = WRITE_PERM[op.table];
     if (perms && anyPerm(u, perms)) {
       if (op.table === 'students' && !isAdmin(u) && !hasPerm(u, 'core.imports')) {
-        // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos.
+        // `libro.edit_fichas` sin importación: solo estudiantes de sus cursos y sin alterar campos derivados de matrícula/identidad.
         const cur = ctx.currentByIds('students', [op.id]).get(op.id);
         if (!inScope(u, op.op === 'delete' ? cur?.course_id : op.data?.course_id) || (cur && !inScope(u, cur.course_id))) return false;
+        if (op.op === 'upsert' && touchesProtectedStudentFields(cur, op.data)) return false;
       }
       continue;
     }
@@ -219,7 +272,10 @@ export function coreAuthorize(u: SessionClaims, ctx: AccessContext): boolean {
   return true;
 }
 
-/** Tablas que admite `admin.importBatch` en API_CORE y el permiso que lo habilita (además de admin). */
+/**
+ * Tablas que admite `admin.importBatch` en API_CORE y el permiso que lo habilita (además de admin).
+ * `enrollments` y `enrollment_forms` quedan excluidas deliberadamente: los lotes de matrícula usan `enrollment.applyBatch`.
+ */
 export const CORE_IMPORT_TABLES: Record<string, string[]> = {
   users: ['core.users'],
   students: ['core.imports'],
@@ -244,7 +300,7 @@ export const CORE_IMPORT_TABLES: Record<string, string[]> = {
 
 /** Campos que una importación no borra si no los trae: una nómina nueva no debe hacer pasar de curso dos veces. */
 export const CORE_PRESERVE_FIELDS: Record<string, string[]> = {
-  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula', 'nombre_social', 'retiro'],
+  students: ['promoted_year', 'paso_curso', 'historial_cursos', 'ficha_matricula', 'matricula', 'rutes_anteriores', 'nombre_social', 'retiro'],
   users: ['cursos_por_anio'],
 };
 
@@ -309,7 +365,19 @@ export function corePrepareOps(_u: SessionClaims, ctx: AccessContext): MutateOp[
     if (op.table === 'plan_config') return { ...op, data: preparePlanConfig(op.id, op.data) };
     if (op.table === 'student_health') return { ...op, data: prepareHealth(op) };
     if (op.table === 'plan_tasks') return { ...op, data: preparePlanTask(op.data, () => ctx.currentByIds('plan_tasks', [op.id]).get(op.id)) };
-    if (op.table === 'students') return { ...op, data: prepareStudent(op.data) };
+    if (op.table === 'students') {
+      const prepared = prepareStudent(op.data);
+      // Preserva campos derivados si un cliente con `libro.edit_fichas` (sin `core.imports`/admin) envía una edición parcial.
+      if (!isAdmin(_u) && !hasPerm(_u, 'core.imports')) {
+        const cur = ctx.currentByIds('students', [op.id]).get(op.id);
+        if (cur) {
+          for (const field of STUDENT_PROTECTED_FIELDS) {
+            if (!(field in prepared) && cur[field] !== undefined) prepared[field] = cur[field];
+          }
+        }
+      }
+      return { ...op, data: prepared };
+    }
     if (op.table === 'libro_config' && op.id.startsWith('lcf_noticia_')) return { ...op, data: prepareNoticia(op.id, op.data, new Date().toISOString(), _u.sub) };
     if (op.table === 'class_suspensions') return { ...op, data: prepareSuspension(op.data) };
     if (op.table === 'staffing_config') return { ...op, data: prepareStaffingConfig(op.id, op.data) };
