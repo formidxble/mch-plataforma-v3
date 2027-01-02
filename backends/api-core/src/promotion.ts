@@ -98,6 +98,23 @@ export function undoPromotion(s: HeadlessRecord, toYear: number): HeadlessRecord
   return restored as unknown as HeadlessRecord;
 }
 
+/**
+ * Con una matrícula del año aplicada, `matricula.origen` guarda la ficha anterior (docs/15c §4.6):
+ * - Si la matrícula la marcó «nuevo», el curso anterior es el de `origen` y no el que ya tiene este año.
+ * - Si el paso se hizo antes de matricular y ahora se deshace, `origen` pasa a ser la ficha restaurada.
+ */
+function restaurarOrigen(s: HeadlessRecord, before: HeadlessRecord, toYear: number, deshace: boolean): HeadlessRecord {
+  const mat = (s.matricula ?? {}) as Record<string, unknown>;
+  const o = mat.origen as { anio?: number; pasado?: boolean; course_id?: string; status?: string; evidencia?: boolean; anotado?: string } | undefined;
+  if (!o || o.anio !== toYear) return before;
+  const nuevo = (s.paso_curso as { accion?: string } | undefined)?.accion === 'nuevo';
+  // Desde aquí lo anotado es decisión de una persona: la matrícula ya no lo considera suyo.
+  const { anotado: _a, ...origen } = o;
+  const out: Record<string, unknown> = { ...before, ...(nuevo && !o.pasado ? { course_id: str(o.course_id), status: o.status } : {}) };
+  const rehacer = deshace && o.pasado ? { pasado: false, course_id: str(out.course_id), status: str(out.status) || 'activo', evidencia: !!o.evidencia || !nuevo } : {};
+  return { ...out, matricula: { ...mat, origen: { ...origen, ...rehacer } } } as unknown as HeadlessRecord;
+}
+
 interface Planned {
   student: HeadlessRecord;
   decision: Decision;
@@ -279,10 +296,12 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
         const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
         if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
-        const before = undoPromotion(s, toYear);
+        const before = restaurarOrigen(s, undoPromotion(s, toYear), toYear, decision.accion === 'pendiente');
         assertOrigenRepite(before, decision);
         if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
-        const data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        const data: Record<string, unknown> = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        // Una matrícula nueva ya está en su curso de este año: volver a marcarla «nuevo» no la mueve.
+        if (decision.accion === 'nuevo' && mat.enrollment_id && mat.anio === toYear) Object.assign(data, { course_id: s.course_id, status: s.status, paso_curso: { ...(data.paso_curso as object), curso_actual: str(s.course_id) } });
         const res = book.mutate([{ table: 'students', op: 'upsert', id, expectedRev: s.rev, data }], { userId: u.sub });
         ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.correctPromotion', table: 'students', record_id: id, summary: `año=${toYear} decisión=${decision.accion} rev=${res.rev}` }]);
         return { ok: true, rev: res.rev, data: { record: res.results[0]?.record ?? null } };

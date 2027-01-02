@@ -244,6 +244,8 @@ export interface EnrollmentBatchResult {
 export interface EnrollmentActivateYearRequest {
   anio: number;
   dryRun?: boolean;
+  /** `student_id` confirmados por una persona como repitentes (ver `porConfirmar`). */
+  repiten?: string[];
 }
 
 /** Salida idempotente de `enrollment.activateYear`. */
@@ -254,6 +256,8 @@ export interface EnrollmentActivateYearResult {
   skipped: number;
   /** `student_id` de quienes siguen en el mismo nivel sin prueba del año anterior: no reciben historial hasta confirmarlos. */
   porConfirmar: string[];
+  /** `student_id` con la matrícula ya aplicada cuyo curso o estado se cambió después desde el paso de curso: no se pisan. */
+  distintos: string[];
   rev: number;
 }
 
