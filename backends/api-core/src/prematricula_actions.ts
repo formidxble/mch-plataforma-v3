@@ -175,6 +175,13 @@ function sumarFallo(ctx: ActionContext, id: string): string {
 
 const ultima = (filas: HeadlessRecord[]): Declaracion | undefined => (filas as Declaracion[]).reduce<Declaracion | undefined>((a, b) => (!a || b.version > a.version ? b : a), undefined);
 
+/** Mensaje de Secretaría vigente: el de la devuelta o, si la familia ya guarda un borrador de la corrección, el de la versión que corrige. */
+function mensajeVigente(filas: HeadlessRecord[]): string {
+  const d = ultima(filas);
+  const m = d?.status === 'borrador' ? (filas as Declaracion[]).find((x) => x.version === d.version - 1 && x.status === 'devuelta') : d;
+  return m?.mensaje ?? '';
+}
+
 /** La de mayor `rev` de creación: al crear otra, la anterior queda revocada. */
 const masReciente = (a: Invitacion | undefined, b: Invitacion): Invitacion => (!a || b.creada_at > a.creada_at || (b.creada_at === a.creada_at && b.status === 'activa') ? b : a);
 
@@ -301,13 +308,13 @@ function guardarFamilia(ctx: ActionContext, accion: 'save' | 'submit') {
 
 // ───────────── Secretaría ─────────────
 
-const resumen = (d: Declaracion): ResumenDeclaracion => ({
+const resumen = (d: Declaracion, mensaje = d.mensaje): ResumenDeclaracion => ({
   id: d.id,
   rev: d.rev,
   version: d.version,
   estado: d.status,
   ...(d.enviada_at ? { enviada_at: d.enviada_at } : {}),
-  ...(d.mensaje ? { mensaje: d.mensaje } : {}),
+  ...(mensaje ? { mensaje } : {}),
 });
 
 /** Declaración de la familia sobre lo que ya tenía el formulario anual: se conserva lo que solo anota Secretaría. */
@@ -339,7 +346,9 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
         const book = ctx.openBook('DB_CORE');
         const s = book.readByIds('students', [inv.student_id]).get(inv.student_id);
         if (!s) throw codigoInvalido();
-        const d = ultima(delHilo(book, inv.hilo).filas[DECLARACIONES]!);
+        const filas = delHilo(book, inv.hilo).filas[DECLARACIONES]!;
+        const d = ultima(filas);
+        const mensaje = d?.status === 'devuelta' || d?.status === 'borrador' ? mensajeVigente(filas) : '';
         const estado = d?.status ?? 'nueva';
         const inicial = String(s.apellido_paterno ?? '').trim().slice(0, 1);
         const data: VistaFamilia = {
@@ -352,7 +361,7 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
           rev: d?.rev ?? 0,
           datos: d?.datos ?? {},
           aceptaciones: d?.aceptaciones ?? [],
-          ...(d?.status === 'devuelta' && d.mensaje ? { mensaje: d.mensaje } : {}),
+          ...(mensaje ? { mensaje } : {}),
           ...(d?.enviada_at ? { enviada_at: d.enviada_at } : {}),
         };
         anotarFamilia(ctx, inv, 'family.open', `estado=${estado}`);
@@ -380,8 +389,9 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
         const porEstudiante = new Map<string, Invitacion>();
         for (const i of filas[INVITACIONES]! as Invitacion[]) porEstudiante.set(i.student_id, masReciente(porEstudiante.get(i.student_id), i));
         const data = [...porEstudiante.values()].map((i): ResumenInvitacion => {
-          const d = ultima(filas[DECLARACIONES]!.filter((x) => x.hilo === i.hilo));
-          return { id: i.id, rev: i.rev, student_id: i.student_id, estado: estadoDe(i, now), vence: i.vence, creada_at: i.creada_at, creada_por: i.creada_por, ...(d ? { declaracion: resumen(d) } : {}) };
+          const suyas = filas[DECLARACIONES]!.filter((x) => x.hilo === i.hilo);
+          const d = ultima(suyas);
+          return { id: i.id, rev: i.rev, student_id: i.student_id, estado: estadoDe(i, now), vence: i.vence, creada_at: i.creada_at, creada_por: i.creada_por, ...(d ? { declaracion: resumen(d, mensajeVigente(suyas)) } : {}) };
         });
         return { ok: true, rev, data };
       },

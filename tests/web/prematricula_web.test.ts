@@ -76,6 +76,7 @@ describe('declaración de la familia', () => {
     expect([undefined, i('activa'), i('activa', 'borrador'), i('vencida', 'borrador'), i('bloqueada'), i('revocada', 'enviada'), i('activa', 'devuelta'), i('vencida', 'aceptada')].map((x) => situacionPrematricula(x).label)).toEqual([
       'Sin invitación', 'Invitación sin usar', 'La familia la está completando', 'Código vencido', 'Código bloqueado por intentos', 'Por revisar', 'Devuelta a la familia', 'Aceptada',
     ]);
+    expect(situacionPrematricula(i('activa', 'enviada'), true).label).toBe('Formalizada sin revisar lo declarado');
   });
 });
 

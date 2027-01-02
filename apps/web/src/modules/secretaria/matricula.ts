@@ -732,10 +732,14 @@ export function fusionarFicha(base: FichaForm, mia: FichaForm, servidor: FichaFo
 
 export const ESTADOS_INVITACION: Record<EstadoInvitacion, string> = { activa: 'Código vigente', vencida: 'Código vencido', revocada: 'Código revocado', bloqueada: 'Código bloqueado por intentos' };
 
+/** Formalizada o retirada: la declaración de la familia ya no se puede aceptar ni devolver. */
+export const tramiteCerrado = (m: Enrollment | undefined): boolean => m?.status === 'matriculada' || m?.status === 'retirada';
+
 /** En qué va la prematrícula de un estudiante, en una frase. */
-export function situacionPrematricula(i: ResumenInvitacion | undefined): { label: string; tone: 'neutral' | 'ok' | 'warn' | 'danger' | 'info' } {
+export function situacionPrematricula(i: ResumenInvitacion | undefined, cerrado = false): { label: string; tone: 'neutral' | 'ok' | 'warn' | 'danger' | 'info' } {
   if (!i) return { label: 'Sin invitación', tone: 'neutral' };
   const d = i.declaracion?.estado;
+  if (d === 'enviada' && cerrado) return { label: 'Formalizada sin revisar lo declarado', tone: 'neutral' };
   if (d === 'enviada') return { label: 'Por revisar', tone: 'warn' };
   if (d === 'aceptada') return { label: 'Aceptada', tone: 'ok' };
   if (i.estado !== 'activa') return { label: ESTADOS_INVITACION[i.estado], tone: i.estado === 'bloqueada' ? 'danger' : 'neutral' };

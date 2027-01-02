@@ -105,3 +105,5 @@ Registro de la decisión: fecha, responsables, opción por tema y textos de cons
 - No se adjuntan documentos ni se envían correos.
 - Un estudiante sin ficha no puede ser invitado: Secretaría lo ingresa primero.
 - «Por continuar» y el nivel sugerido dependen del nombre del curso (`1° Básico A`).
+- «Por continuar» no se combina con el filtro de nivel: esos estudiantes todavía no tienen nivel del año siguiente.
+- Aceptar reemplaza, en la declaración anual, los contactos que la familia dejó en blanco. La comparación se hace con la ficha vigente, así que no muestra un contacto que estuviera solo en el formulario anterior; esa versión se conserva en «Documentos».

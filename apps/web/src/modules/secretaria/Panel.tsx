@@ -51,7 +51,7 @@ export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir, premat
         </p>
       ) : null}
       {anio === info.activeYear ? <Activacion datos={datos} anio={anio} onHecho={onRecargar} /> : null}
-      <ResumenPrematricula prematricula={prematricula} students={datos.students} onAbrir={onAbrir} />
+      <ResumenPrematricula prematricula={prematricula} enrollments={datos.enrollments.filter((e) => e.anio === anio)} students={datos.students} onAbrir={onAbrir} />
       <div className="stats">
         <div className="stat">
           <strong>{resumen.matriculadas}</strong>

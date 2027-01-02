@@ -15,6 +15,9 @@ export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResu
   const faltan = porActivar(datos, anio);
   const nombres = (ids: string[]) => ids.map((id) => nombreVisible(datos.students.find((s) => s.id === id))).join('; ');
 
+  const vigentes = new Set(datos.enrollments.filter((e) => e.anio === anio && e.status === 'matriculada' && e.course_id).map((e) => e.student_id));
+  const vuelven = datos.students.filter((s) => s.status === 'retirado' && vigentes.has(s.id) && !revision?.distintos.includes(s.id)).map((s) => s.id);
+
   const revisar = () =>
     once(async () => {
       const r = await run(() => call<EnrollmentActivateYearResult>('API_CORE', 'enrollment.activateYear', { anio, dryRun: true }));
@@ -51,6 +54,7 @@ export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResu
               Siguen en el mismo nivel y no consta qué curso hicieron en {anio - 1}: {nombres(revision.porConfirmar)}. Pasan a su curso sin anotar nada en su historial; si repiten, se confirma en Mantenimiento → Cierre y paso de curso.
             </p>
           ) : null}
+          {revision.activated && vuelven.length ? <p className="alert warn">Figuran como retirados y volverán a la nómina porque tienen matrícula {anio}: {nombres(vuelven)}. Si alguno no continúa, retire o anule su matrícula antes de pasarlo.</p> : null}
           {revision.nuevosConCurso.length ? (
             <p className="alert warn">
               Entrarán como matrícula nueva de {anio}, aunque ya tenían curso: {nombres(revision.nuevosConCurso)}. Su fecha de ingreso es de {anio}. Si alguno continúa en el colegio, corrija esa fecha antes de pasarlo a la nómina: de lo contrario dejará de figurar en su curso de {anio - 1}.

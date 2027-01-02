@@ -192,7 +192,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, prematricula, 
         <span className="muted">{texto(student.rut)}</span>
         {matricula ? <Badge tone={TONO_ESTADO[matricula.status]}>{ESTADOS[matricula.status]}</Badge> : <Badge>Sin matrícula {anio}</Badge>}
         {matricula?.numero ? <Badge tone="info">N° {matricula.numero}</Badge> : null}
-        {siguiente && student.status === 'retirado' ? <Badge tone="danger">Retirado en {info.activeYear}</Badge> : siguiente && cursoHoy ? <Badge>En {info.activeYear}: {cursoHoy}</Badge> : null}
+        {siguiente && student.status === 'retirado' ? <Badge tone="danger">Figura como retirado</Badge> : siguiente && cursoHoy ? <Badge>En {info.activeYear}: {cursoHoy}</Badge> : null}
         {matricula?.status === 'matriculada' && !matricula.course_id ? <Badge tone="warn">Sin letra</Badge> : curso ? <Badge>{curso}</Badge> : null}
       </div>
 
@@ -214,7 +214,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, prematricula, 
 
       {siguiente && student.status === 'retirado' && matricula?.status === 'matriculada' ? (
         <div className="alert warn no-print">
-          Se retiró en {info.activeYear}, pero tiene matrícula {anio}: al activar {anio} volverá a la nómina. Si no continuará, retire o anule esta matrícula.
+          Figura como retirado, pero tiene matrícula {anio}: al activar {anio} volverá a la nómina. Si no continuará, retire o anule esta matrícula.
         </div>
       ) : null}
 
@@ -308,6 +308,11 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, prematricula, 
           {Object.keys(errores).length ? (
             <div className="alert error" role="alert">
               Revise: {Object.values(errores).join(' ')}
+            </div>
+          ) : null}
+          {deFicha.includes('formalizar') && prematricula.lista.some((i) => i.student_id === studentId && i.declaracion?.estado === 'enviada') ? (
+            <div className="alert warn no-print">
+              La familia envió su declaración y nadie la ha revisado. Revísela en «Prematrícula» antes de formalizar: después ya no se podrá aceptar ni devolver.
             </div>
           ) : null}
           {deFicha.length && !(anulada && !otra) ? (

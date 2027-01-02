@@ -89,9 +89,14 @@ function Entrada({ api, onAbrir }: { api: ApiClient; onAbrir: (codigo: string, v
   return (
     <Card title="Ingrese su código">
       <form onSubmit={(e) => void entrar(e)}>
-        <Field label="Código de invitación" error={error || undefined} hint="Se lo entregó Secretaría. Es personal: no lo comparta.">
-          {(id) => <input id={id} className="pre-codigo" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={80} />}
+        <Field label="Código de invitación" hint="Se lo entregó Secretaría. Es personal: no lo comparta.">
+          {(id) => <input id={id} className="pre-codigo" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={80} aria-invalid={!!error} aria-describedby={error ? 'pre-error' : undefined} />}
         </Field>
+        {error ? (
+          <p id="pre-error" className="error-text" role="alert">
+            {error}
+          </p>
+        ) : null}
         <button type="submit" disabled={ocupado || !texto.trim()}>
           {ocupado ? 'Revisando…' : 'Continuar'}
         </button>

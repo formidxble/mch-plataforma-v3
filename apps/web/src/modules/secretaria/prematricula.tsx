@@ -12,7 +12,7 @@ import { useApp, useOnce } from '../../ui/context';
 import { Badge, Card, Check, Modal, Status, Table, TextArea } from '../../ui/kit';
 import { Fallo } from './envio';
 import { Campo } from './FichaEditor';
-import { comparaDeclaracion, ESTADOS_INVITACION, huella, nombreVisible, nuevoRequestId, situacionPrematricula } from './matricula';
+import { comparaDeclaracion, ESTADOS_INVITACION, huella, nombreVisible, nuevoRequestId, situacionPrematricula, tramiteCerrado } from './matricula';
 
 export interface Prematriculas {
   habilitada: boolean;
@@ -50,12 +50,13 @@ export function usePrematricula(anio: number, panel: EnrollmentListResult | null
   return { habilitada, lista: habilitada && datos?.anio === anio ? datos.lista : [], cargando: habilitada && (cargando || datos?.anio !== anio), error: habilitada ? error : null, recargar };
 }
 
-export function ResumenPrematricula({ prematricula, students, onAbrir }: { prematricula: Prematriculas; students: EnrollmentStudentRecord[]; onAbrir: (studentId: string) => void }) {
+export function ResumenPrematricula({ prematricula, enrollments, students, onAbrir }: { prematricula: Prematriculas; enrollments: Enrollment[]; students: EnrollmentStudentRecord[]; onAbrir: (studentId: string) => void }) {
   if (!prematricula.habilitada) return null;
-  const porRevisar = prematricula.lista.filter((i) => i.declaracion?.estado === 'enviada').sort((a, b) => (a.declaracion!.enviada_at ?? 0) - (b.declaracion!.enviada_at ?? 0));
+  const cerrados = new Set(enrollments.filter((e) => tramiteCerrado(e)).map((e) => e.student_id));
+  const porRevisar = prematricula.lista.filter((i) => i.declaracion?.estado === 'enviada' && !cerrados.has(i.student_id)).sort((a, b) => (a.declaracion!.enviada_at ?? 0) - (b.declaracion!.enviada_at ?? 0));
   const cuenta = new Map<string, number>();
   for (const i of prematricula.lista) {
-    const { label } = situacionPrematricula(i);
+    const { label } = situacionPrematricula(i, cerrados.has(i.student_id));
     cuenta.set(label, (cuenta.get(label) ?? 0) + 1);
   }
   const nombre = (id: string) => nombreVisible(students.find((s) => s.id === id)) || id;
@@ -110,14 +111,14 @@ export function PrematriculaEstudiante({ prematricula, student, matricula, form,
   const { user, call, toast } = useApp();
   const invitacion = prematricula.lista.find((i) => i.student_id === student.id);
   const puede = can(user, 'core.enrollment_edit');
-  const cerrada = matricula?.status === 'matriculada' || matricula?.status === 'retirada';
+  const cerrada = tramiteCerrado(matricula);
   const [ocupado, once] = useOnce();
   const [fallo, setFallo] = useState<ApiError | null>(null);
   const [invitando, setInvitando] = useState(false);
   const [dias, setDias] = useState(String(DIAS_INVITACION.porDefecto));
   const [continuar, setContinuar] = useState(false);
   const [entrega, setEntrega] = useState<{ codigo: string; vence: number } | null>(null);
-  const situacion = situacionPrematricula(invitacion);
+  const situacion = situacionPrematricula(invitacion, cerrada);
   const d = invitacion?.declaracion;
 
   const hacer = (fn: () => Promise<void>) =>
@@ -186,7 +187,7 @@ export function PrematriculaEstudiante({ prematricula, student, matricula, form,
           ) : null}
         </p>
         {cerrada ? <p className="muted">La matrícula ya está formalizada: los cambios se hacen en la ficha.</p> : null}
-        {d?.estado === 'devuelta' && d.mensaje ? <p className="small">Se pidió a la familia: {d.mensaje}</p> : null}
+        {(d?.estado === 'devuelta' || d?.estado === 'borrador') && d.mensaje ? <p className="small">Se pidió a la familia: {d.mensaje}</p> : null}
         {entrega ? <Entrega codigo={entrega.codigo} vence={entrega.vence} onCerrar={() => setEntrega(null)} /> : null}
         {invitando ? null : <Fallo fallo={fallo} onRecargar={() => void hacer(onRecargar)} />}
       </Card>

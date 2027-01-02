@@ -390,7 +390,12 @@ describe('Secretaría', () => {
     const vista = abrir(codigo);
     expect(vista).toMatchObject({ estado: 'devuelta', editable: true, mensaje: 'Falta el segundo teléfono.', datos: DATOS });
     const corregidos = { ...DATOS, apoderado_titular: { ...DATOS.apoderado_titular, telefono2: '+56900000079' } };
-    data(familia('family.submit', envio(codigo, vista.rev, { datos: corregidos })));
+    // Guardar un avance y volver otro día no pierde lo que pidió Secretaría; al enviar, deja de mostrarse.
+    data(familia('family.save', envio(codigo, vista.rev, { datos: corregidos })));
+    expect(abrir(codigo)).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
+    expect(invitacionDe('stu_uno').declaracion).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
+    data(familia('family.submit', envio(codigo, abrir(codigo).rev, { datos: corregidos })));
+    expect(abrir(codigo)).not.toHaveProperty('mensaje');
 
     const antes = stu('stu_uno');
     const conflicto = revisar('stu_uno', 'aceptar', { expectedStudentRev: antes.rev - 1 });
