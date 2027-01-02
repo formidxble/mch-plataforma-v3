@@ -119,9 +119,10 @@ export const cursoOrigen = (s: Rec, toYear: number) => {
   return p.accion === 'nuevo' ? str(p.curso_actual) || str(p.desde) || str(s.course_id) : str(p.desde);
 };
 
+const historialEn = (s: Rec, year: number) => (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).find((x) => Number(x?.anio) === year);
 /** Curso de `year` según `historial_cursos`; `undefined` si ese año no está en el historial. */
 function cursoHistorico(s: Rec, year: number): string | undefined {
-  const h = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).find((x) => Number(x?.anio) === year);
+  const h = historialEn(s, year);
   return h && str(h.curso);
 }
 
@@ -153,8 +154,11 @@ export function cursoDeProcedencia(s: Rec, year: number): string {
 function retiradoDurante(s: Rec, year: number): boolean {
   const m = matriculaDe(s);
   const p = pasoDe(s);
-  const o = m.origen?.anio === year + 1 && !m.origen.pasado ? m.origen : undefined;
-  const estado = o ? o.status : Number(p.anio) === year + 1 ? p.estado : '';
+  // Lo que quedó en el historial como promovido o repitente lo decidió el paso de curso o una persona.
+  const h = historialEn(s, year);
+  if (h && h.situacion !== 'retirado') return false;
+  const o = m.origen?.anio === year + 1 ? m.origen : undefined;
+  const estado = o && !o.pasado ? o.status : Number(p.anio) === year + 1 ? p.estado : '';
   const fecha = str(o ? o.fecha_retiro : m.fecha_retiro);
   return estado === 'retirado' && !fecha.startsWith(`${year + 1}-`);
 }

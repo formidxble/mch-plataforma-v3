@@ -110,6 +110,11 @@ describe('criterio común de nómina', () => {
     // Terminó 2026 y no continúa, o se fue en enero: sí lo cursó completo.
     expect(con({ paso_curso: { anio: 2027, desde: 'crs_1a', estado: 'activo', accion: 'retira' } })).toBe(1);
     expect(con({ matricula: { anio: 2027, origen: { anio: 2027, status: 'retirado', fecha_retiro: '2027-01-10' } } })).toBe(1);
+    // Pasó de curso antes de matricularse: la fecha que vale es la de entonces, no la que dejó (o borró) la matrícula.
+    const pasado = (fecha: string, matricula = {}) => con({ paso_curso: { anio: 2027, desde: 'crs_1a', estado: 'retirado', accion: 'retira' }, matricula: { anio: 2027, ...matricula, origen: { anio: 2027, status: 'retirado', fecha_retiro: fecha, pasado: true } } });
+    expect([pasado('2027-01-10'), pasado('2026-08-01', { fecha_retiro: '2027-04-10' })]).toEqual([1, 0]);
+    // Una persona corrigió cómo terminó: manda sobre la ficha de antes.
+    expect(con({ historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }], matricula: { anio: 2027, origen: { anio: 2027, status: 'retirado', fecha_retiro: '2026-08-01' } } })).toBe(1);
   });
 });
 
