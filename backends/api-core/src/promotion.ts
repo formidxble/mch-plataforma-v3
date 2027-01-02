@@ -10,12 +10,17 @@
  *
  * Una matrícula nueva no cursó el año cerrado: `paso_curso.desde` queda vacío, su curso se guarda en `curso_actual` y no
  * recibe historial. Quien no tiene curso de origen solo se procesa si viene en las excepciones.
+ *
+ * Una matrícula formalizada para el año nuevo (`enrollments`) manda sobre el mapa y las excepciones: el paso de curso omite a
+ * ese estudiante y lo lleva a su curso `enrollment.activateYear` (docs/15c §4.6). Con la matrícula aplicada, la
+ * corrección solo decide cómo terminó el año anterior: el curso y el estado se cambian en Matrícula.
  */
 import { ApiError, validation } from '../../shared/errors';
 import { courseScope, isRole } from '../../shared/rbac';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import type { SessionClaims } from '../../shared/jwt_auth';
-import { ENGINE_LIMITS, type HeadlessRecord, type MutateOp } from '../../shared/sheets_engine';
+import { ENGINE_LIMITS, type HeadlessBook, type HeadlessRecord, type MutateOp } from '../../shared/sheets_engine';
+import { corregirPasoMatriculado } from './enrollment_actions';
 
 export const ACCIONES = ['promueve', 'cambia', 'repite', 'egresa', 'retira', 'nuevo', 'pendiente'] as const;
 /**
@@ -106,19 +111,32 @@ export interface PlanInput {
   mapping: Record<string, string>;
   exceptions: Map<string, Decision>;
   toYear: number;
+  /** Estudiantes con matrícula formalizada en `toYear`: no se mueven aquí. */
+  matriculados?: ReadonlySet<string>;
+}
+
+/** Vacío si `DB_CORE` todavía no tiene la pestaña `enrollments` o no hay matrículas formalizadas en el año. */
+function matriculadosEn(book: HeadlessBook, anio: number): Set<string> {
+  // `_meta` en caché puede ser anterior a `bootstrapSpreadsheets()`.
+  if (book.getMeta().tableRevs.enrollments === undefined && book.getMeta(true).tableRevs.enrollments === undefined) return new Set();
+  const rows = book.sync({ sinceRev: 0, tables: ['enrollments'], preFilter: (_t, col) => col('anio') === anio && col('status') === 'matriculada' }).changes.enrollments?.upserts ?? [];
+  if (rows.length === 0) return new Set();
+  // Una fila con `rev` mayor que el de su tabla es de una escritura que no se confirmó.
+  const confirmado = book.getMeta(true).tableRevs.enrollments ?? 0;
+  return new Set(rows.filter((e) => e.rev <= confirmado).map((e) => str(e.student_id)));
 }
 
 /**
  * Decide qué pasa con cada estudiante de los cursos incluidos en el mapa y con quienes, sin curso de origen, vienen en las
  * excepciones. Lo usan igual la vista previa y la ejecución.
  */
-export function planPromotion({ students, mapping, exceptions, toYear }: PlanInput): { apply: Planned[]; pending: HeadlessRecord[] } {
+export function planPromotion({ students, mapping, exceptions, toYear, matriculados }: PlanInput): { apply: Planned[]; pending: HeadlessRecord[] } {
   const known = new Set(students.map((s) => s.id));
   for (const id of exceptions.keys()) if (!known.has(id)) throw validation('Una excepción se refiere a un estudiante que no existe', { id });
   const apply: Planned[] = [];
   const pending: HeadlessRecord[] = [];
   for (const s of students) {
-    if (s.promoted_year === toYear) continue;
+    if (s.promoted_year === toYear || matriculados?.has(s.id)) continue;
     const from = str(s.course_id);
     const to = from ? mapping[from] : undefined;
     const exception = exceptions.get(s.id);
@@ -176,6 +194,8 @@ function summarize(input: PlanInput, plan: ReturnType<typeof planPromotion>) {
     total: plan.apply.length,
     pending: plan.pending.length,
     done,
+    /** Con matrícula formalizada en el año nuevo y todavía sin activar: se omiten aquí. */
+    matriculados: input.students.filter((s) => s.promoted_year !== input.toYear && input.matriculados?.has(s.id)).length,
     moves: [...moves.values()],
     /** Matrícula resultante: `llegan` = cursan el año nuevo ahí; `quedan` = siguen con el curso del año cerrado. */
     result: [...result.entries()].map(([course, r]) => ({ course, ...r })),
@@ -219,7 +239,7 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         }
         const exceptions = new Map(Object.entries(rawEx as Record<string, unknown>).map(([id, d]) => [id, parseDecision(d, courses, id)]));
 
-        const input: PlanInput = { students, courses, mapping, exceptions, toYear };
+        const input: PlanInput = { students, courses, mapping, exceptions, toYear, matriculados: matriculadosEn(book, toYear) };
         const plan = planPromotion(input);
         if (ctx.payload.dryRun === true) return { ok: true, data: { rev, ...summarize(input, plan) } };
 
@@ -258,10 +278,17 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         if (!Number.isInteger(ctx.payload.expectedRev)) throw validation('expectedRev es obligatorio');
         if (ctx.payload.expectedRev !== s.rev) throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: s.rev });
         const decision = parseDecision(ctx.payload, courses, id);
-        const before = undoPromotion(s, toYear);
-        assertOrigenRepite(before, decision);
-        if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
-        const data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
+        const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
+        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
+        let data: Record<string, unknown>;
+        if (mat.enrollment_id && mat.anio === toYear) data = corregirPasoMatriculado(s, decision, toYear, courses);
+        else {
+          const before = undoPromotion(s, toYear);
+          assertOrigenRepite(before, decision);
+          if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
+          data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        }
         const res = book.mutate([{ table: 'students', op: 'upsert', id, expectedRev: s.rev, data }], { userId: u.sub });
         ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.correctPromotion', table: 'students', record_id: id, summary: `año=${toYear} decisión=${decision.accion} rev=${res.rev}` }]);
         return { ok: true, rev: res.rev, data: { record: res.results[0]?.record ?? null } };

@@ -33,7 +33,7 @@ Ambas tablas operan bajo el motor headless de `Sheets API v4` en modo `valueInpu
   - Fechas en formato ISO estricto `YYYY-MM-DD` (validadas en calendario real con `esFechaIso`):
     - `fecha_envio?`: envío de prematrícula / declaración.
     - `fecha_matricula?`: fecha oficial de formalización de matrícula.
-    - `fecha_ingreso?`: fecha efectiva de ingreso al establecimiento (independiente de `fecha_matricula`).
+    - `fecha_ingreso?`: fecha efectiva de ingreso al establecimiento (independiente de `fecha_matricula`). Si la matrícula no la trae, se conserva la de `students.matricula`; enviar `''` la borra de forma expresa.
     - `fecha_retiro?`: fecha de retiro definitivo de matrícula (distinta de una salida durante la jornada registrada en `API_LIBRO`).
     - `fecha_reincorporacion?`: fecha de reingreso tras un retiro previo.
   - `procedencia?` (`string`): curso o establecimiento de procedencia.
@@ -152,7 +152,7 @@ Todas las operaciones usan el protocolo estándar de [`docs/03-contrato-api.md`]
   - Para un estudiante nuevo: `expectedStudentRev: 0` y omitir `student_id`.
   - Para actualizaciones: enviar las revisiones vigentes conocidas; si alguna cambió en `DB_CORE`, el servidor aborta sin escribir y retorna `CONFLICT` (HTTP 409) con `details` indicando las revisiones actuales del servidor.
 - **Validación de campos obligatorios por acción:**
-  - `student`: `{ rut, nombres, apellido_paterno, apellido_materno?, fecha_nacimiento?, sexo?, direccion?, comuna?, contacto? }`. En alta de estudiante nuevo exige al menos `rut` (RUN chileno o identificador provisorio), `nombres` y `apellido_paterno`.
+  - `student`: `{ rut, nombres, apellido_paterno, apellido_materno?, fecha_nacimiento?, sexo?, direccion?, comuna?, contacto? }`. En alta de estudiante nuevo exige al menos `rut` (RUN chileno o identificador provisorio), `nombres` y `apellido_paterno`. En `student.contacto`, las claves omitidas (`undefined`) se preservan (fusión parcial para `applyBatch`) y las claves enviadas explícitamente con `null` o `""` se eliminan (limpiando subobjetos que queden vacíos).
   - `form`: `{ datos, aceptaciones: string[], documentos: string[] }`. Cuando viene presente y aporta cambios, crea una nueva fila en `enrollment_forms` con `version = maxVersion + 1`.
   - `formalizar`: exige `nivel` no vacío y fecha ISO válida (`fecha` o `fecha_matricula`). `numero` es string opcional; si se omite, el servidor asigna automáticamente el siguiente correlativo libre del año bajo `LockService`; si se entrega, valida unicidad en `anio`.
   - `asignar`: exige `course_id` no vacío y perteneciente al catálogo de cursos del año.
@@ -203,11 +203,18 @@ Aplica hasta **50 filas** (`ENROLLMENT_BATCH_MAX = 50`) de matrícula conciliada
 Traspasa a `students` las matrículas formalizadas (`status === 'matriculada'`) de `anio` cuando ese año pasa a ser `active_year`. Operación estrictamente idempotente.
 
 - **Permiso:** `core.enrollment_formalize` (o `core.year_close` / `admin`).
-- **Entrada (`payload`):** `{ "anio": number, "dryRun"?: boolean }` (exige `anio === active_year`; de lo contrario responde `VALIDATION_ERROR` o `READONLY_ARCHIVE`).
-- **Salida (`data`):** `{ "anio": number, "activated": number, "alreadyActive": number, "skipped": number, "rev": number }`.
+- **Entrada (`payload`):** `{ "anio": number, "dryRun"?: boolean, "repiten"?: string[] }` (exige `anio === active_year`; de lo contrario responde `VALIDATION_ERROR` o `READONLY_ARCHIVE`).
+- **Salida (`data`):** `{ "anio": number, "activated": number, "alreadyActive": number, "skipped": number, "porConfirmar": string[], "distintos": string[], "rev": number }`. `porConfirmar` trae los `student_id` sin evidencia suficiente (ver abajo), también con `dryRun`.
 - **Reglas de activación:**
   - Estudiante con `students.status === 'prematricula'` (alta nueva registrada cuando `anio` era futuro): pasa a `status: 'activo'`, `course_id: enrollment.course_id`, `promoted_year: anio` y `paso_curso: { anio, desde: '', curso_actual: enrollment.course_id, estado: 'activo', accion: 'nuevo' }`, sin inventar historial del año anterior.
-  - Estudiante existente del año anterior con matrícula formalizada en `anio`: preserva su curso previo en `historial_cursos[]` (si no estaba registrado ya), actualiza `course_id: enrollment.course_id`, `status: 'activo'`, `promoted_year: anio` y `paso_curso: { anio, desde: cursoAnterior, estado: estadoAnterior, accion: cursoAnterior === enrollment.course_id ? 'repite' : 'promueve' }`.
+  - Estudiante existente del año anterior con matrícula formalizada en `anio`: preserva su curso previo en `historial_cursos[]` (si no estaba registrado ya), actualiza `course_id: enrollment.course_id`, `status: 'activo'`, `promoted_year: anio` y `paso_curso: { anio, desde: cursoAnterior, estado: estadoAnterior, accion }`, con `accion: 'repite'` si queda en el mismo nivel (mismo curso o paralelo) y `'promueve'` si cambia de nivel.
+  - **Mismo nivel sin evidencia de `anio - 1`** (ni `promoted_year`, ni matrícula, ni historial, ni retiro de ese año): puede ser un repitente o una nómina del año nuevo cargada antes de activar. No se escribe historial ni `promoted_year`; se informa en `porConfirmar`. Para confirmar que repiten, se vuelve a llamar con sus `student_id` en `repiten`; los demás quedan sin historial. Una `fecha_ingreso` o un historial más antiguos prueban antigüedad, no el curso del año anterior.
+  - **Ingreso en `anio` sin evidencia de `anio - 1`:** entra como `nuevo`. Manda la `fecha_ingreso` de la matrícula y, si no la trae, la de `students`. Si esa fecha se corrige en la matrícula, el paso se vuelve a calcular solo; no use `admin.correctPromotion` para eso.
+  - **`students.matricula.origen`:** foto de la ficha (curso, estado, fechas y evidencia) antes de la primera matrícula aplicada en `anio`. El paso de año se calcula siempre desde ella, también al corregir, anular o volver a formalizar. También recuerda qué escribió la matrícula (fecha de ingreso y situación del año anterior), para rehacer solo eso. Es un campo protegido.
+  - **Paso de curso con matrícula aplicada** (`admin.correctPromotion`): solo corrige cómo terminó `anio - 1` (`promueve`, `cambia`, `repite` o `nuevo`), desde el curso guardado en `origen`. El curso y el estado de `anio` se cambian únicamente en Matrícula: otro destino, `egresa`, `retira` o `pendiente` responden `VALIDATION_ERROR`, igual que anotar historial cuando no consta el curso anterior. Si una importación deja un curso o estado distinto del de la matrícula, `activateYear` lo informa en `distintos` sin modificarlo.
+  - **Fecha de ingreso:** si la matrícula trae una, manda sobre la que cargue después la nómina; corríjala en Matrícula. Si no trae, se conserva la de la ficha.
+  - Un nivel que no se reconoce por el nombre del curso también queda en `porConfirmar`. `repiten` rechaza a quien no tenga matrícula formalizada con curso en `anio`.
+  - Cargue la nómina del año nuevo **después** de `activateYear` y del paso de curso: si se carga antes, ya no es posible saber el curso anterior.
   - Si el estudiante ya tiene `promoted_year === anio` y `students.course_id === enrollment.course_id` con `status === 'activo'`, se contabiliza en `alreadyActive` sin reescribir.
   - Matrículas no formalizadas (`pendiente`, `borrador`, `enviada`, `retirada`, `anulada`) o sin `course_id` se omiten (`skipped`).
 - **Precedencia con `admin.promoteStudents`:** una matrícula `matriculada` en `toYear` tiene **precedencia** sobre el mapa automático de `admin.promoteStudents`. El paso de curso omite a todo estudiante que ya tenga `promoted_year === toYear` o una matrícula `matriculada` para `toYear` (la cual se aplica vía `enrollment.activateYear`).
@@ -556,14 +563,22 @@ Respuesta:
   "ok": true,
   "rev": 415,
   "data": {
+    "lote": "lote-migracion-2027-001",
+    "applied": 1,
+    "failed": 0,
     "results": [
       {
-        "id": "enr_2027_ejemplo_02",
-        "student_id": "stu_ejemplo_02",
-        "rev": 415,
-        "studentRev": 415,
-        "numero": "2027-010",
-        "status": "matriculada"
+        "index": 0,
+        "requestId": "lote-migracion-2027-001-f2",
+        "ok": true,
+        "result": {
+          "id": "enr_2027_ejemplo_02",
+          "student_id": "stu_ejemplo_02",
+          "rev": 415,
+          "studentRev": 415,
+          "numero": "2027-010",
+          "status": "matriculada"
+        }
       }
     ]
   }

@@ -3,11 +3,12 @@ import { adminActions } from '../../shared/admin';
 import type { DriveApi, GoogleTokenInfo, MailSender } from '../../shared/types';
 import { coreAdminActions } from './admin_core';
 import { coreAuthActions } from './auth';
+import { enrollmentActions } from './enrollment_actions';
 import { coreGestionActions, coreGetActions } from './gestion';
 import { saveCoursesOfYear } from './promotion';
 import { CORE_IMPORT_TABLES, CORE_PRESERVE_FIELDS, CORE_REVIVE_TABLES, coreAuthorize, coreLockedCheck, corePreFilter, corePrepareOps, coreRecordFilter } from './policy';
 
-export const CORE_VERSION = '0.19.0';
+export const CORE_VERSION = '0.20.0';
 
 export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () => DriveApi; mail: () => MailSender }) {
   const servedBooks = ['DB_CORE', 'DB_GESTION'];
@@ -23,6 +24,7 @@ export function coreService(io: { tokenInfo: () => GoogleTokenInfo; drive: () =>
       ...coreAuthActions(io.tokenInfo),
       ...coreGestionActions(io.drive),
       ...coreAdminActions({ drive: io.drive, mail: io.mail }),
+      ...enrollmentActions(),
       ...adminActions(servedBooks, { importTables: CORE_IMPORT_TABLES, reviveTables: CORE_REVIVE_TABLES, preserveFields: CORE_PRESERVE_FIELDS, drive: io.drive, beforeYearChange: saveCoursesOfYear }),
     },
     getActions: coreGetActions(),

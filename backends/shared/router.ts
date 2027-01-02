@@ -34,6 +34,8 @@ export interface AccessContext {
   ops?: MutateOp[];
   /** Año del libro en que se escribe (solo `mutate` sobre libros anuales). */
   year?: number;
+  /** Año escolar activo del establecimiento (en `mutate`). */
+  activeYear?: number;
   /**
    * Registros vigentes (no eliminados) de una tabla del libro, leídos una vez por solicitud.
    * Para políticas por dueño de fila: exigir además `op.expectedRev === actual.rev`, así el control
@@ -337,6 +339,7 @@ export function createRouter(cfg: RouterConfig) {
       ops: ops as MutateOp[],
       current: reader.current,
       currentByIds: reader.currentByIds,
+      activeYear: resolveYear(undefined),
       ...(book.sharding === 'yearly' ? { year: resolveYear(payload.year) } : {}),
     };
     guard(user, access);

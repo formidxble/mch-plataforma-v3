@@ -194,4 +194,65 @@ describe('API_CORE · escritura', () => {
     expect(code(mutate(editor, [stu('stu_7', 'crs_1a', 1)]))).toBe('FORBIDDEN');
     expect(code(mutate(DOC, [stu('stu_6', 'crs_1a')]))).toBe('FORBIDDEN');
   });
+
+  it('libro.edit_fichas sin core.imports: edita contacto/nombre_social/retiro pero no campos derivados de matrícula', () => {
+    const editor = session('usr_ed', 'docente', ['crs_1a'], ['libro.edit_fichas']);
+    const base = {
+      course_id: 'crs_1a',
+      status: 'activo',
+      nombres: 'Estudiante Demo',
+      rut: 'rut-ficticio-01',
+      rut_norm: 'ficticio01',
+      rutes_anteriores: ['IPE-2025-0001'],
+      promoted_year: 2026,
+      paso_curso: { anio: 2026, desde: 'crs_8ba', curso_actual: 'crs_1a', estado: 'activo', accion: 'promueve' },
+      historial_cursos: [{ anio: 2025, course_id: 'crs_8ba' }],
+      ficha_matricula: { apoderado: 'Persona Ficticia' },
+      matricula: { numero: '2026-001', status: 'matriculada' },
+    };
+    seed('DB_CORE', 'students', 'stu_10', base);
+    const cur = rows(UTP, 'students').find((s) => s.id === 'stu_10')!;
+
+    // Editar contacto, nombre_social y retiro manteniendo intactos los campos derivados sí está permitido.
+    expect(
+      code(
+        mutate(editor, [
+          {
+            table: 'students',
+            op: 'upsert',
+            id: 'stu_10',
+            expectedRev: cur.rev,
+            data: { ...base, nombre_social: 'Alex', contacto: { telefono: '+56900000010' }, retiro: { autorizados: [{ nombre: 'Persona Demo', relacion: 'Madre', telefono: '' }], restriccion: '' } },
+          },
+        ]),
+      ),
+    ).toBe('OK');
+
+    const cur2 = rows(UTP, 'students').find((s) => s.id === 'stu_10')!;
+    const protegidos: Record<string, unknown>[] = [
+      { promoted_year: 2027 },
+      { paso_curso: { anio: 2027, desde: 'crs_1a', curso_actual: 'crs_2a' } },
+      { historial_cursos: [] },
+      { ficha_matricula: { apoderado: 'Otro' } },
+      { matricula: { numero: '2026-999' } },
+      { rut: 'rut-ficticio-99' },
+      { rut_norm: 'ficticio99' },
+      { rutes_anteriores: ['IPE-2025-9999'] },
+    ];
+    for (const cambio of protegidos) {
+      expect(code(mutate(editor, [{ table: 'students', op: 'upsert', id: 'stu_10', expectedRev: cur2.rev, data: { ...base, ...cambio } }]))).toBe('FORBIDDEN');
+    }
+    // Admin sí puede actualizar campos derivados.
+    expect(code(mutate(ADMIN, [{ table: 'students', op: 'upsert', id: 'stu_10', expectedRev: cur2.rev, data: { ...base, promoted_year: 2027 } }]))).toBe('OK');
+  });
+
+  it('enrollments y enrollment_forms quedan bloqueadas en mutate incluso para admin y secretaria', () => {
+    const SEC = session('usr_sec', 'secretaria');
+    const enr = { table: 'enrollments', op: 'upsert', id: 'enr_1', expectedRev: 0, data: { student_id: 'stu_1', anio: 2027, status: 'borrador', course_id: '' } };
+    const enf = { table: 'enrollment_forms', op: 'upsert', id: 'enf_1', expectedRev: 0, data: { enrollment_id: 'enr_1', student_id: 'stu_1', anio: 2027, version: 1 } };
+    for (const u of [ADMIN, SEC, UTP, DOC]) {
+      expect(code(mutate(u, [enr]))).toBe('FORBIDDEN');
+      expect(code(mutate(u, [enf]))).toBe('FORBIDDEN');
+    }
+  });
 });
