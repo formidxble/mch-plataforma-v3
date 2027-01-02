@@ -41,6 +41,7 @@ const VistaDocente = lazy(() => import('../modules/libro/VistaDocente'));
 const Material = lazy(() => import('../modules/material/Material'));
 const Dotacion = lazy(() => import('../modules/dotacion/Dotacion'));
 const Admin = lazy(() => import('../modules/admin/Admin'));
+const Secretaria = lazy(() => import('../modules/secretaria/Secretaria'));
 const Mantenimiento = lazy(() => import('../modules/dotacion/Mantenimiento'));
 
 const ATAJO = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
@@ -87,6 +88,7 @@ function routeView(path: string, items: NavItem[], profile: 'utp' | 'docente'): 
   // Clases y Material: cada ítem del menú abre su vista (el permiso lo decide `allowed`).
   if (items.some((i) => i.app === 'material' && i.path === path)) return <Material path={path} />;
   if (match('/planificador/:id', path) && allowed('/planificador')) return <Material path={path} />;
+  if (path === '/matricula' && allowed('/matricula')) return <Secretaria />;
   if (path === '/dotacion' && allowed('/dotacion')) return <Dotacion />;
   if (path.startsWith('/mantenimiento/') && allowed(path)) return <Mantenimiento path={path} />;
   if (path.startsWith('/admin/') && items.some((i) => i.path === path)) return <Admin path={path} />;
