@@ -4,7 +4,7 @@ import { todayIso } from '../../../../lib/dates';
 import { anioEscolar, mesesDelAnio, SITUACION, type Anio, type Resumen } from '../../../../lib/libroAsistencia';
 import { coincideEstudiante, nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp, useTables } from '../../../../ui/context';
 import { Badge, Select } from '../../ui';
@@ -43,7 +43,7 @@ export function useDatos(): Datos {
     const mios = user.courses.includes('*') || user.role === 'admin';
     const cursos = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (mios || user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name)));
     const ids = new Set(cursos.map((c) => c.id));
-    const estudiantes = (st.data.students ?? []).filter((x) => estaActivo(x) && ids.has(str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es'));
+    const estudiantes = (st.data.students ?? []).filter((x) => enNomina(x, info.activeYear) && ids.has(str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es'));
     const calendario = (core.data.libro_config ?? []).find((x) => x.id === 'lcf_calendario');
     const anio = anioEscolar(core.data.variables ?? [], info.activeYear, calendario);
     return {

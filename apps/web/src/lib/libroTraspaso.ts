@@ -3,7 +3,7 @@
  * persona, guardado y reinicio. Lógica pura: el servidor vuelve a imponer quién escribe cada sección.
  */
 import { courseScope, effectivePerms, isRole } from '../../../../backends/shared/rbac';
-import { altaPosterior, estaActivo, nivelDe } from './pasoCurso';
+import { continuidadPendiente, cursoDeProcedencia, cursoEnAnio, estaActivo, nivelDe } from './pasoCurso';
 import { newId, type MutateOp, type Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
@@ -566,14 +566,12 @@ export function opsCursoNuevo(ficha: string, courseId: string, filas: ReadonlyMa
   ];
 }
 
-/** Estudiantes que estaban en el curso ese año (también después del paso de curso). */
+/**
+ * Estudiantes que estaban en el curso ese año (también después del paso de curso). Incluye a los retirados que conservan
+ * el curso, para contarlos; las listas de trabajo usan `estudiantesDelCurso`.
+ */
 export function estudiantesDe(students: Rec[], courseId: string, year: number, activeYear: number): Rec[] {
-  return students.filter((x) => {
-    const h = (Array.isArray(x.historial_cursos) ? (x.historial_cursos as unknown[]) : []).map(obj).find((e) => Number(e.anio) === year);
-    if (h) return s(h.curso) === courseId;
-    if (altaPosterior(x, year)) return false;
-    return Number(x.promoted_year) > year ? year === activeYear - 1 && s(obj(x.paso_curso).desde) === courseId : s(x.course_id) === courseId;
-  });
+  return students.filter((x) => cursoEnAnio(x, year, activeYear) === courseId && (year < activeYear || (x.status !== 'prematricula' && !continuidadPendiente(x, activeYear))));
 }
 
 /** Cursos de `year` de los que vienen quienes hoy están en el curso (para saber qué ficha consultar). */
@@ -581,10 +579,7 @@ export function cursosDeOrigen(students: Rec[], courseId: string, year: number, 
   const n = new Map<string, number>();
   for (const x of students) {
     if (s(x.course_id) !== courseId || !estaActivo(x)) continue;
-    const h = (Array.isArray(x.historial_cursos) ? (x.historial_cursos as unknown[]) : []).map(obj).find((e) => Number(e.anio) === year);
-    const paso = obj(x.paso_curso);
-    // `desde` solo habla de `year` si es el paso al año siguiente y no es una matrícula nueva.
-    const from = s(h?.curso) || (paso.accion !== 'nuevo' && Number(paso.anio) === year + 1 ? s(paso.desde) : '');
+    const from = cursoDeProcedencia(x, year);
     if (from) n.set(from, (n.get(from) ?? 0) + 1);
   }
   return [...n.entries()].map(([id, x]) => ({ courseId: id, course: courses.get(id), n: x })).sort((a, b) => b.n - a.n);

@@ -3,16 +3,19 @@
  * RBAC por curso y confidencialidad, evidencias en Drive, PIN de asistencia, años cerrados, IA anonimizada, correo y administración.
  * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba(), reabrirAnio(), instalarTriggers() y medirCarga().
  */
-import { gasCache, gasDrive, gasHttp, gasLock, gasMail, gasSheetsApi, systemClock } from '../../shared/gas_adapters';
+import { gasCache, gasDrive, gasHttp, gasLock, gasMail, gasProps, gasSheetsApi, systemClock } from '../../shared/gas_adapters';
 import { createGasApp } from '../../shared/gas_app';
 import { loadSchema } from '../../shared/schema';
 import { medirCarga as medir } from './medir';
+import { lectorCursos } from './nomina';
 import { LIBRO_VERSION, libroService } from './service';
+
+const gasDeps = () => ({ sheets: gasSheetsApi(), cache: gasCache(), lock: gasLock(), clock: systemClock, props: gasProps() });
 
 const app = createGasApp({
   service: 'API_LIBRO',
   version: LIBRO_VERSION,
-  ...libroService({ drive: gasDrive, http: gasHttp, mail: gasMail }),
+  ...libroService({ drive: gasDrive, http: gasHttp, mail: gasMail, cursos: lectorCursos(gasDeps, loadSchema()) }),
   dailyActions: ['admin.backup'],
 });
 

@@ -1,11 +1,14 @@
 /** Configuración de API_LIBRO independiente de Apps Script (la usan `main.ts` y las pruebas E2E). */
 import { adminActions } from '../../shared/admin';
 import { aiActions, mailActions } from '../../shared/ai_mail';
+import type { AccessContext } from '../../shared/router';
+import type { SessionClaims } from '../../shared/jwt_auth';
 import type { DriveApi, HttpClient, MailSender } from '../../shared/types';
 import { libroActions } from './actions';
 import { accesoActions } from './entrevistas_rules';
 import { libroFileActions } from './files';
 import { legacyCopyActions } from './legacy';
+import { exigirCursoVigente, type CursosVigentes } from './nomina';
 import { libroGetActions } from './publico';
 import { confidentialAccess, libroAuthorize, libroPreFilter, libroPrepareOps, libroRecordFilter, libroSyncFilter } from './policy';
 
@@ -25,11 +28,17 @@ export const LIBRO_IMPORT_TABLES: Record<string, string[]> = {
   results: ['core.imports'],
 };
 
-export function libroService(io: { drive: () => DriveApi; http: () => HttpClient; mail: () => MailSender }) {
+/** `cursos`: curso vigente de los estudiantes según DB_CORE (`nomina.ts`). */
+export function libroService(io: { drive: () => DriveApi; http: () => HttpClient; mail: () => MailSender; cursos?: CursosVigentes }) {
   const servedBooks = ['DB_LIBRO'];
+  const authorize = (u: SessionClaims, ctx: AccessContext): boolean => {
+    if (!libroAuthorize(u, ctx)) return false;
+    exigirCursoVigente(u, ctx, io.cursos);
+    return true;
+  };
   return {
     servedBooks,
-    authorize: libroAuthorize,
+    authorize,
     preFilter: libroPreFilter,
     syncFilter: libroSyncFilter,
     recordFilter: libroRecordFilter,
@@ -37,7 +46,7 @@ export function libroService(io: { drive: () => DriveApi; http: () => HttpClient
     actions: {
       ...libroActions(),
       ...accesoActions(confidentialAccess),
-      ...libroFileActions(io.drive),
+      ...libroFileActions(io.drive, authorize),
       ...aiActions({ perms: ['libro.create_events', 'libro.course_events'], http: io.http }),
       ...mailActions({ perms: ['libro.create_events'], mail: io.mail }),
       ...legacyCopyActions(io.drive),

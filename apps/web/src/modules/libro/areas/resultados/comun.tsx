@@ -7,7 +7,7 @@ import { ordenCurso } from '../../../../lib/libroPlanillas';
 import { documentoData } from '../../../../lib/libroRegistro';
 import { catalogosDe, CONCLUSIONES, conclusionesDe, evolucion, nivelSinLetra, normalizar, opParche, parcheConclusiones, pct, periodoLabel, promptConclusiones, repartirConclusiones, TIPOS, tramo, type Catalogos, type Fila, type Tipo } from '../../../../lib/libroResultados';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import { newId, type MutateOp, type Rec } from '../../../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../../../ui/context';
 import { downloadBase64, ExternalLink, fileToBase64, MAX_UPLOAD_BYTES, Modal, safeUrl } from '../../../../ui/kit';
@@ -34,7 +34,8 @@ export interface Datos {
   guardar: (ops: MutateOp[], ok: string) => Promise<boolean>;
 }
 
-export const delCurso = (d: Datos, courseId: string): Rec[] => d.students.filter((s) => s.course_id === courseId && estaActivo(s)).sort((a, b) => studentSort(a).localeCompare(studentSort(b), 'es'));
+/** Nómina para cargar o completar resultados: solo se hace en el año activo (`d.year`). */
+export const delCurso = (d: Datos, courseId: string): Rec[] => d.students.filter((s) => s.course_id === courseId && enNomina(s, d.year)).sort((a, b) => studentSort(a).localeCompare(studentSort(b), 'es'));
 const studentSort = (s: Rec) => `${str(s.apellido_paterno)} ${str(s.apellido_materno)} ${str(s.nombres)}`;
 
 export function useDatos(year: number): Datos {

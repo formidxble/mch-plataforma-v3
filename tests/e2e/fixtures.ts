@@ -30,6 +30,25 @@ export interface Momento {
   activeYear: number;
 }
 
+/** Conecta una página con el backend simulado. Otra sesión a la vez: `conectar(await (await browser.newContext()).newPage(), backend)`. */
+export async function conectar(page: Page, backend: Backend): Promise<void> {
+  await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
+  await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)(\?.*)?$/, async (route) => {
+    const url = new URL(route.request().url());
+    const service = SERVICE_BY_PATH[url.pathname.slice(1)]!;
+    const res = route.request().method() === 'GET' ? backend.handleGet(service, Object.fromEntries(url.searchParams)) : backend.handle(service, route.request().postData() ?? undefined);
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
+  });
+}
+
+/** Ingresa con la cuenta ficticia `who`. */
+export async function ingresar(page: Page, who: string): Promise<void> {
+  await page.addInitScript((token) => ((window as unknown as { __e2eToken: string }).__e2eToken = token), idTokenFor(`${who}@example.cl`));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+  await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
+}
+
 /** `simulador`: `now` fija la fecha del servidor y del navegador (que avanza); `separate`, un juego de propiedades por servicio. */
 export const test = base.extend<{ momento: Momento | null; simulador: { now?: number; separate?: boolean }; backend: Backend; login: (who: string) => Promise<void> }>({
   momento: [null, { option: true }],
@@ -41,22 +60,13 @@ export const test = base.extend<{ momento: Momento | null; simulador: { now?: nu
     if (fixed) await page.clock.setFixedTime(fixed);
     else if (simulador.now) await page.clock.install({ time: simulador.now });
     seedSchool(backend, today, weekday);
-    await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: GIS_STUB }));
-    await page.route(/^https:\/\/e2e\.invalid\/(core|libro|material)(\?.*)?$/, async (route) => {
-      const url = new URL(route.request().url());
-      const service = SERVICE_BY_PATH[url.pathname.slice(1)]!;
-      const res = route.request().method() === 'GET' ? backend.handleGet(service, Object.fromEntries(url.searchParams)) : backend.handle(service, route.request().postData() ?? undefined);
-      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(res) });
-    });
+    await conectar(page, backend);
     await use(backend);
   },
   login: async ({ page, backend }, use) => {
     void backend;
     await use(async (who: string) => {
-      await page.addInitScript((token) => ((window as unknown as { __e2eToken: string }).__e2eToken = token), idTokenFor(`${who}@example.cl`));
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
-      await expect(page.getByRole('heading', { name: /^(Hoy|Mi día)$/ })).toBeVisible();
+      await ingresar(page, who);
     });
   },
 });

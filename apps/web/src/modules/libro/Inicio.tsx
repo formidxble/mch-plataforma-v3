@@ -9,7 +9,7 @@ import { lazy, Suspense, useMemo } from 'react';
 import { formatDate, longDate, todayIso } from '../../lib/dates';
 import { absenceAlerts, dueSoon, interviewAgenda, isOpen, negativeStreaks, nursingStats, overdueAgreements } from '../../lib/libroDiario';
 import { can } from '../../lib/nav';
-import { estaActivo } from '../../lib/pasoCurso';
+import { enNomina } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { esTramite, adjuntosPorRegistro, anulado, etiquetaEvento, fechaCorta, nombreLista, opAcuerdo, PERFIL, pendientesDe, RAPIDOS, registros30, seguimientoEv, TIPO, tiposDisponibles } from '../../lib/libroRegistro';
@@ -52,7 +52,7 @@ export function Inicio() {
   }, [agreements, mios, user.id]);
   const faltan = useMemo(() => {
     const cursos = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') ? str(c.profesor_jefe_id) === user.id : user.courses.includes(c.id))).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0));
-    const activos = (studentsT.data.students ?? []).filter(estaActivo);
+    const activos = (studentsT.data.students ?? []).filter((s) => enNomina(s, info.activeYear));
     return sinReportes(cursos, activos, events, { desde: `${info.activeYear}-01-01`, hasta: `${info.activeYear}-12-31` }).filter((x) => x.sinRegistros.length);
   }, [core.data.courses, studentsT.data.students, events, user, info.activeYear]);
   const n = user.courses.filter((c) => c !== '*').length;
@@ -185,6 +185,7 @@ export function Inicio() {
 
 /** Indicadores y alertas preventivas de los cursos. Las entrevistas se cierran en su propia agenda. */
 export function Alertas() {
+  const { info } = useApp();
   const libro = useTables(['student_events', 'agreements', 'attendance']);
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
@@ -217,7 +218,7 @@ export function Alertas() {
       <Status loading={libro.loading} error={libro.error ?? studentsT.error} onRetry={() => void libro.refresh()} />
           <div className="stats">
             <div className="stat">
-              <strong>{(studentsT.data.students ?? []).filter(estaActivo).length}</strong>
+              <strong>{(studentsT.data.students ?? []).filter((s) => enNomina(s, info.activeYear)).length}</strong>
               <span>Estudiantes</span>
             </div>
             <div className="stat green">

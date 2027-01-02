@@ -16,7 +16,7 @@ import { aplicaDecreto } from '../../lib/libroConsejo';
 import { esPrebasica } from '../../lib/libroPlanillas';
 import { areaParaCrear } from '../../lib/libroReuniones';
 import { comoLector } from '../../lib/lectura';
-import { estaActivo, historialDe } from '../../lib/pasoCurso';
+import { enNomina, fueraDeNomina, historialDe } from '../../lib/pasoCurso';
 import type { Rec } from '../../lib/sync';
 import { AppProvider, byId, personName, str, studentName, useApp, useTables } from '../../ui/context';
 import { match } from '../../ui/router';
@@ -129,7 +129,6 @@ function FichaEstudiante({ id }: { id: string }) {
 
 const inScope = (courses: string[], id: string) => courses.includes('*') || courses.includes(id);
 const ordenCurso = (a: Rec, b: Rec) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name));
-const activos = (list: Rec[]) => list.filter(estaActivo);
 
 function useStudents(): Rec[] {
   const { user } = useApp();
@@ -208,12 +207,12 @@ function SegMas({ tabs, frecuentes, grupos, value, onChange, label }: { tabs: Pe
 }
 
 function Cursos() {
-  const { user } = useApp();
+  const { user, info } = useApp();
   // Un docente ve sus cursos agrupados; los demás perfiles, la lista de su alcance.
   const docente = user.role === 'docente';
   const core = useTables(['courses', 'users']);
   const horario = useTables(['schedule_blocks'], { enabled: docente });
-  const students = activos(useStudents());
+  const students = useStudents().filter((s) => enNomina(s, info.activeYear));
   const users = byId(core.data.users ?? []);
   const courses = (core.data.courses ?? []).filter((c) => c.status !== 'inactivo').sort(ordenCurso);
   const grupos: GrupoCursos[] = docente ? agruparCursos(courses, horario.data.schedule_blocks ?? [], user) : [{ titulo: '', cursos: courses.filter((c) => inScope(user.courses, c.id)) }];
@@ -288,13 +287,17 @@ function Curso({ id }: { id: string }) {
   const users = useMemo(() => byId(core.data.users ?? []), [core.data.users]);
   const students = useMemo(
     () =>
-      activos(allStudents)
-        .filter((s) => s.course_id === id)
+      allStudents
+        .filter((s) => s.course_id === id && enNomina(s, info.activeYear))
         .sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))),
-    [allStudents, id],
+    [allStudents, id, info.activeYear],
   );
   const events = useMemo(() => (libro.data.student_events ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.student_events, id]);
-  const attendance = useMemo(() => (libro.data.attendance ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.attendance, id]);
+  // También lo que los estudiantes del curso traen de otro paralelo: el mes del cambio sigue en el curso de origen.
+  const attendance = useMemo(() => {
+    const ids = new Set(students.map((s) => s.id));
+    return (libro.data.attendance ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id) || ids.has(str(r.student_id)));
+  }, [libro.data.attendance, id, students]);
   const courseEvents = useMemo(() => (courseEventsT.data.course_events ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [courseEventsT.data.course_events, id]);
   const courseAgreements = useMemo(() => (libro.data.agreements ?? []).filter((r) => r.course_id === id || (r.scope_type === 'course' && r.scope_id === id)), [libro.data.agreements, id]);
   const conteos = useMemo(() => conteosPorEstudiante(events, attendance), [events, attendance]);
@@ -496,10 +499,9 @@ function Curso({ id }: { id: string }) {
 const CON_PANTALLA = ['consejo_evaluacion', 'cierre_traspaso'];
 
 const PAGINA = 120;
-const SITUACION: Record<string, string> = { retirado: 'Retirado', egresado: 'Egresado' };
 
 function Estudiantes() {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const studentsT = useTables(['students']);
   const core = useTables(['courses']);
   const [q, setQ] = useRecordado('libro/Libro.q', '');
@@ -508,10 +510,10 @@ function Estudiantes() {
   const [n, setN] = useRecordado('libro/Libro.n', PAGINA);
   const courses = useMemo(() => (core.data.courses ?? []).filter((c) => inScope(user.courses, c.id) && c.status !== 'inactivo').sort(ordenCurso), [core.data.courses, user.courses]);
   const names = useMemo(() => new Map(courses.map((c) => [c.id, str(c.name)])), [courses]);
-  // Egresados y retirados quedan sin curso tras el paso de curso: solo los ve quien tiene acceso a todo el colegio.
+  // Quien no está en la nómina diaria no tiene curso vigente: solo lo consulta quien tiene acceso a todo el colegio.
   const [fuera, setFuera] = useRecordado('libro/Libro.fuera', false);
   const todos = user.courses.includes('*');
-  const all = useMemo(() => (studentsT.data.students ?? []).filter((s) => estaActivo(s) !== fuera && inScope(user.courses, str(s.course_id))), [studentsT.data.students, fuera, user.courses]);
+  const all = useMemo(() => (studentsT.data.students ?? []).filter((s) => s.status !== 'prematricula' && enNomina(s, info.activeYear) !== fuera && inScope(user.courses, str(s.course_id))), [studentsT.data.students, fuera, user.courses, info.activeYear]);
   // Sin buscar ni elegir curso no se lista a nadie, salvo el curso de la jefatura de quien mira.
   const jefatura = useMemo(() => jefaturasDe(courses, user), [courses, user]);
   const busca = !!deferredQ.trim() || !!curso || fuera;
@@ -520,7 +522,7 @@ function Estudiantes() {
     return all.filter((s) => (busca ? (!curso || s.course_id === curso) && coincideEstudiante(s, deferredQ) : propios.has(str(s.course_id)))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b)));
   }, [all, curso, deferredQ, busca, jefatura]);
   return (
-    <Page title="Estudiantes" subtitle={fuera ? `${all.length} egresados y retirados` : `${all.length} en la matrícula`}>
+    <Page title="Estudiantes" subtitle={fuera ? `${all.length} fuera de las listas de curso` : `${all.length} en la matrícula`}>
       <Status loading={studentsT.loading} error={studentsT.error} onRetry={() => void studentsT.refresh()} />
       <section className="lib-card">
         <div className="lib-filtros">
@@ -550,7 +552,7 @@ function Estudiantes() {
               <a href={`#/estudiantes/${encodeURIComponent(s.id)}`}>
                 <UserIcon size={16} aria-hidden="true" className="muted" />
                 <span className="nom">{nombreLista(s)}</span>
-                <span className="lib-pill">{fuera ? SITUACION[str(s.status)] : (names.get(str(s.course_id)) ?? '')}</span>
+                <span className="lib-pill">{fuera ? fueraDeNomina(s, info.activeYear) : (names.get(str(s.course_id)) ?? '')}</span>
                 <ChevronRight size={16} aria-hidden="true" className="muted" />
               </a>
             </li>
@@ -682,7 +684,7 @@ function Estudiante({ id }: { id: string }) {
   return (
     <Page
       title={nombreLista(s)}
-      subtitle={[str(course?.name) || (s && !estaActivo(s) ? SITUACION[str(s.status)] : ''), s?.rut ? `RUN ${str(s.rut)}` : '', lectura ? 'solo lectura' : ''].filter(Boolean).join(' · ')}
+      subtitle={[str(course?.name) || (s ? fueraDeNomina(s, info.activeYear) : ''), s?.rut ? `RUN ${str(s.rut)}` : '', lectura ? 'solo lectura' : ''].filter(Boolean).join(' · ')}
       actions={
         <>
           {!quick && can(user, 'libro.create_events') ? (
