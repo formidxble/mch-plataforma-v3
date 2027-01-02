@@ -11,7 +11,7 @@ const areas = readdirSync(AREAS, { withFileTypes: true }).filter((e) => e.isDire
 /** Segunda parte de la ruta que cada área atiende con un nombre fijo. Un área nueva o una vista nueva se agrega aquí. */
 const VISTAS: Record<string, string[]> = {
   asistencia: ['planilla', 'panel', 'justificaciones', 'suspensiones'],
-  cargas: ['nomina', 'matricula', 'sin-curso', 'notas', 'funcionarios', 'exportar'],
+  cargas: ['nomina', 'matricula', 'matricula-anual', 'sin-curso', 'notas', 'funcionarios', 'exportar'],
   configuracion: ['cartas', 'correos', 'metas', 'traspaso', 'firmantes', 'normativas', 'faltas', 'evaluaciones', 'variables'],
   enfermeria: ['atenciones', 'accidentes', 'estadisticas', 'seguro', 'salud'],
   entrevistas: ['registrar', 'cita', 'ficha', 'ficha-en-blanco', 'historial', 'registro', 'cartas', 'jefes', 'firmadas', 'acuerdos', 'solicitudes', 'metas', 'correos'],

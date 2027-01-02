@@ -333,6 +333,24 @@ export function compararMatricula(filas: FilaMatricula[], students: Rec[]): { ca
   return out;
 }
 
+/** Campos que pertenecen a la matrícula anual: si alguien con matrícula los trae cambiados, el servidor rechaza el lote completo. */
+const DE_MATRICULA = /^(?:course_id|status|rut|rut_norm|rutes_anteriores|promoted_year|paso_curso|historial_cursos|ficha_matricula|matricula\.(?!vive_con$).+)$/;
+/** Estudiantes cuya matrícula se lleva en `enrollments`. Con `matriculas` en `null` (no se pudo saber) se trata así a todos. */
+export function conMatriculaAnual(students: Rec[], matriculas: Rec[] | null, anio: number): Set<string> {
+  if (!matriculas) return new Set(students.map((s) => s.id));
+  const vigentes = new Set(matriculas.filter((m) => !m.deleted_at && m.status !== 'anulada' && Number(m.anio) === anio).map((m) => txt(m.student_id)));
+  return new Set(students.filter((s) => txt(obj(s.matricula).enrollment_id) || s.status === 'prematricula' || vigentes.has(s.id)).map((s) => s.id));
+}
+/** Saca del lote los campos protegidos de quienes tienen matrícula anual y dice de quiénes eran. */
+export function apartarProtegidos(c: ReturnType<typeof compararMatricula>, gestionados: Set<string>): ReturnType<typeof compararMatricula> & { apartados: { s: Rec; cambios: Cambio[] }[] } {
+  const es = (s: Rec, k: Cambio) => gestionados.has(s.id) && DE_MATRICULA.test(k.ruta);
+  return {
+    ...c,
+    cambios: c.cambios.map((x) => ({ ...x, cambios: x.cambios.filter((k) => !es(x.s, k)) })).filter((x) => x.cambios.length),
+    apartados: c.cambios.map((x) => ({ s: x.s, cambios: x.cambios.filter((k) => es(x.s, k)) })).filter((x) => x.cambios.length),
+  };
+}
+
 // ---------- Notas ----------
 
 export type RolNota = 'asignatura' | 'parcial' | 'final' | 'promedio' | 'ignorar';

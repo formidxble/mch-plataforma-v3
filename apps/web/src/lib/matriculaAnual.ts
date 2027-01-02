@@ -139,6 +139,7 @@ export const MENSAJES: Record<string, string> = {
   formalizacion_previa: 'Aún no figura matriculada, pero trae número o fecha de matrícula',
   letra_no_reconocida: 'No se reconoce la letra del curso',
   run_anterior: 'El archivo usa un RUN anterior; se mantiene el actual',
+  run_distinto: 'El identificador del archivo no es el de la ficha elegida: se mantiene el de la ficha',
   sin_estado: 'No trae estado: queda pendiente',
   sin_fecha_matricula: 'Está matriculada y no trae la fecha',
   sin_fecha_retiro: 'Está retirada y no trae la fecha',
@@ -632,6 +633,15 @@ function vincular(l: Leida, p: Padron): Rec | undefined {
   return s;
 }
 
+/** Una persona ya dijo quién es: no se vuelve a dudar de la identidad, pero se avisa si el identificador es otro. */
+function vincularElegida(l: Leida, s: Rec): void {
+  const { f } = l;
+  const suyos = idsDe(s);
+  if ([f.run, f.provisorio].some((x) => x && !suyos.includes(claveId(x)))) l.advertencias.add('run_distinto');
+  f.student_id = s.id;
+  f.expectedStudentRev = s.rev;
+}
+
 const igual = (campo: string, a: string, b: string): boolean =>
   /telefono/.test(campo) ? a.replace(/\D/g, '').slice(-8) === b.replace(/\D/g, '').slice(-8)
   : /\.run$/.test(campo) ? runNorm(a) === runNorm(b)
@@ -743,7 +753,8 @@ function resultado({ f, conflictos }: Leida, s: Rec | undefined, m: Enrollment |
   if (f.duplicadaDe || f.status === 'retirada' || f.status === 'anulada') return 'exclusion';
   if (f.status !== 'matriculada') return 'pendiente';
   if (!s) return 'alta';
-  return !estaActivo(s) || m?.status === 'retirada' ? 'reincorporacion' : 'actualizacion';
+  // Quien está en prematrícula aún no entra: completar su trámite no es una reincorporación.
+  return (!estaActivo(s) && s.status !== 'prematricula') || m?.status === 'retirada' ? 'reincorporacion' : 'actualizacion';
 }
 
 function continuidad(filas: Leida[], anio: number, estudiantes: Rec[], matriculas: Enrollment[]): string[] {
@@ -780,11 +791,15 @@ function resumir(filas: FilaAnual[]): ResumenMatricula {
   return r;
 }
 
+/** Lugar de una fila en el archivo. */
+export const claveFila = (f: { hoja: string; fila: number }): string => `${f.hoja}\n${f.fila}`;
+
 /**
  * Vista previa de la matrícula de `anio`. `matriculas` trae las del año y del anterior; `cursos`, los del año de destino.
- * El resultado no depende del orden de las hojas ni de las filas, y ninguna fila sale seleccionada.
+ * El resultado no depende del orden de las hojas ni de las filas, y ninguna fila sale seleccionada. `vinculos` (`claveFila` →
+ * ficha) trae solo lo que una persona ya confirmó fila por fila.
  */
-export function previsualizarMatricula(hojas: HojaLeida[], anio: number, estudiantes: Rec[], matriculas: Enrollment[] = [], cursos: Rec[] = []): VistaMatricula {
+export function previsualizarMatricula(hojas: HojaLeida[], anio: number, estudiantes: Rec[], matriculas: Enrollment[] = [], cursos: Rec[] = [], vinculos: ReadonlyMap<string, string> = new Map()): VistaMatricula {
   const fichas = estudiantes.filter((s) => !s.deleted_at);
   const vigentes = matriculas.filter((m) => !m.deleted_at);
   const delAnio = vigentes.filter((m) => m.anio === anio && m.status !== 'anulada');
@@ -797,8 +812,11 @@ export function previsualizarMatricula(hojas: HojaLeida[], anio: number, estudia
   const suyas = agrupar(delAnio, (m) => m.student_id);
   const ficha = new Map<Leida, Rec>();
   for (const l of filas) {
-    const s = vincular(l, padron);
+    const elegida = vinculos.get(claveFila(l.f));
+    const confirmada = elegida ? fichas.find((x) => x.id === elegida) : undefined;
+    const s = confirmada ?? vincular(l, padron);
     if (!s) continue;
+    if (confirmada) vincularElegida(l, confirmada);
     ficha.set(l, s);
     contrastar(l, s, suyas.get(s.id) ?? []);
   }
