@@ -61,7 +61,7 @@ export const ENROLLMENT_OPERATION_PERM = {
   'enrollment.list': 'core.enrollment_read',
   'enrollment.get': 'core.enrollment_read',
   'enrollment.applyBatch': 'core.imports',
-  'enrollment.activateYear': 'core.enrollment_formalize',
+  'enrollment.activateYear': 'core.year_close',
 } as const;
 
 /** Límite máximo de filas por lote en `enrollment.applyBatch`. */

@@ -44,7 +44,7 @@ describe('contrato de matrícula (backends/shared/enrollment.ts)', () => {
       'enrollment.list': 'core.enrollment_read',
       'enrollment.get': 'core.enrollment_read',
       'enrollment.applyBatch': 'core.imports',
-      'enrollment.activateYear': 'core.enrollment_formalize',
+      'enrollment.activateYear': 'core.year_close',
     });
 
     // Cada acción tiene asignado un permiso válido de ENROLLMENT_PERMS.

@@ -46,6 +46,7 @@ function session(sub: string, role: Role, courses: string[] = []): SessionInput 
 }
 
 const SECRETARIA = session('usr_sec', 'paradocente');
+const ADMIN = session('usr_admin', 'admin');
 const UTP = session('usr_utp', 'directivo_utp');
 
 let env: SimEnv;
@@ -222,7 +223,7 @@ describe('integración Inspectoría ↔ API_CORE', () => {
       }),
     );
     env.props.set('ACTIVE_YEAR', String(SIGUIENTE));
-    data(post(SECRETARIA, 'enrollment.activateYear', { anio: SIGUIENTE }));
+    data(post(ADMIN, 'enrollment.activateYear', { anio: SIGUIENTE }));
     expect(estudiantesDe([stu('stu_reing28') as unknown as Rec], 'crs_1a', 2027, SIGUIENTE)).toEqual([]);
     expect(estudiantesDelCurso([stu('stu_reing28') as unknown as Rec], 'crs_1a', 2027, SIGUIENTE)).toEqual([]);
   });

@@ -446,7 +446,7 @@ describe('declaraciones', () => {
 });
 
 describe('año siguiente y activación', () => {
-  const activarAnio = (extra: Record<string, unknown> = {}, u?: SessionInput) => post('enrollment.activateYear', { anio: SIGUIENTE, ...extra }, u);
+  const activarAnio = (extra: Record<string, unknown> = {}, u: SessionInput = ADMIN) => post('enrollment.activateYear', { anio: SIGUIENTE, ...extra }, u);
 
   it('matricular para el año siguiente no altera el año activo', () => {
     const antes = stu('stu_antiguo');
@@ -1083,8 +1083,13 @@ describe('consulta, permisos y bitácora', () => {
     expect(falla(alta(3), ADMIN)).toBe('OK');
     expect(code(post('enrollment.list', { anio: ACTIVO }, con('core.enrollment_edit')))).toBe('FORBIDDEN');
     expect(code(post('enrollment.get', { id: a.id }, sinNada))).toBe('FORBIDDEN');
-    expect(code(post('enrollment.activateYear', { anio: ACTIVO }, con('core.enrollment_edit')))).toBe('FORBIDDEN');
-    for (const u of [con('core.enrollment_formalize'), con('core.year_close'), ADMIN]) expect(code(post('enrollment.activateYear', { anio: ACTIVO }, u))).toBe('OK');
+    // Activar el año es de Administración: ni Inspectoría ni Secretaría, tampoco para simular.
+    for (const u of [con(...ENROLLMENT_PERMS), sesion('usr_insp', 'paradocente'), sesion('usr_sec', 'secretaria')]) for (const dryRun of [true, false]) expect(code(post('enrollment.activateYear', { anio: ACTIVO, dryRun }, u))).toBe('FORBIDDEN');
+    // Secretaría consulta, pero no ejecuta ninguna acción.
+    const SEC = sesion('usr_sec', 'secretaria');
+    expect(code(post('enrollment.get', { id: a.id }, SEC))).toBe('OK');
+    for (const accion of ENROLLMENT_ACTIONS) expect([accion, falla({ ...sobre(a.id, accion), motivo: 'x', fecha: '2027-05-01' }, SEC)]).toEqual([accion, 'FORBIDDEN']);
+    for (const u of [con('core.year_close'), ADMIN]) expect(code(post('enrollment.activateYear', { anio: ACTIVO }, u))).toBe('OK');
     expect(falla(alta(4), sesion('usr_doc', 'docente', ['crs_1a']))).toBe('FORBIDDEN');
   });
 
@@ -1094,7 +1099,7 @@ describe('consulta, permisos y bitácora', () => {
     data(lote([alta(2), alta(2)]));
     guardar(alta(3, { anio: SIGUIENTE }));
     env.props.set('ACTIVE_YEAR', String(SIGUIENTE));
-    data(post('enrollment.activateYear', { anio: SIGUIENTE }));
+    data(post('enrollment.activateYear', { anio: SIGUIENTE }, ADMIN));
     const log = auditoria();
     expect(log.filter((l) => l.includes('enrollment.save'))).toHaveLength(3);
     expect(log.some((l) => l.includes('accion=anular') && l.includes('matriculada>anulada') && l.includes(a.id) && l.includes('usr_secretaria'))).toBe(true);

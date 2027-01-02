@@ -125,6 +125,8 @@ Reglas clave de la máquina de estados:
 | `directivo_utp` | Solo consulta. |
 | `admin` | Todo, incluidos anular, corregir RUN, cargar planillas y activar el año. |
 
+> **Al desplegar:** los permisos viajan en la sesión, que dura hasta 6 horas. Para que el cambio rija de inmediato, subir `session_ver` a las cuentas afectadas y revisar que Secretaría no tenga permisos de matrícula en `perms[]`.
+
 ### 3.2 Mapa permiso por operación / acción
 
 | Operación / Acción | Permiso exigido en servidor | Notas |
@@ -136,7 +138,7 @@ Reglas clave de la máquina de estados:
 | `enrollment.save` (`anular`) | `core.enrollment_cancel` | Exige `motivo` y deja rastro en `movimientos` y `DB_AUDIT_<AAAA>`. |
 | `enrollment.save` (`corregir_run`) | `core.enrollment_identity` | Exige `motivo` y verifica que el nuevo RUN no colisione con otro estudiante (`rut_norm` ni `rutes_anteriores[]`). |
 | `enrollment.applyBatch` | `core.imports` + permiso correspondiente a cada `accion` de las filas | Módulo lazy-loaded en Administración; máximo 50 filas por solicitud. |
-| `enrollment.activateYear` | `core.enrollment_formalize` (o `core.year_close` / `admin`) | Activa en `students` las matrículas formalizadas del nuevo año activo (idempotente). |
+| `enrollment.activateYear` | `core.year_close` (Administración) | Activa en `students` las matrículas formalizadas del nuevo año activo (idempotente). |
 
 ### 3.3 Bloqueo obligatorio de `mutate` genérico
 
@@ -211,7 +213,7 @@ Aplica hasta **50 filas** (`ENROLLMENT_BATCH_MAX = 50`) de matrícula conciliada
 
 Traspasa a `students` las matrículas formalizadas (`status === 'matriculada'`) de `anio` cuando ese año pasa a ser `active_year`. Operación estrictamente idempotente.
 
-- **Permiso:** `core.enrollment_formalize` (o `core.year_close` / `admin`).
+- **Permiso:** `core.year_close` (Administración). Formalizar matrículas no lo incluye.
 - **Entrada (`payload`):** `{ "anio": number, "dryRun"?: boolean, "repiten"?: string[] }` (exige `anio === active_year`; de lo contrario responde `VALIDATION_ERROR` o `READONLY_ARCHIVE`).
 - **Salida (`data`):** `{ "anio": number, "activated": number, "alreadyActive": number, "skipped": number, "porConfirmar": string[], "distintos": string[], "nuevosConCurso": string[], "rev": number }`. `nuevosConCurso` trae a quienes entrarán como matrícula nueva aunque su ficha ya tenía curso, porque su `fecha_ingreso` es de `anio` y no consta que cursaran el anterior: si continúan, se corrige la fecha antes de activar. `porConfirmar` trae los `student_id` sin evidencia suficiente (ver abajo), también con `dryRun`.
 - **Reglas de activación:**

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { libroService } from '../../backends/api-libro/src/service';
 import { coreService } from '../../backends/api-core/src/service';
 import { MAX_FALLOS, MAX_FALLOS_VENTANA, MAX_USOS_VENTANA } from '../../backends/api-core/src/prematricula_actions';
-import { ENROLLMENT_PERMS, type Enrollment, type EnrollmentActivateYearResult, type EnrollmentForm, type EnrollmentListResult, type EnrollmentResult } from '../../backends/shared/enrollment';
+import { type Enrollment, type EnrollmentActivateYearResult, type EnrollmentForm, type EnrollmentListResult, type EnrollmentResult } from '../../backends/shared/enrollment';
 import type { SessionInput } from '../../backends/shared/jwt_auth';
 import { anioPrematricula, normalizarCodigo, PREMATRICULA_PROP, type DatosFamilia, type DeclaracionFamiliar, type ResultadoFamilia, type ResumenInvitacion, type VistaFamilia } from '../../backends/shared/prematricula';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
@@ -14,7 +14,7 @@ import { bootstrapService, createSimEnv, TEST_SECRET, type SimEnv } from './simu
 const ACTIVO = 2027;
 const ANIO = 2028;
 const DIA = 86_400_000;
-const SECRETARIA: SessionInput = { ...sesion('usr_secretaria', 'paradocente'), perms: [...ENROLLMENT_PERMS] };
+const SECRETARIA: SessionInput = sesion('usr_secretaria', 'paradocente');
 const ADMIN = sesion('usr_admin', 'admin');
 const DOCENTE = sesion('usr_docente', 'docente', ['crs_1a']);
 
@@ -313,7 +313,7 @@ describe('Inspectoría', () => {
     const { codigo, id } = invitar('stu_uno');
     enviar(codigo);
     const d = invitacionDe('stu_uno').declaracion!;
-    const lectura: SessionInput = { ...SECRETARIA, perms: ['core.enrollment_read'] };
+    const lectura = sesion('usr_lectura', 'secretaria');
     const casos: [string, Record<string, unknown>, boolean][] = [
       ['enrollment.inviteList', { anio: ANIO }, true],
       ['enrollment.declarationGet', { id: d.id }, true],
@@ -476,17 +476,17 @@ describe('ciclo 2027–2028', () => {
     guardar(solicitud(en27.student_id, 'reincorporar', { fecha: '2027-11-25' }, ACTIVO));
     expect(nomina()).toEqual(antes);
     expect(enrDe(en27.student_id)).toEqual(de28);
-    expect(code(post('enrollment.activateYear', { anio: ANIO }))).toBe('VALIDATION_ERROR');
+    expect(code(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toBe('VALIDATION_ERROR');
 
     // Cambio de año.
     bootstrapService(env, 'API_CORE', ANIO);
     env.props.set('ACTIVE_YEAR', String(ANIO));
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }))).toMatchObject({ activated: 4, skipped: 0, porConfirmar: ['stu_dos'] });
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 4 });
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 0, alreadyActive: 4 });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }, ADMIN))).toMatchObject({ activated: 4, skipped: 0, porConfirmar: ['stu_dos'] });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toMatchObject({ activated: 4 });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toMatchObject({ activated: 0, alreadyActive: 4 });
     // Mismo nivel sin constancia de 2027: no se anota como repitente hasta que una persona lo confirma.
     expect(stu('stu_dos')).not.toHaveProperty('historial_cursos');
-    data(post('enrollment.activateYear', { anio: ANIO, repiten: ['stu_dos'] }));
+    data(post('enrollment.activateYear', { anio: ANIO, repiten: ['stu_dos'] }, ADMIN));
     expect(stu('stu_uno')).toMatchObject({ course_id: 'crs_2a', status: 'activo', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }], contacto: { titular: { nombre: 'Titular Vigente' } } });
     expect(stu('stu_dos')).toMatchObject({ course_id: 'crs_1a', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'repitente' }] });
     expect(stu(en27.student_id)).toMatchObject({ course_id: 'crs_2b', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }] });

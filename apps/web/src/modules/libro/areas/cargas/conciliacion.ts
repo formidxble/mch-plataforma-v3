@@ -504,7 +504,7 @@ export function pendientes(f: FilaAnual, d: Decision | undefined): string[] {
   const out: string[] = [];
   if (Object.keys(f.salud).length) out.push('Enfermería: el archivo trae datos de salud u observaciones en esta fila');
   if (d?.tipo === 'omitir') return out;
-  if (f.advertencias.includes('run_distinto')) out.push('Inspectoría: confirmar el RUN con «Corregir RUN»');
+  if (f.advertencias.includes('run_distinto')) out.push('Administración: confirmar el RUN con «Corregir RUN»');
   if (f.advertencias.includes('formalizacion_previa')) out.push('Inspectoría: trae número o fecha de matrícula y no figura matriculada');
   if (Object.keys(f.datos).some((k) => k.startsWith('retiro.autorizados.'))) out.push('Inspectoría: revisar los autorizados para retirar en la ficha');
   return out;

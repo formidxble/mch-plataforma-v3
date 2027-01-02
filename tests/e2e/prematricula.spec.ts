@@ -245,9 +245,19 @@ test('ciclo 2027–2028 en pantalla: preparar y formalizar 2028, seguir en 2027 
   backend.env.props.set('ACTIVE_YEAR', String(ANIO));
   await page.clock.setFixedTime(Date.parse(`${ANIO}-03-01T10:00:00-03:00`));
   backend.env.clock.t = Date.parse(`${ANIO}-03-01T10:00:00-03:00`);
-  await page.evaluate(() => sessionStorage.clear());
-  await page.reload();
-  await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+  const ingresar = async () => {
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+    await expect(page.getByRole('heading', { name: 'Matrícula' })).toBeVisible();
+  };
+  // Inspectoría no activa el año: lo hace Administración.
+  await ingresar();
+  await expect(page.getByRole('button', { name: 'Nuevo ingreso' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Revisar nómina ${ANIO}` })).toHaveCount(0);
+  const u = backend.rows('DB_CORE', 'users').find((x) => x.id === 'usr_secretaria')!;
+  backend.edit('DB_CORE', 'users', u.id, { ...u, role: 'admin' });
+  await ingresar();
   await expect(page.getByText(/todavía no figura/)).toBeVisible();
   await page.getByRole('button', { name: `Revisar nómina ${ANIO}` }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Pasar a la nómina (1)' }).click();

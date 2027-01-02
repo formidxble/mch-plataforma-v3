@@ -984,7 +984,7 @@ export function enrollmentActions(): Record<string, ActionDef> {
     /** `{ anio, dryRun?, repiten? }`: al comenzar el año, lleva a `students` las matrículas formalizadas con curso. Se puede repetir. */
     'enrollment.activateYear': {
       handler(ctx) {
-        const u = exigir(ctx.user, ENROLLMENT_OPERATION_PERM['enrollment.activateYear'], 'core.year_close');
+        const u = exigir(ctx.user, ENROLLMENT_OPERATION_PERM['enrollment.activateYear']);
         const dryRun = ctx.payload.dryRun === true;
         const pedidos = ctx.payload.repiten ?? [];
         if (!Array.isArray(pedidos) || pedidos.some((x) => typeof x !== 'string')) throw validation('repiten debe ser una lista de estudiantes', { field: 'repiten' });

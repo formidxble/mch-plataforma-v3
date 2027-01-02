@@ -10,7 +10,7 @@ Base técnica lista y **apagada**. No se debe encender hasta que se defina cómo
 - La ficha muestra el curso 2027 y sugiere el nivel que sigue. Es una ayuda para escribir; la promoción se decide aparte.
 - Formalizar o asignar curso en 2028 no cambia la nómina, el curso ni el estado de 2027. Editar nombre, domicilio o contactos **sí** rige de inmediato, y la ficha lo avisa.
 - Quien se retiró en 2027 y conserva matrícula 2028 queda señalado: si no continúa, hay que retirarla o anularla.
-- Con 2028 ya activo, «Revisar nómina 2028» simula el traspaso (`enrollment.activateYear`), muestra los totales y pide confirmar. Repetirlo no duplica.
+- Con 2028 ya activo, Administración usa «Revisar nómina 2028»: simula el traspaso (`enrollment.activateYear`), muestra los totales y pide confirmar. Repetirlo no duplica.
 
 **La familia declara sus datos**, solo si está habilitado:
 
@@ -77,7 +77,7 @@ Tablas de `DB_CORE`: `enrollment_invites` y `enrollment_declarations`. No salen 
 
 **Invalidar todos los códigos ante una filtración:** apagar primero. Rotar `JWT_SECRET` en los tres servicios los invalida definitivamente, y también cierra las sesiones de todo el personal.
 
-## 5. D-06: decisiones pendientes de Dirección y Secretaría
+## 5. D-06: decisiones pendientes
 
 **Decidido (02-01-2027):** Inspectoría es la responsable de la prematrícula: invita, entrega los códigos y revisa lo declarado. **Falta definir** cómo acredita la identidad del apoderado; hasta entonces, el acceso familiar sigue apagado.
 
