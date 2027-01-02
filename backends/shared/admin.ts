@@ -437,11 +437,11 @@ export function checkReopenYear(deps: ReopenDeps, schema: HeadlessSchema, served
         }
       });
     }
-    // Defensa para cuando el esquema incorpore matrículas anuales.
+    // Las matrículas del año nuevo preparadas antes del cierre no impiden reabrir: siguen siendo futuras para el año reabierto.
     if (b.tables.enrollments) {
       review(b, undefined, (book) => {
         const rows = book.sync({ sinceRev: 0, tables: ['enrollments'] }).changes.enrollments?.upserts ?? [];
-        if (rows.some((e) => Number(e.anio) === active && e.status !== 'borrado')) reasons.push(`Ya hay matrículas registradas para ${active}: revíselas antes de reabrir ${y}.`);
+        if (rows.some((e) => Number(e.anio) === active && e.rev > (closed.postCloseRevs?.[b.key] ?? 0))) reasons.push(`Hay matrículas de ${active} registradas o cambiadas después del cierre: revíselas antes de reabrir ${y}.`);
       });
     }
   }

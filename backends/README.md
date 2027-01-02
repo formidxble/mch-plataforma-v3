@@ -101,7 +101,7 @@ Solo el mismo día de Santiago (`America/Santiago`) en que se completó el cierr
 - hay un cierre en curso;
 - hay registros en los libros anuales del año nuevo;
 - cambió algún libro no anual que atiende (`DB_CORE`, `DB_MATERIAL`) desde que terminó el cierre;
-- hay estudiantes con el paso de curso hecho o, si el esquema las incorpora, matrículas del año nuevo.
+- hay estudiantes con el paso de curso hecho, o matrículas del año nuevo registradas o cambiadas después del cierre (las preparadas antes no lo impiden).
 
 Pasos:
 

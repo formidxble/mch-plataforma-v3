@@ -50,7 +50,7 @@ El día se calcula en `America/Santiago`. Un cierre completado a las 20:00 se pu
 | Registros en los libros del año nuevo | No se reabre. Ver la sección 4 |
 | Cambios en `DB_CORE` o `DB_MATERIAL` después del cierre | No se reabre, aunque el cambio parezca menor (un usuario, un curso, un material). Ver la sección 4 |
 | Estudiantes con paso de curso al año nuevo | No se reabre. Deshacer el paso («Corregir» → «Deshacer») no lo habilita, porque también escribe en `DB_CORE`. Ver la sección 4 |
-| Matrículas del año nuevo (cuando exista la tabla) | No se reabre sin revisarlas. Una matrícula preparada antes del cierre también cuenta |
+| Matrículas del año nuevo registradas o cambiadas después del cierre | No se reabre sin revisarlas. Las preparadas antes del cierre no lo impiden: siguen guardadas como matrículas del año siguiente |
 
 ### Procedimiento
 

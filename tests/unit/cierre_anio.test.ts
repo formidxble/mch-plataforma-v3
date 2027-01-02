@@ -500,19 +500,13 @@ describe('reapertura limitada al día del cierre', () => {
     expect(() => reopenYear(envs.API_CORE, envs.API_CORE.schema, SERVED.API_CORE)).toThrow('paso de curso');
   });
 
-  it('se niega si el esquema trae matrículas y ya hay del año activo', () => {
-    const raw = structuredClone(rawSchema) as unknown as { books: Record<string, { tables: Record<string, unknown> }> };
-    raw.books.DB_CORE!.tables.enrollments = { idPrefix: 'enr_', indexColumns: ['id', 'rev', 'anio', 'student_id', 'status', 'updated_at', 'updated_by', 'deleted_at', 'schema_v'], payload: true };
-    envs.API_CORE.schema = loadSchema(raw);
-    bootstrapService(envs.API_CORE, 'API_CORE', 2026);
-    // Preparada antes del cierre: la revisión de DB_CORE no cambia después, así que solo la detecta esta regla.
+  it('las matrículas preparadas antes del cierre no impiden reabrir; las posteriores sí', () => {
     seed('API_CORE', 'DB_CORE', 'enrollments', [{ id: 'enr_1', anio: 2027, student_id: 'stu_1', status: 'matriculada' }]);
     cerrarTodo();
-    expect(comprobar('API_CORE').reasons).toEqual(['Ya hay matrículas registradas para 2027: revíselas antes de reabrir 2026.']);
+    expect(comprobar('API_CORE').reasons).toEqual([]);
 
-    const core = book('API_CORE', 'DB_CORE');
-    core.mutate([{ table: 'enrollments', op: 'delete', id: 'enr_1', expectedRev: core.readByIds('enrollments', ['enr_1']).get('enr_1')!.rev }], { userId: 'usr_admin' });
-    expect(comprobar('API_CORE').reasons).toEqual([expect.stringContaining('Hubo cambios en DB_CORE')]);
+    seed('API_CORE', 'DB_CORE', 'enrollments', [{ id: 'enr_2', anio: 2027, student_id: 'stu_2', status: 'matriculada' }]);
+    expect(comprobar('API_CORE').reasons).toEqual([expect.stringContaining('matrículas de 2027 registradas o cambiadas después del cierre'), expect.stringContaining('Hubo cambios en DB_CORE')]);
   });
 
   it('se niega mientras hay un cierre en curso', () => {

@@ -77,6 +77,10 @@ test('ensayo completo: cierre con falla en API_LIBRO, reanudar, 2026 consultable
 
   // Paso de curso: Ana pasa, Bruno repite, Diego se retira, Elisa egresa; Carla queda para otro día.
   await expect(page.getByTestId('paso-avance')).toHaveText('0 con el paso hecho · 5 todavía en su curso de 2026');
+  // Sin matrículas 2027 formalizadas no hay nada que activar.
+  await page.getByRole('button', { name: 'Revisar matrículas 2027' }).click();
+  await expect(page.getByTestId('activar-resumen')).toHaveText('0 por activar · 0 al día · 0 sin formalizar o sin curso');
+  await expect(page.getByRole('button', { name: 'Activar matrículas 2027' })).toHaveCount(0);
   await expect(page.getByLabel('Curso siguiente de 1° Básico A')).toHaveValue('crs_2a');
   await expect(page.getByLabel('Curso siguiente de 4° Medio A')).toHaveValue('egresado');
   await page.getByRole('button', { name: 'Lista de 1° Básico A' }).click();
@@ -130,6 +134,30 @@ test('ensayo completo: cierre con falla en API_LIBRO, reanudar, 2026 consultable
   await expect(page.getByRole('link', { name: /Cinco Elisa/ })).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Egresados y retirados' }).check();
   await expect(page.getByRole('link', { name: /Cinco Elisa/ })).toContainText('Egresado');
+});
+
+test('activa las matrículas preparadas para 2027 y solo anota repitencia si alguien la confirma', async ({ page, login, backend }) => {
+  sembrar2026(backend);
+  const m = (id: string, student_id: string, nivel: string, course_id: string, n: number) => ({ id, student_id, anio: 2027, numero: `2027-00${n}`, nivel, course_id, status: 'matriculada', fecha_matricula: '2026-12-15', movimientos: [] });
+  backend.seed('DB_CORE', 'enrollments', [m('enr_ana', 'stu_1', '2° Básico', 'crs_2a', 1), m('enr_bruno', 'stu_2', '1° Básico', 'crs_1a', 2)]);
+  await login('admin');
+  cerrarTodo(backend, ['API_LIBRO', 'API_MATERIAL', 'API_CORE'], await tokenDe(page));
+  await page.reload();
+  await abrirAnio(page);
+  const est = (id: string) => backend.rows('DB_CORE', 'students').find((s) => s.id === id)!;
+
+  await page.getByRole('button', { name: 'Revisar matrículas 2027' }).click();
+  await expect(page.getByTestId('activar-resumen')).toContainText('2 por activar');
+  await expect(page.getByRole('checkbox', { name: /Ficticio Dos/ })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Activar matrículas 2027' }).click();
+  await expect(page.getByTestId('activar-resumen')).toContainText('0 por activar · 2 al día');
+  expect(est('stu_1')).toMatchObject({ course_id: 'crs_2a', promoted_year: 2027, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
+  expect(est('stu_2').historial_cursos).toBeUndefined();
+
+  await page.getByRole('checkbox', { name: /Ficticio Dos/ }).check();
+  await page.getByRole('button', { name: 'Activar matrículas 2027' }).click();
+  await expect(page.getByRole('checkbox', { name: /Ficticio Dos/ })).toHaveCount(0);
+  expect(est('stu_2')).toMatchObject({ course_id: 'crs_1a', promoted_year: 2027, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'repitente' }] });
 });
 
 test('en 2027 se registra en el libro nuevo y el docente solo ve 2026 de los cursos que tenía', async ({ page, login, backend }) => {
