@@ -509,6 +509,23 @@ describe('reapertura limitada al día del cierre', () => {
     expect(comprobar('API_CORE').reasons).toEqual([expect.stringContaining('matrículas de 2027 registradas o cambiadas después del cierre'), expect.stringContaining('Hubo cambios en DB_CORE')]);
   });
 
+  it('un guardado que tenía el bloqueo cuando se pidió reabrir se detecta: la comprobación se hace con el bloqueo tomado', () => {
+    cerrarTodo();
+    const env = envs.API_LIBRO;
+    let antes = true;
+    const lock = {
+      withLock: <T>(ms: number, fn: () => T): T => {
+        if (antes) {
+          antes = false;
+          seed('API_LIBRO', 'DB_LIBRO', 'student_events', [{ id: 'sev_2027', ...EVENTO, date: '2027-03-04' }], 2027);
+        }
+        return env.lock.withLock(ms, fn);
+      },
+    };
+    expect(() => reopenYear({ ...env, lock }, env.schema, SERVED.API_LIBRO)).toThrow('Ya hay registros en DB_LIBRO_2027');
+    expect(diag('API_LIBRO').activeYear).toBe(2027);
+  });
+
   it('se niega mientras hay un cierre en curso', () => {
     cerrarTodo();
     envs.API_LIBRO.props.set('CIERRE_EN_CURSO', `2026|${DOMINGO}`);

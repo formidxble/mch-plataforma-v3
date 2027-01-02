@@ -336,7 +336,7 @@ export function MatriculaAnual() {
             {vista.continuidadPendiente.length ? (
               <details>
                 <summary>Estudiantes que no figuran en el archivo ({vista.continuidadPendiente.length})</summary>
-                <p className="muted small">No se retiran ni se promueven por faltar aquí. Secretaría debe confirmar su continuidad.</p>
+                <p className="muted small">No se retiran ni se promueven por faltar aquí. Inspectoría debe confirmar su continuidad.</p>
                 <p className="small">{vista.continuidadPendiente.map((id) => (entorno.estudiantes.has(id) ? nombreDe(entorno.estudiantes.get(id)!) : id)).join(' · ')}</p>
               </details>
             ) : null}
@@ -472,7 +472,7 @@ function Detalle({ f, e, usadas, estado, error, x, hecho, decidida, ocupado, cur
       ) : estado === 'cambio' ? (
         <p className="alert warn">La ficha o la matrícula cambió después de que usted aprobó esta fila. Compare con los datos actuales y apruebe otra vez.</p>
       ) : null}
-      {estado === 'aplicada' ? <p className="alert ok">Aplicada{hecho ? ` con el N° ${hecho}` : ''}. Para corregir algo más use Secretaría, o apruebe abajo las diferencias que queden.</p> : null}
+      {estado === 'aplicada' ? <p className="alert ok">Aplicada{hecho ? ` con el N° ${hecho}` : ''}. Para corregir algo más use Matrícula, o apruebe abajo las diferencias que queden.</p> : null}
       {anulada ? <p className="alert warn">Esta fila se aplicó, pero después se anuló la matrícula. Apruébela solo si corresponde matricular otra vez a este estudiante; si no, omítala.</p> : null}
       {f.duplicadaDe ? <p className="muted small">Repite la hoja {f.duplicadaDe.hoja}, fila {f.duplicadaDe.fila}: se usa esa.</p> : null}
       {f.conflictos.length + f.advertencias.length ? (

@@ -73,7 +73,7 @@ export function FichaEditor({ ficha, base, onChange, errores, anio, cursos, enro
 
       <Card title="Estudiante">
         <div className="sec-campos">
-          <Campo label="RUN o identificador provisorio" value={ficha.rut} onChange={(v) => set({ rut: v })} error={errores.rut} disabled={!nuevo} hint={nuevo ? 'RUN, IPE o pasaporte.' : 'Se cambia con «Corregir RUN», en Movimientos.'} />
+          <Campo label="RUN o identificador provisorio" value={ficha.rut} onChange={(v) => set({ rut: v })} error={errores.rut} disabled={!nuevo} hint={nuevo ? 'RUN, IPE o pasaporte.' : 'Lo corrige Administración, en Movimientos.'} />
           {campo('nombres', 'Nombres')}
           {campo('apellido_paterno', 'Apellido paterno')}
           {campo('apellido_materno', 'Apellido materno')}

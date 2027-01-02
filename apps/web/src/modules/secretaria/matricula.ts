@@ -489,6 +489,21 @@ export function estudianteEntrada(ficha: FichaForm, base: FichaForm, student?: E
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * Apoderados que esta solicitud cambia en la ficha de hoy. Titular y suplente son también quienes pueden retirar al
+ * estudiante (`lib/libroRetiros.ts`): al preparar el año siguiente, ese efecto inmediato se confirma.
+ */
+export function cambiosDeRetiro(student: EnrollmentStudentRecord, entrada: EnrollmentStudentInput | undefined): { sale: string; entra: string }[] {
+  const nuevo = objeto(entrada?.contacto);
+  return (['titular', 'suplente'] as const).flatMap((q) => {
+    if (!(q in nuevo)) return [];
+    const antes = objeto(objeto(student.contacto)[q]);
+    const cambio = objeto(nuevo[q]);
+    const [sale, entra] = [texto(antes.nombre), nuevo[q] === null ? '' : texto('nombre' in cambio ? cambio.nombre : antes.nombre)];
+    return claveId(sale) === claveId(entra) ? [] : [{ sale, entra }];
+  });
+}
+
 /** La declaración viaja cuando aporta algo: primera versión con contenido o cambios sobre la vigente. */
 export function declaracionEntrada(ficha: FichaForm, base: FichaForm, previo?: EnrollmentForm): EnrollmentRequest['form'] {
   const anterior = objeto(previo?.datos);

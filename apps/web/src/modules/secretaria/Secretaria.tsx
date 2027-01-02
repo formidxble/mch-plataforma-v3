@@ -1,5 +1,5 @@
 /**
- * Matrícula (Secretaría, V3.1 C1–C6). Módulo de carga diferida. Lee y escribe solo con las operaciones `enrollment.*`
+ * Matrícula (Inspectoría, V3.1 C1–C6). Módulo de carga diferida. Lee y escribe solo con las operaciones `enrollment.*`
  * de `API_CORE`: nada de esto queda guardado en el equipo.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';

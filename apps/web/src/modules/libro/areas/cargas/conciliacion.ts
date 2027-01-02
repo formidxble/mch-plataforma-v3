@@ -135,7 +135,7 @@ export function impedimento(d: DiferenciaCampo, f: FilaAnual, m: Enrollment | un
     case 'fecha_ingreso':
       return '';
     case 'course_id':
-      return m.status === 'retirada' && mov !== 'reincorporar' ? 'Está retirada en la plataforma' : '';
+      return mov === 'retirar' ? 'Se retira: el curso no se cambia' : m.status === 'retirada' && mov !== 'reincorporar' ? 'Está retirada en la plataforma' : '';
     case 'numero':
       return m.numero ? 'El número de una matrícula no se cambia' : mov === 'formalizar' ? 'Se guarda al formalizar' : 'El número se asigna al formalizar';
     case 'fecha_matricula':
@@ -255,7 +255,7 @@ function cuerpoDe(f: FilaAnual, x: Eleccion, accion: EnrollmentAction, e: Entorn
   const elegido = (c: string) => x.campos.includes(c);
   const suya = fechaDe(f, accion);
   const fecha = suya === undefined ? undefined : suya || x.fecha;
-  // El motivo escrito en la planilla es texto libre y puede traer antecedentes de salud: se completa en Secretaría.
+  // El motivo escrito en la planilla es texto libre y puede traer antecedentes de salud: se completa en Inspectoría.
   if (accion === 'asignar') return { ...out, course_id: f.course_id };
   if (accion === 'retirar') return { ...out, fecha_retiro: fecha!, motivo: 'Retiro informado en la planilla de matrícula' };
   const poner = (k: 'nivel' | 'course_id' | 'procedencia' | 'fecha_envio' | 'fecha_ingreso' | 'fecha_matricula' | 'fecha_retiro' | 'fecha_reincorporacion' | 'numero', vale: boolean, v: string = f[k]) => {
@@ -408,7 +408,8 @@ export function estadoDe(f: FilaAnual, d: Decision | undefined, hecha: boolean, 
     const v = revisionesDe(d);
     return v.rev === f.expectedRev && v.studentRev === f.expectedStudentRev ? 'lista' : 'cambio';
   }
-  if (hecha) return e.anuladas.has(f.student_id) ? 'revisar' : 'aplicada';
+  // Sin la decisión guardada no se sabe si quedó un paso a medias: si algo todavía difiere, lo revisa una persona.
+  if (hecha) return e.anuladas.has(f.student_id) || aprobables(f, e).length ? 'revisar' : 'aplicada';
   if (f.duplicadaDe) return 'no_aplica';
   if (soloOmitir(f).length) return 'bloqueada';
   if (f.conflictos.length) return 'revisar';
@@ -504,8 +505,8 @@ export function pendientes(f: FilaAnual, d: Decision | undefined): string[] {
   const out: string[] = [];
   if (Object.keys(f.salud).length) out.push('Enfermería: el archivo trae datos de salud u observaciones en esta fila');
   if (d?.tipo === 'omitir') return out;
-  if (f.advertencias.includes('run_distinto')) out.push('Secretaría: confirmar el RUN con «Corregir RUN»');
-  if (f.advertencias.includes('formalizacion_previa')) out.push('Secretaría: trae número o fecha de matrícula y no figura matriculada');
+  if (f.advertencias.includes('run_distinto')) out.push('Administración: confirmar el RUN con «Corregir RUN»');
+  if (f.advertencias.includes('formalizacion_previa')) out.push('Inspectoría: trae número o fecha de matrícula y no figura matriculada');
   if (Object.keys(f.datos).some((k) => k.startsWith('retiro.autorizados.'))) out.push('Inspectoría: revisar los autorizados para retirar en la ficha');
   return out;
 }

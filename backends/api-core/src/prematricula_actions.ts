@@ -3,7 +3,7 @@
  *
  * - Familia, sin sesión: `family.status` (si está habilitada) y `family.open`, `family.save` y `family.submit`, cada una con
  *   el código de su invitación.
- * - Secretaría: `enrollment.inviteList`, `.inviteCreate`, `.inviteRevoke`, `.declarationGet` y `.declarationReview`.
+ * - Inspectoría: `enrollment.inviteList`, `.inviteCreate`, `.inviteRevoke`, `.declarationGet` y `.declarationReview`.
  *
  * Apagado por defecto: sin la propiedad `PREMATRICULA_FAMILIAR_ANIO` todas responden `FORBIDDEN` antes de leer nada.
  *
@@ -11,7 +11,7 @@
  * las invitaciones. No es un JWT y no lo acepta ninguna otra acción; al revés, una sesión del personal no abre nada aquí.
  *
  * La familia escribe solo en `enrollment_declarations`. Nada de lo que hace toca `students`, `enrollments` ni
- * `enrollment_forms`: eso ocurre recién cuando Secretaría acepta.
+ * `enrollment_forms`: eso ocurre recién cuando Inspectoría acepta.
  */
 import { base64urlEncode } from '../../shared/base64url';
 import { ENROLLMENT_REQUEST_ID_RE, type Enrollment, type EnrollmentForm } from '../../shared/enrollment';
@@ -65,7 +65,7 @@ interface Invitacion extends HeadlessRecord {
   status: 'activa' | 'revocada' | 'bloqueada';
   hash: string;
   /**
-   * Quiénes comparten una misma declaración: una invitación nueva parte un hilo propio, salvo que Secretaría indique que es
+   * Quiénes comparten una misma declaración: una invitación nueva parte un hilo propio, salvo que Inspectoría indique que es
    * para la misma persona. Así un cambio de apoderado no muestra lo que escribió el anterior.
    */
   hilo: string;
@@ -123,7 +123,7 @@ function codigoNuevo(ctx: ActionContext, azar: (() => string) | undefined): stri
 }
 
 /** Un solo mensaje para código desconocido, vencido, revocado, bloqueado o de otro año. */
-const codigoInvalido = () => new ApiError('AUTH_INVALID', 'El código no es válido o ya no está vigente. Revíselo o pida uno nuevo a Secretaría.');
+const codigoInvalido = () => new ApiError('AUTH_INVALID', 'El código no es válido o ya no está vigente. Revíselo o pida uno nuevo a Inspectoría.');
 
 const ventana = (ctx: ActionContext) => Math.floor(ctx.deps.clock.now() / VENTANA_MS);
 
@@ -175,7 +175,7 @@ function sumarFallo(ctx: ActionContext, id: string): string {
 
 const ultima = (filas: HeadlessRecord[]): Declaracion | undefined => (filas as Declaracion[]).reduce<Declaracion | undefined>((a, b) => (!a || b.version > a.version ? b : a), undefined);
 
-/** Mensaje de Secretaría vigente: el de la devuelta o, si la familia ya guarda un borrador de la corrección, el de la versión que corrige. */
+/** Mensaje de Inspectoría vigente: el de la devuelta o, si la familia ya guarda un borrador de la corrección, el de la versión que corrige. */
 function mensajeVigente(filas: HeadlessRecord[]): string {
   const d = ultima(filas);
   const m = d?.status === 'borrador' ? (filas as Declaracion[]).find((x) => x.version === d.version - 1 && x.status === 'devuelta') : d;
@@ -190,7 +190,7 @@ function matriculaVigente(book: HeadlessBook, studentId: string, anio: number): 
   const filas = leer(book, ['enrollments'], (_t, col) => col('student_id') === studentId && col('anio') === anio && col('status') !== 'anulada').filas.enrollments!;
   return filas[0] as unknown as Enrollment | undefined;
 }
-/** Formalizada o retirada: el trámite ya lo lleva Secretaría y la declaración no cambia. */
+/** Formalizada o retirada: el trámite ya lo lleva Inspectoría y la declaración no cambia. */
 const cerrada = (m: Enrollment | undefined) => m?.status === 'matriculada' || m?.status === 'retirada';
 
 const delHilo = (book: HeadlessBook, hilo: string) => leer(book, [DECLARACIONES], (_t, col) => col('hilo') === hilo);
@@ -280,7 +280,7 @@ function guardarFamilia(ctx: ActionContext, accion: 'save' | 'submit') {
     const actual = ultima(filas);
     if (expectedRev !== (actual?.rev ?? 0)) throw new ApiError('CONFLICT', 'El formulario cambió desde otro dispositivo.', { serverRev: actual?.rev ?? 0 });
     if (actual?.status === 'enviada' || actual?.status === 'aceptada' || cerrada(matriculaVigente(book, inv.student_id, anio))) {
-      throw validation('La declaración ya no admite cambios. Comuníquese con Secretaría.');
+      throw validation('La declaración ya no admite cambios. Comuníquese con Inspectoría.');
     }
     const nueva = !actual || actual.status === 'devuelta';
     const version = nueva ? (actual?.version ?? 0) + 1 : actual.version;
@@ -306,7 +306,7 @@ function guardarFamilia(ctx: ActionContext, accion: 'save' | 'submit') {
   return { ok: true as const, data: r.resultado };
 }
 
-// ───────────── Secretaría ─────────────
+// ───────────── Inspectoría ─────────────
 
 const resumen = (d: Declaracion, mensaje = d.mensaje): ResumenDeclaracion => ({
   id: d.id,
@@ -317,7 +317,7 @@ const resumen = (d: Declaracion, mensaje = d.mensaje): ResumenDeclaracion => ({
   ...(mensaje ? { mensaje } : {}),
 });
 
-/** Declaración de la familia sobre lo que ya tenía el formulario anual: se conserva lo que solo anota Secretaría. */
+/** Declaración de la familia sobre lo que ya tenía el formulario anual: se conserva lo que solo anota Inspectoría. */
 function formularioCon(d: Declaracion, previo: EnrollmentForm | undefined, anio: number) {
   const propias = new Set(compromisos(anio).map((c) => c.codigo));
   const deSecretaria = Object.fromEntries(Object.entries(previo?.datos ?? {}).filter(([k]) => !CLAVES_FAMILIA.includes(k)));
@@ -372,10 +372,10 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
     /** `EnvioFamilia` → `ResultadoFamilia`: guarda el borrador, aunque esté incompleto. */
     'family.save': { public: true, handler: (ctx) => guardarFamilia(ctx, 'save') },
 
-    /** `EnvioFamilia` → `ResultadoFamilia`: guarda y envía a Secretaría. Desde ahí la familia solo puede mirar. */
+    /** `EnvioFamilia` → `ResultadoFamilia`: guarda y envía a Inspectoría. Desde ahí la familia solo puede mirar. */
     'family.submit': { public: true, handler: (ctx) => guardarFamilia(ctx, 'submit') },
 
-    // ───── Secretaría ─────
+    // ───── Inspectoría ─────
 
     /** `{ anio }` → `ResumenInvitacion[]`: la última invitación de cada estudiante. Nunca trae códigos ni contenido. */
     'enrollment.inviteList': {
@@ -509,6 +509,7 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
         const r = conBloqueo(ctx, (book) => {
           const d = limpio(book, u.sub, (col) => col('id') === id, [DECLARACIONES])[DECLARACIONES]![0] as Declaracion | undefined;
           if (!d) throw validation('La declaración indicada no existe', { id });
+          if (d.anio < ctx.activeYear()) throw new ApiError('READONLY_ARCHIVE', `La prematrícula de ${d.anio} es solo de consulta.`, { activeYear: ctx.activeYear() });
           const hecha = d.revisiones.find((x) => x.requestId === requestId);
           if (hecha) {
             if (hecha.decision !== decision) throw validation('Este requestId ya se usó en otra operación: genere uno nuevo', { field: 'requestId' });

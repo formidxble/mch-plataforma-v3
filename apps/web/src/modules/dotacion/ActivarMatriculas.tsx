@@ -27,15 +27,15 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
     setBusy(false);
   };
   const ficha = (id: string) => students.find((s) => s.id === id);
-  const listo = !!vista && !vista.activated && !repiten.length;
+  const listo = !!vista && !vista.activated && !vista.retirados.length && !repiten.length;
   return (
     <section aria-label={`Matrículas ${toYear}`}>
       <p className="m-p">
-        <strong>Primero, las matrículas {toYear}.</strong> Quienes Secretaría ya matriculó pasan al curso de su matrícula; el resto sigue con el paso de curso de abajo. Cargue la nómina {toYear} solo después de terminar ambos pasos.
+        <strong>Primero, las matrículas {toYear}.</strong> Quienes Inspectoría ya matriculó pasan al curso de su matrícula; el resto sigue con el paso de curso de abajo. Cargue la nómina {toYear} solo después de terminar ambos pasos.
       </p>
       {vista ? (
         <p className="m-muted" role="status" data-testid="activar-resumen">
-          {vista.activated} por activar · {vista.alreadyActive} al día · {vista.skipped} sin formalizar o sin curso
+          {vista.activated} por activar · {vista.alreadyActive} al día · {vista.skipped} sin formalizar o sin curso{vista.retirados.length ? ` · ${vista.retirados.length} ${vista.retirados.length === 1 ? 'retirado' : 'retirados'} antes de comenzar` : ''}
         </p>
       ) : null}
       {vista?.porConfirmar.length ? (
@@ -51,14 +51,19 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
           })}
         </fieldset>
       ) : null}
+      {vista?.retirados.length ? (
+        <div className="alert info" role="status">
+          Retiraron su matrícula {toYear} antes de comenzar el año y saldrán de la nómina: {vista.retirados.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}.
+        </div>
+      ) : null}
       {vista?.nuevosConCurso.length ? (
         <div className="alert warn" role="status">
-          Quedarán como matrícula nueva de {toYear}, aunque ya tenían curso: {vista.nuevosConCurso.map((id) => `${nombreLista(ficha(id) ?? { id, rev: 0 })} (${names.get(str(ficha(id)?.course_id)) ?? 'sin curso'})`).join('; ')}. Su fecha de ingreso es de {toYear} y no consta que cursaran {toYear - 1}. Si alguno continúa en el colegio, Secretaría debe corregir esa fecha en Matrícula <strong>antes de activar</strong>: de lo contrario dejará de figurar en su curso de {toYear - 1}.
+          Quedarán como matrícula nueva de {toYear}, aunque ya tenían curso: {vista.nuevosConCurso.map((id) => `${nombreLista(ficha(id) ?? { id, rev: 0 })} (${names.get(str(ficha(id)?.course_id)) ?? 'sin curso'})`).join('; ')}. Su fecha de ingreso es de {toYear} y no consta que cursaran {toYear - 1}. Si alguno continúa en el colegio, Inspectoría debe corregir esa fecha en Matrícula <strong>antes de activar</strong>: de lo contrario dejará de figurar en su curso de {toYear - 1}.
         </div>
       ) : null}
       {vista?.distintos.length ? (
         <div className="alert warn" role="status">
-          Su curso o estado se cambió en el paso de curso y no coincide con su matrícula: {vista.distintos.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}. No se modifican aquí: Secretaría debe asignarles el curso correcto o registrar el retiro en Matrícula.
+          Su curso o estado se cambió en el paso de curso y no coincide con su matrícula: {vista.distintos.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}. No se modifican aquí: Inspectoría debe asignarles el curso correcto o registrar el retiro en Matrícula.
         </div>
       ) : null}
       <div className="row">

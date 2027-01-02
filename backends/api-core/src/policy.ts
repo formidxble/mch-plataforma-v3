@@ -88,6 +88,17 @@ const OWN_ROWS = new Set(['leave_requests', 'space_bookings']);
 const USER_INTERNAL_FIELDS = ['cursos_por_anio', 'horas', 'perms', 'revoked_perms', 'session_ver', 'password_hash', 'salt', 'last_invite_at'];
 /** `ficha_matricula`: datos completos de la matrícula (salud, familia, previsión). Solo admin, UTP y quien importa. */
 const STUDENT_SENSITIVE_FIELDS = ['rut', 'rut_norm', 'rutes_anteriores', 'direccion', 'ficha_matricula'];
+/** De cada contacto, lo que usa el Libro para ubicar a la familia. El RUN, el domicilio y los datos de madre y padre quedan en la matrícula. */
+const CONTACTO_LIBRO = ['nombre', 'parentesco', 'relacion', 'telefono', 'telefono2', 'email', 'correo'];
+function contactoLibro(r: HeadlessRecord): HeadlessRecord {
+  if (!r.contacto || typeof r.contacto !== 'object' || Array.isArray(r.contacto)) return r;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(r.contacto)) {
+    if (k === 'telefono' || k === 'email') out[k] = v;
+    else if (/^(?:titular|suplente|emergencia\d*)$/.test(k)) out[k] = Object.fromEntries(Object.entries(asObj(v)).filter(([c]) => CONTACTO_LIBRO.includes(c)));
+  }
+  return { ...r, contacto: out };
+}
 /** Tablas de matrícula anual: bloqueadas en `mutate` y `admin.importBatch` incluso para `admin` y `secretaria`. */
 const ENROLLMENT_ONLY_TABLES = new Set(['enrollments', 'enrollment_forms', 'enrollment_invites', 'enrollment_declarations']);
 /** Prematrícula familiar: fuera de `sync` para todos los perfiles. */
@@ -112,6 +123,7 @@ const MATRICULA_ALWAYS_PROTECTED_KEYS = [
   'fecha_reincorporacion',
   'procedencia',
   'curso_previo',
+  'curso_previo_dudoso',
   'origen',
 ] as const;
 /** Subclaves de `students.matricula` protegidas cuando el estudiante ya tiene una matrícula gestionada en `enrollments`. */
@@ -244,7 +256,7 @@ export function coreRecordFilter(u: SessionClaims, current: AccessContext['curre
         return userAdmin || r.id === u.sub ? r : omit(r, USER_INTERNAL_FIELDS);
       case 'students':
         if (!admin && !leeFicha(u, r.course_id)) return null;
-        return filtrarRetiro(u, fullStudents ? r : omit(r, STUDENT_SENSITIVE_FIELDS));
+        return filtrarRetiro(u, fullStudents ? r : contactoLibro(omit(r, STUDENT_SENSITIVE_FIELDS)));
       case 'enrollments':
       case 'enrollment_forms':
         return enrollmentFull ? r : null;

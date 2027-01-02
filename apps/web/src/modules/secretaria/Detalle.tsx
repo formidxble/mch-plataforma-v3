@@ -9,7 +9,7 @@ import { Badge, Status } from '../../ui/kit';
 import { Documentos } from './Documentos';
 import { Fallo, useEnvio } from './envio';
 import { FichaEditor } from './FichaEditor';
-import { ACCIONES, accionesDisponibles, accionesFicha, armarSolicitud, ESTADOS, fichaDesde, fusionarFicha, huella, matriculaDe, nivelSiguiente, nombreVisible, texto, TONO_ESTADO, ultimaVersion, validarFicha, type Diferencia, type Errores, type FichaForm, type GestorEnvio } from './matricula';
+import { cambiosDeRetiro, ACCIONES, accionesDisponibles, accionesFicha, armarSolicitud, ESTADOS, fichaDesde, fusionarFicha, huella, matriculaDe, nivelSiguiente, nombreVisible, texto, TONO_ESTADO, ultimaVersion, validarFicha, type Diferencia, type Errores, type FichaForm, type GestorEnvio } from './matricula';
 import { Movimientos } from './Movimientos';
 import { PrematriculaEstudiante, type Prematriculas } from './prematricula';
 
@@ -144,6 +144,11 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, prematricula, 
     setErrores(errs);
     if (Object.keys(errs).length) return;
     const solicitud = armarSolicitud({ accion, anio, matricula, student, ficha, base, formPrevio: creandoOtra ? undefined : ultimaVersion(forms), hoy: todayIso() });
+    const retiro = siguiente && student.status === 'activo' ? cambiosDeRetiro(student, solicitud.student) : [];
+    if (retiro.length) {
+      const detalle = retiro.map((x) => [x.entra && `${x.entra} podrá retirar al estudiante`, x.sale && `${x.sale} dejará de figurar como apoderado que puede retirarlo`].filter(Boolean).join(' y ')).join('; ');
+      if (!window.confirm(`Este cambio de apoderado rige desde hoy, no desde ${anio}: ${detalle}. ¿Guardar igualmente? Si es solo para ${anio}, cancele y hágalo cuando comience ese año.`)) return;
+    }
     void enviar(solicitud, `${ACCIONES[accion]}: listo.`, (r) => hecho(r.id));
   };
 

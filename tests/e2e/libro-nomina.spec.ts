@@ -10,9 +10,9 @@ const ANIO = 2027;
 const HOY = `${ANIO}-05-10`;
 test.use({ momento: { today: HOY, activeYear: ANIO } });
 
-/** Una acción de Secretaría en el servidor real (su pantalla se prueba en `matricula-secretaria.spec.ts`). */
+/** Una acción de Inspectoría en el servidor real (su pantalla se prueba en `matricula-secretaria.spec.ts`). */
 function secretaria(b: Backend, accion: string, extra: Record<string, unknown>) {
-  const token = signJwt(sesion('usr_secretaria', 'secretaria'), { secret: TEST_SECRET, hmac: b.env.hmac, nowMs: b.env.clock.now() });
+  const token = signJwt(sesion('usr_secretaria', 'paradocente'), { secret: TEST_SECRET, hmac: b.env.hmac, nowMs: b.env.clock.now() });
   const student = b.rows('DB_CORE', 'students').find((s) => s.id === 'stu_1')!;
   const previa = b.rows('DB_CORE', 'enrollments').find((m) => m.student_id === 'stu_1');
   const payload = { requestId: `e2e-nomina-${accion}`, anio: ANIO, accion, student_id: 'stu_1', expectedRev: previa?.rev ?? 0, expectedStudentRev: student.rev, ...(previa ? { id: previa.id } : {}), ...extra };
@@ -56,7 +56,7 @@ test('cambio de paralelo: el docente anterior pierde al estudiante y el nuevo lo
   await expect(primero).toHaveCount(0);
   await expect.poll(() => backend.rows('DB_LIBRO', 'student_events').length).toBe(1);
 
-  // Secretaría la cambia mientras el docente de 1° A tiene otro registro a medio escribir: el servidor no lo acepta.
+  // Inspectoría la cambia mientras el docente de 1° A tiene otro registro a medio escribir: el servidor no lo acepta.
   const tarde = await registrar(page, 'ana', 'Registro posterior al cambio.');
   secretaria(backend, 'asignar', { course_id: 'crs_1b', motivo: 'Cambio de paralelo ficticio' });
   await tarde.getByRole('button', { name: 'Guardar', exact: true }).click();

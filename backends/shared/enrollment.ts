@@ -61,7 +61,7 @@ export const ENROLLMENT_OPERATION_PERM = {
   'enrollment.list': 'core.enrollment_read',
   'enrollment.get': 'core.enrollment_read',
   'enrollment.applyBatch': 'core.imports',
-  'enrollment.activateYear': 'core.enrollment_formalize',
+  'enrollment.activateYear': 'core.year_close',
 } as const;
 
 /** Límite máximo de filas por lote en `enrollment.applyBatch`. */
@@ -254,6 +254,8 @@ export interface EnrollmentActivateYearRequest {
 export interface EnrollmentActivateYearResult {
   anio: number;
   activated: number;
+  /** `student_id` con la matrícula de `anio` retirada antes de comenzar el año: salen de la nómina. */
+  retirados: string[];
   alreadyActive: number;
   skipped: number;
   /** `student_id` de quienes siguen en el mismo nivel sin prueba del año anterior: no reciben historial hasta confirmarlos. */

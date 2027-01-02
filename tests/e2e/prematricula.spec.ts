@@ -18,7 +18,7 @@ const sesion = (b: Backend, quien = 'secretaria') => (post(b, 'auth.loginGoogle'
 const invitar = (b: Backend, student_id: string, extra: object = {}) => post(b, 'enrollment.inviteCreate', { student_id, anio: ANIO, anterior: '', ...extra }, sesion(b)).data as { id: string; codigo: string; vence: number };
 
 function seed(b: Backend) {
-  b.seed('DB_CORE', 'users', [{ id: 'usr_secretaria', email: `secretaria@${DOMAIN}`, role: 'secretaria', status: 'active', nombres: 'Sofía', apellidos: 'Prueba', assigned_courses: [] }]);
+  b.seed('DB_CORE', 'users', [{ id: 'usr_secretaria', email: `secretaria@${DOMAIN}`, role: 'paradocente', status: 'active', nombres: 'Sofía', apellidos: 'Prueba', assigned_courses: [] }]);
   const s = b.rows('DB_CORE', 'students').find((x) => x.id === 'stu_1')!;
   b.edit('DB_CORE', 'students', 'stu_1', { ...s, nombres: 'Camila Ficticia', apellido_paterno: 'Ejemplo', rut: 'rut-ficticio-e2e-01', rut_norm: 'rutficticioe2e01', status: 'activo', contacto: { titular: { nombre: 'Titular Vigente', telefono: '000' } } });
 }
@@ -104,7 +104,7 @@ test('flujo completo: invitar, declarar, devolver, corregir y aceptar, sin dejar
   await expect(fam.getByRole('group', { name: 'Apoderado titular' }).getByLabel('Nombre completo')).toHaveValue('');
   await sinDesborde(fam);
 
-  await fam.getByRole('button', { name: 'Enviar a Secretaría' }).click();
+  await fam.getByRole('button', { name: 'Enviar a Inspectoría' }).click();
   await expect(fam.getByRole('alert')).toContainText('Falta completar');
   await completar(fam);
   await fam.getByRole('button', { name: 'Guardar avance' }).click();
@@ -118,11 +118,11 @@ test('flujo completo: invitar, declarar, devolver, corregir y aceptar, sin dejar
   await expect(fam.getByText('Camila Ficticia E.')).toHaveCount(0);
   await entrarFamilia(fam, codigo);
   await expect(fam.getByRole('group', { name: 'Apoderado titular' }).getByLabel('Nombre completo')).toHaveValue('Persona Declarada');
-  await fam.getByRole('button', { name: 'Enviar a Secretaría' }).click();
+  await fam.getByRole('button', { name: 'Enviar a Inspectoría' }).click();
   await expect(fam.getByText('Su declaración está en revisión.')).toBeVisible();
-  await expect(fam.getByRole('button', { name: 'Enviar a Secretaría' })).toHaveCount(0);
+  await expect(fam.getByRole('button', { name: 'Enviar a Inspectoría' })).toHaveCount(0);
 
-  // Secretaría la devuelve con un mensaje.
+  // Inspectoría la devuelve con un mensaje.
   await page.getByRole('button', { name: 'Volver al panel' }).click();
   await page.getByRole('button', { name: 'Actualizar' }).click();
   await page.getByRole('list', { name: 'Declaraciones por revisar' }).getByRole('button', { name: 'Abrir' }).click();
@@ -137,7 +137,7 @@ test('flujo completo: invitar, declarar, devolver, corregir y aceptar, sin dejar
   await entrarFamilia(fam, codigo);
   await expect(fam.getByText('Agregue un segundo teléfono.')).toBeVisible();
   await fam.getByRole('group', { name: 'Apoderado titular' }).getByLabel('Segundo teléfono').fill('333');
-  await fam.getByRole('button', { name: 'Enviar a Secretaría' }).click();
+  await fam.getByRole('button', { name: 'Enviar a Inspectoría' }).click();
   await expect(fam.getByText('Su declaración está en revisión.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Volver al panel' }).click();
@@ -245,9 +245,19 @@ test('ciclo 2027–2028 en pantalla: preparar y formalizar 2028, seguir en 2027 
   backend.env.props.set('ACTIVE_YEAR', String(ANIO));
   await page.clock.setFixedTime(Date.parse(`${ANIO}-03-01T10:00:00-03:00`));
   backend.env.clock.t = Date.parse(`${ANIO}-03-01T10:00:00-03:00`);
-  await page.evaluate(() => sessionStorage.clear());
-  await page.reload();
-  await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+  const ingresar = async () => {
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await page.getByRole('button', { name: 'Ingresar con Google (prueba)' }).click();
+    await expect(page.getByRole('heading', { name: 'Matrícula' })).toBeVisible();
+  };
+  // Inspectoría no activa el año: lo hace Administración.
+  await ingresar();
+  await expect(page.getByRole('button', { name: 'Nuevo ingreso' })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Revisar nómina ${ANIO}` })).toHaveCount(0);
+  const u = backend.rows('DB_CORE', 'users').find((x) => x.id === 'usr_secretaria')!;
+  backend.edit('DB_CORE', 'users', u.id, { ...u, role: 'admin' });
+  await ingresar();
   await expect(page.getByText(/todavía no figura/)).toBeVisible();
   await page.getByRole('button', { name: `Revisar nómina ${ANIO}` }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Pasar a la nómina (1)' }).click();

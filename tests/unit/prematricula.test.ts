@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { libroService } from '../../backends/api-libro/src/service';
 import { coreService } from '../../backends/api-core/src/service';
 import { MAX_FALLOS, MAX_FALLOS_VENTANA, MAX_USOS_VENTANA } from '../../backends/api-core/src/prematricula_actions';
-import { ENROLLMENT_PERMS, type Enrollment, type EnrollmentActivateYearResult, type EnrollmentForm, type EnrollmentListResult, type EnrollmentResult } from '../../backends/shared/enrollment';
+import { type Enrollment, type EnrollmentActivateYearResult, type EnrollmentForm, type EnrollmentListResult, type EnrollmentResult } from '../../backends/shared/enrollment';
 import type { SessionInput } from '../../backends/shared/jwt_auth';
 import { anioPrematricula, normalizarCodigo, PREMATRICULA_PROP, type DatosFamilia, type DeclaracionFamiliar, type ResultadoFamilia, type ResumenInvitacion, type VistaFamilia } from '../../backends/shared/prematricula';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
@@ -14,7 +14,7 @@ import { bootstrapService, createSimEnv, TEST_SECRET, type SimEnv } from './simu
 const ACTIVO = 2027;
 const ANIO = 2028;
 const DIA = 86_400_000;
-const SECRETARIA: SessionInput = { ...sesion('usr_secretaria', 'secretaria'), perms: [...ENROLLMENT_PERMS] };
+const SECRETARIA: SessionInput = sesion('usr_secretaria', 'paradocente');
 const ADMIN = sesion('usr_admin', 'admin');
 const DOCENTE = sesion('usr_docente', 'docente', ['crs_1a']);
 
@@ -299,7 +299,7 @@ describe('declaración de la familia', () => {
     expect(abrir(codigo).datos).toEqual(DATOS);
   });
 
-  it('si Secretaría ya formalizó en persona, la declaración queda cerrada', () => {
+  it('si Inspectoría ya formalizó en persona, la declaración queda cerrada', () => {
     const { codigo } = invitar('stu_uno');
     guardar(solicitud('stu_uno', 'formalizar', { nivel: '2° Básico', fecha: '2027-11-10' }));
     expect(abrir(codigo).editable).toBe(false);
@@ -308,12 +308,12 @@ describe('declaración de la familia', () => {
   });
 });
 
-describe('Secretaría', () => {
+describe('Inspectoría', () => {
   it('cada operación exige su permiso', () => {
     const { codigo, id } = invitar('stu_uno');
     enviar(codigo);
     const d = invitacionDe('stu_uno').declaracion!;
-    const lectura: SessionInput = { ...SECRETARIA, perms: ['core.enrollment_read'] };
+    const lectura = sesion('usr_lectura', 'secretaria');
     const casos: [string, Record<string, unknown>, boolean][] = [
       ['enrollment.inviteList', { anio: ANIO }, true],
       ['enrollment.declarationGet', { id: d.id }, true],
@@ -373,7 +373,7 @@ describe('Secretaría', () => {
     expect(code(revisar('stu_uno', 'aceptar'))).toBe('OK');
   });
 
-  it('el borrador es solo de la familia: Secretaría lo sabe en curso, pero no lo lee', () => {
+  it('el borrador es solo de la familia: Inspectoría lo sabe en curso, pero no lo lee', () => {
     const { codigo } = invitar('stu_uno');
     data(familia('family.save', envio(codigo, 0)));
     const d = invitacionDe('stu_uno').declaracion!;
@@ -390,7 +390,7 @@ describe('Secretaría', () => {
     const vista = abrir(codigo);
     expect(vista).toMatchObject({ estado: 'devuelta', editable: true, mensaje: 'Falta el segundo teléfono.', datos: DATOS });
     const corregidos = { ...DATOS, apoderado_titular: { ...DATOS.apoderado_titular, telefono2: '+56900000079' } };
-    // Guardar un avance y volver otro día no pierde lo que pidió Secretaría; al enviar, deja de mostrarse.
+    // Guardar un avance y volver otro día no pierde lo que pidió Inspectoría; al enviar, deja de mostrarse.
     data(familia('family.save', envio(codigo, vista.rev, { datos: corregidos })));
     expect(abrir(codigo)).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
     expect(invitacionDe('stu_uno').declaracion).toMatchObject({ estado: 'borrador', mensaje: 'Falta el segundo teléfono.' });
@@ -415,7 +415,7 @@ describe('Secretaría', () => {
     expect(auditoria()).not.toMatch(/Persona Declarada|segundo teléfono|Pasaje/);
   });
 
-  it('reabrir una aceptada y volver a aceptar agrega otra versión y respeta lo que anotó Secretaría', () => {
+  it('reabrir una aceptada y volver a aceptar agrega otra versión y respeta lo que anotó Inspectoría', () => {
     const { codigo } = invitar('stu_uno');
     enviar(codigo);
     data(revisar('stu_uno', 'aceptar'));
@@ -476,17 +476,17 @@ describe('ciclo 2027–2028', () => {
     guardar(solicitud(en27.student_id, 'reincorporar', { fecha: '2027-11-25' }, ACTIVO));
     expect(nomina()).toEqual(antes);
     expect(enrDe(en27.student_id)).toEqual(de28);
-    expect(code(post('enrollment.activateYear', { anio: ANIO }))).toBe('VALIDATION_ERROR');
+    expect(code(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toBe('VALIDATION_ERROR');
 
     // Cambio de año.
     bootstrapService(env, 'API_CORE', ANIO);
     env.props.set('ACTIVE_YEAR', String(ANIO));
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }))).toMatchObject({ activated: 4, skipped: 0, porConfirmar: ['stu_dos'] });
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 4 });
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 0, alreadyActive: 4 });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }, ADMIN))).toMatchObject({ activated: 4, skipped: 0, porConfirmar: ['stu_dos'] });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toMatchObject({ activated: 4 });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }, ADMIN))).toMatchObject({ activated: 0, alreadyActive: 4 });
     // Mismo nivel sin constancia de 2027: no se anota como repitente hasta que una persona lo confirma.
     expect(stu('stu_dos')).not.toHaveProperty('historial_cursos');
-    data(post('enrollment.activateYear', { anio: ANIO, repiten: ['stu_dos'] }));
+    data(post('enrollment.activateYear', { anio: ANIO, repiten: ['stu_dos'] }, ADMIN));
     expect(stu('stu_uno')).toMatchObject({ course_id: 'crs_2a', status: 'activo', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }], contacto: { titular: { nombre: 'Titular Vigente' } } });
     expect(stu('stu_dos')).toMatchObject({ course_id: 'crs_1a', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'repitente' }] });
     expect(stu(en27.student_id)).toMatchObject({ course_id: 'crs_2b', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }] });

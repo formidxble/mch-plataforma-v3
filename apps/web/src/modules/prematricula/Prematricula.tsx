@@ -1,6 +1,6 @@
 /**
  * Prematrícula familiar (V3.2, docs/15g). Página pública aparte de la plataforma: la familia entra con el código que le
- * entregó Secretaría. El código y lo escrito viven solo en la memoria de esta página: ni en la dirección, ni en el
+ * entregó Inspectoría. El código y lo escrito viven solo en la memoria de esta página: ni en la dirección, ni en el
  * almacenamiento del navegador. Al recargar o cerrar hay que escribir el código otra vez; lo guardado está en el servidor.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -47,7 +47,7 @@ export default function Prematricula({ transport }: { transport: Transport }) {
         </div>
       </header>
       {disponible === 'cargando' ? <p role="status">Cargando…</p> : null}
-      {disponible === 'no' ? <div className="alert info">La prematrícula en línea no está disponible. Comuníquese con Secretaría del colegio.</div> : null}
+      {disponible === 'no' ? <div className="alert info">La prematrícula en línea no está disponible. Comuníquese con Inspectoría del colegio.</div> : null}
       {disponible === 'sin_conexion' ? (
         <div className="alert error" role="alert">
           Sin conexión con el servidor.{' '}
@@ -89,7 +89,7 @@ function Entrada({ api, onAbrir }: { api: ApiClient; onAbrir: (codigo: string, v
   return (
     <Card title="Ingrese su código">
       <form onSubmit={(e) => void entrar(e)}>
-        <Field label="Código de invitación" hint="Se lo entregó Secretaría. Es personal: no lo comparta.">
+        <Field label="Código de invitación" hint="Se lo entregó Inspectoría. Es personal: no lo comparta.">
           {(id) => <input id={id} className="pre-codigo" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} maxLength={80} aria-invalid={!!error} aria-describedby={error ? 'pre-error' : undefined} />}
         </Field>
         {error ? (
@@ -166,7 +166,7 @@ function Formulario({ api, codigo, inicial, onSalir }: { api: ApiClient; codigo:
       setConflicto(null);
       const { mensaje, ...resto } = vista;
       setVista({ ...resto, ...(accion === 'save' && mensaje ? { mensaje } : {}), rev: data.rev, estado: data.estado, editable: accion === 'save', ...(accion === 'submit' ? { enviada_at: Date.now() } : {}) });
-      setAviso({ tipo: 'ok', texto: accion === 'save' ? 'Avance guardado. Puede cerrar y seguir después con el mismo código.' : 'Declaración enviada a Secretaría.' });
+      setAviso({ tipo: 'ok', texto: accion === 'save' ? 'Avance guardado. Puede cerrar y seguir después con el mismo código.' : 'Declaración enviada a Inspectoría.' });
       if (accion === 'submit') window.scrollTo(0, 0);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'CONFLICT') {
@@ -210,7 +210,7 @@ function Formulario({ api, codigo, inicial, onSalir }: { api: ApiClient; codigo:
       ) : null}
       {conflicto ? (
         <div className="alert warn" role="alert">
-          <strong>El formulario cambió desde otro dispositivo.</strong> {conflicto.editable ? 'Elija con cuál seguir.' : 'Ya se envió a Secretaría y no admite cambios.'}
+          <strong>El formulario cambió desde otro dispositivo.</strong> {conflicto.editable ? 'Elija con cuál seguir.' : 'Ya se envió a Inspectoría y no admite cambios.'}
           <div className="row end wrap">
             <button type="button" className="ghost" onClick={usarServidor}>
               Ver lo último guardado
@@ -240,15 +240,15 @@ function Formulario({ api, codigo, inicial, onSalir }: { api: ApiClient; codigo:
 
       {vista.editable && vista.mensaje ? (
         <div className="alert warn">
-          <strong>Secretaría pidió una corrección:</strong> {vista.mensaje}
+          <strong>Inspectoría pidió una corrección:</strong> {vista.mensaje}
         </div>
       ) : null}
       {vista.editable ? (
-        <p className="muted">Complete los datos y envíelos. Puede guardar y seguir otro día. Enviar no es matricular: Secretaría revisa la información y le avisará cómo formalizar.</p>
+        <p className="muted">Complete los datos y envíelos. Puede guardar y seguir otro día. Enviar no es matricular: Inspectoría revisa la información y le avisará cómo formalizar.</p>
       ) : (
         <div className="alert info">
-          {vista.estado === 'enviada' ? 'Su declaración está en revisión.' : vista.estado === 'aceptada' ? 'Secretaría recibió conforme su declaración.' : 'El trámite continúa en Secretaría.'}
-          {vista.enviada_at ? ` Enviada el ${fecha(vista.enviada_at)}.` : ''} Si necesita cambiar algo, comuníquese con Secretaría.
+          {vista.estado === 'enviada' ? 'Su declaración está en revisión.' : vista.estado === 'aceptada' ? 'Inspectoría recibió conforme su declaración.' : 'El trámite continúa en Inspectoría.'}
+          {vista.enviada_at ? ` Enviada el ${fecha(vista.enviada_at)}.` : ''} Si necesita cambiar algo, comuníquese con Inspectoría.
         </div>
       )}
       {vista.editable ? null : avisos}
@@ -327,7 +327,7 @@ function Formulario({ api, codigo, inicial, onSalir }: { api: ApiClient; codigo:
               Guardar avance
             </button>
             <button type="button" disabled={ocupado || !!conflicto} onClick={() => void mandar('submit')}>
-              {ocupado ? 'Enviando…' : 'Enviar a Secretaría'}
+              {ocupado ? 'Enviando…' : 'Enviar a Inspectoría'}
             </button>
           </div>
         </>

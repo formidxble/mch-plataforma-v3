@@ -103,7 +103,7 @@ const claveNumero = (v: string): string => v.toUpperCase().replace(/\s/g, '').re
 
 /**
  * Siguiente correlativo del año. Cuenta también los números de matrículas anuladas: reutilizarlos queda como decisión
- * expresa de Secretaría (D-02) y nunca ocurre solo.
+ * expresa de Inspectoría (D-02) y nunca ocurre solo.
  */
 function siguienteNumero(e: Estado, anio: number): string {
   const re = new RegExp(`^(?:${anio}-)?(\\d{1,6})$`);
@@ -788,7 +788,7 @@ function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, anterior: En
   if (out.promoted_year !== m.anio && ACTIVA.has(accion)) out = desanotar(out, o);
   if (p.tipo === 'nuevo' && out.promoted_year !== m.anio && (cambia || ACTIVA.has(accion))) out = pasar(out, o, m, p, courses);
   const previo = p.tipo === 'previo' && out.promoted_year !== m.anio ? p : undefined;
-  const resumen = () => resumenMatricula(s, m, o, previo?.curso ?? '');
+  const resumen = () => resumenMatricula(s, m, o, previo?.curso ?? '', previo?.dudoso);
 
   if (sale || m.status === 'retirada') {
     const situacion = previo && !previo.dudoso && (sale || cambia) ? previo.estadoPrevio || (accion === 'anular' ? 'retirado' : previo.repite ? 'repitente' : 'promovido') : '';
@@ -812,8 +812,8 @@ function reflejar(s: Data, m: Enrollment, accion: EnrollmentAction, anterior: En
 }
 
 /** Metadatos derivados en `students.matricula`. Conserva lo que no viene de aquí (p. ej. `vive_con` o la fecha de ingreso previa). */
-function resumenMatricula(s: Data, m: Enrollment, o: Origen, previo: string): Data {
-  const { curso_previo: _c, fecha_ingreso: _i, fecha_retiro: _f, fecha_reincorporacion: _g, procedencia: _p, ...antes } = obj(s.matricula);
+function resumenMatricula(s: Data, m: Enrollment, o: Origen, previo: string, dudoso = false): Data {
+  const { curso_previo: _c, curso_previo_dudoso: _d, fecha_ingreso: _i, fecha_retiro: _f, fecha_reincorporacion: _g, procedencia: _p, ...antes } = obj(s.matricula);
   const fechaIngreso = ingresoVigente(s, o, m);
   const { ingreso_escrito: _e, ...origen } = o;
   return {
@@ -828,7 +828,8 @@ function resumenMatricula(s: Data, m: Enrollment, o: Origen, previo: string): Da
     ...(m.status === 'retirada' ? { fecha_retiro: m.fecha_retiro ?? '' } : {}),
     ...(m.fecha_reincorporacion ? { fecha_reincorporacion: m.fecha_reincorporacion } : {}),
     ...(m.procedencia ? { procedencia: m.procedencia } : {}),
-    ...(previo ? { curso_previo: previo } : {}),
+    // Sin prueba de ese año se guarda como candidato: el Libro no lo muestra como curso cursado.
+    ...(previo ? { curso_previo: previo, ...(dudoso ? { curso_previo_dudoso: true } : {}) } : {}),
     origen: { ...origen, ...(m.fecha_ingreso !== undefined ? { ingreso_escrito: m.fecha_ingreso } : {}) },
   };
 }
@@ -881,11 +882,14 @@ function activar(s: HeadlessRecord, m: Enrollment, courses: Map<string, Headless
   const hecho = s.promoted_year === m.anio;
   // Con la matrícula ya aplicada, otra persona cambió el curso o el estado desde el paso de curso: se informa y no se pisa.
   if (hecho && aplicada && !alDia) return { data: null, porConfirmar: false, revisar: true };
-  const porConfirmar = !hecho && p.tipo === 'previo' && p.dudoso && !repite;
+  const dudoso = !hecho && p.tipo === 'previo' && p.dudoso;
+  // La matrícula cambió desde la vista previa (p. ej. ahora es de otro nivel): lo confirmado ya no corresponde.
+  if (repite && !hecho && !dudoso) throw new ApiError('CONFLICT', 'La matrícula de un estudiante marcado como repitente cambió desde la revisión. Revise de nuevo antes de activar.', { studentId: s.id });
+  const porConfirmar = dudoso && !repite;
   const falta = !hecho && (p.tipo === 'nuevo' || (p.tipo === 'previo' && !porConfirmar));
   if (alDia && !falta) return { data: null, porConfirmar };
   const base = falta ? pasar(s, o, m, p, courses, repite) : s;
-  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '') }, porConfirmar, nuevoConCurso: falta && p.tipo === 'nuevo' && o.course_id !== '' && o.status === 'activo' };
+  return { data: { ...base, course_id: m.course_id, status: 'activo', matricula: resumenMatricula(s, m, o, porConfirmar ? o.course_id : '', porConfirmar) }, porConfirmar, nuevoConCurso: falta && p.tipo === 'nuevo' && o.course_id !== '' && o.status === 'activo' };
 }
 
 // ───────────── Acciones ─────────────
@@ -984,7 +988,7 @@ export function enrollmentActions(): Record<string, ActionDef> {
     /** `{ anio, dryRun?, repiten? }`: al comenzar el año, lleva a `students` las matrículas formalizadas con curso. Se puede repetir. */
     'enrollment.activateYear': {
       handler(ctx) {
-        const u = exigir(ctx.user, ENROLLMENT_OPERATION_PERM['enrollment.activateYear'], 'core.year_close');
+        const u = exigir(ctx.user, ENROLLMENT_OPERATION_PERM['enrollment.activateYear']);
         const dryRun = ctx.payload.dryRun === true;
         const pedidos = ctx.payload.repiten ?? [];
         if (!Array.isArray(pedidos) || pedidos.some((x) => typeof x !== 'string')) throw validation('repiten debe ser una lista de estudiantes', { field: 'repiten' });
@@ -1007,9 +1011,21 @@ export function enrollmentActions(): Record<string, ActionDef> {
           const confirmar: string[] = [];
           const distintos: string[] = [];
           const nuevosConCurso: string[] = [];
+          const retirados: string[] = [];
           const hayAnioAnterior = tieneAnioAnterior(ctx, anio);
           for (const m of leido.filas.enrollments as unknown as Enrollment[]) {
             const s = students.get(m.student_id);
+            // Se retiró antes de comenzar el año: sale de la nómina igual que si se hubiera retirado con el año activo.
+            if (m.status === 'retirada' && s) {
+              if (obj(s.matricula).enrollment_id === m.id || s.promoted_year === anio) {
+                skipped++;
+                continue;
+              }
+              const data = reflejar(s, m, 'retirar', { ...m, status: 'matriculada' }, courses, hayAnioAnterior);
+              ops.push({ table: 'students', op: 'upsert', id: s.id, expectedRev: s.rev, data });
+              retirados.push(s.id);
+              continue;
+            }
             if (m.status !== 'matriculada' || !s || !cursoVigente(courses, m.course_id)) {
               skipped++;
               continue;
@@ -1028,9 +1044,9 @@ export function enrollmentActions(): Record<string, ActionDef> {
           if (repiten.size) throw validation(`repiten incluye estudiantes sin matrícula formalizada con curso en ${anio}`, { field: 'repiten', ids: [...repiten] });
           let rev = leido.rev;
           if (!dryRun) for (let i = 0; i < ops.length; i += ENGINE_LIMITS.maxOpsPerBatch) rev = escribir(book, ops.slice(i, i + ENGINE_LIMITS.maxOpsPerBatch), u.sub);
-          return { anio, activated: ops.length, alreadyActive, skipped, porConfirmar: confirmar, distintos, nuevosConCurso, rev };
+          return { anio, activated: ops.length - retirados.length, retirados, alreadyActive, skipped, porConfirmar: confirmar, distintos, nuevosConCurso, rev };
         });
-        if (!dryRun && data.activated) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} nuevos_con_curso=${data.nuevosConCurso.length} rev=${data.rev}` }]);
+        if (!dryRun && data.activated + data.retirados.length) auditar(ctx, u, 'enrollment.activateYear', [{ table: 'students', record_id: '', summary: `anio=${data.anio} activados=${data.activated} retirados=${data.retirados.length} ya_activos=${data.alreadyActive} omitidos=${data.skipped} por_confirmar=${data.porConfirmar.length} distintos=${data.distintos.length} nuevos_con_curso=${data.nuevosConCurso.length} rev=${data.rev}` }]);
         return { ok: true, rev: data.rev, data };
       },
     },

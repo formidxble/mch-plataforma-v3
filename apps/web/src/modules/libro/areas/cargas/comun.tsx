@@ -1,9 +1,11 @@
 /** Piezas de las cargas: elegir archivo o pegar texto, y guardar por lotes sin perder el avance. */
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { friendlyError } from '../../../../lib/api';
 import { chunks } from '../../../../lib/csv';
+import { conMatriculaAnual } from '../../../../lib/libroCargas';
 import { filasDeTexto, leerArchivo, type HojaLeida } from '../../../../lib/libroPlanillas';
-import type { MutateOp, MutateResultItem, SyncClient } from '../../../../lib/sync';
+import { can } from '../../../../lib/nav';
+import type { MutateOp, MutateResultItem, Rec, SyncClient } from '../../../../lib/sync';
 import { useApp, useTables, type AppCtx } from '../../../../ui/context';
 import { Page, Status } from '../../../../ui/kit';
 
@@ -12,6 +14,16 @@ export function useNucleo() {
   const t = useTables(['courses', 'students', 'users']);
   const courses = (t.data.courses ?? []).filter((c) => c.status !== 'inactivo' && (user.courses.includes('*') || user.courses.includes(c.id)));
   return { ...t, courses, todosLosCursos: t.data.courses ?? [], students: t.data.students ?? [], users: t.data.users ?? [] };
+}
+
+/** Estudiantes cuya matrícula se lleva en Matrícula. Mientras no se pueda saber, se trata así a todos. */
+export function useGestionados(students: Rec[]): { gestionados: Set<string>; sabe: boolean } {
+  const { user, info } = useApp();
+  const ve = can(user, 'core.enrollment_read');
+  const t = useTables(['enrollments'], { enabled: ve });
+  const sabe = ve ? !!t.data.enrollments?.length || (!t.loading && !t.error) : can(user, 'core.imports');
+  const gestionados = useMemo(() => conMatriculaAnual(students, sabe ? (t.data.enrollments ?? []) : null, info.activeYear), [students, t.data.enrollments, sabe, info.activeYear]);
+  return { gestionados, sabe };
 }
 
 export function Pagina({ titulo, sub, nucleo, children }: { titulo: string; sub: string; nucleo?: { loading: boolean; error: string | null; refresh: () => Promise<void> }; children: ReactNode }) {

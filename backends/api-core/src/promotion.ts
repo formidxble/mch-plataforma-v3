@@ -111,15 +111,19 @@ export interface PlanInput {
   mapping: Record<string, string>;
   exceptions: Map<string, Decision>;
   toYear: number;
-  /** Estudiantes con matrícula formalizada en `toYear`: no se mueven aquí. */
+  /** Estudiantes con matrícula formalizada o retirada en `toYear`: no se mueven aquí. */
   matriculados?: ReadonlySet<string>;
 }
 
-/** Vacío si `DB_CORE` todavía no tiene la pestaña `enrollments` o no hay matrículas formalizadas en el año. */
+/**
+ * Formalizadas, y también las retiradas: pasar de curso a quien ya retiró su matrícula lo devolvería a la nómina. De ambas se
+ * ocupa `enrollment.activateYear`.
+ * Vacío si `DB_CORE` todavía no tiene la pestaña `enrollments` o no hay matrículas de esas en el año.
+ */
 function matriculadosEn(book: HeadlessBook, anio: number): Set<string> {
   // `_meta` en caché puede ser anterior a `bootstrapSpreadsheets()`.
   if (book.getMeta().tableRevs.enrollments === undefined && book.getMeta(true).tableRevs.enrollments === undefined) return new Set();
-  const rows = book.sync({ sinceRev: 0, tables: ['enrollments'], preFilter: (_t, col) => col('anio') === anio && col('status') === 'matriculada' }).changes.enrollments?.upserts ?? [];
+  const rows = book.sync({ sinceRev: 0, tables: ['enrollments'], preFilter: (_t, col) => col('anio') === anio && (col('status') === 'matriculada' || col('status') === 'retirada') }).changes.enrollments?.upserts ?? [];
   if (rows.length === 0) return new Set();
   // Una fila con `rev` mayor que el de su tabla es de una escritura que no se confirmó.
   const confirmado = book.getMeta(true).tableRevs.enrollments ?? 0;
@@ -280,7 +284,7 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         const decision = parseDecision(ctx.payload, courses, id);
         // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
         const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
-        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
+        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Matrícula', { id });
         let data: Record<string, unknown>;
         if (mat.enrollment_id && mat.anio === toYear) data = corregirPasoMatriculado(s, decision, toYear, courses);
         else {
