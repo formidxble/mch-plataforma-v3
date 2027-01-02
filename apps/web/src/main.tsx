@@ -1,8 +1,9 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { fetchTransport } from './lib/api';
 import { browserStore } from './lib/store';
 import { App } from './ui/App';
+import { currentPath } from './ui/router';
 import './styles.css';
 
 const transport = fetchTransport({
@@ -17,8 +18,25 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
+/**
+ * Formulario de las familias (docs/15g): página aparte, de carga diferida. No monta la plataforma: sin sesión del personal,
+ * sin IndexedDB y sin menú. Pasar de una a otra recarga, para que nada de una quede en la memoria de la otra.
+ */
+const Prematricula = lazy(() => import('./modules/prematricula/Prematricula'));
+const esFamilia = () => currentPath() === '/prematricula';
+const familia = esFamilia();
+window.addEventListener('hashchange', () => {
+  if (esFamilia() !== familia) window.location.reload();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App transport={transport} store={browserStore()} />
+    {familia ? (
+      <Suspense fallback={<p role="status">Cargando…</p>}>
+        <Prematricula transport={transport} />
+      </Suspense>
+    ) : (
+      <App transport={transport} store={browserStore()} />
+    )}
   </StrictMode>,
 );

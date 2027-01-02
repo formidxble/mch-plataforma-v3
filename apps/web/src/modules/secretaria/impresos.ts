@@ -3,20 +3,12 @@
  * claves que esta pantalla no conozca llega al papel.
  */
 import type { Enrollment, EnrollmentForm, EnrollmentStudentRecord } from '../../../../../backends/shared/enrollment';
+import { compromisos } from '../../../../../backends/shared/prematricula';
 import { formatDate } from '../../lib/dates';
 import { ESTADOS, fichaDesde, nombreLegal, PERSONAS, TITULO_PERSONA, type FichaForm } from './matricula';
 
-export interface Compromiso {
-  codigo: string;
-  label: string;
-  obligatorio: boolean;
-}
-
-export const compromisos = (anio: number): Compromiso[] => [
-  { codigo: `reglamento_interno_${anio}`, label: `Conozco y acepto el reglamento interno ${anio}`, obligatorio: true },
-  { codigo: `compromiso_apoderado_${anio}`, label: `Compromiso del apoderado ${anio}: asistencia, puntualidad y reuniones`, obligatorio: true },
-  { codigo: 'uso_imagen_institucional', label: 'Autorizo el uso de imagen en actividades institucionales', obligatorio: false },
-];
+/** Los mismos que acepta la familia en la prematrícula. */
+export { compromisos };
 
 export const DOCUMENTOS_REQUERIDOS: { codigo: string; label: string }[] = [
   { codigo: 'certificado_nacimiento', label: 'Certificado de nacimiento' },

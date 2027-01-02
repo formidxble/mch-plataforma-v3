@@ -1,0 +1,72 @@
+/* Formulario de las familias: pensado primero para 390 px. Reutiliza tarjetas, campos y avisos globales. */
+.pre {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+.pre-cabecera,
+.pre-estado {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.pre-cabecera h1,
+.pre-cabecera p {
+  margin: 0;
+}
+.pre-estado {
+  justify-content: space-between;
+}
+.pre-form {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.pre-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 0.65rem;
+}
+.pre-fila {
+  align-items: end;
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.65rem;
+  border-bottom: 1px solid var(--line);
+}
+.pre-fila > button {
+  justify-self: start;
+}
+/* 16 px: con menos, el teléfono amplía la página al tocar un campo. */
+.pre input:not([type='checkbox']) {
+  width: 100%;
+  font-size: 1rem;
+  min-height: 44px;
+}
+.pre form > button {
+  margin-top: 0.75rem;
+}
+.pre-codigo {
+  text-transform: uppercase;
+}
+.pre-checks {
+  display: grid;
+  gap: 0.75rem;
+}
+.pre-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.pre-acciones button,
+.pre .card form button {
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .pre-acciones button {
+    flex: 1 1 100%;
+  }
+}

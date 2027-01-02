@@ -18,6 +18,7 @@ import {
   type EnrollmentStudentRecord,
 } from '../../../../../backends/shared/enrollment';
 import { nivelDeNombre } from '../../../../../backends/shared/niveles';
+import type { DeclaracionFamiliar, EstadoInvitacion, ResumenInvitacion } from '../../../../../backends/shared/prematricula';
 import { runValido } from '../../lib/libroPlanillas';
 import { can } from '../../lib/nav';
 import type { SessionUser } from '../../lib/session';
@@ -92,8 +93,10 @@ export interface FiltrosPanel {
   pendientes: boolean;
   sinLetra: boolean;
   nuevos: boolean;
+  /** Estudiantes activos hoy que aún no tienen matrícula del año siguiente. */
+  sinProceso: boolean;
 }
-export const SIN_FILTROS: FiltrosPanel = { q: '', estado: '', nivel: '', curso: '', pendientes: false, sinLetra: false, nuevos: false };
+export const SIN_FILTROS: FiltrosPanel = { q: '', estado: '', nivel: '', curso: '', pendientes: false, sinLetra: false, nuevos: false, sinProceso: false };
 
 export interface FilaPanel {
   student: EnrollmentStudentRecord;
@@ -133,7 +136,7 @@ const ordenNivel = (nivel: string | undefined) => {
  * Filas del panel. Sin búsqueda se ven las matrículas del año; al buscar (o pedir «sin matrícula») aparece todo el padrón
  * histórico, con sus RUN anteriores.
  */
-export function filasPanel(datos: EnrollmentListResult, f: FiltrosPanel, anio: number): FilaPanel[] {
+export function filasPanel(datos: EnrollmentListResult, f: FiltrosPanel, anio: number, porContinuar: ReadonlySet<string> = new Set()): FilaPanel[] {
   const porEstudiante = new Map<string, Enrollment[]>();
   for (const e of datos.enrollments) {
     if (e.anio !== anio || e.deleted_at) continue;
@@ -145,7 +148,8 @@ export function filasPanel(datos: EnrollmentListResult, f: FiltrosPanel, anio: n
     const suyas = porEstudiante.get(student.id) ?? [];
     const vigente = suyas.find((e) => e.status !== 'anulada');
     const e = f.estado === 'anulada' ? suyas.find((x) => x.status === 'anulada') : (vigente ?? suyas.at(-1));
-    if (!e && !f.q.trim() && f.estado !== 'sin_matricula') continue;
+    if (f.sinProceso && !porContinuar.has(student.id)) continue;
+    if (!e && !f.q.trim() && f.estado !== 'sin_matricula' && !f.sinProceso) continue;
     if (!coincideBusqueda(student, e, f.q)) continue;
     if (f.estado === 'sin_matricula' ? !!vigente : f.estado !== '' && e?.status !== f.estado) continue;
     if (f.nivel && e?.nivel !== f.nivel) continue;
@@ -175,6 +179,30 @@ export function resumenAnio(datos: EnrollmentListResult, anio: number): Resumen 
     nuevos: del.filter((e) => e.status !== 'anulada' && alumnos.has(e.student_id) && esNuevo(alumnos.get(e.student_id)!, anio)).length,
     retiradas: del.filter((e) => e.status === 'retirada').length,
   };
+}
+
+// ---------- Coexistencia con el año siguiente ----------
+
+/** Nivel que sigue al de un curso; vacío tras 4° Medio o si el nombre no dice el nivel. Es una sugerencia, no la promoción. */
+export function nivelSiguiente(nombreCurso: unknown): string {
+  const n = nivelDeNombre(nombreCurso)?.nivel;
+  return n === undefined ? '' : (NIVELES[n + 1] ?? '');
+}
+
+/** Estudiantes activos hoy, sin contar 4° Medio, que no tienen matrícula vigente en `anio` (el año siguiente). */
+export function sinProceso(datos: EnrollmentListResult, cursos: Rec[], anio: number): Set<string> {
+  const con = new Set(datos.enrollments.filter((e) => e.anio === anio && !e.deleted_at && e.status !== 'anulada').map((e) => e.student_id));
+  const egresan = new Set(cursos.filter((c) => nivelDeNombre(c.name)?.nivel === NIVELES.length - 1).map((c) => c.id));
+  return new Set(datos.students.filter((s) => !s.deleted_at && s.status === 'activo' && !!s.course_id && !egresan.has(s.course_id) && !con.has(s.id)).map((s) => s.id));
+}
+
+/** Matriculados con curso que la nómina del año activo todavía no refleja. El recuento exacto lo da el servidor. */
+export function porActivar(datos: EnrollmentListResult, anio: number): number {
+  const alumnos = new Map(datos.students.map((s) => [s.id, s]));
+  return datos.enrollments.filter((e) => {
+    const s = alumnos.get(e.student_id);
+    return !!s && integraNomina(e, anio) && (s.status !== 'activo' || s.course_id !== e.course_id);
+  }).length;
 }
 
 export function capacidadCurso(curso: Rec): number | null {
@@ -389,8 +417,14 @@ export function contactoOperativo(ficha: FichaForm, base: FichaForm, existente: 
       claveId(base[q].nombre) !== claveId(ficha[q].nombre) ||
       (claveId(base[q].run) !== '' && claveId(ficha[q].run) !== '' && claveId(base[q].run) !== claveId(ficha[q].run)) ||
       (conContenido(base[q]) && !conContenido(ficha[q]));
+    // Una declaración aceptada puede nombrar a otra persona que la ficha vigente: sin editarla aquí no se aplica, y nunca se
+    // mezclan los datos de ambas.
+    const vigente = objeto(out[q]);
+    const distinta = (k: 'nombre' | 'run') => claveId(vigente[k]) !== '' && claveId(ficha[q][k]) !== '' && claveId(vigente[k]) !== claveId(ficha[q][k]);
+    const esOtra = distinta('nombre') || distinta('run');
+    if (esOtra && huella(ficha[q]) === huella(base[q])) continue;
     let persona: Record<string, unknown>;
-    if (cambioPersona) {
+    if (cambioPersona || esOtra) {
       persona = {};
       for (const k of CAMPOS_PERSONA) {
         const v = ficha[q][k].trim();
@@ -451,9 +485,16 @@ export function estudianteEntrada(ficha: FichaForm, base: FichaForm, student?: E
 
 /** La declaración viaja cuando aporta algo: primera versión con contenido o cambios sobre la vigente. */
 export function declaracionEntrada(ficha: FichaForm, base: FichaForm, previo?: EnrollmentForm): EnrollmentRequest['form'] {
-  const datos = datosDeclaracion(ficha, objeto(previo?.datos));
+  const anterior = objeto(previo?.datos);
+  const datosDe = (f: FichaForm) => {
+    const datos = datosDeclaracion(f, anterior);
+    // La pantalla muestra el domicilio vigente; si nadie lo tocó, el declarado se conserva.
+    if (anterior.domicilio && f.direccion === base.direccion && f.comuna === base.comuna) datos.domicilio = anterior.domicilio;
+    return datos;
+  };
+  const datos = datosDe(ficha);
   const hay = Object.keys(datos).length > 0 || ficha.aceptaciones.length > 0;
-  const cambia = previo ? huella(datos) !== huella(datosDeclaracion(base, objeto(previo.datos))) || huella([...ficha.aceptaciones].sort()) !== huella([...base.aceptaciones].sort()) : hay;
+  const cambia = previo ? huella(datos) !== huella(datosDe(base)) || huella([...ficha.aceptaciones].sort()) !== huella([...base.aceptaciones].sort()) : hay;
   return cambia ? { datos, aceptaciones: [...ficha.aceptaciones], documentos: [...(previo?.documentos ?? [])] } : undefined;
 }
 
@@ -679,4 +720,31 @@ export function fusionarFicha(base: FichaForm, mia: FichaForm, servidor: FichaFo
     return cambioMio ? m : s;
   };
   return { ficha: unir(base, mia, servidor, []) as FichaForm, diferencias };
+}
+
+// ---------- Prematrícula familiar (docs/15g) ----------
+
+export const ESTADOS_INVITACION: Record<EstadoInvitacion, string> = { activa: 'Código vigente', vencida: 'Código vencido', revocada: 'Código revocado', bloqueada: 'Código bloqueado por intentos' };
+
+/** En qué va la prematrícula de un estudiante, en una frase. */
+export function situacionPrematricula(i: ResumenInvitacion | undefined): { label: string; tone: 'neutral' | 'ok' | 'warn' | 'danger' | 'info' } {
+  if (!i) return { label: 'Sin invitación', tone: 'neutral' };
+  const d = i.declaracion?.estado;
+  if (d === 'enviada') return { label: 'Por revisar', tone: 'warn' };
+  if (d === 'aceptada') return { label: 'Aceptada', tone: 'ok' };
+  if (i.estado !== 'activa') return { label: ESTADOS_INVITACION[i.estado], tone: i.estado === 'bloqueada' ? 'danger' : 'neutral' };
+  if (d === 'devuelta') return { label: 'Devuelta a la familia', tone: 'info' };
+  return d === 'borrador' ? { label: 'La familia la está completando', tone: 'info' } : { label: 'Invitación sin usar', tone: 'neutral' };
+}
+
+/**
+ * Lo declarado que difiere de lo vigente hoy. Contactos y domicilio se comparan con la ficha del estudiante, que es lo que
+ * usa el colegio a diario; con quién vive y los autorizados, con la última declaración de matrícula.
+ */
+export function comparaDeclaracion(student: EnrollmentStudentRecord, form: EnrollmentForm | undefined, d: Pick<DeclaracionFamiliar, 'datos'>): Diferencia[] {
+  const anual = fichaDesde(student, undefined, form);
+  const hoy = { ...fichaDesde(student), vive_con: anual.vive_con, autorizados: anual.autorizados };
+  const declarada = fichaDesde(undefined, undefined, { datos: d.datos } as unknown as EnrollmentForm);
+  const { direccion, comuna, telefono, correo, vive_con, madre, padre, titular, suplente, emergencias, autorizados } = declarada;
+  return fusionarFicha(hoy, hoy, { ...hoy, direccion, comuna, telefono, correo, vive_con, madre, padre, titular, suplente, emergencias, autorizados }).diferencias;
 }

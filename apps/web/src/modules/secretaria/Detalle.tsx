@@ -9,8 +9,9 @@ import { Badge, Status } from '../../ui/kit';
 import { Documentos } from './Documentos';
 import { Fallo, useEnvio } from './envio';
 import { FichaEditor } from './FichaEditor';
-import { ACCIONES, accionesDisponibles, accionesFicha, armarSolicitud, ESTADOS, fichaDesde, fusionarFicha, huella, matriculaDe, nombreVisible, texto, TONO_ESTADO, ultimaVersion, validarFicha, type Diferencia, type Errores, type FichaForm, type GestorEnvio } from './matricula';
+import { ACCIONES, accionesDisponibles, accionesFicha, armarSolicitud, ESTADOS, fichaDesde, fusionarFicha, huella, matriculaDe, nivelSiguiente, nombreVisible, texto, TONO_ESTADO, ultimaVersion, validarFicha, type Diferencia, type Errores, type FichaForm, type GestorEnvio } from './matricula';
 import { Movimientos } from './Movimientos';
+import { PrematriculaEstudiante, type Prematriculas } from './prematricula';
 
 interface Props {
   studentId: string;
@@ -18,6 +19,7 @@ interface Props {
   anio: number;
   cursos: Rec[];
   gestor: GestorEnvio;
+  prematricula: Prematriculas;
   onVolver: () => void;
   /** Vuelve a pedir el panel del año. */
   onRecargar: () => Promise<EnrollmentListResult | undefined | void>;
@@ -33,7 +35,7 @@ interface Estado {
   lectura: number;
 }
 
-type Pestana = 'ficha' | 'movimientos' | 'documentos';
+type Pestana = 'ficha' | 'prematricula' | 'movimientos' | 'documentos';
 
 function fichaInicial(student: EnrollmentStudentRecord, matricula: Enrollment | undefined, forms: EnrollmentForm[]): FichaForm {
   const f = fichaDesde(student, matricula, ultimaVersion(forms));
@@ -41,7 +43,7 @@ function fichaInicial(student: EnrollmentStudentRecord, matricula: Enrollment | 
   return !formalizada && !f.fecha_matricula ? { ...f, fecha_matricula: todayIso() } : f;
 }
 
-export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRecargar }: Props) {
+export function Detalle({ studentId, datos, anio, cursos, gestor, prematricula, onVolver, onRecargar }: Props) {
   const { api, user, info } = useApp();
   const [estado, setEstado] = useState<Estado | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +123,22 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
     await cargar(enrollmentId);
   };
 
+  /** La matrícula pudo crearse recién (al aceptar una prematrícula): se busca en el panel nuevo. */
+  const releer = async () => {
+    const lista = await onRecargar();
+    if (!lista) return;
+    const vigente = matriculaDe(lista.enrollments, studentId, anio)?.id;
+    primera.current = vigente;
+    setOtra(false);
+    setComparacion(null);
+    datosRef.current = lista;
+    await cargar(vigente);
+  };
+
+  const siguiente = anio === info.activeYear + 1;
+  const cursoHoy = texto(cursos.find((c) => c.id === student.course_id)?.name);
+  const sugerido = siguiente && student.status === 'activo' ? nivelSiguiente(cursoHoy) : '';
+
   const guardar = (accion: EnrollmentAction) => {
     const errs = validarFicha(accion, ficha, { nuevo: false });
     setErrores(errs);
@@ -174,6 +192,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
         <span className="muted">{texto(student.rut)}</span>
         {matricula ? <Badge tone={TONO_ESTADO[matricula.status]}>{ESTADOS[matricula.status]}</Badge> : <Badge>Sin matrícula {anio}</Badge>}
         {matricula?.numero ? <Badge tone="info">N° {matricula.numero}</Badge> : null}
+        {siguiente && student.status === 'retirado' ? <Badge tone="danger">Retirado en {info.activeYear}</Badge> : siguiente && cursoHoy ? <Badge>En {info.activeYear}: {cursoHoy}</Badge> : null}
         {matricula?.status === 'matriculada' && !matricula.course_id ? <Badge tone="warn">Sin letra</Badge> : curso ? <Badge>{curso}</Badge> : null}
       </div>
 
@@ -181,6 +200,7 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
         {(
           [
             ['ficha', 'Ficha'],
+            ...(prematricula.habilitada ? ([['prematricula', 'Prematrícula']] as const) : []),
             ['movimientos', 'Movimientos'],
             ['documentos', 'Documentos'],
           ] as const
@@ -192,8 +212,31 @@ export function Detalle({ studentId, datos, anio, cursos, gestor, onVolver, onRe
       </div>
       <Status loading={false} error={error} />
 
+      {siguiente && student.status === 'retirado' && matricula?.status === 'matriculada' ? (
+        <div className="alert warn no-print">
+          Se retiró en {info.activeYear}, pero tiene matrícula {anio}: al activar {anio} volverá a la nómina. Si no continuará, retire o anule esta matrícula.
+        </div>
+      ) : null}
+
+      {pestana === 'prematricula' && prematricula.habilitada ? (
+        <PrematriculaEstudiante prematricula={prematricula} student={student} matricula={estado.matricula} form={anulada ? undefined : ultimaVersion(forms)} anio={anio} sucia={sucia} onRecargar={releer} />
+      ) : null}
+
       {pestana === 'ficha' ? (
         <>
+          {siguiente ? (
+            <div className="alert info no-print">
+              El nivel y el curso de esta ficha son solo de {anio}. Los cambios de identidad, domicilio y contactos rigen desde ahora, también en {info.activeYear}.
+              {sugerido && !ficha.nivel && deFicha.length ? (
+                <>
+                  {' '}
+                  <button type="button" className="ghost small" onClick={() => setEstado({ ...estado, ficha: { ...ficha, nivel: sugerido, course_id: '' } })}>
+                    Usar el nivel que sigue: {sugerido}
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
           {anulada && !otra ? (
             <div className="alert warn">
               Esta matrícula está anulada y no admite cambios.{' '}
