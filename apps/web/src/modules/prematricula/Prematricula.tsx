@@ -238,7 +238,7 @@ function Formulario({ api, codigo, inicial, onSalir }: { api: ApiClient; codigo:
         </button>
       </div>
 
-      {vista.mensaje ? (
+      {vista.editable && vista.mensaje ? (
         <div className="alert warn">
           <strong>Secretaría pidió una corrección:</strong> {vista.mensaje}
         </div>

@@ -107,3 +107,5 @@ Registro de la decisión: fecha, responsables, opción por tema y textos de cons
 - «Por continuar» y el nivel sugerido dependen del nombre del curso (`1° Básico A`).
 - «Por continuar» no se combina con el filtro de nivel: esos estudiantes todavía no tienen nivel del año siguiente.
 - Aceptar reemplaza, en la declaración anual, los contactos que la familia dejó en blanco. La comparación se hace con la ficha vigente, así que no muestra un contacto que estuviera solo en el formulario anterior; esa versión se conserva en «Documentos».
+- Formalizar desde Libro → Cargas no avisa si la familia envió una declaración sin revisar. Queda como «Formalizada sin revisar lo declarado» y conserva su contenido, pero ya no se puede aceptar ni devolver.
+- «Revisar nómina» puede nombrar entre quienes vuelven a un retirado cuya matrícula es de un curso inactivo. El servidor lo omite: no cambia ningún dato.
