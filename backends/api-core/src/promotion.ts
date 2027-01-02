@@ -7,6 +7,9 @@
  * Cada estudiante procesado guarda `promoted_year` (no se pasa dos veces) y `paso_curso` (curso y estado de origen, para
  * poder corregir), y su `historial_cursos` recibe la situación con que terminó el año cerrado. Egresados y retirados
  * quedan sin curso: así ningún docente del curso del año nuevo recibe sus datos.
+ *
+ * Una matrícula nueva no cursó el año cerrado: `paso_curso.desde` queda vacío, su curso se guarda en `curso_actual` y no
+ * recibe historial. Quien no tiene curso de origen solo se procesa si viene en las excepciones.
  */
 import { ApiError, validation } from '../../shared/errors';
 import { courseScope, isRole } from '../../shared/rbac';
@@ -52,6 +55,11 @@ export function parseDecision(raw: unknown, courses: Map<string, HeadlessRecord>
   return { accion, destino };
 }
 
+/** «Repite» sin curso de destino significa «el mismo curso»: exige tener uno. */
+function assertOrigenRepite(s: HeadlessRecord, d: Decision): void {
+  if (d.accion === 'repite' && !d.destino && !str(s.course_id)) throw validation('Indique el curso de destino: este estudiante no tiene curso de origen', { id: s.id });
+}
+
 function assertDestino(courses: Map<string, HeadlessRecord>, id: string): void {
   const c = courses.get(id);
   if (!c || c.status === 'inactivo') throw validation(`El curso de destino ${id} no existe o está inactivo`, { course: id });
@@ -61,21 +69,30 @@ function assertDestino(courses: Map<string, HeadlessRecord>, id: string): void {
 export function applyDecision(s: HeadlessRecord, d: Decision, toYear: number, courses: Map<string, HeadlessRecord>): Record<string, unknown> {
   const desde = str(s.course_id);
   const estado = str(s.status) || 'activo';
+  if (d.accion === 'nuevo') return { ...s, promoted_year: toYear, paso_curso: { anio: toYear, desde: '', curso_actual: desde, estado, accion: d.accion } };
   const base: Record<string, unknown> = { ...s, promoted_year: toYear, paso_curso: { anio: toYear, desde, estado, accion: d.accion } };
-  if (d.accion === 'nuevo' || d.accion === 'pendiente') return base;
-  const history = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === desde));
-  base.historial_cursos = [...history, { anio: toYear - 1, curso: desde, curso_nombre: str(courses.get(desde)?.name) || desde, situacion: SITUACION[d.accion] }];
+  if (d.accion === 'pendiente') return base;
+  // Sin curso de origen no hay año cursado que anotar.
+  if (desde) {
+    const history = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === desde));
+    base.historial_cursos = [...history, { anio: toYear - 1, curso: desde, curso_nombre: str(courses.get(desde)?.name) || desde, situacion: SITUACION[d.accion] }];
+  }
   if (d.accion === 'egresa' || d.accion === 'retira') return { ...base, course_id: '', status: SITUACION[d.accion] };
   return { ...base, course_id: d.destino || desde, status: estado === 'retirado' || estado === 'egresado' ? 'activo' : estado };
 }
 
 /** Deshace el paso: curso, estado e historial como estaban antes. */
 export function undoPromotion(s: HeadlessRecord, toYear: number): HeadlessRecord {
-  const paso = s.paso_curso as { anio?: number; desde?: string; estado?: string } | undefined;
+  const paso = s.paso_curso as { anio?: number; desde?: string; curso_actual?: string; estado?: string; accion?: string } | undefined;
   if (s.promoted_year !== toYear || paso?.anio !== toYear) throw validation(`Este estudiante no tiene un paso de curso a ${toYear} que corregir`, { id: s.id });
   const { promoted_year: _p, paso_curso: _c, ...rest } = s;
-  const history = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === paso.desde));
-  return { ...rest, course_id: str(paso.desde), status: str(paso.estado) || 'activo', historial_cursos: history } as unknown as HeadlessRecord;
+  const nuevo = paso.accion === 'nuevo';
+  // Las matrículas nuevas registradas antes de `curso_actual` guardaron su curso en `desde`.
+  const curso = nuevo ? str(paso.curso_actual) || str(paso.desde) || str(s.course_id) : str(paso.desde);
+  const restored: Record<string, unknown> = { ...rest, course_id: curso, status: str(paso.estado) || 'activo' };
+  // Solo se quita el historial que este paso agregó: ni una matrícula nueva ni quien no tenía curso agregan uno.
+  if (!nuevo && paso.desde) restored.historial_cursos = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === paso.desde));
+  return restored as unknown as HeadlessRecord;
 }
 
 interface Planned {
@@ -91,7 +108,10 @@ export interface PlanInput {
   toYear: number;
 }
 
-/** Decide qué pasa con cada estudiante de los cursos incluidos en el mapa. Lo usan igual la vista previa y la ejecución. */
+/**
+ * Decide qué pasa con cada estudiante de los cursos incluidos en el mapa y con quienes, sin curso de origen, vienen en las
+ * excepciones. Lo usan igual la vista previa y la ejecución.
+ */
 export function planPromotion({ students, mapping, exceptions, toYear }: PlanInput): { apply: Planned[]; pending: HeadlessRecord[] } {
   const known = new Set(students.map((s) => s.id));
   for (const id of exceptions.keys()) if (!known.has(id)) throw validation('Una excepción se refiere a un estudiante que no existe', { id });
@@ -102,16 +122,19 @@ export function planPromotion({ students, mapping, exceptions, toYear }: PlanInp
     const from = str(s.course_id);
     const to = from ? mapping[from] : undefined;
     const exception = exceptions.get(s.id);
-    if (to === undefined) {
+    if (from && to === undefined) {
       if (exception) throw validation('Una excepción se refiere a un estudiante de un curso que no está incluido', { id: s.id, course: from });
       continue;
     }
+    // Sin curso de origen no hay mapa que aplicar: solo entra quien viene en las excepciones.
+    if (!from && !exception) continue;
     if (inactivo(s)) {
-      // Ya no estaba al cerrar el año: se registra su situación y deja el curso.
+      // Ya no estaba al cerrar el año: se registra su situación y deja el curso (si tenía uno).
       if (exception && exception.accion !== 'pendiente') throw validation('Un estudiante retirado o egresado no se mueve de curso: reincorpórelo antes', { id: s.id });
-      apply.push({ student: s, decision: { accion: s.status === 'egresado' ? 'egresa' : 'retira' } });
+      if (from) apply.push({ student: s, decision: { accion: s.status === 'egresado' ? 'egresa' : 'retira' } });
       continue;
     }
+    if (exception) assertOrigenRepite(s, exception);
     const decision: Decision = exception ?? (to === EGRESADO ? { accion: 'egresa' } : to === POR_ESTUDIANTE ? { accion: 'pendiente' } : { accion: 'promueve', destino: to });
     if (decision.accion === 'pendiente') pending.push(s);
     else apply.push({ student: s, decision });
@@ -233,6 +256,7 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         if (ctx.payload.expectedRev !== s.rev) throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: s.rev });
         const decision = parseDecision(ctx.payload, courses, id);
         const before = undoPromotion(s, toYear);
+        assertOrigenRepite(before, decision);
         if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
         const data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
         const res = book.mutate([{ table: 'students', op: 'upsert', id, expectedRev: s.rev, data }], { userId: u.sub });
