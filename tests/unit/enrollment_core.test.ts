@@ -757,22 +757,43 @@ describe('año siguiente y activación', () => {
     // UTP había pasado a 2° A, Secretaría matricula y después UTP deshace: el curso anterior sigue siendo 1° A.
     editar('deshace', { course_id: 'crs_2a', promoted_year: ACTIVO, paso_curso: { anio: ACTIVO, desde: 'crs_1a', estado: 'activo', accion: 'promueve' }, historial_cursos: [{ anio: 2026, curso: 'crs_1a', situacion: 'promovido' }] });
     con('deshace');
-    utp('deshace', { accion: 'pendiente' });
-    expect(g('deshace')).toMatchObject({ course_id: 'crs_1a' });
-    expect(previos('deshace')).toEqual([]);
+    const rechaza = (x: string, decision: object) => expect(code(post('admin.correctPromotion', { toYear: ACTIVO, id: g(x).id, expectedRev: g(x).rev, ...decision }, ADMIN)), JSON.stringify(decision)).toBe('VALIDATION_ERROR');
+    // Con matrícula vigente, el paso de curso no mueve, retira ni deshace: solo decide cómo terminó 2026.
+    for (const d of [{ accion: 'pendiente' }, { accion: 'retira' }, { accion: 'egresa' }, { accion: 'cambia', destino: 'crs_1b' }, { accion: 'repite' }]) rechaza('deshace', d);
+    // «Nuevo» por error y de vuelta: no pierde 1° A.
+    for (let i = 0; i < 2; i++) {
+      utp('deshace', { accion: 'nuevo' });
+      expect(previos('deshace')).toEqual([]);
+      utp('deshace', { accion: 'promueve', destino: 'crs_2a' });
+      expect(previos('deshace')).toEqual(['crs_1a promovido']);
+    }
 
     // Ingreso 2027 por error y UTP decide en el paso de curso: parte de 1° A, no de 2° A.
     const nuevo = { fecha_ingreso: '2027-03-03' };
     const cambia = con('cambia', nuevo);
     utp('cambia', { accion: 'cambia', destino: 'crs_2a' });
     guardar(sobre(cambia, 'corregir', { fecha_ingreso: '2019-03-05' }));
-    con('repite', nuevo);
+    const repite = con('repite', nuevo);
+    guardar(sobre(repite, 'asignar', { course_id: 'crs_1b', nivel: '1° Básico' }));
+    rechaza('repite', { accion: 'cambia', destino: 'crs_1b' });
     utp('repite', { accion: 'repite', destino: 'crs_1b' });
+    editar('repite', { course_id: 'crs_2a' });
     con('pend', nuevo);
     utp('pend', { accion: 'nuevo' });
     expect(g('pend')).toMatchObject({ course_id: 'crs_2a', paso_curso: { accion: 'nuevo', curso_actual: 'crs_2a' } });
     con('sinorigen', nuevo);
-    utp('sinorigen', { accion: 'cambia', destino: 'crs_2a' });
+    rechaza('sinorigen', { accion: 'cambia', destino: 'crs_2a' });
+    // Alta nueva y reingreso de 2024: siguen activos y sin 2026 inventado.
+    const alta1 = guardar(alta(7, { course_id: 'crs_2a' })).student_id;
+    sembrar('students', [{ id: 'stu_g_2024', rut: 'rut-ficticio-155', nombres: 'Vuelve', apellido_paterno: 'Inventada', course_id: 'crs_1a', status: 'retirado', matricula: { fecha_retiro: '2024-06-15' } }]);
+    con('2024');
+    for (const id of [alta1, 'stu_g_2024']) {
+      const x = id.replace('stu_g_', '');
+      const r0 = stu(id);
+      expect(code(post('admin.correctPromotion', { toYear: ACTIVO, id, expectedRev: r0.rev, accion: 'cambia', destino: 'crs_2a' }, ADMIN)), x).toBe('VALIDATION_ERROR');
+      expect(stu(id), x).toMatchObject({ status: 'activo', course_id: 'crs_2a', paso_curso: { accion: 'nuevo' } });
+      expect(stu(id), x).not.toHaveProperty('historial_cursos');
+    }
 
     // Lo que anotó otra persona no se borra, y sirve de prueba.
     const persona = con('persona', { course_id: 'crs_1a' });
@@ -800,7 +821,7 @@ describe('año siguiente y activación', () => {
     expect(g('deshace')).toMatchObject({ course_id: 'crs_2a', promoted_year: ACTIVO });
     expect(previos('cambia')).toEqual(['crs_1a promovido']);
     expect(previos('repite')).toEqual(['crs_1a repitente']);
-    expect(g('repite')).toMatchObject({ course_id: 'crs_1b', paso_curso: { accion: 'repite' } });
+    expect(g('repite')).toMatchObject({ course_id: 'crs_2a', paso_curso: { accion: 'repite' } });
     expect(previos('persona')).toEqual(['crs_1a repitente']);
     for (const x of ['pend', 'enero', 'viejo', 'sinorigen']) expect(previos(x), x).toEqual([]);
     expect(activa()).toMatchObject({ activated: 0, distintos: ['stu_g_repite'] });
