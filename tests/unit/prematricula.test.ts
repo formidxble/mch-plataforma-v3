@@ -476,9 +476,12 @@ describe('ciclo 2027–2028', () => {
     // Cambio de año.
     bootstrapService(env, 'API_CORE', ANIO);
     env.props.set('ACTIVE_YEAR', String(ANIO));
-    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }))).toMatchObject({ activated: 4, skipped: 0 });
+    expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO, dryRun: true }))).toMatchObject({ activated: 4, skipped: 0, porConfirmar: ['stu_dos'] });
     expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 4 });
     expect(data<EnrollmentActivateYearResult>(post('enrollment.activateYear', { anio: ANIO }))).toMatchObject({ activated: 0, alreadyActive: 4 });
+    // Mismo nivel sin constancia de 2027: no se anota como repitente hasta que una persona lo confirma.
+    expect(stu('stu_dos')).not.toHaveProperty('historial_cursos');
+    data(post('enrollment.activateYear', { anio: ANIO, repiten: ['stu_dos'] }));
     expect(stu('stu_uno')).toMatchObject({ course_id: 'crs_2a', status: 'activo', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }], contacto: { titular: { nombre: 'Titular Vigente' } } });
     expect(stu('stu_dos')).toMatchObject({ course_id: 'crs_1a', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'repitente' }] });
     expect(stu(en27.student_id)).toMatchObject({ course_id: 'crs_2b', historial_cursos: [{ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' }] });

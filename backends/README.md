@@ -12,7 +12,7 @@ Tres proyectos `clasp` independientes (`api-core`, `api-libro`, `api-material`) 
 | `jwt_auth.ts` | Firma y verificación JWT HS256 (algoritmo fijo, comparación en tiempo constante, `exp` ≤ 6 h, emisor, revocación por `sessionVer`) y RBAC básico (`hasPerm`, `canAccessCourse`). |
 | `drive_v3.ts` | Archivos sobre Drive API v3: subida validada (nombre, tipo permitido, ≤ 10 MiB, base64 canónico) con bloqueo `QUOTA_BLOCKED` al 95 %, lectura autorizada por carpeta, reubicación idempotente y nivel de cuota (`ok`/`warn`/`blocked`). |
 | `files_actions.ts` | `files.upload` / `files.get` reutilizables: valida antes de subir, registra metadatos (nunca base64 en celdas), papelera si el registro falla y lectura solo con el registro visible. |
-| `admin.ts`, `ai_mail.ts` | `admin.importBatch`, `admin.backup`, `admin.closeYear`; `ai.complete` (Groq, anonimizado) y `mail.send`. |
+| `admin.ts`, `ai_mail.ts` | `admin.importBatch`, `admin.backup`, `admin.closeYear`, `admin.checkReopen`; reapertura y comparación o restauración de respaldos; `ai.complete` (Groq, anonimizado) y `mail.send`. |
 | `bootstrap.ts` | `bootstrapSpreadsheets()`: crea o repara los libros del servicio desde `schemas/headless-tables.json`. |
 | `audit.ts` | Bitácora append-only en `DB_AUDIT_<AAAA>.audit_log` (sin contenido de registros). |
 | `router.ts` | Contrato HTTP/JSON (`health`, `sync`, `mutate`, `admin.diagnostico`) con errores tipados. |
@@ -55,7 +55,7 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
      - `BOOTSTRAP_ADMIN_EMAIL`: correo institucional del primer administrador. Se crea en su primer ingreso y deja de tener efecto cuando existe un admin activo.
      - `ALLOWED_DOMAIN` (opcional): por defecto `andaliensur.cl`.
      - `LEAVE_ATTACHMENTS_FOLDER_ID`: carpeta restringida de Drive para los archivos que los docentes adjuntan a sus solicitudes de permiso. Sin ella, la solicitud funciona pero no admite adjuntos.
-   - En `api-libro` y `api-material`: `DB_CORE_ID`, copiada de `api-core`. Con ella comprueban que la cuenta siga activa: al desactivar a alguien o cerrar sus sesiones, `api-core` lo rechaza de inmediato y estos dos en un máximo de 2 minutos. Sin ella, el acceso dura hasta que venza el token. `admin.diagnostico` lo informa en `sessionCheck`.
+   - En `api-libro` y `api-material`: `DB_CORE_ID`, copiada de `api-core`. Con ella comprueban que la cuenta siga activa: al desactivar a alguien o cerrar sus sesiones, `api-core` lo rechaza de inmediato y estos dos en un máximo de 2 minutos. Sin ella, el acceso dura hasta que venza el token. `admin.diagnostico` lo informa en `sessionCheck`. `api-libro` la usa además para comprobar, al crear un registro, que el estudiante siga en un curso de quien escribe (`api-libro/src/nomina.ts`): sin ella, tras un cambio de paralelo solo protege la interfaz.
    - En `api-libro` y `api-material`: `GROQ_KEYS` (claves Groq separadas por coma) y `GROQ_MODEL` (opcional). En `api-libro`, `ALLOWED_DOMAIN` también limita `mail.send`.
    - Solo en `api-libro`: `LIBRO_EVIDENCIAS_FOLDER_ID` (carpeta restringida de evidencias).
    - Solo en `api-material`: `MATERIAL_ENTRADA_FOLDER_ID` (subidas pendientes de revisión), `MATERIAL_BANCO_FOLDER_ID`, `MATERIAL_ARCHIVO_FOLDER_ID` y `MATERIAL_CUARENTENA_FOLDER_ID` (restringida: solo administración).
@@ -86,6 +86,35 @@ Se hace en la plataforma, en **Mantenimiento → Año, respaldo y plataforma**, 
 4. **Recargar** la plataforma. Todas las personas deben salir y volver a ingresar.
 5. **Paso de curso:** en la misma pantalla, cuando estén las decisiones. Se puede hacer por cursos y en días distintos.
 
-**Si se corta:** volver a la pantalla y presionar «Completar cierre de AAAA» (o «Reanudar»). Se hace solo lo que falta. Si un servicio aparece «cerrándose ahora», esperar hasta 7 minutos y volver a revisar.
+### Interrupción y recuperación
 
-**Volver atrás (último recurso, el mismo día):** con la cuenta institucional, ejecutar `reabrirAnio` desde el editor de Apps Script en los 3 proyectos. Reabre el año cerrado y vuelve `ACTIVE_YEAR` atrás; no borra nada, y los libros nuevos se reutilizan al cerrar otra vez. Se niega, sin cambiar nada, si ya hay registros en el año nuevo o estudiantes con el paso de curso hecho. No editar `_meta` a mano: su caché dura 6 horas y el cambio no se aplicaría.
+El detalle, con la restauración de respaldos, está en la [guía de recuperación del cierre](../docs/15f-guia-recuperacion-cierre.md).
+
+**Si se corta:** volver a la pantalla y presionar «Completar cierre de AAAA» (o «Reanudar»). Se hace solo lo que falta. Si un servicio aparece «cerrándose ahora», esperar hasta 7 minutos y volver a revisar. No editar las planillas ni las propiedades del cierre a mano.
+
+**Diagnóstico conjunto:** «Revisar de nuevo» muestra el estado de los 3 servicios. Con un año ya cerrado, «Comprobar si se puede reabrir» consulta `admin.checkReopen` en los 3 (mismo permiso que el cierre; no cambia nada) y solo responde que sí cuando los 3 lo permiten y coinciden en el año y en el día del cierre.
+
+### Reapertura (último recurso, el mismo día)
+
+Solo el mismo día de Santiago (`America/Santiago`) en que se completó el cierre en cada servicio. Cada servicio se niega, sin cambiar nada, si:
+
+- no consta el cierre o su fecha (un cierre hecho con una versión anterior no se puede reabrir), o es de otro día;
+- hay un cierre en curso;
+- hay registros en los libros anuales del año nuevo;
+- cambió algún libro no anual que atiende (`DB_CORE`, `DB_MATERIAL`) desde que terminó el cierre;
+- hay estudiantes con el paso de curso hecho, o matrículas del año nuevo registradas o cambiadas después del cierre (las preparadas antes no lo impiden).
+
+Pasos:
+
+1. Pedir que nadie registre nada y **comprobar en la plataforma los 3 servicios**. Si alguno no lo permite, no ejecutar `reabrirAnio` en ninguno.
+2. Con la cuenta institucional, ejecutar `reabrirAnio` en el editor de Apps Script de `api-libro`, `api-material` y `api-core`, uno tras otro. Reabre el año cerrado y vuelve `ACTIVE_YEAR` atrás; no borra nada, y los libros nuevos se reutilizan al cerrar otra vez.
+3. Mientras falte alguno, la pantalla mostrará el cierre como incompleto: **no presionar «Completar cierre»**. Si uno se niega a mitad de camino, la plataforma queda con años distintos: en ese caso sí se completa el cierre desde la pantalla, que vuelve a cerrar los ya reabiertos.
+4. Terminada la reapertura, «Revisar de nuevo» y recargar.
+
+`reabrirAnio` repite las mismas comprobaciones en su servicio. No editar `_meta` a mano: su caché dura 6 horas y el cambio no se aplicaría.
+
+### Respaldos y restauración aislada
+
+El respaldo de cada servicio (`admin.backup`, la tarea diaria y el de cierre) trae todas las filas de sus libros, incluidas las eliminadas; no incluye la bitácora ni los archivos de Drive. Es distinto del archivo que se descarga en «Año, respaldo y plataforma», que solo contiene la dotación.
+
+`shared/admin.ts` ofrece `compareBackupSnapshot` (comparar un libro con un respaldo, sin escribir) y `restoreBackupIsolated` (restaurar en una planilla aislada y comprobar los adjuntos). **Todavía no hay una función del editor ni una acción de la API que las ejecute en Apps Script**; hoy se ensayan con las pruebas locales. Nunca restaurar sobre las planillas de producción.

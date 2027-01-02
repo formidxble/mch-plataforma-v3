@@ -14,6 +14,7 @@ import { CARGAS, TENGO, type Carga } from './catalogo';
 const PANTALLAS: Record<string, ComponentType> = {
   nomina: lazy(() => import('./Nomina').then((m) => ({ default: m.Nomina }))),
   matricula: lazy(() => import('./Matricula').then((m) => ({ default: m.Matricula }))),
+  'matricula-anual': lazy(() => import('./MatriculaAnual').then((m) => ({ default: m.MatriculaAnual }))),
   notas: lazy(() => import('./Notas').then((m) => ({ default: m.Notas }))),
   funcionarios: lazy(() => import('./Funcionarios').then((m) => ({ default: m.Funcionarios }))),
   'sin-curso': lazy(() => import('./SinCurso').then((m) => ({ default: m.SinCurso }))),

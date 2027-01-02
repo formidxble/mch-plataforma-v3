@@ -12,6 +12,7 @@ import { attendanceId, normMonth, storedTotals, type AttDay, type AttStatus } fr
 import { addDays, isoWeekday } from './dates';
 import { DIAS_CLASES, diasTotales } from './libroConfig';
 import { findAttendance } from './libroDiario';
+import { vigenteDesde } from './pasoCurso';
 import type { MutateOp, Rec } from './sync';
 
 const s = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
@@ -344,14 +345,15 @@ export function opsPlanilla(list: Rec[], courseId: string, month: string, b: Bor
   return ops;
 }
 
-/** «Nadie faltó»: presente a quienes no tienen marca ese día. */
+/** «Nadie faltó»: presente a quienes no tienen marca ese día y ya estaban en el colegio (ingreso o reincorporación). */
 export function opsTodosPresentes(list: Rec[], courseId: string, students: Rec[], fechas: string[]): MutateOp[] {
   const ops: MutateOp[] = [];
   for (const x of students) {
+    const desde = vigenteDesde(x);
     for (const month of [...new Set(fechas.map((f) => f.slice(0, 7)))]) {
       const cur = findAttendance(list, x.id, month);
       const days = { ...diasDe(cur) };
-      const nuevas = fechas.filter((f) => f.startsWith(month) && !days[f.slice(8)]);
+      const nuevas = fechas.filter((f) => f >= desde && f.startsWith(month) && !days[f.slice(8)]);
       if (!nuevas.length) continue;
       for (const f of nuevas) days[f.slice(8)] = { st: 'P' };
       ops.push(opMes(cur, courseId, x.id, month, days, false));

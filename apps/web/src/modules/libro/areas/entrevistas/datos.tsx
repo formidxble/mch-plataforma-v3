@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import { acuerdoReservado, eventosReservados } from '../../../../lib/libroEntrevistas';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import type { SessionUser } from '../../../../lib/session';
 import type { Rec } from '../../../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../../../ui/context';
@@ -43,7 +43,7 @@ export interface Datos {
 }
 
 export function useDatos(): Datos {
-  const { user } = useApp();
+  const { user, info } = useApp();
   const libro = useTables(['student_events', 'agreements', 'evidences', 'results']);
   const st = useTables(['students']);
   const core = useTables(['courses', 'users', 'libro_config']);
@@ -59,14 +59,14 @@ export function useDatos(): Datos {
       studentsById,
       coursesById,
       users,
-      students: all.filter((x) => estaActivo(x) && enAlcance(user, str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))),
+      students: all.filter((x) => enNomina(x, info.activeYear) && enAlcance(user, str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b))),
       courses: cs.filter((c) => c.status !== 'inactivo' && enAlcance(user, c.id)).sort((a, b) => Number(a.orden ?? 0) - Number(b.orden ?? 0) || str(a.name).localeCompare(str(b.name))),
       staff: us.filter((u) => u.status === 'active').sort((a, b) => personName(a).localeCompare(personName(b))),
       curso: (id: unknown) => str(coursesById.get(str(id))?.name),
       estudiante: (id: unknown) => nombreLista(studentsById.get(str(id))) || 'Estudiante',
       persona: (id: unknown) => personName(users.get(str(id))),
     };
-  }, [all, cs, us, user]);
+  }, [all, cs, us, user, info.activeYear]);
   return {
     ...base,
     events,

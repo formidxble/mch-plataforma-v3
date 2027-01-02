@@ -331,6 +331,12 @@ const emergenciasDe = (contacto: Record<string, unknown>): ContactoBreve[] =>
     .map((k) => breveDe(contacto[k]))
     .filter(conContenido);
 
+/** Solo si tiene formato válido: un dato antiguo mal escrito no debe bloquear el formulario (en la ficha se conserva). */
+function ingresoDeFicha(student?: EnrollmentStudentRecord): string {
+  const v = texto(objeto(student?.matricula).fecha_ingreso);
+  return esFechaIso(v) ? v : '';
+}
+
 /** Ficha editable: la declaración vigente del año manda; lo que no trae se toma de la ficha del estudiante. */
 export function fichaDesde(student?: EnrollmentStudentRecord, matricula?: Enrollment, form?: EnrollmentForm): FichaForm {
   const d = sinClinicos(objeto(form?.datos));
@@ -359,7 +365,7 @@ export function fichaDesde(student?: EnrollmentStudentRecord, matricula?: Enroll
     numero: texto(matricula?.numero),
     fecha_matricula: texto(matricula?.fecha_matricula),
     // En continuidad la fecha puede estar solo en la ficha del estudiante: se muestra para no perderla de vista.
-    fecha_ingreso: texto(matricula?.fecha_ingreso ?? objeto(student?.matricula).fecha_ingreso),
+    fecha_ingreso: texto(matricula?.fecha_ingreso ?? ingresoDeFicha(student)),
     procedencia: texto(matricula?.procedencia),
     aceptaciones: [...(form?.aceptaciones ?? [])],
     recibidos: textos(d.documentos_recibidos),

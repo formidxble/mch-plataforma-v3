@@ -5,7 +5,7 @@ import { ENROLLMENT_OPERATION_PERM } from '../../../../../backends/shared/enroll
 import { can } from '../../lib/nav';
 import { useApp, useOnce } from '../../ui/context';
 import { Modal } from '../../ui/kit';
-import { porActivar } from './matricula';
+import { nombreVisible, porActivar } from './matricula';
 
 export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResult; anio: number; onHecho: () => Promise<unknown> }) {
   const { user, call, run } = useApp();
@@ -13,6 +13,7 @@ export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResu
   const [ocupado, once] = useOnce();
   if (!can(user, ENROLLMENT_OPERATION_PERM['enrollment.activateYear']) || !datos.enrollments.some((e) => e.anio === anio && e.status === 'matriculada')) return null;
   const faltan = porActivar(datos, anio);
+  const nombres = (ids: string[]) => ids.map((id) => nombreVisible(datos.students.find((s) => s.id === id))).join('; ');
 
   const revisar = () =>
     once(async () => {
@@ -45,6 +46,12 @@ export function Activacion({ datos, anio, onHecho }: { datos: EnrollmentListResu
             <li>{revision.skipped} no se consideran (sin formalizar, sin letra, retiradas o anuladas)</li>
           </ul>
           {revision.activated ? <p>Cada estudiante pasa al curso de su matrícula {anio} y el anterior queda en su historial. Se puede repetir sin duplicar.</p> : <p>No hay nada que pasar.</p>}
+          {revision.porConfirmar.length ? (
+            <p>
+              Siguen en el mismo nivel y no consta qué curso hicieron en {anio - 1}: {nombres(revision.porConfirmar)}. Pasan a su curso sin anotar nada en su historial; si repiten, se confirma en Mantenimiento → Cierre y paso de curso.
+            </p>
+          ) : null}
+          {revision.distintos.length ? <p>Su ficha no coincide con su matrícula y no se modifica aquí: {nombres(revision.distintos)}. Ábralos y use «Asignar o cambiar curso» o registre el retiro.</p> : null}
           <div className="row end wrap">
             <button type="button" className="ghost" onClick={() => setRevision(null)}>
               Cerrar

@@ -12,13 +12,15 @@
  * recibe historial. Quien no tiene curso de origen solo se procesa si viene en las excepciones.
  *
  * Una matrícula formalizada para el año nuevo (`enrollments`) manda sobre el mapa y las excepciones: el paso de curso omite a
- * ese estudiante y lo lleva a su curso `enrollment.activateYear` (docs/15c §4.6).
+ * ese estudiante y lo lleva a su curso `enrollment.activateYear` (docs/15c §4.6). Con la matrícula aplicada, la
+ * corrección solo decide cómo terminó el año anterior: el curso y el estado se cambian en Matrícula.
  */
 import { ApiError, validation } from '../../shared/errors';
 import { courseScope, isRole } from '../../shared/rbac';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import type { SessionClaims } from '../../shared/jwt_auth';
 import { ENGINE_LIMITS, type HeadlessBook, type HeadlessRecord, type MutateOp } from '../../shared/sheets_engine';
+import { corregirPasoMatriculado } from './enrollment_actions';
 
 export const ACCIONES = ['promueve', 'cambia', 'repite', 'egresa', 'retira', 'nuevo', 'pendiente'] as const;
 /**
@@ -276,10 +278,17 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         if (!Number.isInteger(ctx.payload.expectedRev)) throw validation('expectedRev es obligatorio');
         if (ctx.payload.expectedRev !== s.rev) throw new ApiError('CONFLICT', 'El registro fue modificado por otro usuario. Actualice antes de guardar.', { id, serverRev: s.rev });
         const decision = parseDecision(ctx.payload, courses, id);
-        const before = undoPromotion(s, toYear);
-        assertOrigenRepite(before, decision);
-        if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
-        const data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
+        const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
+        if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
+        let data: Record<string, unknown>;
+        if (mat.enrollment_id && mat.anio === toYear) data = corregirPasoMatriculado(s, decision, toYear, courses);
+        else {
+          const before = undoPromotion(s, toYear);
+          assertOrigenRepite(before, decision);
+          if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
+          data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        }
         const res = book.mutate([{ table: 'students', op: 'upsert', id, expectedRev: s.rev, data }], { userId: u.sub });
         ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.correctPromotion', table: 'students', record_id: id, summary: `año=${toYear} decisión=${decision.accion} rev=${res.rev}` }]);
         return { ok: true, rev: res.rev, data: { record: res.results[0]?.record ?? null } };

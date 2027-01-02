@@ -1,18 +1,21 @@
 /**
  * Cierre de año (docs/03 §2.7) en los 3 servicios reales, cada uno con sus propias propiedades: cortes en cada punto,
- * reanudación, año calendario, bitácora del año siguiente y consulta del año cerrado.
+ * reanudación, año calendario, bitácora del año siguiente, consulta del año cerrado, reapertura del mismo día y
+ * comparación y restauración de respaldos. Todos los datos son ficticios.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { hasClosedYear, reopenPlan, type Diag } from '../../apps/web/src/lib/cierre';
 import { coreService } from '../../backends/api-core/src/service';
 import { libroService } from '../../backends/api-libro/src/service';
 import { materialService } from '../../backends/api-material/src/service';
-import { reopenYear } from '../../backends/shared/admin';
+import { checkReopenYear, compareBackupSnapshot, reopenYear, restoreBackupIsolated, santiagoDay, verifyReopenServices, type BackupSnapshot, type ReopenCheck } from '../../backends/shared/admin';
 import { signJwt, type SessionInput } from '../../backends/shared/jwt_auth';
 import { courseScope, effectivePerms, type Role } from '../../backends/shared/rbac';
 import { createRouter, type ApiSuccess } from '../../backends/shared/router';
 import { resolveActiveYear } from '../../backends/shared/school_year';
-import type { ServiceName } from '../../backends/shared/schema';
+import { loadSchema, type ServiceName } from '../../backends/shared/schema';
 import { HeadlessBook, type HeadlessRecord } from '../../backends/shared/sheets_engine';
+import rawSchema from '../../schemas/headless-tables.json' with { type: 'json' };
 import { bootstrapService, copyAudit, createServiceEnvs, createSimEnv, FakeMail, SERVICES, TEST_SECRET, type SimEnv } from './simulator';
 
 const DOMINGO = Date.UTC(2026, 11, 27, 14, 0, 0); // 27-12-2026, 11:00 en Chile
@@ -264,8 +267,9 @@ describe('admin.closeYear: cortes y reanudación', () => {
   });
 });
 
+const SERVED = { API_CORE: ['DB_CORE', 'DB_GESTION'], API_LIBRO: ['DB_LIBRO'], API_MATERIAL: ['DB_MATERIAL'] } as Record<ServiceName, string[]>;
+
 describe('reabrirAnio (último recurso, desde el editor)', () => {
-  const SERVED = { API_CORE: ['DB_CORE', 'DB_GESTION'], API_LIBRO: ['DB_LIBRO'], API_MATERIAL: ['DB_MATERIAL'] } as Record<ServiceName, string[]>;
   const reabrir = (s: ServiceName) => reopenYear(envs[s], envs[s].schema, SERVED[s]);
   const guardar = (date: string) => post('API_LIBRO', 'mutate', { ops: [{ table: 'student_events', op: 'upsert', id: `sev_r${date.slice(0, 4)}`, expectedRev: 0, data: { ...EVENTO, date } }] });
 
@@ -396,5 +400,285 @@ describe('el Libro después del cierre', () => {
     expect(dir.find((x) => x.id === 'usr_doc')).not.toHaveProperty('cursos_por_anio');
     post('API_CORE', 'admin.importBatch', { table: 'users', records: [{ id: 'usr_doc', email: 'usr_doc@example.cl', role: 'docente', status: 'active', assigned_courses: ['crs_3a'] }] });
     expect(leer('usr_doc', { studentId: 'stu_1' })).toEqual(['sev_1']);
+  });
+});
+
+const MATERIAL = { name: 'Guía ficticia', drive_id: 'archivo_ficticio_0001', status: 'activo' };
+const cerrarTodo = () => {
+  for (const s of ['API_LIBRO', 'API_MATERIAL', 'API_CORE'] as const) expect(code(cerrar(s))).toBe('OK');
+};
+const comprobar = (s: ServiceName) => checkReopenYear(envs[s], envs[s].schema, SERVED[s]);
+const comprobarTodo = () => Object.fromEntries(SERVICES.map((s) => [s, comprobar(s)])) as Record<ServiceName, ReopenCheck>;
+/** Propiedades y contenido de todas las planillas (los 3 servicios comparten Sheets). */
+const foto = () => JSON.stringify([SERVICES.map(props), [...envs.API_CORE.sheets.books.entries()]]);
+const registro = (s: ServiceName) => JSON.parse(envs[s].props.get('CIERRE_RESPALDO')!) as Record<string, unknown> & { postCloseRevs: Record<string, number> };
+const reloj = (ms: number) => {
+  for (const s of SERVICES) envs[s].clock.t = ms;
+};
+
+describe('reapertura limitada al día del cierre', () => {
+  it('el día es el de America/Santiago, no el de UTC', () => {
+    expect(santiagoDay(Date.UTC(2027, 0, 1, 2, 30))).toBe('2026-12-31');
+    expect(santiagoDay(Date.UTC(2027, 0, 1, 3, 5))).toBe('2027-01-01');
+    // En invierno Chile está en UTC-4.
+    expect(santiagoDay(Date.UTC(2026, 5, 15, 3, 30))).toBe('2026-06-14');
+  });
+
+  it('el cierre anota instante, día en Chile y la revisión de cada libro atendido', () => {
+    seed('API_MATERIAL', 'DB_MATERIAL', 'materials', [{ id: 'mat_1', ...MATERIAL }]);
+    cerrarTodo();
+    for (const s of SERVICES) {
+      expect(registro(s)).toMatchObject({ year: 2026, closedAt: new Date(DOMINGO).toISOString(), closedDaySantiago: '2026-12-27' });
+      expect(registro(s).fileId).toBeTruthy();
+      expect(Object.keys(registro(s).postCloseRevs)).toEqual(SERVED[s]);
+    }
+    expect(registro('API_MATERIAL').postCloseRevs).toEqual({ DB_MATERIAL: 1 });
+    // Los anuales anotados son los del año nuevo.
+    expect(registro('API_LIBRO').postCloseRevs).toEqual({ DB_LIBRO: 0 });
+    // `DB_CORE` incluye lo que el propio cierre escribió (los cursos de cada usuario).
+    expect(registro('API_CORE').postCloseRevs.DB_CORE).toBe(book('API_CORE', 'DB_CORE').getMeta(true).globalRev);
+  });
+
+  it('el mismo día funciona, incluso a las 23:30 de Chile cuando en UTC ya es el día siguiente', () => {
+    cerrarTodo();
+    reloj(Date.UTC(2026, 11, 28, 2, 30));
+    expect(verifyReopenServices(comprobarTodo())).toEqual({ ok: true, reopenYear: 2026, blockers: [] });
+    for (const s of SERVICES) expect(reopenYear(envs[s], envs[s].schema, SERVED[s]).reopened).toBe(2026);
+    for (const s of SERVICES) expect(diag(s).activeYear).toBe(2026);
+  });
+
+  it('a las 00:05 de Chile del día siguiente se niega sin cambiar nada', () => {
+    cerrarTodo();
+    reloj(Date.UTC(2026, 11, 28, 3, 5));
+    const antes = foto();
+    for (const s of SERVICES) expect(() => reopenYear(envs[s], envs[s].schema, SERVED[s])).toThrow('solo se puede reabrir el mismo día. No se cambió nada.');
+    expect(foto()).toBe(antes);
+    expect(verifyReopenServices(comprobarTodo()).ok).toBe(false);
+  });
+
+  it('un cierre sin fecha anotada (versión anterior) no se reabre', () => {
+    cerrarTodo();
+    const { year, fileId, revs } = registro('API_LIBRO');
+    envs.API_LIBRO.props.set('CIERRE_RESPALDO', JSON.stringify({ year, fileId, revs }));
+    const antes = foto();
+    expect(() => reopenYear(envs.API_LIBRO, envs.API_LIBRO.schema, SERVED.API_LIBRO)).toThrow('no registra la fecha');
+    expect(foto()).toBe(antes);
+  });
+
+  it('repetir un cierre ya hecho conserva la fecha; al reanudar uno cortado vale el día en que se completó', () => {
+    envs.API_LIBRO.sheets.failNext('createSpreadsheet');
+    cerrar('API_LIBRO');
+    reloj(Date.UTC(2026, 11, 29, 14));
+    expect(code(cerrar('API_LIBRO'))).toBe('OK');
+    expect(respaldos('API_LIBRO')).toHaveLength(1);
+    expect(registro('API_LIBRO')).toMatchObject({ closedDaySantiago: '2026-12-29', postCloseRevs: { DB_LIBRO: 0 } });
+    const anotado = registro('API_LIBRO');
+    reloj(Date.UTC(2026, 11, 30, 14));
+    expect(data(cerrar('API_LIBRO'))).toMatchObject({ alreadyClosed: true });
+    expect(registro('API_LIBRO')).toEqual(anotado);
+  });
+
+  it('se niega tras escribir en un libro no anual (DB_MATERIAL o DB_CORE) o en el anual nuevo', () => {
+    cerrarTodo();
+    seed('API_MATERIAL', 'DB_MATERIAL', 'materials', [{ id: 'mat_2', ...MATERIAL }]);
+    seed('API_CORE', 'DB_CORE', 'variables', [{ id: 'var_tagline', value: 'Texto ficticio' }]);
+    seed('API_LIBRO', 'DB_LIBRO', 'student_events', [{ id: 'sev_2027', ...EVENTO, date: '2027-03-04' }], 2027);
+    const antes = foto();
+    expect(comprobar('API_MATERIAL').reasons).toEqual(['Hubo cambios en DB_MATERIAL después del cierre: si se reabre 2026, hay que revisarlos antes.']);
+    expect(comprobar('API_CORE').reasons).toEqual([expect.stringContaining('Hubo cambios en DB_CORE')]);
+    expect(comprobar('API_LIBRO').reasons).toEqual([expect.stringContaining('Ya hay registros en DB_LIBRO_2027')]);
+    for (const s of SERVICES) expect(() => reopenYear(envs[s], envs[s].schema, SERVED[s])).toThrow('No se cambió nada');
+    expect(foto()).toBe(antes);
+  });
+
+  it('se niega si ya se promovió a un estudiante', () => {
+    seed('API_CORE', 'DB_CORE', 'students', [{ id: 'stu_1', course_id: 'crs_1a', status: 'activo' }]);
+    cerrarTodo();
+    const s = book('API_CORE', 'DB_CORE').readByIds('students', ['stu_1']).get('stu_1')!;
+    book('API_CORE', 'DB_CORE').mutate([{ table: 'students', op: 'upsert', id: 'stu_1', expectedRev: s.rev, data: { ...s, course_id: 'crs_2a', promoted_year: 2027 } }], { userId: 'usr_admin' });
+    expect(comprobar('API_CORE').reasons).toContainEqual(expect.stringContaining('paso de curso a 2027'));
+    expect(() => reopenYear(envs.API_CORE, envs.API_CORE.schema, SERVED.API_CORE)).toThrow('paso de curso');
+  });
+
+  it('las matrículas preparadas antes del cierre no impiden reabrir; las posteriores sí', () => {
+    seed('API_CORE', 'DB_CORE', 'enrollments', [{ id: 'enr_1', anio: 2027, student_id: 'stu_1', status: 'matriculada' }]);
+    cerrarTodo();
+    expect(comprobar('API_CORE').reasons).toEqual([]);
+
+    seed('API_CORE', 'DB_CORE', 'enrollments', [{ id: 'enr_2', anio: 2027, student_id: 'stu_2', status: 'matriculada' }]);
+    expect(comprobar('API_CORE').reasons).toEqual([expect.stringContaining('matrículas de 2027 registradas o cambiadas después del cierre'), expect.stringContaining('Hubo cambios en DB_CORE')]);
+  });
+
+  it('se niega mientras hay un cierre en curso', () => {
+    cerrarTodo();
+    envs.API_LIBRO.props.set('CIERRE_EN_CURSO', `2026|${DOMINGO}`);
+    expect(comprobar('API_LIBRO').reasons).toEqual(['Hay un cierre en curso. Espere 7 minutos y repita.']);
+  });
+});
+
+describe('comprobación conjunta de reapertura', () => {
+  it('admin.checkReopen responde con el mismo permiso del cierre y no escribe nada', () => {
+    cerrarTodo();
+    const antes = foto();
+    for (const s of SERVICES) {
+      expect(data(post(s, 'admin.checkReopen'))).toMatchObject({ ok: true, service: s, activeYear: 2027, reopenYear: 2026, closedDaySantiago: '2026-12-27', reasons: [] });
+      expect(code(post(s, 'admin.checkReopen', {}, session('usr_utp', 'directivo_utp')))).toBe('FORBIDDEN');
+      expect(code(post(s, 'admin.checkReopen', {}, session('usr_cierre', 'directivo_utp', [], { perms: ['core.year_close'] })))).toBe('OK');
+    }
+    expect(comprobar('API_CORE').revs).toEqual({ DB_GESTION: 0, DB_CORE: registro('API_CORE').postCloseRevs.DB_CORE });
+    expect(foto()).toBe(antes);
+  });
+
+  it('si uno de los 3 no puede, no se reabre ninguno ni se cambia nada', () => {
+    cerrarTodo();
+    seed('API_MATERIAL', 'DB_MATERIAL', 'materials', [{ id: 'mat_3', ...MATERIAL }]);
+    const antes = foto();
+    const checks = comprobarTodo();
+    expect([checks.API_LIBRO.ok, checks.API_MATERIAL.ok, checks.API_CORE.ok]).toEqual([true, false, true]);
+    const verdict = verifyReopenServices(checks);
+    expect(verdict).toMatchObject({ ok: false, reopenYear: 2026, blockers: [expect.stringMatching(/^API_MATERIAL: Hubo cambios en DB_MATERIAL/)] });
+    expect(foto()).toBe(antes);
+    for (const s of SERVICES) expect(diag(s).activeYear).toBe(2027);
+  });
+
+  it('bloquea si falta una respuesta, los años no coinciden o un servicio no se cerró', () => {
+    cerrar('API_LIBRO');
+    cerrar('API_MATERIAL');
+    const parcial = verifyReopenServices(comprobarTodo());
+    expect(parcial).toMatchObject({ ok: false, reopenYear: null });
+    expect(parcial.blockers.join(' ')).toContain('API_CORE: El año activo es 2026 y aquí no consta un cierre de 2025.');
+    expect(parcial.blockers.join(' ')).toContain('no coinciden en el año activo');
+
+    cerrar('API_CORE');
+    const { API_CORE, ...resto } = comprobarTodo();
+    expect(verifyReopenServices(resto).blockers).toEqual(['Falta comprobar API_CORE.']);
+    expect(verifyReopenServices({ ...resto, API_CORE: 'Sin conexión' }).blockers).toEqual(['API_CORE no respondió: Sin conexión']);
+    expect(verifyReopenServices({ ...resto, API_CORE: { ...API_CORE, closedDaySantiago: '2026-12-26' } }).blockers).toEqual([expect.stringContaining('no coinciden en el día del cierre')]);
+  });
+});
+
+describe('reapertura vista desde la plataforma', () => {
+  const diagnosticos = () => Object.fromEntries(SERVICES.map((s) => [s, data<Diag>(post(s, 'admin.diagnostico'))]));
+
+  it('se ofrece comprobarla solo cuando hay un año cerrado, y espera la respuesta de los 3', () => {
+    expect(hasClosedYear(diagnosticos())).toBe(false);
+    cerrarTodo();
+    expect(hasClosedYear(diagnosticos())).toBe(true);
+    const checks = Object.fromEntries(SERVICES.map((s) => [s, data<ReopenCheck>(post(s, 'admin.checkReopen'))]));
+    expect(reopenPlan({})).toBeNull();
+    expect(reopenPlan({ API_LIBRO: checks.API_LIBRO! })).toBeNull();
+    expect(reopenPlan(checks)).toEqual({ ok: true, reopenYear: 2026, blockers: [] });
+  });
+});
+
+describe('comparar y restaurar un respaldo en un libro aislado', () => {
+  const EVIDENCIA = { scope_type: 'student', scope_id: 'stu_1', student_id: 'stu_1', course_id: 'crs_1a', confidentiality: 'normal' };
+
+  /** Libro 2026 con una ficha eliminada y 3 adjuntos (accesible, en papelera e inexistente), y su respaldo. */
+  function respaldoLibro() {
+    const drive = envs.API_LIBRO.drive;
+    const vivo = drive.seed({ parents: ['carpeta_ficticia_01'] });
+    const papelera = drive.seed({ parents: ['carpeta_ficticia_01'], trashed: true });
+    seed('API_LIBRO', 'DB_LIBRO', 'student_events', [{ id: 'sev_2', ...EVENTO, summary: 'Texto ficticio "con comillas"' }, { id: 'sev_3', ...EVENTO }], 2026);
+    seed('API_LIBRO', 'DB_LIBRO', 'evidences', [
+      { id: 'ev_1', ...EVIDENCIA, drive_id: vivo.id },
+      { id: 'ev_2', ...EVIDENCIA, drive_id: papelera.id },
+      { id: 'ev_3', ...EVIDENCIA, drive_id: 'archivo_que_no_existe' },
+    ], 2026);
+    const origen = book('API_LIBRO', 'DB_LIBRO', 2026);
+    origen.mutate([{ table: 'student_events', op: 'delete', id: 'sev_3', expectedRev: origen.readByIds('student_events', ['sev_3']).get('sev_3')!.rev }], { userId: 'usr_semilla' });
+    const { fileId } = data<{ fileId: string }>(post('API_LIBRO', 'admin.backup'));
+    const snapshot = JSON.parse(drive.text(fileId)) as BackupSnapshot;
+    const aislado = createSimEnv();
+    bootstrapService(aislado, 'API_LIBRO', 2026);
+    const destino = new HeadlessBook(aislado.schema.books.DB_LIBRO!, aislado.props.get('DB_LIBRO_2026_ID')!, aislado, aislado.schema.engine);
+    return { drive, origen, snapshot, destino, vivo, papelera };
+  }
+  const tabla = (r: ReturnType<typeof compareBackupSnapshot>, name: string) => r.tables.find((t) => t.table === name)!;
+
+  it('compara conteos, faltantes, sobrantes, modificados por rev y referencias huérfanas, sin escribir', () => {
+    const { origen, snapshot } = respaldoLibro();
+    const igual = compareBackupSnapshot(origen, snapshot.books.DB_LIBRO!);
+    expect(tabla(igual, 'student_events')).toEqual({ table: 'student_events', snapshot: 2, current: 2, snapshotDeleted: 1, missing: [], extra: [], modified: [] });
+    expect(igual.notChecked).toEqual(['student_id', 'course_id']);
+
+    const actual = origen.readByIds('student_events', ['sev_1', 'sev_2']);
+    origen.mutate(
+      [
+        { table: 'student_events', op: 'upsert', id: 'sev_1', expectedRev: actual.get('sev_1')!.rev, data: { ...actual.get('sev_1')!, summary: 'Cambiado' } },
+        { table: 'student_events', op: 'delete', id: 'sev_2', expectedRev: actual.get('sev_2')!.rev },
+        { table: 'student_events', op: 'upsert', id: 'sev_9', expectedRev: 0, data: EVENTO },
+      ],
+      { userId: 'usr_semilla' },
+    );
+    seed('API_CORE', 'DB_CORE', 'students', [{ id: 'stu_otro', course_id: 'crs_1a', status: 'activo' }]);
+    seed('API_CORE', 'DB_CORE', 'courses', [{ id: 'crs_1a', anio: 2026, name: '1° A' }]);
+    const core = JSON.parse(envs.API_CORE.drive.text(data<{ fileId: string }>(post('API_CORE', 'admin.backup')).fileId)) as BackupSnapshot;
+    const { students, courses } = core.books.DB_CORE!;
+    const antes = foto();
+    const r = compareBackupSnapshot(origen, { ...snapshot.books.DB_LIBRO!, students: students!, courses: courses! });
+    expect(tabla(r, 'student_events')).toMatchObject({ snapshot: 2, current: 2, missing: ['sev_2'], extra: ['sev_9'], modified: [{ id: 'sev_1', sameContent: false }] });
+    expect(r.orphans).toContainEqual({ table: 'student_events', id: 'sev_1', field: 'student_id', ref: 'stu_1' });
+    expect(r.orphans.filter((o) => o.field === 'course_id')).toEqual([]);
+    expect(r).toMatchObject({ notChecked: [], unknownTables: [] });
+    expect(foto()).toBe(antes);
+  });
+
+  it('restaura en un libro vacío con las bajas, informa los adjuntos perdidos y no toca el original', () => {
+    const { drive, snapshot, destino, papelera } = respaldoLibro();
+    const antes = foto();
+    const r = restoreBackupIsolated(destino, snapshot, { userId: 'usr_admin', drive });
+    expect(r.restored.map((x) => x.id)).toEqual(['sev_1', 'sev_2', 'sev_3', 'ev_1', 'ev_2', 'ev_3']);
+    expect(r).toMatchObject({ skipped: [], conflicts: [], checkedFiles: 3 });
+    expect(r.missingFiles).toEqual([
+      { table: 'evidences', id: 'ev_2', fileId: papelera.id, reason: 'papelera' },
+      { table: 'evidences', id: 'ev_3', fileId: 'archivo_que_no_existe', reason: 'inaccesible' },
+    ]);
+    const comparacion = compareBackupSnapshot(destino, snapshot.books.DB_LIBRO!);
+    for (const t of comparacion.tables) {
+      expect([t.table, t.missing, t.extra, t.current]).toEqual([t.table, [], [], t.snapshot]);
+      expect(t.modified.filter((m) => !m.sameContent)).toEqual([]);
+    }
+    expect([...destino.tombstoneRevs('student_events', ['sev_3']).keys()]).toEqual(['sev_3']);
+    expect(destino.readByIds('student_events', ['sev_2']).get('sev_2')).toMatchObject({ summary: 'Texto ficticio "con comillas"', student_id: 'stu_1' });
+    expect(foto()).toBe(antes);
+  });
+
+  it('un destino con datos se rechaza; con onlyMissing agrega lo que falta sin pisar lo existente', () => {
+    const { snapshot, destino } = respaldoLibro();
+    destino.mutate(
+      [
+        { table: 'student_events', op: 'upsert', id: 'sev_1', expectedRev: 0, data: { ...EVENTO, summary: 'Versión más reciente' } },
+        { table: 'student_events', op: 'upsert', id: 'sev_2', expectedRev: 0, data: EVENTO },
+      ],
+      { userId: 'usr_admin' },
+    );
+    destino.mutate([{ table: 'student_events', op: 'delete', id: 'sev_2', expectedRev: 1 }], { userId: 'usr_admin' });
+    const rev = destino.getMeta(true).globalRev;
+    expect(() => restoreBackupIsolated(destino, snapshot, { userId: 'usr_admin' })).toThrow('no está vacío');
+    expect(destino.getMeta(true).globalRev).toBe(rev);
+
+    const r = restoreBackupIsolated(destino, snapshot, { userId: 'usr_admin', onlyMissing: true });
+    expect(r.restored.map((x) => x.id)).toEqual(['ev_1', 'ev_2', 'ev_3']);
+    expect(r.skipped.map((x) => x.id)).toEqual(['sev_1', 'sev_2', 'sev_3']);
+    expect(r.conflicts.map((x) => [x.id, x.reason])).toEqual([
+      ['sev_1', 'El destino tiene otro contenido.'],
+      ['sev_2', 'En el destino está eliminado y en el respaldo sigue vigente.'],
+    ]);
+    expect(r).toMatchObject({ checkedFiles: 0, missingFiles: [] });
+    expect(destino.readByIds('student_events', ['sev_1']).get('sev_1')!.summary).toBe('Versión más reciente');
+    expect(destino.readByIds('student_events', ['sev_2']).size).toBe(0);
+
+    const otra = restoreBackupIsolated(destino, snapshot, { userId: 'usr_admin', onlyMissing: true });
+    expect(otra.restored).toEqual([]);
+  });
+
+  it('restaura más de 500 registros en varios lotes y exige que el respaldo traiga el libro', () => {
+    const muchos = Array.from({ length: 501 }, (_, i) => ({ id: `sev_m${i}`, ...EVENTO }));
+    seed('API_LIBRO', 'DB_LIBRO', 'student_events', muchos.slice(0, 500), 2026);
+    seed('API_LIBRO', 'DB_LIBRO', 'student_events', muchos.slice(500), 2026);
+    const { snapshot, destino } = respaldoLibro();
+    expect(restoreBackupIsolated(destino, snapshot, { userId: 'usr_admin' }).restored.filter((x) => x.table === 'student_events')).toHaveLength(504);
+    expect(() => restoreBackupIsolated(destino, { ...snapshot, books: {} }, { userId: 'usr_admin', onlyMissing: true })).toThrow('no trae el libro DB_LIBRO');
   });
 });

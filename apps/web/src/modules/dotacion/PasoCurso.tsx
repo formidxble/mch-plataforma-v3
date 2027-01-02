@@ -13,6 +13,7 @@ import { ACCION_LABEL, armarPedido, cursoOrigen, decisionInicial, decode, destin
 import type { Rec } from '../../lib/sync';
 import { str, useApp, useTables } from '../../ui/context';
 import { Badge, Modal, Status, TextInput } from '../../ui/kit';
+import { ActivarMatriculas } from './ActivarMatriculas';
 
 export function PasoCurso({ diags }: { diags: Diags }) {
   const { info } = useApp();
@@ -80,6 +81,7 @@ function Editor({ toYear }: { toYear: number }) {
 
   return (
     <div className="m-paso">
+      <ActivarMatriculas toYear={toYear} students={students} names={names} onDone={reload} />
       <p className="m-p">
         Revise a qué curso pasa cada uno, abra la lista para marcar a quienes repiten, cambian de curso o se retiran, y marque los cursos que ya están listos. Puede hacerlo por partes: lo que quede por decidir se pasa otro día.
       </p>
@@ -250,6 +252,10 @@ function Corregir({ s, toYear, name, names, origen, options }: { s: Rec; toYear:
   const accion = paso.accion ?? 'promueve';
   const [value, setValue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Con matrícula vigente, su curso de este año se cambia en Matrícula: aquí solo se corrige cómo terminó el anterior.
+  const mat = (s.matricula ?? {}) as { enrollment_id?: string; anio?: number };
+  const matriculado = !!mat.enrollment_id && mat.anio === toYear;
+  const curso = str(s.course_id);
   const quedo = accion === 'egresa' || accion === 'retira' ? (accion === 'egresa' ? 'Egresó' : 'Retirado') : accion === 'repite' ? `Repite en ${names.get(str(s.course_id))}` : accion === 'nuevo' ? `Matrícula nueva en ${names.get(str(s.course_id))}` : `Pasó a ${names.get(str(s.course_id))}`;
   const save = async () => {
     setBusy(true);
@@ -277,10 +283,20 @@ function Corregir({ s, toYear, name, names, origen, options }: { s: Rec; toYear:
         <span className="m-paso-corregir">
           <select className="m-input" aria-label={`Corrección de ${name}`} value={value} onChange={(e) => setValue(e.target.value)}>
             <option value="">Elija lo correcto…</option>
-            <option value="pendiente:">
-              Deshacer: vuelve a {origen} de {toYear - 1}, por decidir
-            </option>
-            {options}
+            {matriculado ? (
+              <>
+                <option value={`cambia:${curso}`}>Pasó a {names.get(curso)}</option>
+                <option value={`repite:${curso}`}>Repite en {names.get(curso)}</option>
+                <option value="nuevo:">Matrícula nueva {toYear}: no estuvo en {toYear - 1}</option>
+              </>
+            ) : (
+              <>
+                <option value="pendiente:">
+                  Deshacer: vuelve a {origen} de {toYear - 1}, por decidir
+                </option>
+                {options}
+              </>
+            )}
           </select>
           <button className="m-btn m-btn--sm" disabled={!value || busy} onClick={() => void save()}>
             Guardar corrección
@@ -288,6 +304,7 @@ function Corregir({ s, toYear, name, names, origen, options }: { s: Rec; toYear:
           <button className="link" onClick={() => setValue(null)}>
             Cancelar
           </button>
+          {matriculado ? <small className="m-muted">Tiene matrícula {toYear}: para cambiar su curso o registrar un retiro, use Matrícula.</small> : null}
         </span>
       )}
     </li>

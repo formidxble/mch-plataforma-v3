@@ -52,7 +52,7 @@ export function documentoMatricula(tipo: TipoDocumento, d: { matricula: Enrollme
     ['Nivel', m.nivel],
     ['Curso', d.curso || 'Por asignar'],
     ['Fecha de matrícula', formatDate(m.fecha_matricula)],
-    ['Fecha de ingreso', formatDate(m.fecha_ingreso)],
+    ['Fecha de ingreso', formatDate(f.fecha_ingreso)],
     ['Fecha de retiro', m.status === 'retirada' ? formatDate(m.fecha_retiro) : ''],
     ['Procedencia', m.procedencia ?? ''],
   ]);
