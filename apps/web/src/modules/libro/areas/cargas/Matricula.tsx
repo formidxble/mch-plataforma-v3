@@ -1,22 +1,27 @@
 /** Datos de matrícula: domicilio, apoderados y correos, campo por campo. No cambia el curso de nadie. */
 import { useMemo, useState } from 'react';
-import { aplicarCambios, campoLabel, compararMatricula, contenido, fichaNueva, leerMatricula, nombreFila, type Lectura } from '../../../../lib/libroCargas';
+import { aplicarCambios, apartarProtegidos, campoLabel, compararMatricula, conMatriculaAnual, contenido, fichaNueva, leerMatricula, nombreFila, type Lectura } from '../../../../lib/libroCargas';
 import { nombreDe, runFormato, runValido, type HojaLeida } from '../../../../lib/libroPlanillas';
 import { can } from '../../../../lib/nav';
 import { newId, type MutateOp } from '../../../../lib/sync';
-import { str, useApp } from '../../../../ui/context';
+import { str, useApp, useTables } from '../../../../ui/context';
 import { Entrada, guardarLotes, Pagina, useNucleo } from './comun';
 
 export function Matricula() {
-  const { user, sync, toast } = useApp();
+  const { user, info, sync, toast } = useApp();
   const n = useNucleo();
+  // Con matrícula anual, la fecha de ingreso, el curso y el estado los guarda Secretaría: el servidor rechazaría el lote entero.
+  const veMatriculas = can(user, 'core.enrollment_read');
+  const t = useTables(['enrollments'], { enabled: veMatriculas });
   const [leido, setLeido] = useState<Lectura | null>(null);
   /** Campos que la persona decide no tocar en nadie, y cambios sueltos desmarcados. */
   const [sinCampo, setSinCampo] = useState<string[]>([]);
   const [fuera, setFuera] = useState<string[]>([]);
   const [crear, setCrear] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const c = useMemo(() => (leido ? compararMatricula(leido.filas, n.students) : null), [leido, n.students]);
+  const sabe = veMatriculas ? t.data.enrollments?.length || (!t.loading && !t.error) : can(user, 'core.imports');
+  const gestionados = useMemo(() => conMatriculaAnual(n.students, sabe ? (t.data.enrollments ?? []) : null, info.activeYear), [n.students, t.data.enrollments, sabe, info.activeYear]);
+  const c = useMemo(() => (leido ? apartarProtegidos(compararMatricula(leido.filas, n.students), gestionados) : null), [leido, n.students, gestionados]);
   const campos = [...new Set(c?.cambios.flatMap((x) => x.cambios.map((k) => k.ruta)) ?? [])];
   const vale = (id: string, ruta: string) => !sinCampo.includes(ruta) && !fuera.includes(`${id}|${ruta}`);
   const cambios = (c?.cambios ?? []).map((x) => ({ ...x, cambios: x.cambios.filter((k) => vale(x.s.id, k.ruta)) })).filter((x) => x.cambios.length);
@@ -59,7 +64,23 @@ export function Matricula() {
               Elegir otro archivo
             </button>
           </div>
-          {!c.cambios.length && !c.sinFicha.length ? <p className="alert ok">Las fichas ya tienen estos datos.</p> : null}
+          {!c.cambios.length && !c.sinFicha.length && !c.apartados.length ? <p className="alert ok">Las fichas ya tienen estos datos.</p> : null}
+          {c.apartados.length ? (
+            <section className="lib-card" aria-label="Datos que guarda Secretaría">
+              <h2 className="lib-ch">Datos que guarda Secretaría ({c.apartados.length})</h2>
+              <p className="muted small">{sabe ? 'Estos estudiantes ya tienen matrícula anual' : 'No se pudo comprobar quién tiene matrícula anual'}: los siguientes datos no se cambian con esta carga. El resto de su ficha sí se actualiza.</p>
+              <ul className="car-lista">
+                {c.apartados.map((x) => (
+                  <li key={x.s.id}>
+                    <span>
+                      <b>{nombreDe(x.s)}</b>
+                      <small>{x.cambios.map((k) => campoLabel(k.ruta)).join(', ')}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {campos.length ? (
             <fieldset className="lib-card car-campos">
               <legend className="lib-ch">Qué datos actualizar</legend>

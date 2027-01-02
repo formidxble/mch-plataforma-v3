@@ -199,3 +199,126 @@ details.car-seccion > summary {
     grid-column: 2;
   }
 }
+/* Conciliación de la matrícula anual. */
+.con-anio {
+  max-width: 320px;
+}
+.con-resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.con-resumen summary,
+.con-det summary {
+  min-height: 32px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.con-filas,
+.con-obs,
+.con-difs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.con-filas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.con-fila {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.con-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.con-cab > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.con-cab small,
+.con-difs small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.con-cab > svg {
+  flex: none;
+}
+.con-cab[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.con-error {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--danger);
+}
+.con-det {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 14px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.con-det p {
+  margin: 0;
+}
+.con-det fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.con-det legend {
+  padding: 0 0 6px;
+  font-weight: 600;
+}
+.con-det .lib-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 32px;
+}
+.con-det .lib-check > input {
+  flex: none;
+  width: 16px;
+  min-height: 0;
+  height: 16px;
+  padding: 0;
+  margin-top: 3px;
+}
+.con-det .lib-check > span {
+  min-width: 0;
+}
+.con-obs {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.con-obs .mal {
+  color: var(--danger);
+}
+
+/* En el teléfono la barra fija taparía las casillas de la fila abierta. */
+@media (max-width: 640px) {
+  .con-pie.res-pie {
+    position: static;
+  }
+}
