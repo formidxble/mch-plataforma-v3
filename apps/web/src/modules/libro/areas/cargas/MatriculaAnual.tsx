@@ -542,7 +542,7 @@ function Detalle({ f, e, usadas, estado, error, x, hecho, decidida, ocupado, cur
               </ul>
               {ingresoDudoso(f, e) ? (
                 <p className="alert warn">
-                  Ya tiene curso en la plataforma y el archivo dice que ingresó en {e.anio}. Marque la fecha de ingreso solo si es una matrícula nueva: si continúa en el colegio, dejaría de figurar en su curso de {e.anio - 1}.
+                  Ya tiene o tuvo curso en la plataforma y el archivo dice que ingresó en {e.anio}. Marque la fecha de ingreso solo si es una matrícula nueva: si continúa en el colegio, dejaría de figurar en su curso de {e.anio - 1}.
                 </p>
               ) : null}
               {['madre', 'padre', 'titular', 'suplente'].some((q) => x.campos.includes(`contacto.${q}.nombre`) && f.diferencias.some((y) => y.campo === `contacto.${q}.nombre` && y.actual)) ? <p className="alert warn">Cambia el nombre de un contacto. Si es otra persona, revise también su RUN, teléfonos y correo.</p> : null}
