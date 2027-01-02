@@ -4,7 +4,7 @@ import { todayIso } from '../../../../lib/dates';
 import { atenciones, verSalud } from '../../../../lib/libroEnfermeria';
 import { nombreLista } from '../../../../lib/libroRegistro';
 import { can } from '../../../../lib/nav';
-import { estaActivo } from '../../../../lib/pasoCurso';
+import { enNomina } from '../../../../lib/pasoCurso';
 import type { Rec } from '../../../../lib/sync';
 import { byId, str, useApp, useTables } from '../../../../ui/context';
 import './enfermeria.css';
@@ -38,13 +38,13 @@ export function useDatosEnf(): DatosEnf {
     return {
       eventos: atenciones(libro.data.student_events ?? []),
       evidencias: libro.data.evidences ?? [],
-      estudiantes: (st.data.students ?? []).filter((x) => estaActivo(x) && ids.has(str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es')),
+      estudiantes: (st.data.students ?? []).filter((x) => enNomina(x, info.activeYear) && ids.has(str(x.course_id))).sort((a, b) => nombreLista(a).localeCompare(nombreLista(b), 'es')),
       student: byId(st.data.students ?? []),
       cursos,
       course: byId(core.data.courses ?? []),
       users: byId(core.data.users ?? []),
     };
-  }, [core.data, st.data, libro.data, todo, user.courses]);
+  }, [core.data, st.data, libro.data, todo, user.courses, info.activeYear]);
   return { ...datos, today, year: info.activeYear, salud: verSalud(user), loading: libro.loading || st.loading, error: libro.error ?? st.error, refresh: async () => void (await Promise.all([libro.refresh(), st.refresh()])) };
 }
 

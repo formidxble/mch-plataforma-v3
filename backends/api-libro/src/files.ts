@@ -66,7 +66,7 @@ function access(ctx: ActionContext, op: MutateOp): AccessContext {
   return acc;
 }
 
-export function libroFileActions(drive: () => DriveApi): Record<string, ActionDef> {
+export function libroFileActions(drive: () => DriveApi, authorize: (u: SessionClaims, ctx: AccessContext) => boolean = libroAuthorize): Record<string, ActionDef> {
   return fileActions({
     bookKey: 'DB_LIBRO',
     table: 'evidences',
@@ -77,7 +77,7 @@ export function libroFileActions(drive: () => DriveApi): Record<string, ActionDe
       const op = opFor(p);
       const acc = access(ctx, op);
       if (acc.currentByIds('evidences', [op.id]).has(op.id)) throw validation('La evidencia ya existe', { id: op.id });
-      if (!libroAuthorize(u as SessionClaims, acc)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
+      if (!authorize(u as SessionClaims, acc)) throw new ApiError('FORBIDDEN', 'No tiene permiso para esta acción.');
       libroPrepareOps(u, acc); // valida confidencialidad
     },
     buildRecord(u, p, file, ctx) {

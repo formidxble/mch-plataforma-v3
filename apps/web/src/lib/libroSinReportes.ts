@@ -1,6 +1,7 @@
 /** Estudiantes sin registros o sin entrevistas en un período, y resumen comparado de los cursos. Lógica pura. */
 import { storedTotals } from '../../../../backends/shared/attendance';
 import { anulado, esTramite, tipoDeEvento } from './libroRegistro';
+import { vigenteDesde } from './pasoCurso';
 import type { Rec } from './sync';
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -23,7 +24,10 @@ export interface FilaCurso {
   ultimo: Map<string, string>;
 }
 
-/** Un registro reservado también cuenta: solo se sabe que existe, no su contenido. */
+/**
+ * Un registro reservado también cuenta: solo se sabe que existe, no su contenido. A quien ingresó o volvió después del
+ * período no se le exigen registros en él.
+ */
 export function sinReportes(courses: Rec[], students: Rec[], events: Rec[], p: Periodo): FilaCurso[] {
   const con = new Set<string>();
   const entrevistados = new Set<string>();
@@ -38,7 +42,8 @@ export function sinReportes(courses: Rec[], students: Rec[], events: Rec[], p: P
   }
   return courses.map((course) => {
     const l = students.filter((x) => x.course_id === course.id);
-    return { course, matricula: l.length, sinRegistros: l.filter((x) => !con.has(x.id)), sinEntrevistas: l.filter((x) => !entrevistados.has(x.id)), ultimo };
+    const exigibles = l.filter((x) => vigenteDesde(x) <= p.hasta);
+    return { course, matricula: l.length, sinRegistros: exigibles.filter((x) => !con.has(x.id)), sinEntrevistas: exigibles.filter((x) => !entrevistados.has(x.id)), ultimo };
   });
 }
 
