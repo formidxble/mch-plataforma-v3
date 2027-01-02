@@ -5,7 +5,7 @@ import type { DriveApi, HttpClient } from '../../shared/types';
 import { materialActions } from './actions';
 import { materialAuthorize, materialPreFilter, materialPrepareOps, materialRecordFilter } from './policy';
 
-export const MATERIAL_VERSION = '0.7.1';
+export const MATERIAL_VERSION = '0.8.0';
 
 export function materialService(io: { drive: () => DriveApi; http: () => HttpClient }) {
   const servedBooks = ['DB_MATERIAL'];
