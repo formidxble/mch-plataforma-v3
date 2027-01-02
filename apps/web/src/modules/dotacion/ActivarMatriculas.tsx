@@ -27,7 +27,7 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
     setBusy(false);
   };
   const ficha = (id: string) => students.find((s) => s.id === id);
-  const listo = !!vista && !vista.activated && !repiten.length;
+  const listo = !!vista && !vista.activated && !vista.retirados.length && !repiten.length;
   return (
     <section aria-label={`Matrículas ${toYear}`}>
       <p className="m-p">
@@ -35,7 +35,7 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
       </p>
       {vista ? (
         <p className="m-muted" role="status" data-testid="activar-resumen">
-          {vista.activated} por activar · {vista.alreadyActive} al día · {vista.skipped} sin formalizar o sin curso
+          {vista.activated} por activar · {vista.alreadyActive} al día · {vista.skipped} sin formalizar o sin curso{vista.retirados.length ? ` · ${vista.retirados.length} ${vista.retirados.length === 1 ? 'retirado' : 'retirados'} antes de comenzar` : ''}
         </p>
       ) : null}
       {vista?.porConfirmar.length ? (
@@ -50,6 +50,11 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
             );
           })}
         </fieldset>
+      ) : null}
+      {vista?.retirados.length ? (
+        <div className="alert info" role="status">
+          Retiraron su matrícula {toYear} antes de comenzar el año y saldrán de la nómina: {vista.retirados.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}.
+        </div>
       ) : null}
       {vista?.nuevosConCurso.length ? (
         <div className="alert warn" role="status">

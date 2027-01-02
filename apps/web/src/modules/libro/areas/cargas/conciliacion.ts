@@ -135,7 +135,7 @@ export function impedimento(d: DiferenciaCampo, f: FilaAnual, m: Enrollment | un
     case 'fecha_ingreso':
       return '';
     case 'course_id':
-      return m.status === 'retirada' && mov !== 'reincorporar' ? 'Está retirada en la plataforma' : '';
+      return mov === 'retirar' ? 'Se retira: el curso no se cambia' : m.status === 'retirada' && mov !== 'reincorporar' ? 'Está retirada en la plataforma' : '';
     case 'numero':
       return m.numero ? 'El número de una matrícula no se cambia' : mov === 'formalizar' ? 'Se guarda al formalizar' : 'El número se asigna al formalizar';
     case 'fecha_matricula':
@@ -408,7 +408,8 @@ export function estadoDe(f: FilaAnual, d: Decision | undefined, hecha: boolean, 
     const v = revisionesDe(d);
     return v.rev === f.expectedRev && v.studentRev === f.expectedStudentRev ? 'lista' : 'cambio';
   }
-  if (hecha) return e.anuladas.has(f.student_id) ? 'revisar' : 'aplicada';
+  // Sin la decisión guardada no se sabe si quedó un paso a medias: si algo todavía difiere, lo revisa una persona.
+  if (hecha) return e.anuladas.has(f.student_id) || aprobables(f, e).length ? 'revisar' : 'aplicada';
   if (f.duplicadaDe) return 'no_aplica';
   if (soloOmitir(f).length) return 'bloqueada';
   if (f.conflictos.length) return 'revisar';

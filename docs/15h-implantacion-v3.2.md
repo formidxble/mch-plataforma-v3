@@ -16,30 +16,52 @@ Publicar **no** activa matrículas, no cambia el año, no mueve estudiantes y no
 
 ## 2. Orden
 
-La web va al final. Las API nuevas deben atender a la web actual durante la ventana; la web nueva no funciona con las API anteriores.
+La web va al final. Las API nuevas atienden a la web actual durante la ventana; la web nueva no funciona con las API anteriores. Hacerlo fuera del horario de clases y sin nadie registrando.
 
 | # | Paso | Quién | Listo cuando |
 |---|---|---|---|
 | 1 | `npm run check` y E2E sobre todos los PR juntos; revisión final | Desarrollo | Todo aprobado |
-| 2 | Respaldar los tres servicios en **Mantenimiento → Estado de la plataforma** | Administración | Tres «Respaldado» con la hora del día |
-| 3 | Subir el código a los tres proyectos (`clasp push`). Lo publicado no cambia | Desarrollo | El código subido coincide con el compilado |
+| 2 | Comprobar lo previo (sección 2.1) y respaldar los tres servicios en **Mantenimiento → Estado de la plataforma** | Administración | Tres «Respaldado» con la hora del día |
+| 3 | Compilar y subir el código a los tres proyectos desde la misma copia probada (`npm run push:gas`). Lo publicado no cambia | Desarrollo | Lo descargado con `clasp pull` es igual a lo compilado |
 | 4 | En el editor de `api-core`, ejecutar `bootstrapSpreadsheets` | Cuenta institucional | `DB_CORE` informa las 4 pestañas en `addedSheets`, y todos los libros `drift: []` y `created: false` |
 | 5 | Publicar «Nueva versión» de `api-core`, luego `api-libro` y `api-material` | Cuenta institucional | `health` responde 0.21.0, 0.12.0 y 0.8.0 |
-| 6 | Fusionar los PR en `main` | Desarrollo | CI y «Publicar frontend» terminan bien |
-| 7 | Cerrar las sesiones del personal de Inspectoría y Secretaría (Usuarios → editar a la persona → «Revocar sesiones») | Administración | Vuelven a ingresar con sus permisos nuevos |
+| 6 | Fusionar todo en `main` **con una sola actualización** | Desarrollo | CI y «Publicar frontend» terminan bien |
+| 7 | Ajustar perfiles y renovar sesiones (sección 2.2) | Administración | Cada perfil ve lo que le corresponde |
 | 8 | Prueba corta (sección 3) | Administración e Inspectoría | Todo conforme |
+
+**Una sola actualización de `main`.** Cada fusión que toca la web la publica, sin esperar al CI. Fusionar los PR de a uno dejaría versiones intermedias a la vista. Se fusiona la rama que los reúne, ya probada.
 
 **No publicar con `clasp deploy`:** la aplicación pasaría a ejecutarse con la cuenta de desarrollo y perdería el acceso a los libros.
 
-**Si el paso 4 informa otra cosa:** no seguir. `created: true` indica que falta una propiedad y se creó un libro vacío; `drift` indica que una pestaña no coincide con el esquema.
+**La tarea diaria de las 03:00 usa el código subido, no el publicado.** No dejar pasar la noche entre los pasos 3 y 5.
 
-Hacerlo fuera del horario de clases. Entre los pasos 2 y 6, evitar cargas masivas.
+**Si el paso 4 informa otra cosa, no seguir.**
+
+- `created: true`: faltaba una propiedad y se creó un libro vacío, que ya quedó anotado en ella. No borrarlo ni publicar: anotar cuál fue, recuperar el identificador del libro verdadero y corregir la propiedad antes de repetir.
+- `drift`: una pestaña no coincide con el esquema. No corregirla a mano.
+
+### 2.1 Antes de empezar
+
+- Los tres servicios responden en «Revisar de nuevo», con el mismo año activo y sin avisos nuevos. Anotar el año y el total de estudiantes.
+- En `api-core` existen `DB_CORE_ID`, `DB_GESTION_<año activo>_ID` y una `DB_AUDIT_<AAAA>_ID`.
+- En `api-libro` y `api-material` existe `DB_CORE_ID`, igual a la de `api-core`. Sin ella, el Libro no comprueba el curso vigente ni si la cuenta sigue activa.
+- En `api-core` **no** existe `PREMATRICULA_FAMILIAR_ANIO`.
+- Anotar qué versión tiene publicada cada API. El 02-01-2027 eran 22, 16 y 11.
+
+### 2.2 Perfiles y sesiones
+
+El perfil «Secretaría» es nuevo: hoy nadie lo tiene. Cerrar la sesión no lo asigna.
+
+1. **Secretaría:** editar a la persona, elegir el perfil «Secretaría», quitar los permisos adicionales que no correspondan y presionar **«Guardar»**.
+2. **Inspectoría:** comprobar que su perfil sea el de Inspectoría (paradocente) y que no tenga permisos quitados de matrícula.
+3. Volver a abrir a cada persona de Secretaría, Inspectoría y UTP, y presionar **«Revocar sesiones»**. Hacerlo **después** de guardar: ese botón no guarda los cambios del formulario.
+4. Pedirles que recarguen la página e ingresen de nuevo. Sin eso, los permisos anteriores duran hasta 6 horas.
 
 ## 3. Prueba corta
 
 Sin crear matrículas de prueba en producción.
 
-- **Administración:** «Revisar de nuevo» muestra los tres servicios sin avisos nuevos y el mismo año activo que antes. El total de estudiantes no cambió.
+- **Administración:** «Revisar de nuevo» muestra los tres servicios sin avisos nuevos, con el mismo año activo y el mismo total de estudiantes.
 - **Inspectoría:** ve «Matrícula» y puede abrir una ficha; no ve la activación del año; la asistencia funciona como antes.
 - **Secretaría:** consulta la matrícula y no puede editarla.
 - **Docente:** «Mi día», sus cursos y un registro real del Libro se guardan. No ve «Matrícula».
@@ -48,17 +70,31 @@ Sin crear matrículas de prueba en producción.
 
 ## 4. Volver atrás
 
+Volver atrás no borra datos, pero **deja de ser simple cuando alguien ya usó la matrícula o el perfil «Secretaría»**. Por eso la prueba corta va antes de empezar a matricular.
+
+**Antes de registrar la primera matrícula**
+
 | Falla | Acción |
 |---|---|
-| Antes del paso 5 | Nada que revertir: las pestañas nuevas pueden quedarse vacías |
-| Una API nueva falla antes de fusionar | En «Gestionar implementaciones», elegir la versión anterior: `api-core` 22, `api-libro` 16, `api-material` 11 |
+| Antes del paso 5 | Volver a subir el código anterior. Las pestañas nuevas pueden quedarse vacías |
+| Una API nueva falla antes de fusionar | En «Gestionar implementaciones», elegir la versión anotada en 2.1, y volver a subir el código anterior por la tarea diaria |
 | La web falla | Revertir la fusión en `main`; las API nuevas pueden seguir publicadas |
 | Web y API | Primero la web; cuando esté publicada, las API |
 
-Volver atrás no borra datos. Si ya se registraron matrículas, quedan guardadas pero la versión anterior no las muestra. No borrar las pestañas ni restaurar un respaldo sobre producción.
+Antes de devolver `api-core` a la versión anterior, devolver a las personas de Secretaría su perfil previo: esa versión no conoce el perfil nuevo y no las deja ingresar.
+
+**Después de registrar matrículas**
+
+No devolver `api-core` ni la web: la versión anterior cuenta como activos a los estudiantes en prematrícula. Suspender las cargas y los cambios de matrícula, y corregir con una versión nueva. Nunca borrar las pestañas ni restaurar un respaldo sobre producción.
 
 ## 5. Lo que queda para después
 
-- **Matrícula 2027:** Inspectoría registra o concilia, y Administración revisa y activa. Es un paso aparte, con respaldo propio.
+- **Matrícula 2027:** Inspectoría registra, Administración concilia la planilla (Inspectoría no tiene permiso de carga masiva) y después revisa y activa. Es un paso aparte, con respaldo propio.
 - **Prematrícula familiar:** apagada hasta definir cómo se acredita el apoderado (D-06, `15g`). No crear `PREMATRICULA_FAMILIAR_ANIO`.
 - **Retirados a fines de diciembre:** falta decidir si cuentan como año terminado.
+- **Revisar antes de activar un año.** Estos casos no los resuelve el sistema solo:
+  - Quien pasa de nivel sin constancia del año anterior se anota como promovido. Conviene contrastar con las actas.
+  - Si después de activar se cambia el nivel de una matrícula, la anotación del año anterior se corrige en «Paso de curso».
+  - Una matrícula formalizada sin letra no mueve al estudiante hasta que se le asigna curso.
+- **Escritura interrumpida dos veces seguidas.** Si falla el guardado de un alta y también su limpieza, el Libro puede mostrar esa ficha hasta la siguiente escritura de matrícula.
+- **Docente con dos paralelos.** El Libro comprueba que el estudiante esté en alguno de sus cursos, no que el registro lleve exactamente el curso vigente.

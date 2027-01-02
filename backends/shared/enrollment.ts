@@ -254,6 +254,8 @@ export interface EnrollmentActivateYearRequest {
 export interface EnrollmentActivateYearResult {
   anio: number;
   activated: number;
+  /** `student_id` con la matrícula de `anio` retirada antes de comenzar el año: salen de la nómina. */
+  retirados: string[];
   alreadyActive: number;
   skipped: number;
   /** `student_id` de quienes siguen en el mismo nivel sin prueba del año anterior: no reciben historial hasta confirmarlos. */

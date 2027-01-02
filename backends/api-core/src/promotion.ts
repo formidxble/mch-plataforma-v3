@@ -111,15 +111,19 @@ export interface PlanInput {
   mapping: Record<string, string>;
   exceptions: Map<string, Decision>;
   toYear: number;
-  /** Estudiantes con matrícula formalizada en `toYear`: no se mueven aquí. */
+  /** Estudiantes con matrícula formalizada o retirada en `toYear`: no se mueven aquí. */
   matriculados?: ReadonlySet<string>;
 }
 
-/** Vacío si `DB_CORE` todavía no tiene la pestaña `enrollments` o no hay matrículas formalizadas en el año. */
+/**
+ * Formalizadas, y también las retiradas: pasar de curso a quien ya retiró su matrícula lo devolvería a la nómina. De ambas se
+ * ocupa `enrollment.activateYear`.
+ * Vacío si `DB_CORE` todavía no tiene la pestaña `enrollments` o no hay matrículas de esas en el año.
+ */
 function matriculadosEn(book: HeadlessBook, anio: number): Set<string> {
   // `_meta` en caché puede ser anterior a `bootstrapSpreadsheets()`.
   if (book.getMeta().tableRevs.enrollments === undefined && book.getMeta(true).tableRevs.enrollments === undefined) return new Set();
-  const rows = book.sync({ sinceRev: 0, tables: ['enrollments'], preFilter: (_t, col) => col('anio') === anio && col('status') === 'matriculada' }).changes.enrollments?.upserts ?? [];
+  const rows = book.sync({ sinceRev: 0, tables: ['enrollments'], preFilter: (_t, col) => col('anio') === anio && (col('status') === 'matriculada' || col('status') === 'retirada') }).changes.enrollments?.upserts ?? [];
   if (rows.length === 0) return new Set();
   // Una fila con `rev` mayor que el de su tabla es de una escritura que no se confirmó.
   const confirmado = book.getMeta(true).tableRevs.enrollments ?? 0;

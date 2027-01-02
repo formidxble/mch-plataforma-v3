@@ -492,13 +492,19 @@ export function verifyReopenServices(checks: Partial<Record<ServiceName, ReopenC
  * `checkReopenYear` encuentra algún motivo.
  */
 export function reopenYear(deps: ReopenDeps, schema: HeadlessSchema, served: string[]): { reopened: number; books: string[] } {
-  const check = checkReopenYear(deps, schema, served);
-  if (!check.ok) throw validation(`${check.reasons.join(' ')} No se cambió nada.`, { reasons: check.reasons });
-  const y = check.reopenYear;
-  const yearly = servedBookDefs({ schema }, served).filter((b) => b.sharding === 'yearly');
-  for (const b of yearly) new HeadlessBook(b, deps.props.get(bookPropertyKey(b, y))!, deps, schema.engine).setReadonly(false);
-  deps.props.set(ACTIVE_YEAR_PROP, String(y));
-  return { reopened: y, books: yearly.map((b) => `${b.key}_${y}`) };
+  // Comprobar y cambiar el año bajo el mismo bloqueo que usa cada guardado: nada puede escribirse entre medio. Dentro se
+  // usa un bloqueo nulo porque, en Apps Script, soltarlo en `setReadonly` dejaría el resto sin protección.
+  return deps.lock.withLock(ENGINE_LIMITS.lockTimeoutMs, () => {
+    deps.props.refresh?.();
+    const propio: ReopenDeps = { ...deps, lock: { withLock: (_ms, fn) => fn() } };
+    const check = checkReopenYear(propio, schema, served);
+    if (!check.ok) throw validation(`${check.reasons.join(' ')} No se cambió nada.`, { reasons: check.reasons });
+    const y = check.reopenYear;
+    const yearly = servedBookDefs({ schema }, served).filter((b) => b.sharding === 'yearly');
+    for (const b of yearly) new HeadlessBook(b, deps.props.get(bookPropertyKey(b, y))!, propio, schema.engine).setReadonly(false);
+    deps.props.set(ACTIVE_YEAR_PROP, String(y));
+    return { reopened: y, books: yearly.map((b) => `${b.key}_${y}`) };
+  });
 }
 
 function savedBackup(ctx: ActionContext, year: number, revs: string, drive: DriveApi): string {
@@ -641,7 +647,7 @@ export function compareBackupSnapshot(book: HeadlessBook, snapshotTables: Snapsh
 }
 
 /** Campos que guardan el id de un archivo de Drive, a cualquier profundidad del registro. */
-const FILE_ID_FIELDS = ['drive_id', 'foto_drive_id', 'fileId', 'logo_drive_ids'];
+const FILE_ID_FIELDS = ['drive_id', 'foto_drive_id', 'fileId', 'logo_drive_ids', 'documentos'];
 
 function fileIds(value: unknown, fields: Set<string>, out = new Set<string>()): Set<string> {
   if (!value || typeof value !== 'object') return out;

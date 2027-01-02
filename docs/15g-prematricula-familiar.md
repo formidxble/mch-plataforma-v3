@@ -8,7 +8,7 @@ Base técnica lista y **apagada**. No se debe encender hasta que se defina cómo
 
 - «Por continuar en 2028» reúne a quienes están activos y todavía no tienen matrícula 2028. No cuenta a 4° Medio.
 - La ficha muestra el curso 2027 y sugiere el nivel que sigue. Es una ayuda para escribir; la promoción se decide aparte.
-- Formalizar o asignar curso en 2028 no cambia la nómina, el curso ni el estado de 2027. Editar nombre, domicilio o contactos **sí** rige de inmediato, y la ficha lo avisa.
+- Formalizar o asignar curso en 2028 no cambia la nómina, el curso ni el estado de 2027. Editar nombre, domicilio o contactos **sí** rige de inmediato, y la ficha lo avisa. Si cambia el apoderado titular o suplente, pide confirmar: también cambia quién puede retirar al estudiante desde ese día.
 - Quien se retiró en 2027 y conserva matrícula 2028 queda señalado: si no continúa, hay que retirarla o anularla.
 - Con 2028 ya activo, Administración usa «Revisar nómina 2028»: simula el traspaso (`enrollment.activateYear`), muestra los totales y pide confirmar. Repetirlo no duplica.
 

@@ -1,11 +1,11 @@
 /** Nómina del SIGE: compara el archivo con las fichas y aplica solo lo que la persona deja marcado. */
 import { useMemo, useState } from 'react';
 import { todayIso, formatDate } from '../../../../lib/dates';
-import { compararNomina, leerMatricula, MARCADA, nombreFila, opsDeshacer, opsNomina, campoLabel, type Lectura, type Novedad, type TipoNovedad } from '../../../../lib/libroCargas';
+import { apartarMatriculados, compararNomina, leerMatricula, MARCADA, nombreFila, opsDeshacer, opsNomina, campoLabel, type Lectura, type Novedad, type TipoNovedad } from '../../../../lib/libroCargas';
 import { nombreDe, runFormato, type HojaLeida } from '../../../../lib/libroPlanillas';
 import { newId, type MutateOp, type MutateResultItem, type Rec } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
-import { Entrada, guardarLotes, Pagina, useNucleo } from './comun';
+import { Entrada, guardarLotes, Pagina, useGestionados, useNucleo } from './comun';
 
 const GRUPOS: { tipo: TipoNovedad; titulo: string; nota: string }[] = [
   { tipo: 'nuevo', titulo: 'Estudiantes nuevos', nota: 'No tienen ficha: se crearán en su curso.' },
@@ -24,7 +24,8 @@ export function Nomina() {
   const [marcas, setMarcas] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [hecho, setHecho] = useState<{ ops: MutateOp[]; antes: Map<string, Rec>; res: MutateResultItem[]; texto: string } | null>(null);
-  const c = useMemo(() => (leido ? compararNomina(leido.filas, n.students) : null), [leido, n.students]);
+  const { gestionados, sabe } = useGestionados(n.students);
+  const c = useMemo(() => (leido ? apartarMatriculados(compararNomina(leido.filas, n.students), gestionados) : null), [leido, n.students, gestionados]);
   const curso = (id: unknown) => str(n.todosLosCursos.find((x) => x.id === id)?.name) || 'Sin curso';
   const marcada = (x: Novedad) => marcas[x.key] ?? MARCADA[x.tipo];
   const elegidas = c?.novedades.filter(marcada) ?? [];
@@ -88,7 +89,7 @@ export function Nomina() {
             </button>
           </div>
           {otroAnio ? <p className="alert error">El archivo es de {leido!.anio} y la plataforma está en {info.activeYear}. No se puede aplicar una nómina de otro año: revise el archivo o haga primero el cambio de año en Mantenimiento.</p> : null}
-          {!c.novedades.length ? <p className="alert ok">La nómina coincide con las fichas: no hay nada que cambiar.</p> : null}
+          {!c.novedades.length && !c.apartados.length ? <p className="alert ok">La nómina coincide con las fichas: no hay nada que cambiar.</p> : null}
           {GRUPOS.map((g) => {
             const l = c.novedades.filter((x) => x.tipo === g.tipo);
             if (!l.length) return null;
@@ -136,6 +137,25 @@ export function Nomina() {
               </section>
             );
           })}
+          {c.apartados.length ? (
+            <section className="lib-card" aria-label="Se cambian en Matrícula">
+              <h2 className="lib-ch">Se cambian en Matrícula ({c.apartados.length})</h2>
+              <p className="muted small">{sabe ? 'Tienen matrícula anual' : 'No se pudo comprobar si tienen matrícula anual'}. Su curso, RUN, retiro o reingreso se registra en Matrícula y desde ahí llega a la ficha.</p>
+              <ul className="car-lista">
+                {c.apartados.map((x) => (
+                  <li key={x.key}>
+                    <span>
+                      <b>{nombreDe(x.s!)}</b>
+                      <small>
+                        {GRUPOS.find((g) => g.tipo === x.tipo)!.titulo}
+                        {x.tipo === 'curso' ? `: ${curso(x.s!.course_id)} → ${curso(x.courseId)}` : ''}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {c.revisar.length ? (
             <section className="lib-card" aria-label="No se aplican">
               <h2 className="lib-ch">No se aplican ({c.revisar.length})</h2>

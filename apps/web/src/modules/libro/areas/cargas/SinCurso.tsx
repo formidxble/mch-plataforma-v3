@@ -6,19 +6,22 @@ import { nombreDe, ordenCurso } from '../../../../lib/libroPlanillas';
 import type { MutateOp } from '../../../../lib/sync';
 import { str, useApp } from '../../../../ui/context';
 import { TextInput } from '../../../../ui/kit';
-import { guardarLotes, Pagina, useNucleo } from './comun';
+import { guardarLotes, Pagina, useGestionados, useNucleo } from './comun';
 
 const RETIRO = 'retirar';
 
 export function SinCurso() {
   const { user, sync, toast } = useApp();
   const n = useNucleo();
+  const { gestionados, sabe } = useGestionados(n.students);
   const [destino, setDestino] = useState<Record<string, string>>({});
   const [fecha, setFecha] = useState(todayIso());
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
   if (!user.courses.includes('*')) return <Pagina titulo="Fichas sin curso" sub="Cargas masivas"><p className="alert info">Solo las ve quien tiene acceso a todos los cursos.</p></Pagina>;
-  const lista = sinCurso(n.students, n.todosLosCursos);
+  const todas = sinCurso(n.students, n.todosLosCursos);
+  const lista = todas.filter((s) => !gestionados.has(s.id));
+  const matriculados = todas.length - lista.length;
   const elegidas = lista.filter((s) => destino[s.id]);
   const retiros = elegidas.filter((s) => destino[s.id] === RETIRO).length;
   const cursos = n.courses.slice().sort(ordenCurso);
@@ -36,7 +39,8 @@ export function SinCurso() {
   };
   return (
     <Pagina titulo="Fichas sin curso" sub="Estudiantes activos que no están en ningún curso vigente." nucleo={n}>
-      {!lista.length && !n.loading ? <p className="alert ok">Todas las fichas activas tienen curso.</p> : null}
+      {!todas.length && !n.loading ? <p className="alert ok">Todas las fichas activas tienen curso.</p> : null}
+      {!sabe && !n.loading && matriculados ? <p className="alert warn">No se pudo comprobar quién tiene matrícula anual: recargue antes de ubicar a {matriculados === 1 ? 'un estudiante' : `${matriculados} estudiantes`}.</p> : matriculados && sabe ? <p className="alert info">{matriculados} {matriculados === 1 ? 'estudiante sin curso tiene' : 'estudiantes sin curso tienen'} matrícula anual: su curso se asigna en Matrícula.</p> : null}
       {lista.length ? (
         <>
           <section className="lib-card">

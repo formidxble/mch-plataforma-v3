@@ -103,6 +103,11 @@ describe('criterio común de nómina', () => {
     expect(cursoDelAnio(s, 2026, 2027, new Map(), [])).toBe('crs_1a');
     for (const f of [estudiantesDe, estudiantesDelCurso]) expect([f([s], 'crs_1a', 2026, 2027).length, f([s], 'crs_2a', 2026, 2027).length]).toEqual([1, 0]);
     expect(cursosDeOrigen([s], 'crs_2a', 2026, new Map()).map((o) => o.courseId)).toEqual(['crs_1a']);
+    // Sin prueba de 2026, el curso previo es solo un candidato: no lo pone en esa nómina ni como procedencia.
+    const dudoso = rec({ course_id: 'crs_1b', matricula: { anio: 2027, curso_previo: 'crs_1a', curso_previo_dudoso: true } });
+    expect([cursoEnAnio(dudoso, 2026, 2027), cursoEnAnio(dudoso, 2027, 2027)]).toEqual(['', 'crs_1b']);
+    expect(estudiantesDelCurso([dudoso], 'crs_1a', 2026, 2027)).toEqual([]);
+    expect(cursosDeOrigen([dudoso], 'crs_1b', 2026, new Map()).filter((o) => o.courseId === 'crs_1a')).toEqual([]);
     // Quien ya se había retirado en 2026 no terminó ese año en el curso.
     expect(estudiantesDelCurso([rec({ course_id: 'crs_2a', matricula: { anio: 2027, curso_previo: 'crs_1a', origen: { anio: 2027, status: 'retirado', fecha_retiro: '2026-08-01' } } })], 'crs_1a', 2026, 2027)).toEqual([]);
     const historial_cursos = [{ anio: 2026, curso: 'crs_1a', situacion: 'retirado' }];

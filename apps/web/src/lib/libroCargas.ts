@@ -351,6 +351,13 @@ export function apartarProtegidos(c: ReturnType<typeof compararMatricula>, gesti
   };
 }
 
+const MUEVE_MATRICULA = new Set<TipoNovedad>(['curso', 'reingreso', 'run', 'retiro', 'ausente']);
+/** Novedades del SIGE que moverían a quien tiene matrícula anual: se hacen en Matrícula, para que ficha y matrícula no queden distintas. */
+export function apartarMatriculados(c: Comparacion, gestionados: Set<string>): Comparacion & { apartados: Novedad[] } {
+  const es = (x: Novedad) => !!x.s && gestionados.has(x.s.id) && MUEVE_MATRICULA.has(x.tipo);
+  return { ...c, novedades: c.novedades.filter((x) => !es(x)), apartados: c.novedades.filter(es) };
+}
+
 // ---------- Notas ----------
 
 export type RolNota = 'asignatura' | 'parcial' | 'final' | 'promedio' | 'ignorar';

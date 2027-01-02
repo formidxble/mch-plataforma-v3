@@ -256,3 +256,28 @@ describe('API_CORE · escritura', () => {
     }
   });
 });
+
+describe('contactos de la matrícula en el Libro', () => {
+  const contacto = {
+    telefono: '+56900000001',
+    email: 'estudiante@example.cl',
+    titular: { nombre: 'Persona Ficticia', parentesco: 'Madre', telefono: '+56900000002', telefono2: '+56900000003', email: 'familia@example.cl', run: 'run-ficticio', direccion: 'Calle Ficticia 1', comuna: 'Comuna Ficticia' },
+    suplente: { nombre: 'Otra Persona', run: 'run-ficticio-2' },
+    madre: { nombre: 'Persona Ficticia', run: 'run-ficticio' },
+    emergencia: { nombre: 'Tercera Persona', telefono: '+56900000004', run: 'run-ficticio-3' },
+  };
+
+  it('docentes y enfermería reciben cómo ubicar a la familia, sin RUN, domicilio ni datos de madre y padre', () => {
+    seed('DB_CORE', 'students', 'stu_contacto', { course_id: 'crs_1a', status: 'activo', nombres: 'Ficticia', contacto });
+    for (const u of [DOC, ENF]) {
+      expect(rows(u, 'students').find((s) => s.id === 'stu_contacto')!.contacto).toEqual({
+        telefono: '+56900000001',
+        email: 'estudiante@example.cl',
+        titular: { nombre: 'Persona Ficticia', parentesco: 'Madre', telefono: '+56900000002', telefono2: '+56900000003', email: 'familia@example.cl' },
+        suplente: { nombre: 'Otra Persona' },
+        emergencia: { nombre: 'Tercera Persona', telefono: '+56900000004' },
+      });
+    }
+    expect(rows(UTP, 'students').find((s) => s.id === 'stu_contacto')!.contacto).toEqual(contacto);
+  });
+});

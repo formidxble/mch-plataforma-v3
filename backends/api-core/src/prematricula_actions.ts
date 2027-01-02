@@ -509,6 +509,7 @@ export function prematriculaActions(azar?: () => string): Record<string, ActionD
         const r = conBloqueo(ctx, (book) => {
           const d = limpio(book, u.sub, (col) => col('id') === id, [DECLARACIONES])[DECLARACIONES]![0] as Declaracion | undefined;
           if (!d) throw validation('La declaración indicada no existe', { id });
+          if (d.anio < ctx.activeYear()) throw new ApiError('READONLY_ARCHIVE', `La prematrícula de ${d.anio} es solo de consulta.`, { activeYear: ctx.activeYear() });
           const hecha = d.revisiones.find((x) => x.requestId === requestId);
           if (hecha) {
             if (hecha.decision !== decision) throw validation('Este requestId ya se usó en otra operación: genere uno nuevo', { field: 'requestId' });

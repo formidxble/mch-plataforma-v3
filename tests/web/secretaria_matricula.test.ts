@@ -25,6 +25,7 @@ import {
   armarSolicitud,
   avisoTitular,
   cambioDeTitular,
+  cambiosDeRetiro,
   coincidencias,
   crearGestorEnvio,
   fichaDesde,
@@ -416,5 +417,22 @@ describe('C6 · documentos', () => {
     const pendientes = documentosPendientes(fichaDesde(student, matricula(1), form), ANIO);
     expect(pendientes).toContain('Certificado de nacimiento');
     expect(pendientes.filter((p) => p.startsWith('Firma:'))).toHaveLength(1);
+  });
+});
+
+describe('apoderados que cambian quién puede retirar hoy', () => {
+  const s = alumno(1, { contacto: { titular: { nombre: 'Persona Ficticia', telefono: '1' }, suplente: { nombre: 'Otra Persona' } } });
+  const cambios = (editar: (f: FichaForm) => void) => {
+    const base = fichaDesde(s);
+    const ficha = structuredClone(base);
+    editar(ficha);
+    return cambiosDeRetiro(s, armarSolicitud({ accion: 'guardar', anio: ANIO + 1, student: s, ficha, base }).student);
+  };
+
+  it('pide confirmar si cambia, se quita o se agrega una persona; no por un teléfono', () => {
+    expect(cambios((f) => void (f.titular.nombre = 'Tercera Persona'))).toEqual([{ sale: 'Persona Ficticia', entra: 'Tercera Persona' }]);
+    expect(cambios((f) => void (f.suplente.nombre = ''))).toEqual([{ sale: 'Otra Persona', entra: '' }]);
+    expect(cambios((f) => void (f.titular.telefono = '2'))).toEqual([]);
+    expect(cambios((f) => void (f.madre.nombre = 'Cuarta Persona'))).toEqual([]);
   });
 });

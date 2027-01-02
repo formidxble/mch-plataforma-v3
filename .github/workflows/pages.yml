@@ -7,7 +7,7 @@ name: Publicar frontend (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths: ['apps/web/**', 'schemas/**', 'backends/shared/rbac.ts', 'scripts/familias/**', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
+    paths: ['apps/web/**', 'schemas/**', 'backends/shared/**', 'scripts/familias/**', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
   # Refresca las páginas de evaluaciones para las familias (06:20 y 18:20 en Chile, una hora menos en invierno).
   schedule:
     - cron: '20 9,21 * * *'

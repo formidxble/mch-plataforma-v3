@@ -67,6 +67,8 @@ const pasoDe = (s: Rec): Paso => (s.paso_curso ?? {}) as Paso;
 interface Ficha {
   anio?: number;
   curso_previo?: string;
+  /** `curso_previo` es solo un candidato: no consta que lo cursara. */
+  curso_previo_dudoso?: boolean;
   fecha_retiro?: string;
   /** Cómo estaba la ficha antes de la matrícula de `anio` (docs/15c). */
   origen?: { anio?: number; status?: string; fecha_retiro?: string; pasado?: boolean };
@@ -74,6 +76,7 @@ interface Ficha {
   fecha_reincorporacion?: string;
 }
 const matriculaDe = (s: Rec): Ficha => (s.matricula ?? {}) as Ficha;
+const cursoPrevio = (m: Ficha) => (m.curso_previo_dudoso ? '' : str(m.curso_previo));
 
 /**
  * La última matrícula o paso de curso de la ficha es de un año anterior al activo: su continuidad sigue por confirmar.
@@ -139,7 +142,7 @@ export function cursoEnAnio(s: Rec, year: number, activeYear: number): string {
     return year === activeYear - 1 && (p.anio === undefined || Number(p.anio) === activeYear) ? str(p.desde) : '';
   }
   const m = matriculaDe(s);
-  if (Number(m.anio) > year) return Number(m.anio) === year + 1 ? str(m.curso_previo) : '';
+  if (Number(m.anio) > year) return Number(m.anio) === year + 1 ? cursoPrevio(m) : '';
   return str(s.course_id);
 }
 
@@ -147,7 +150,7 @@ export function cursoEnAnio(s: Rec, year: number, activeYear: number): string {
 export function cursoDeProcedencia(s: Rec, year: number): string {
   const p = pasoDe(s);
   const m = matriculaDe(s);
-  return cursoHistorico(s, year) || (p.accion !== 'nuevo' && Number(p.anio) === year + 1 ? str(p.desde) : '') || (!altaPosterior(s, year) && Number(m.anio) === year + 1 ? str(m.curso_previo) : '');
+  return cursoHistorico(s, year) || (p.accion !== 'nuevo' && Number(p.anio) === year + 1 ? str(p.desde) : '') || (!altaPosterior(s, year) && Number(m.anio) === year + 1 ? cursoPrevio(m) : '');
 }
 
 /** Ya estaba retirado al hacer el paso a `year + 1`. Un retiro de enero o febrero es de quien sí terminó `year`. */

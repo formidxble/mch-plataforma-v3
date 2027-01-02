@@ -1,26 +1,23 @@
 /** Datos de matrícula: domicilio, apoderados y correos, campo por campo. No cambia el curso de nadie. */
 import { useMemo, useState } from 'react';
-import { aplicarCambios, apartarProtegidos, campoLabel, compararMatricula, conMatriculaAnual, contenido, fichaNueva, leerMatricula, nombreFila, type Lectura } from '../../../../lib/libroCargas';
+import { aplicarCambios, apartarProtegidos, campoLabel, compararMatricula, contenido, fichaNueva, leerMatricula, nombreFila, type Lectura } from '../../../../lib/libroCargas';
 import { nombreDe, runFormato, runValido, type HojaLeida } from '../../../../lib/libroPlanillas';
 import { can } from '../../../../lib/nav';
 import { newId, type MutateOp } from '../../../../lib/sync';
-import { str, useApp, useTables } from '../../../../ui/context';
-import { Entrada, guardarLotes, Pagina, useNucleo } from './comun';
+import { str, useApp } from '../../../../ui/context';
+import { Entrada, guardarLotes, Pagina, useGestionados, useNucleo } from './comun';
 
 export function Matricula() {
-  const { user, info, sync, toast } = useApp();
+  const { user, sync, toast } = useApp();
   const n = useNucleo();
   // Con matrícula anual, la fecha de ingreso, el curso y el estado los guarda Inspectoría: el servidor rechazaría el lote entero.
-  const veMatriculas = can(user, 'core.enrollment_read');
-  const t = useTables(['enrollments'], { enabled: veMatriculas });
+  const { gestionados, sabe } = useGestionados(n.students);
   const [leido, setLeido] = useState<Lectura | null>(null);
   /** Campos que la persona decide no tocar en nadie, y cambios sueltos desmarcados. */
   const [sinCampo, setSinCampo] = useState<string[]>([]);
   const [fuera, setFuera] = useState<string[]>([]);
   const [crear, setCrear] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const sabe = veMatriculas ? t.data.enrollments?.length || (!t.loading && !t.error) : can(user, 'core.imports');
-  const gestionados = useMemo(() => conMatriculaAnual(n.students, sabe ? (t.data.enrollments ?? []) : null, info.activeYear), [n.students, t.data.enrollments, sabe, info.activeYear]);
   const c = useMemo(() => (leido ? apartarProtegidos(compararMatricula(leido.filas, n.students), gestionados) : null), [leido, n.students, gestionados]);
   const campos = [...new Set(c?.cambios.flatMap((x) => x.cambios.map((k) => k.ruta)) ?? [])];
   const vale = (id: string, ruta: string) => !sinCampo.includes(ruta) && !fuera.includes(`${id}|${ruta}`);

@@ -479,7 +479,7 @@ describe('año siguiente y activación', () => {
     expect(code(activarAnio({ anio: ACTIVO }))).toBe('READONLY_ARCHIVE');
 
     const rev = revGlobal();
-    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], nuevosConCurso: [], rev });
+    expect(data(activarAnio({ dryRun: true }))).toEqual({ anio: SIGUIENTE, activated: 3, retirados: [], alreadyActive: 0, skipped: 2, porConfirmar: ['stu_repite'], distintos: [], nuevosConCurso: [], rev });
     expect(revGlobal()).toBe(rev);
     expect(data(activarAnio())).toMatchObject({ activated: 3, alreadyActive: 0, skipped: 2 });
     // Sin prueba de que cursó ese nivel, solo la confirmación expresa anota «repitente».
@@ -495,11 +495,36 @@ describe('año siguiente y activación', () => {
     expect(stu(sinCurso.student_id).status).toBe('prematricula');
 
     const fin = revGlobal();
-    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], nuevosConCurso: [], rev: fin });
+    expect(data<EnrollmentActivateYearResult>(activarAnio())).toEqual({ anio: SIGUIENTE, activated: 0, retirados: [], alreadyActive: 3, skipped: 2, porConfirmar: [], distintos: [], nuevosConCurso: [], rev: fin });
     expect(revGlobal()).toBe(fin);
     // Al asignar curso después, entra como estudiante nuevo.
     guardar(sobre(sinCurso.id, 'asignar', { course_id: 'crs_1b' }));
     expect(stu(sinCurso.student_id)).toMatchObject({ status: 'activo', promoted_year: SIGUIENTE, paso_curso: { accion: 'nuevo', curso_actual: 'crs_1b' } });
+  });
+
+  it('quien retiró su matrícula antes de comenzar el año no vuelve con el paso de curso y sale al activar', () => {
+    const a = guardar(deExistente('stu_antiguo', { anio: SIGUIENTE, course_id: 'crs_2a' }));
+    guardar(sobre(a.id, 'retirar', { fecha: '2027-12-20' }));
+    env.props.set('ACTIVE_YEAR', String(SIGUIENTE));
+    expect(data(post('admin.promoteStudents', { toYear: SIGUIENTE, mapping: { crs_1a: 'crs_2a' }, dryRun: true }, ADMIN))).toMatchObject({ total: 1, matriculados: 1 });
+    expect(data(activarAnio({ dryRun: true }))).toMatchObject({ activated: 0, retirados: ['stu_antiguo'] });
+    expect(stu('stu_antiguo').status).toBe('activo');
+    expect(data(activarAnio())).toMatchObject({ activated: 0, retirados: ['stu_antiguo'] });
+    // Terminó 2027 en su curso: sale de 2028 sin que su historial diga que se retiró ese año.
+    expect(stu('stu_antiguo')).toMatchObject({ course_id: '', status: 'retirado', nombre_social: 'Anto', matricula: { enrollment_id: a.id, estado: 'Retirado', fecha_retiro: '2027-12-20' } });
+    expect((stu('stu_antiguo').historial_cursos as unknown[])[1]).toMatchObject({ anio: ACTIVO, curso: 'crs_1a', situacion: 'promovido' });
+    const rev = revGlobal();
+    expect(data(activarAnio())).toMatchObject({ activated: 0, retirados: [], skipped: 1 });
+    expect(revGlobal()).toBe(rev);
+  });
+
+  it('confirmar que repite deja de valer si su matrícula cambió de nivel después de revisar', () => {
+    const a = guardar(deExistente('stu_otro', { anio: SIGUIENTE, course_id: 'crs_1b' }));
+    env.props.set('ACTIVE_YEAR', String(SIGUIENTE));
+    expect(data(activarAnio({ dryRun: true }))).toMatchObject({ porConfirmar: ['stu_otro'] });
+    guardar(sobre(a.id, 'asignar', { course_id: 'crs_2a', nivel: '2° Básico' }));
+    expect(code(activarAnio({ repiten: ['stu_otro'] }))).toBe('CONFLICT');
+    expect(stu('stu_otro')).not.toHaveProperty('historial_cursos');
   });
 
   it('no repite un año ya anotado en el historial', () => {
@@ -520,7 +545,8 @@ describe('año siguiente y activación', () => {
     guardar(deExistente('stu_otro', { course_id: 'crs_1a' }));
     expect(stu('stu_antiguo')).toMatchObject({ course_id: 'crs_2a', matricula: { curso_previo: 'crs_1a' } });
     expect(stu('stu_antiguo')).not.toHaveProperty('promoted_year');
-    expect(stu('stu_otro')).toMatchObject({ course_id: 'crs_1a', matricula: { curso_previo: 'crs_1a' } });
+    expect(stu('stu_otro')).toMatchObject({ course_id: 'crs_1a', matricula: { curso_previo: 'crs_1a', curso_previo_dudoso: true } });
+    expect(stu('stu_antiguo').matricula).not.toHaveProperty('curso_previo_dudoso');
     expect(data(activarAnio({ anio: ACTIVO }))).toMatchObject({ activated: 1, alreadyActive: 2 });
     expect(stu('stu_antiguo')).toMatchObject({ course_id: 'crs_2a', promoted_year: ACTIVO, paso_curso: { desde: 'crs_1a', accion: 'promueve' } });
     expect(stu('stu_antiguo').matricula).not.toHaveProperty('curso_previo');

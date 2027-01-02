@@ -262,6 +262,21 @@ describe('aplicación por lotes', () => {
     expect([m.estado(2), stu('stu_1').direccion, matriculas().length]).toEqual(['aplicada', 'Calle Corregida 3', 2]);
   });
 
+  it('si se cortó entre corregir y cambiar de curso, otro equipo no la da por aplicada', async () => {
+    sembrar('students', [ficha(1)]);
+    const m0 = new Mesa(archivo([fila(1)]));
+    m0.aprobarTodas();
+    await m0.aplicar();
+    const hoja = archivo([fila(1, { Letra: 'B', Dirección: 'Calle Nueva 7' })]);
+    const m = new Mesa(hoja);
+    m.aprobar(2, { campos: ['direccion', 'course_id'] });
+    const { pasos } = m.d(2)!;
+    expect(pasos.map((p) => p.accion)).toEqual(['corregir', 'asignar']);
+    await m.aplicar((n) => { if (n === 2) throw new Error('sin red'); }).catch(() => {});
+    expect([stu('stu_1').direccion, matriculas()[0]!.course_id]).toEqual(['Calle Nueva 7', 'crs_1a']);
+    expect(new Mesa(hoja).estado(2)).toBe('revisar');
+  });
+
   it('una corrección ajena después de aprobar también se detecta al reanudar, antes de enviar', () => {
     sembrar('students', [ficha(1)]);
     const m = new Mesa(archivo([fila(1)]));

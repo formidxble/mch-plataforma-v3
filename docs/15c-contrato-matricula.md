@@ -227,7 +227,10 @@ Traspasa a `students` las matrículas formalizadas (`status === 'matriculada'`) 
   - Un nivel que no se reconoce por el nombre del curso también queda en `porConfirmar`. `repiten` rechaza a quien no tenga matrícula formalizada con curso en `anio`.
   - Cargue la nómina del año nuevo **después** de `activateYear` y del paso de curso: si se carga antes, ya no es posible saber el curso anterior.
   - Si el estudiante ya tiene `promoted_year === anio` y `students.course_id === enrollment.course_id` con `status === 'activo'`, se contabiliza en `alreadyActive` sin reescribir.
-  - Matrículas no formalizadas (`pendiente`, `borrador`, `enviada`, `retirada`, `anulada`) o sin `course_id` se omiten (`skipped`).
+  - Matrículas no formalizadas (`pendiente`, `borrador`, `enviada`, `anulada`) o sin `course_id` se omiten (`skipped`).
+  - Una `retirada` antes de comenzar el año saca al estudiante de la nómina, como si se retirara con el año activo, y se informa en `retirados`. El historial de `anio - 1` conserva que lo terminó. `admin.promoteStudents` también la omite: el paso de curso no devuelve a la nómina a quien ya retiró su matrícula.
+  - `repiten` solo vale para quien siga por confirmar: si su matrícula cambió desde la vista previa, responde `CONFLICT`.
+  - Sin constancia de `anio - 1`, `students.matricula` guarda `curso_previo` con `curso_previo_dudoso: true`. Es un candidato para revisar: el Libro no lo muestra como curso de ese año.
 - **Precedencia con `admin.promoteStudents`:** una matrícula `matriculada` en `toYear` tiene **precedencia** sobre el mapa automático de `admin.promoteStudents`. El paso de curso omite a todo estudiante que ya tenga `promoted_year === toYear` o una matrícula `matriculada` para `toYear` (la cual se aplica vía `enrollment.activateYear`).
 
 ---

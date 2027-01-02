@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aCsv, compararMatricula, compararNomina, exportarAsistencia, exportarNomina, leerFuncionarios, leerMatricula, leerNotas, nota, opsDeshacer, opsFuncionarios, opsNomina, pendientesNotas, registrosNotas, sinCurso } from '../../apps/web/src/lib/libroCargas';
+import { aCsv, apartarMatriculados, compararMatricula, compararNomina, exportarAsistencia, exportarNomina, leerFuncionarios, leerMatricula, leerNotas, nota, opsDeshacer, opsFuncionarios, opsNomina, pendientesNotas, registrosNotas, sinCurso } from '../../apps/web/src/lib/libroCargas';
 import { digitoVerificador, filasDeTexto, runFormato } from '../../apps/web/src/lib/libroPlanillas';
 import type { Rec } from '../../apps/web/src/lib/sync';
 
@@ -36,6 +36,13 @@ describe('nómina SIGE', () => {
     expect(c.revisar.map((r) => r.motivo)).toEqual(['El dígito verificador del RUN no calza']);
     expect(de('ausente')).toEqual([]);
     expect(compararNomina(l.filas.filter((f) => f.run === run(1)), students).novedades.map((n) => [n.tipo, n.s!.id])).toEqual([['ausente', 'stu_2'], ['ausente', 'stu_3']]);
+  });
+
+  it('a quien tiene matrícula anual no lo mueve ni lo retira: lo deriva a Matrícula', () => {
+    const r = apartarMatriculados(c, new Set(['stu_2', 'stu_4', 'stu_5']));
+    expect(r.apartados.map((n) => [n.tipo, n.s!.id])).toEqual(expect.arrayContaining([['curso', 'stu_2'], ['retiro', 'stu_4'], ['reingreso', 'stu_5']]));
+    expect(r.novedades.filter((n) => ['curso', 'retiro', 'reingreso'].includes(n.tipo))).toEqual([]);
+    expect(r.novedades.length + r.apartados.length).toBe(c.novedades.length);
   });
 
   it('aplica sobre la ficha completa (conserva paso de curso) y se puede deshacer', () => {
