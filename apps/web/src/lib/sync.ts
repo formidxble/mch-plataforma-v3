@@ -477,10 +477,14 @@ export class SyncClient {
   }
 
   private async loadTables(key: string, tables: string[]): Promise<void> {
+    const gen = this.generation;
     const got = await this.readMany(tables.flatMap((t) => [this.tableStoreKey(key, t), this.revStoreKey(key, t)])).catch(() => ({}) as Record<string, unknown>);
     // Compatibilidad con la caché anterior, guardada completa bajo una sola clave `sync:<libro>[:<año>]`.
     const legacy = tables.some((t) => !got[this.tableStoreKey(key, t)]) ? await this.loadLegacy(key) : undefined;
-    if (this.closed) return;
+    if (this.closed || gen !== this.generation) {
+      for (const t of tables) this.loadedTables.delete(this.tKey(key, t));
+      return;
+    }
     // Desde aquí, sin esperas: otra carga o una respuesta del servidor puede haber cambiado el estado entretanto.
     const current = this.states.get(key) ?? emptyState();
     const next: BookState = { rev: { ...current.rev }, tables: { ...current.tables } };
@@ -635,6 +639,7 @@ export class SyncClient {
    * esfuerzo: el navegador puede cortarlo, por eso además se avisa antes de salir y la cola queda guardada.
    */
   installLifecycle(): () => void {
+    this.closed = false;
     if (this.lifecycleCleanup) return this.lifecycleCleanup;
     if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
     const onPageHide = () => {
@@ -667,6 +672,9 @@ export class SyncClient {
   /** Descarta buffers y timers pendientes (p. ej. al cerrar sesión en equipos compartidos). */
   cancelPending(): void {
     this.closed = true;
+    const groups = [...this.pendingSyncs.values()];
+    this.pendingSyncs.clear();
+    for (const g of groups) for (const w of g.waiters) w.resolve();
     this.dropWrites(new Error('Sesión cerrada.'));
     for (const w of this.watchers.values()) {
       clearInterval(w.timer);
@@ -1013,6 +1021,12 @@ export class SyncClient {
 
   private drainSyncGroups(): void {
     this.microtaskScheduled = false;
+    if (this.closed) {
+      const groups = [...this.pendingSyncs.values()];
+      this.pendingSyncs.clear();
+      for (const g of groups) for (const w of g.waiters) w.resolve();
+      return;
+    }
     const groups = [...this.pendingSyncs.values()];
     this.pendingSyncs.clear();
     for (const g of groups) {
@@ -1176,6 +1190,7 @@ export class SyncClient {
    * - Ante un corte de red conserva el cambio y lo reintenta.
    */
   queueMutate(input: MutateOp[], opts: QueueMutateOptions = {}): Promise<MutateResultItem[]> {
+    if (this.closed) return Promise.reject(new Error('Sesión cerrada.'));
     if (input.length === 0) return Promise.resolve([]);
     const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
@@ -1469,6 +1484,7 @@ export class SyncClient {
   }
 
   async mutate(input: MutateOp[], opts: { year?: number } = {}): Promise<MutateResultItem[]> {
+    if (this.closed) throw new Error('Sesión cerrada.');
     const tables = [...new Set(input.map((o) => o.table))];
     const { loc, key, year } = this.resolve(tables, opts.year);
     const gen = this.generation;

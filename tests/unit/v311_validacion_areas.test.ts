@@ -173,8 +173,8 @@ beforeEach(() => {
   );
 });
 
-describe('G3 · Gestión: ausencias parcial/completa, coberturas, reservas y caducidad del reemplazo', () => {
-  it('flujo completo de permiso parcial con adjunto, cobertura y pérdida de acceso al vencer o retirar el reemplazo', () => {
+describe('G3 · Gestión: ausencias parcial/completa, coberturas, reservas solapadas y retiro manual del reemplazo', () => {
+  it('flujo completo de permiso parcial con adjunto, cobertura y pérdida de acceso al retirar manualmente el reemplazo', () => {
     const utpTok = tokenOf(UTP);
     const docATok = tokenOf(DOC_A);
     const adminTok = tokenOf(ADMIN);
@@ -304,7 +304,7 @@ describe('G3 · Gestión: ausencias parcial/completa, coberturas, reservas y cad
     expect(post('core', tokenOf(PIE), 'leave.getAttachment', { fileId: meta.fileId }).ok).toBe(true);
   });
 
-  it('rechaza reservas simultáneas del mismo espacio con CONFLICT, y respeta expectedRev y soft-delete tombstone', () => {
+  it('rechaza reservas solapadas secuenciales del mismo espacio con CONFLICT, y respeta expectedRev y soft-delete tombstone', () => {
     const docATok = tokenOf(DOC_A);
     const docBTok = tokenOf(DOC_B);
     const fecha = `${TEST_YEAR}-06-18`;
@@ -349,7 +349,7 @@ describe('G3 · Gestión: ausencias parcial/completa, coberturas, reservas y cad
 });
 
 describe('G5, G9–G14 · Libro, privacidad de casos, salud, retiros, talleres y apuntes docentes', () => {
-  it('casos reservados y sus evidencias: invisibilidad absoluta para perfiles excluidos en sync, delta, files.get y archive.read', () => {
+  it('casos reservados y sus evidencias: invisibilidad absoluta para perfiles excluidos en sync, delta y files.get', () => {
     const convTok = tokenOf(CONV);
     const docBTok = tokenOf(DOC_B);
     const casoId = `cas_${TEST_YEAR}_0001`;
@@ -399,7 +399,9 @@ describe('G5, G9–G14 · Libro, privacidad de casos, salud, retiros, talleres y
       expect(syncRows('libro', tok, 'cases').upserts).toEqual([]);
       const deltaCaso = syncRows('libro', tok, 'cases', revBase);
       expect([excluded.sub, deltaCaso.upserts, deltaCaso.deletes]).toEqual([excluded.sub, [], []]);
-      if (excluded.role !== 'paradocente') {
+      if (excluded.role === 'paradocente') {
+        expect(codeOf(post('libro', tok, 'sync', { tables: ['evidences'], sinceRev: 0 }))).toBe('FORBIDDEN');
+      } else {
         expect(syncRows('libro', tok, 'evidences').upserts).toEqual([]);
         const deltaEv = syncRows('libro', tok, 'evidences', revBase);
         expect([excluded.sub, deltaEv.upserts, deltaEv.deletes]).toEqual([excluded.sub, [], []]);
@@ -466,8 +468,11 @@ describe('G5, G9–G14 · Libro, privacidad de casos, salud, retiros, talleres y
 
     expect(syncRows('core', enfTok, 'student_health').upserts.find((h) => h.id === 'shl_1')).toMatchObject(salud);
     const saludDoc = syncRows('core', docATok, 'student_health').upserts.find((h) => h.id === 'shl_1')!;
-    expect(saludDoc).toMatchObject({ student_id: 'stu_1', que_hacer: 'Aplicar protocolo de enfermería' });
-    expect(JSON.stringify(saludDoc)).not.toContain('clínico');
+    const saludUtp = syncRows('core', utpTok, 'student_health').upserts.find((h) => h.id === 'shl_1')!;
+    for (const vista of [saludDoc, saludUtp]) {
+      expect(vista).toMatchObject({ student_id: 'stu_1', que_hacer: 'Aplicar protocolo de enfermería' });
+      expect(JSON.stringify(vista)).not.toMatch(/clínico|Medicamento sintético|Obs clínica/i);
+    }
     // Docente de 4°A con readCourses=['crs_4b'] (nivel SIMCE) NO recibe student_health de 4°B.
     const doc4a = sesion('usr_doc_4a', 'docente', ['crs_4a'], [], { readCourses: ['crs_4b'] });
     expect(syncRows('core', tokenOf(doc4a), 'student_health').upserts).toEqual([]);

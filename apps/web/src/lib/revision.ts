@@ -181,9 +181,9 @@ export function options(list: Rec[], field: 'anio' | 'ciclo' | 'asignatura'): { 
   return vals.map((v) => ({ value: v, label: v }));
 }
 
-/** Celda CSV protegida frente a inyección de fórmulas (`=`, `+`, `-`, `@`, tabulación o retorno). */
+/** Celda CSV protegida frente a inyección de fórmulas (`=`, `+`, `-`, `@`, espacios previos, salto/retorno o ancho completo). */
 export function csvCellSafe(v: unknown): string {
   const raw = String(v ?? '');
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const safe = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }

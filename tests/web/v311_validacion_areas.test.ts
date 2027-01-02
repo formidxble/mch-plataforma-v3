@@ -186,9 +186,16 @@ describe('G5, G9–G14 · Menú docente, privacidad, salud, nombre social, retir
     const corto = menuCorto(doc, navFor(doc, 2027));
     expect(corto?.principal.map((p) => p.path)).toEqual(['/hoy', '/cursos', '/cronograma', '/banco', '/pedir-espacio']);
 
-    // Panel directivo: sin casos visibles para un perfil excluido, las tarjetas de seguimiento no revelan casos.
-    const cifrasSeg = tarjetaSeguimiento({ students: [rec('stu_1')], events: [], agreements: [] }, '2027-06-14');
-    expect(JSON.stringify(cifrasSeg)).not.toContain('cas_');
+    // Panel directivo: pasar estudiante con nombre y evento real; las cifras no deben exponer nombres ni IDs de casos.
+    const cifrasSeg = tarjetaSeguimiento(
+      {
+        students: [rec('stu_1', { nombres: 'Nombre Ficticio', apellido_paterno: 'Prueba', course_id: 'crs_1a' })],
+        events: [rec('sev_1', { student_id: 'stu_1', course_id: 'crs_1a', date: '2027-06-10', area: 'docente', kind: 'anotacion', summary: 'Registro normal' })],
+        agreements: [],
+      },
+      '2027-06-14',
+    );
+    expect(JSON.stringify(cifrasSeg)).not.toMatch(/Nombre Ficticio|Prueba|cas_/);
     const cifrasConv = tarjetaConvivencia([], { investigacion_meses: 1, suspension_dias: 5, feriados: new Set() }, '2027-06-14');
     expect(cifrasConv.every((c) => c.valor === 0)).toBe(true);
   });
@@ -349,14 +356,21 @@ describe('G6 · Material: continuidad de planificaciones, enlaces SIMCE, privaci
     const revPdf = await revisarArchivo(pdfFile);
     expect(revPdf.alcance).toContain('solo el nombre');
 
-    // Carpeta de errores (`highlightedFor`) y regresión CSV (`csvCellSafe` protege contra fórmulas =, +, -, @).
+    // Carpeta de errores (`highlightedFor`) y regresión CSV (`csvCellSafe` protege contra fórmulas, espacios previos, saltos y ancho completo).
     const review = rec('mrv_1', { highlighted: [{ teacher_id: 'usr_doc_a', drive_id: 'drv_error_destacado' }] });
     expect(highlightedFor(review, 'usr_doc_a')).toBe('drv_error_destacado');
     expect(csvCellSafe('=HYPERLINK("http://x","clic")')).toBe(`"'=HYPERLINK(""http://x"",""clic"")"`);
     expect(csvCellSafe('+1+2')).toBe(`"'+1+2"`);
     expect(csvCellSafe('-cmd')).toBe(`"'-cmd"`);
     expect(csvCellSafe('@SUM(A1)')).toBe(`"'@SUM(A1)"`);
-    expect(csvCellSafe('Guía normal "A"')).toBe(`"Guía normal ""A"""`);
+    expect(csvCellSafe('\t=1+1')).toBe(`"'\t=1+1"`);
+    expect(csvCellSafe('\r=1+1')).toBe(`"'\r=1+1"`);
+    expect(csvCellSafe('\n=1+1')).toBe(`"'\n=1+1"`);
+    expect(csvCellSafe('  =1+1')).toBe(`"'  =1+1"`);
+    expect(csvCellSafe('＝1+1')).toBe(`"'＝1+1"`);
+    expect(csvCellSafe('Guía\ncon "comillas"')).toBe(`"Guía\ncon ""comillas"""`);
+    expect(csvCellSafe(null)).toBe(`""`);
+    expect(csvCellSafe(undefined)).toBe(`""`);
   });
 });
 
@@ -497,5 +511,45 @@ describe('Cierre de sesión y limpieza de caché local / IndexedDB (incluye regr
     // El store debe permanecer completamente vacío: nada de usuario A re-escrito tras logout.
     expect(inner.size).toBe(0);
     expect(sync.select('evidences')).toEqual([]);
+  });
+
+  it('regresión P0/P1: dispose + installLifecycle (StrictMode) reabre la instancia, absorb posterior no escribe, pendingSyncs se cancela y mutate rechaza en cliente cerrado', async () => {
+    const store = new MemoryStore();
+    let syncCalls = 0;
+    const transport: Transport = async (_svc, body) => {
+      const req = JSON.parse(body) as { action: string; payload: { tables?: string[] } };
+      if (req.action === 'sync') {
+        syncCalls++;
+        const t = req.payload.tables?.[0] ?? 'courses';
+        return JSON.stringify({ ok: true, rev: 1, data: { unchanged: false, full: true, rev: 1, changes: { [t]: { upserts: [rec('crs_1a', { name: '1°A' }, 1)], deletes: [] } } } });
+      }
+      return JSON.stringify({ ok: true, data: { results: [] } });
+    };
+    const sync = new SyncClient(new ApiClient(transport, () => 'tok_a', () => {}), store, () => 2027, 'usr_a');
+
+    // Ciclo StrictMode: installLifecycle -> dispose -> installLifecycle -> sync vuelve a funcionar.
+    const cleanup1 = sync.installLifecycle();
+    cleanup1();
+    sync.dispose();
+    const cleanup2 = sync.installLifecycle();
+    await sync.sync(['courses']);
+    expect(syncCalls).toBe(1);
+    expect(sync.select('courses')).toHaveLength(1);
+    cleanup2();
+
+    // Encolado en microtask + cancelPending() inmediato: no dispara request de red ni deja waiters colgados.
+    const callsAntes = syncCalls;
+    const encolado = sync.sync(['spaces']);
+    sync.cancelPending();
+    await encolado;
+    expect(syncCalls).toBe(callsAntes);
+
+    // Tras cancelPending(), absorb() y mutate()/queueMutate() quedan bloqueados.
+    await store.clear();
+    sync.absorb('evidences', [rec('ev_tardio', { title: 'No debe escribirse' }, 9)]);
+    expect(store.size).toBe(0);
+    expect(sync.select('evidences')).toEqual([]);
+    await expect(sync.mutate([{ table: 'courses', op: 'upsert', id: 'crs_x', expectedRev: 0, data: {} }])).rejects.toThrow(/Sesión cerrada/);
+    await expect(sync.queueMutate([{ table: 'courses', op: 'upsert', id: 'crs_x', expectedRev: 0, data: {} }])).rejects.toThrow(/Sesión cerrada/);
   });
 });
