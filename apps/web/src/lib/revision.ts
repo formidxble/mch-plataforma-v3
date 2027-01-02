@@ -180,3 +180,10 @@ export function options(list: Rec[], field: 'anio' | 'ciclo' | 'asignatura'): { 
   vals.sort((a, b) => (field === 'anio' ? b.localeCompare(a) : a.localeCompare(b, 'es')));
   return vals.map((v) => ({ value: v, label: v }));
 }
+
+/** Celda CSV protegida frente a inyección de fórmulas (`=`, `+`, `-`, `@`, espacios previos, salto/retorno o ancho completo). */
+export function csvCellSafe(v: unknown): string {
+  const raw = String(v ?? '');
+  const safe = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}

@@ -232,11 +232,14 @@ export function App({ transport, store, storage = window.sessionStorage }: AppPr
   const ready = !!session && year !== null;
   useEffect(() => {
     const cleanup = sync.installLifecycle();
-    if (ready) void sync.restoreQueue((err) => push(friendlyError(err), 'error'));
     return () => {
       cleanup();
       sync.dispose();
     };
+  }, [sync]);
+
+  useEffect(() => {
+    if (ready) void sync.restoreQueue((err) => push(friendlyError(err), 'error'));
   }, [sync, push, ready]);
 
   const commit = useCallback(

@@ -6,7 +6,7 @@
 import { AlertCircle, ClipboardCopy, Download, ExternalLink, Eye, OctagonAlert, Printer, Search, Users } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { driveLinks, fileKind } from '../../lib/banco';
-import { CATEGORY_LABEL, CATEGORY_SHORT, categoryLabel, counts, docsOf, EMPTY_REVIEW_FILTERS, feedbackText, filterReviews, findingsOf, FOLLOW_UP, highlightedFor, options, plural, SEVERITY, severityOf, sortTeachers, TEACHER_SORTS, teacherKeys, teachersSummary, type ReviewFilters, type TeacherSort, type TeacherSummary } from '../../lib/revision';
+import { CATEGORY_LABEL, CATEGORY_SHORT, categoryLabel, counts, csvCellSafe, docsOf, EMPTY_REVIEW_FILTERS, feedbackText, filterReviews, findingsOf, FOLLOW_UP, highlightedFor, options, plural, SEVERITY, severityOf, sortTeachers, TEACHER_SORTS, teacherKeys, teachersSummary, type ReviewFilters, type TeacherSort, type TeacherSummary } from '../../lib/revision';
 import type { Rec } from '../../lib/sync';
 import { byId, personName, str, useApp, useTables } from '../../ui/context';
 import { Status } from '../../ui/kit';
@@ -25,7 +25,6 @@ const SEV_OPTIONS: { value: ReviewFilters['severidad']; label: string }[] = [
   { value: 'limpio', label: 'Sin errores relevantes' },
   { value: '', label: 'Todos los documentos' },
 ];
-const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 export function RevisionDocente() {
   const copy = useCopy();
@@ -84,7 +83,7 @@ export function RevisionDocente() {
   const exportCsv = () => {
     const head = ['Archivo', 'Docentes', 'Año', 'Ciclo', 'Curso', 'Asignatura', 'Tipo', 'Severidad', 'Categorías', 'Seguimiento'];
     const rows = docs.map((r) => [str(r.name), teacherKeys(r).map((x) => (x.startsWith('nombre:') ? x.slice(7) : nameOf(x))).join('; '), r.anio, str(r.ciclo), str(r.curso), str(r.asignatura), str(r.tipo), SEVERITY[severityOf(r.severity)].label, (Array.isArray(r.categories) ? (r.categories as string[]) : []).map(categoryLabel).join('; '), FOLLOW_UP.find((x) => x.value === (r.follow_up || 'pendiente'))?.label ?? '']);
-    const blob = new Blob([`\ufeff${[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')}`], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([`\ufeff${[head, ...rows].map((r) => r.map(csvCellSafe).join(',')).join('\n')}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'revision-docente.csv';
