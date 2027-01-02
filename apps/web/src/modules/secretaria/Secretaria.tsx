@@ -13,6 +13,7 @@ import { Detalle } from './Detalle';
 import { Ingreso } from './Ingreso';
 import { accionesDisponibles, aniosPanel, crearGestorEnvio, nuevoRequestId, SIN_FILTROS, soloLectura, type FiltrosPanel } from './matricula';
 import { Panel } from './Panel';
+import { usePrematricula } from './prematricula';
 import './secretaria.css';
 
 type Vista = { tipo: 'panel' } | { tipo: 'ingreso' } | { tipo: 'detalle'; studentId: string };
@@ -50,6 +51,7 @@ export default function Secretaria() {
   const consulta = soloLectura(anio, info.activeYear);
   const puedeIngresar = accionesDisponibles(user, undefined, anio, info.activeYear).length > 0;
   const lista = datos?.anio === anio ? datos.lista : null;
+  const prematricula = usePrematricula(anio, lista);
   const abrir = (studentId: string) => setVista({ tipo: 'detalle', studentId });
 
   return (
@@ -91,9 +93,9 @@ export default function Secretaria() {
         ) : null}
         {consulta ? <div className="alert info no-print">Año anterior: solo consulta. Los cambios se hacen en el año activo o en el siguiente.</div> : null}
         <Status loading={cargando} error={error} onRetry={() => void cargar()} />
-        {lista && vista.tipo === 'panel' ? <Panel datos={lista} anio={anio} cursos={cursos} filtros={filtros} onFiltros={setFiltros} onAbrir={abrir} /> : null}
+        {lista && vista.tipo === 'panel' ? <Panel datos={lista} anio={anio} cursos={cursos} filtros={filtros} onFiltros={setFiltros} onAbrir={abrir} prematricula={prematricula} onRecargar={cargar} /> : null}
         {lista && vista.tipo === 'ingreso' ? <Ingreso datos={lista} anio={anio} cursos={cursos} gestor={gestor} onAbrir={abrir} onCreado={async (id) => abrir(id)} onRecargar={cargar} /> : null}
-        {lista && vista.tipo === 'detalle' ? <Detalle key={`${anio}:${vista.studentId}`} studentId={vista.studentId} datos={lista} anio={anio} cursos={cursos} gestor={gestor} onVolver={() => setVista({ tipo: 'panel' })} onRecargar={cargar} /> : null}
+        {lista && vista.tipo === 'detalle' ? <Detalle key={`${anio}:${vista.studentId}`} studentId={vista.studentId} datos={lista} anio={anio} cursos={cursos} gestor={gestor} prematricula={prematricula} onVolver={() => setVista({ tipo: 'panel' })} onRecargar={cargar} /> : null}
       </div>
     </Page>
   );

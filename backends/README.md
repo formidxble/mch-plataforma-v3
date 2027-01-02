@@ -47,6 +47,7 @@ Cada `backends/<api>/.clasp.json` guarda su `scriptId` con `"rootDir": "dist"` y
 2. En cada proyecto, **Configuración del proyecto → Propiedades del script**:
    - `JWT_SECRET`: el mismo valor aleatorio (≥ 32 caracteres) en los 3 backends. Generarlo en el Mac con `openssl rand -base64 48 | pbcopy` y pegarlo; nunca guardarlo en el repo ni en chats.
    - `ACTIVE_YEAR`: año escolar activo. Conviene fijarla en los 3 proyectos; el cierre de año la actualiza. Sin ella se usa el último año, no posterior al actual en Chile, cuyos libros existan.
+   - `PREMATRICULA_FAMILIAR_ANIO` *(solo `api-core`, opcional)*: **no crearla** hasta que Dirección resuelva D-06. Sin ella la prematrícula familiar está apagada. Ver `docs/15g-prematricula-familiar.md`.
    - `HEADLESS_FOLDER_ID` (opcional): carpeta restringida de Drive donde quedan los libros.
    - `BACKUP_FOLDER_ID`: carpeta restringida de Drive para los respaldos diarios (los 3 backends). `BACKUP_RETENTION_DAYS` (opcional, 30).
    - Solo en `api-core`:

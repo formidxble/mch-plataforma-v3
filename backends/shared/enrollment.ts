@@ -205,6 +205,8 @@ export interface EnrollmentRequest
 export interface EnrollmentListResult {
   enrollments: Enrollment[];
   students: EnrollmentStudentRecord[];
+  /** Solo si la prematrícula familiar está habilitada para ese año (docs/15g). */
+  prematricula?: true;
 }
 
 /** Salida de `enrollment.get` con el detalle de la matrícula, sus declaraciones y la identidad. */

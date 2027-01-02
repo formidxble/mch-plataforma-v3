@@ -87,6 +87,7 @@ declare const PropertiesService: {
 declare const Utilities: {
   computeHmacSha256Signature(value: string, key: string, charset?: unknown): number[];
   base64Decode(encoded: string): number[];
+  getUuid(): string;
   base64Encode(data: number[]): string;
   newBlob(data: number[] | string, contentType: string, name: string): GasBlob;
   Charset: { UTF_8: unknown };

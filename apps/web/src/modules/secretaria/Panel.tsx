@@ -3,8 +3,11 @@ import { useMemo, useState } from 'react';
 import type { EnrollmentListResult } from '../../../../../backends/shared/enrollment';
 import type { Rec } from '../../lib/sync';
 import { Filtros } from '../../ui/Filtros';
+import { useApp } from '../../ui/context';
 import { Badge, Card, Table } from '../../ui/kit';
-import { capacidadCurso, cursosDeNivel, ESTADOS, esNuevo, filasPanel, NIVELES, nombreVisible, resumenAnio, SIN_FILTROS, texto, TONO_ESTADO, vacantesCurso, type FiltrosPanel } from './matricula';
+import { Activacion } from './Activacion';
+import { capacidadCurso, cursosDeNivel, ESTADOS, esNuevo, filasPanel, NIVELES, nombreVisible, resumenAnio, SIN_FILTROS, sinProceso, texto, TONO_ESTADO, vacantesCurso, type FiltrosPanel } from './matricula';
+import { ResumenPrematricula, type Prematriculas } from './prematricula';
 
 const PAGINA = 100;
 
@@ -15,11 +18,16 @@ interface Props {
   filtros: FiltrosPanel;
   onFiltros: (f: FiltrosPanel) => void;
   onAbrir: (studentId: string) => void;
+  prematricula: Prematriculas;
+  onRecargar: () => Promise<unknown>;
 }
 
-export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir }: Props) {
+export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir, prematricula, onRecargar }: Props) {
+  const { info } = useApp();
+  const siguiente = anio === info.activeYear + 1;
   const [tope, setTope] = useState(PAGINA);
-  const filas = useMemo(() => filasPanel(datos, filtros, anio), [datos, filtros, anio]);
+  const porContinuar = useMemo(() => (siguiente ? sinProceso(datos, cursos, anio) : new Set<string>()), [siguiente, datos, cursos, anio]);
+  const filas = useMemo(() => filasPanel(datos, filtros, anio, porContinuar), [datos, filtros, anio, porContinuar]);
   const resumen = useMemo(() => resumenAnio(datos, anio), [datos, anio]);
   const nombreCurso = new Map(cursos.map((c) => [c.id, texto(c.name) || c.id]));
   const conCupo = cursosDeNivel(cursos, filtros.nivel).filter((c) => capacidadCurso(c) !== null);
@@ -29,7 +37,7 @@ export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir }: Prop
     setTope(PAGINA);
     onFiltros({ ...filtros, ...patch });
   };
-  const chip = (k: 'pendientes' | 'sinLetra' | 'nuevos', label: string, n: number) => (
+  const chip = (k: 'pendientes' | 'sinLetra' | 'nuevos' | 'sinProceso', label: string, n: number) => (
     <button type="button" className={filtros[k] ? 'small' : 'ghost small'} aria-pressed={filtros[k]} onClick={() => set({ [k]: !filtros[k] })}>
       {label} ({n})
     </button>
@@ -37,6 +45,13 @@ export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir }: Prop
 
   return (
     <>
+      {siguiente ? (
+        <p className="muted">
+          Prepara {anio} sin tocar {info.activeYear}: la nómina, los cursos y los estados de este año no cambian hasta que {anio} sea el año activo.
+        </p>
+      ) : null}
+      {anio === info.activeYear ? <Activacion datos={datos} anio={anio} onHecho={onRecargar} /> : null}
+      <ResumenPrematricula prematricula={prematricula} enrollments={datos.enrollments.filter((e) => e.anio === anio)} students={datos.students} onAbrir={onAbrir} />
       <div className="stats">
         <div className="stat">
           <strong>{resumen.matriculadas}</strong>
@@ -70,6 +85,7 @@ export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir }: Prop
         {chip('pendientes', 'Pendientes', resumen.pendientes)}
         {chip('sinLetra', 'Sin letra', resumen.sinLetra)}
         {chip('nuevos', 'Nuevos', resumen.nuevos)}
+        {siguiente ? chip('sinProceso', `Por continuar en ${anio}`, porContinuar.size) : null}
         {Object.entries(filtros).some(([k, v]) => v !== SIN_FILTROS[k as keyof FiltrosPanel]) ? (
           <button type="button" className="link" onClick={() => set(SIN_FILTROS)}>
             Quitar todo
@@ -99,7 +115,7 @@ export function Panel({ datos, anio, cursos, filtros, onFiltros, onAbrir }: Prop
             </>,
             texto(student.rut),
             matricula?.numero ?? '',
-            matricula ? [matricula.nivel, matricula.course_id ? (nombreCurso.get(matricula.course_id) ?? matricula.course_id) : matricula.status === 'matriculada' ? 'sin letra' : ''].filter(Boolean).join(' · ') : '',
+            matricula ? [matricula.nivel, matricula.course_id ? (nombreCurso.get(matricula.course_id) ?? matricula.course_id) : matricula.status === 'matriculada' ? 'sin letra' : ''].filter(Boolean).join(' · ') : siguiente && student.course_id && student.status === 'activo' ? `En ${info.activeYear}: ${nombreCurso.get(student.course_id) ?? student.course_id}` : '',
             matricula ? <Badge tone={TONO_ESTADO[matricula.status]}>{ESTADOS[matricula.status]}</Badge> : <Badge>Sin matrícula {anio}</Badge>,
           ])}
         />

@@ -3,14 +3,14 @@
  * auth.*, RBAC por tabla, coberturas, leave.resolve, public.webFeed, administración y tarea diaria.
  * Solo desde el editor: bootstrapSpreadsheets(), emitirTokenPrueba(), reabrirAnio() e instalarTriggers().
  */
-import { gasDrive, gasGoogleTokenInfo, gasMail } from '../../shared/gas_adapters';
+import { gasAzar, gasDrive, gasGoogleTokenInfo, gasMail } from '../../shared/gas_adapters';
 import { createGasApp } from '../../shared/gas_app';
 import { CORE_VERSION, coreService } from './service';
 
 const app = createGasApp({
   service: 'API_CORE',
   version: CORE_VERSION,
-  ...coreService({ tokenInfo: gasGoogleTokenInfo, drive: gasDrive, mail: gasMail }),
+  ...coreService({ tokenInfo: gasGoogleTokenInfo, drive: gasDrive, mail: gasMail, azar: gasAzar }),
   dailyActions: ['admin.backup', 'files.quotaCheck'],
 });
 
