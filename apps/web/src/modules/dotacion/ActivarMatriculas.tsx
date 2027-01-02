@@ -51,6 +51,11 @@ export function ActivarMatriculas({ toYear, students, names, onDone }: { toYear:
           })}
         </fieldset>
       ) : null}
+      {vista?.distintos.length ? (
+        <div className="alert warn" role="status">
+          Su curso o estado se cambió en el paso de curso y no coincide con su matrícula: {vista.distintos.map((id) => nombreLista(ficha(id) ?? { id, rev: 0 })).join('; ')}. No se modifican aquí: Secretaría debe asignarles el curso correcto o registrar el retiro en Matrícula.
+        </div>
+      ) : null}
       <div className="row">
         <button className="m-btn m-btn--sm" disabled={busy} onClick={() => void pedir({ dryRun: true })}>
           Revisar matrículas {toYear}
