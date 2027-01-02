@@ -92,6 +92,40 @@
             "schema_v"
           ],
           "payload": true
+        },
+        "enrollments": {
+          "idPrefix": "enr_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "student_id",
+            "anio",
+            "numero",
+            "nivel",
+            "course_id",
+            "status",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
+        },
+        "enrollment_forms": {
+          "idPrefix": "enf_",
+          "indexColumns": [
+            "id",
+            "rev",
+            "enrollment_id",
+            "student_id",
+            "anio",
+            "version",
+            "updated_at",
+            "updated_by",
+            "deleted_at",
+            "schema_v"
+          ],
+          "payload": true
         }
       }
     },

@@ -5,7 +5,9 @@ import {
 } from '../../apps/web/src/lib/libroTraspaso';
 import { borradorDatos, datosDelCurso, datosEnTexto, esRepitencia, nota } from '../../apps/web/src/lib/libroTraspasoDatos';
 import { leerConclusion, leerSugerencias, nombresOcultos, pedidoConclusion, pedidoSeccion, seccionesEnTexto } from '../../apps/web/src/lib/libroTraspasoIa';
+import { altaPosterior, cursoDelAnio, cursoOrigen } from '../../apps/web/src/lib/pasoCurso';
 import type { Rec } from '../../apps/web/src/lib/sync';
+import { applyDecision } from '../../backends/api-core/src/promotion';
 import { piiFindings } from '../../backends/shared/ai_mail';
 
 const HOY = '2026-12-10';
@@ -166,6 +168,33 @@ describe('curso nuevo', () => {
     expect(estudiantesDe(paso, 'crs_1a', 2026, 2027).map((x) => x.id)).toEqual(['stu_1', 'stu_2']);
     expect(estudiantesDe(paso, 'crs_2a', 2026, 2027)).toEqual([]);
     expect(cursosDeOrigen(paso, 'crs_2a', 2026, new Map([[c1.id, c1]]))).toEqual([{ courseId: 'crs_1a', course: c1, n: 1 }]);
+  });
+});
+
+describe('matrícula nueva: no cursó el año anterior', () => {
+  const cursos = new Map([c1, c2].map((x) => [x.id, x]));
+  const alta = applyDecision(rec('stu_n', { course_id: 'crs_2a', status: 'activo' }) as never, { accion: 'nuevo' }, 2027, cursos as never) as Rec;
+  // Registro anterior a `curso_actual`: el curso del año nuevo quedó en `desde`.
+  const legado = rec('stu_l', { course_id: 'crs_2a', status: 'activo', promoted_year: 2027, paso_curso: { anio: 2027, desde: 'crs_2a', estado: 'activo', accion: 'nuevo' } });
+
+  it.each([['actual', alta], ['anterior', legado]])('con el formato %s no aparece en ningún curso de 2026', (_, x) => {
+    expect(estudiantesDe([x], 'crs_2a', 2026, 2027)).toEqual([]);
+    expect(cursosDeOrigen([x], 'crs_2a', 2026, cursos)).toEqual([]);
+    expect(cursoDelAnio(x, 2026, 2027, cursos, [])).toBe('');
+    expect(altaPosterior(x, 2026)).toBe(true);
+    // En 2027 sí está, y en el paso de curso sigue listado en su curso para poder corregirlo.
+    expect(estudiantesDe([x], 'crs_2a', 2027, 2027)).toEqual([x]);
+    expect(cursoOrigen(x, 2027)).toBe('crs_2a');
+  });
+
+  it('un historial real del año manda, y `desde` solo vale para el año anterior al paso', () => {
+    const conHistoria = { ...legado, historial_cursos: [{ anio: 2026, curso: 'crs_1a' }] };
+    expect(estudiantesDe([conHistoria], 'crs_1a', 2026, 2027)).toEqual([conHistoria]);
+    expect(cursosDeOrigen([conHistoria], 'crs_2a', 2026, cursos)).toEqual([{ courseId: 'crs_1a', course: c1, n: 1 }]);
+    const paso = rec('stu_p', { course_id: 'crs_2a', promoted_year: 2027, paso_curso: { anio: 2027, desde: 'crs_1a', accion: 'promueve' } });
+    expect(cursosDeOrigen([paso], 'crs_2a', 2026, cursos)).toEqual([{ courseId: 'crs_1a', course: c1, n: 1 }]);
+    expect(cursosDeOrigen([paso], 'crs_2a', 2027, cursos)).toEqual([]);
+    expect(cursosDeOrigen([paso], 'crs_2a', 2025, cursos)).toEqual([]);
   });
 });
 

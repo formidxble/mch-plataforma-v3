@@ -90,6 +90,58 @@ describe('bootstrapSpreadsheets() desde schemas/headless-tables.json', () => {
     expect(env.sheets.dump(id, 'evidences')[0]).toEqual(env.schema.books.DB_LIBRO!.tables.evidences!.columns);
   });
 
+  it('actualiza en caliente un DB_CORE previo agregando enrollments y enrollment_forms sin tocar students y es idempotente', () => {
+    const coreFirst = bootstrapService(env, 'API_CORE').find((r) => r.book === 'DB_CORE')!;
+    const coreId = coreFirst.spreadsheetId;
+    const coreBook = env.schema.books.DB_CORE!;
+
+    // Inserta un estudiante previo para verificar que no se altera al agregar las pestañas de matrícula.
+    const hb = new HeadlessBook(coreBook, coreId, env, env.schema.engine);
+    hb.mutate(
+      [
+        {
+          table: 'students',
+          op: 'upsert',
+          id: 'stu_previo_01',
+          expectedRev: 0,
+          data: { rut_norm: 'ficticio01', course_id: 'crs_1ma', status: 'activo', nombres: 'Camila', apellido_paterno: 'Rojas' },
+        },
+      ],
+      { userId: 'system' },
+    );
+    const studentsAntes = structuredClone(env.sheets.dump(coreId, 'students'));
+
+    // Simula un DB_CORE creado antes de V3.1 (sin `enrollments`, `enrollment_forms` ni sus `table_rev`).
+    const raw = env.sheets.books.get(coreId)!;
+    raw.sheets = raw.sheets.filter((s) => s.title !== 'enrollments' && s.title !== 'enrollment_forms');
+    const metaGrid = raw.sheets.find((s) => s.title === '_meta')!;
+    metaGrid.cells = metaGrid.cells.filter((r) => r?.[0] !== 'table_rev:enrollments' && r?.[0] !== 'table_rev:enrollment_forms');
+    metaGrid.rowCount = metaGrid.cells.length;
+
+    const updated = bootstrapService(env, 'API_CORE').find((r) => r.book === 'DB_CORE')!;
+    expect(updated).toMatchObject({
+      created: false,
+      addedSheets: ['enrollments', 'enrollment_forms'],
+      headersWritten: ['enrollments', 'enrollment_forms'],
+      metaKeysAdded: ['table_rev:enrollments', 'table_rev:enrollment_forms'],
+      drift: [],
+    });
+    expect(env.sheets.dump(coreId, 'enrollments')[0]).toEqual(coreBook.tables.enrollments!.columns);
+    expect(env.sheets.dump(coreId, 'enrollment_forms')[0]).toEqual(coreBook.tables.enrollment_forms!.columns);
+    expect(env.sheets.gridSize(coreId, 'enrollments').columnCount).toBe(coreBook.tables.enrollments!.columns.length);
+    expect(env.sheets.gridSize(coreId, 'enrollment_forms').columnCount).toBe(coreBook.tables.enrollment_forms!.columns.length);
+
+    const meta = Object.fromEntries(env.sheets.dump(coreId, '_meta').slice(1).map((r) => [r[0], r[1]]));
+    expect(meta).toMatchObject({ 'table_rev:enrollments': 0, 'table_rev:enrollment_forms': 0 });
+    expect(env.sheets.dump(coreId, 'students')).toEqual(studentsAntes);
+
+    // Repetir bootstrapService es idempotente y no vuelve a escribir.
+    env.sheets.resetCounters();
+    const again = bootstrapService(env, 'API_CORE').find((r) => r.book === 'DB_CORE')!;
+    expect(again).toMatchObject({ created: false, addedSheets: [], headersWritten: [], metaKeysAdded: [], drift: [] });
+    expect(env.sheets.calls.createSpreadsheet + env.sheets.calls.addSheets + env.sheets.calls.batchUpdate + env.sheets.calls.append).toBe(0);
+  });
+
   it('informa diferencias de encabezado como drift y no las sobrescribe', () => {
     const [first] = bootstrapService(env, 'API_LIBRO');
     env.sheets.poke(first!.spreadsheetId, 'grades', 1, 3, 'otra_columna');

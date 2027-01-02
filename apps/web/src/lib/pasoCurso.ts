@@ -53,10 +53,28 @@ export function destinosCercanos(c: Rec, courses: Rec[]): { repite: Rec[]; sigue
   return { repite, sigue, otros: list.filter((x) => !cerca.has(x.id)) };
 }
 
-export const estaActivo = (s: Rec) => s.status !== 'retirado' && s.status !== 'egresado';
+export const estaActivo = (s: Rec) => s.status !== 'retirado' && s.status !== 'egresado' && s.status !== 'prematricula';
 export const yaPaso = (s: Rec, toYear: number) => s.promoted_year === toYear;
-/** Curso del año cerrado: el actual o, si ya pasó, el de origen. */
-export const cursoOrigen = (s: Rec, toYear: number) => (yaPaso(s, toYear) ? str((s.paso_curso as { desde?: string } | undefined)?.desde) : str(s.course_id));
+interface Paso {
+  anio?: number;
+  desde?: string;
+  curso_actual?: string;
+  accion?: Accion;
+}
+const pasoDe = (s: Rec): Paso => (s.paso_curso ?? {}) as Paso;
+
+/** Matrícula nueva de un año posterior a `year`: no cursó `year`, aunque un registro antiguo tenga `paso_curso.desde`. */
+export const altaPosterior = (s: Rec, year: number): boolean => pasoDe(s).accion === 'nuevo' && Number(pasoDe(s).anio) > year;
+
+/**
+ * Curso bajo el que se lista en el paso de curso: el actual o, si ya pasó, el de origen. Una matrícula nueva no tiene
+ * origen y se lista en su curso, para poder corregirla: para saber dónde estaba en un año, ver `altaPosterior`.
+ */
+export const cursoOrigen = (s: Rec, toYear: number) => {
+  if (!yaPaso(s, toYear)) return str(s.course_id);
+  const p = pasoDe(s);
+  return p.accion === 'nuevo' ? str(p.curso_actual) || str(p.desde) || str(s.course_id) : str(p.desde);
+};
 
 /** Decisión inicial de un estudiante: quien ingresó en el año nuevo ya está en su curso. */
 export function decisionInicial(s: Rec, toYear: number): Decision | null {
@@ -121,6 +139,6 @@ export function historialDe(s: Rec, courses: Map<string, Rec>): PasoHistorial[] 
 export function cursoDelAnio(s: Rec, year: number, activeYear: number, courses: Map<string, Rec>, records: Rec[]): string {
   const h = historialDe(s, courses).find((x) => x.anio === year);
   if (h) return h.curso;
-  const id = (year === activeYear - 1 && cursoOrigen(s, activeYear)) || records.map((r) => str(r.course_id)).find(Boolean) || '';
+  const id = (year === activeYear - 1 && !altaPosterior(s, year) && cursoOrigen(s, activeYear)) || records.map((r) => str(r.course_id)).find(Boolean) || '';
   return str(courses.get(id)?.name) || id;
 }

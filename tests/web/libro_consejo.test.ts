@@ -135,4 +135,17 @@ describe('informe y resolución', () => {
     expect(estudiantesDelCurso(l, 'crs_1', 2026, 2027).map((x) => x.id)).toEqual(['a', 'b']);
     expect(estudiantesDelCurso(l, 'crs_1', 2027, 2027).map((x) => x.id)).toEqual(['b']);
   });
+
+  it('las altas nuevas de 2027 no aparecen en 2026 ni en formato nuevo ni legado', () => {
+    const l = [
+      rec('n_actual', { course_id: 'crs_1', promoted_year: 2027, paso_curso: { anio: 2027, desde: '', curso_actual: 'crs_1', accion: 'nuevo' } }),
+      rec('n_legado', { course_id: 'crs_1', promoted_year: 2027, paso_curso: { anio: 2027, desde: 'crs_1', accion: 'nuevo' } }),
+      rec('p_2026', { course_id: 'crs_2', promoted_year: 2027, paso_curso: { anio: 2027, desde: 'crs_1', accion: 'promueve' } }),
+      rec('n_2027_prom_2028', { course_id: 'crs_2', promoted_year: 2028, paso_curso: { anio: 2028, desde: 'crs_1', accion: 'promueve' } }),
+      rec('pre', { course_id: 'crs_1', status: 'prematricula' }),
+    ];
+    expect(estudiantesDelCurso(l, 'crs_1', 2026, 2027).map((x) => x.id)).toEqual(['p_2026']);
+    expect(estudiantesDelCurso(l, 'crs_1', 2026, 2028)).toEqual([]);
+    expect(estudiantesDelCurso(l, 'crs_1', 2027, 2027).map((x) => x.id)).toEqual(['n_actual', 'n_legado']);
+  });
 });
