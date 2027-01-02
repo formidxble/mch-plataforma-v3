@@ -1,11 +1,12 @@
 /**
  * Cierre del año escolar en los 3 servicios: muestra en qué estado está cada uno, cierra solo lo que falta y dice qué
  * copiar a mano en Apps Script. Se puede cerrar la ventana o recargar la página en cualquier momento y retomarlo.
+ * La reapertura de emergencia solo se comprueba aquí: se ejecuta desde el editor de Apps Script.
  */
 import { CalendarCheck, RotateCw, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import type { Service } from '../../lib/api';
-import { auditLabel, CLOSE_ORDER, closedIn, closePlan, isDiag, manualSteps, type ClosePlan, type Diag, type Diags, type StepState } from '../../lib/cierre';
+import { auditLabel, CLOSE_ORDER, closedIn, closePlan, hasClosedYear, isDiag, manualSteps, reopenPlan, type ClosePlan, type Diag, type Diags, type ReopenCheck, type ReopenChecks, type StepState } from '../../lib/cierre';
 import { todayIso } from '../../lib/dates';
 import { useApp } from '../../ui/context';
 import { Badge, Modal, TextInput } from '../../ui/kit';
@@ -103,6 +104,7 @@ export function CierreAnio({ diags, checkOne }: { diags: Diags; checkOne: (s: Se
           {!plan.canClose ? <p className="m-muted">Disponible desde diciembre de {plan.year}.</p> : null}
         </>
       ) : null}
+      {hasClosedYear(diags) ? <Reapertura /> : null}
       {coreYear !== info.activeYear ? (
         <div className="alert warn">
           Esta ventana todavía trabaja con {info.activeYear}.{' '}
@@ -132,6 +134,54 @@ function ManualSteps({ steps }: { steps: ReturnType<typeof manualSteps> }) {
       </ol>
       <p className="m-muted">Con la cuenta institucional: abra el proyecto en Apps Script → Configuración del proyecto → Propiedades del script → Editar. Al terminar, vuelva aquí y presione «Revisar de nuevo». No hay que publicar nada.</p>
     </div>
+  );
+}
+
+/** Consulta a los 3 servicios si hoy se puede reabrir el año cerrado. No cambia nada ni ofrece reabrir desde aquí. */
+function Reapertura() {
+  const { call } = useApp();
+  const [checks, setChecks] = useState<ReopenChecks>({});
+  const [busy, setBusy] = useState(false);
+  const verdict = reopenPlan(checks);
+
+  const verify = async () => {
+    setBusy(true);
+    setChecks({});
+    const answers = await Promise.all(
+      CLOSE_ORDER.map(async (s) => {
+        try {
+          return [s, await call<ReopenCheck>(s, 'admin.checkReopen')] as const;
+        } catch (err) {
+          return [s, (err as Error).message] as const;
+        }
+      }),
+    );
+    setChecks(Object.fromEntries(answers));
+    setBusy(false);
+  };
+
+  return (
+    <section aria-label="Reapertura de emergencia">
+      <h4 className="m-h3">Reapertura de emergencia</h4>
+      <p className="m-muted">Solo el mismo día del cierre y si nadie ha guardado nada después. Comprobarlo no cambia nada.</p>
+      <button className="m-btn m-btn--sm" disabled={busy} onClick={() => void verify()}>
+        {busy ? 'Comprobando…' : 'Comprobar si se puede reabrir'}
+      </button>
+      {verdict?.ok ? (
+        <div className="alert ok" role="status">
+          Hoy los 3 servicios permiten reabrir {verdict.reopenYear}. Desde aquí no se reabre: con la cuenta institucional, ejecute <code>reabrirAnio</code> en el editor de Apps Script de {CLOSE_ORDER.join(', ')}. Mientras tanto, que nadie registre nada.
+        </div>
+      ) : verdict ? (
+        <div className="alert warn" role="alert">
+          <strong>No se puede reabrir. No ejecute <code>reabrirAnio</code> en ningún servicio:</strong>
+          <ul>
+            {verdict.blockers.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

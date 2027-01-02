@@ -9,6 +9,9 @@
  *   con retención rotativa (`BACKUP_RETENTION_DAYS`, por defecto 30). Lo usa también la tarea diaria.
  * - `admin.closeYear`: respaldo + creación de los libros del año siguiente + congelación (`readonly`) de los del año +
  *   `ACTIVE_YEAR` = año siguiente. Cada paso es repetible: si se corta, volver a llamar completa lo que falta.
+ * - `admin.checkReopen`: comprueba, sin cambiar nada, si este servicio todavía admite reabrir el año cerrado.
+ *   `verifyReopenServices` junta las respuestas de los 3; la reapertura en sí (`reopenYear`) solo corre en el editor.
+ * - `compareBackupSnapshot` y `restoreBackupIsolated`: comparar un respaldo y restaurarlo en un libro aislado.
  */
 import { bootstrapSpreadsheets } from './bootstrap';
 import { completeActions } from './complete';
@@ -17,14 +20,17 @@ import { ApiError, validation } from './errors';
 import { hasPerm, isAdmin, type SessionClaims } from './jwt_auth';
 import type { ActionContext, ActionDef, ApiSuccess } from './router';
 import { quoteSheet } from './a1';
-import { bookPropertyKey, dataTables, type BookDef, type HeadlessSchema } from './schema';
+import { bookPropertyKey, dataTables, type BookDef, type HeadlessSchema, type ServiceName } from './schema';
 import { ENGINE_LIMITS, HeadlessBook, type EngineDeps, type HeadlessRecord, type MutateOp } from './sheets_engine';
 import { ACTIVE_YEAR_PROP, CLOSE_LOCK_PROP, closingInProgress, resolveActiveYear, santiagoYear } from './school_year';
-import type { DriveApi, PropertyStore } from './types';
+import type { CellValue, DriveApi, PropertyStore } from './types';
 
 export const BACKUP_PREFIX = 'respaldo_';
 export const DEFAULT_RETENTION_DAYS = 30;
-/** Último respaldo de cierre (`{ year, fileId, revs }`): al reanudar no se repite si nada cambió desde entonces. */
+/**
+ * Registro del último cierre (`CloseRecord`). Al reanudar, el respaldo no se repite si nada cambió desde entonces;
+ * la fecha y las revisiones con que terminó el cierre limitan la reapertura.
+ */
 const CLOSE_BACKUP_PROP = 'CIERRE_RESPALDO';
 const SYSTEM = new Set(['id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'schema_v']);
 
@@ -58,8 +64,39 @@ function sameContent(a: HeadlessRecord, b: Record<string, unknown>): boolean {
   return strip(a) === strip(b);
 }
 
-function servedBookDefs(ctx: ActionContext, served: string[]): BookDef[] {
+function servedBookDefs(ctx: Pick<ActionContext, 'schema'>, served: string[]): BookDef[] {
   return served.map((k) => ctx.schema.books[k]).filter((b): b is BookDef => !!b);
+}
+
+const SANTIAGO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Día (`AAAA-MM-DD`) en America/Santiago de un instante en milisegundos. */
+export function santiagoDay(nowMs: number): string {
+  // Por partes: el orden con que `format` escribe la fecha depende de la versión de ICU.
+  const parts = Object.fromEntries(SANTIAGO_DAY.formatToParts(new Date(nowMs)).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+interface CloseRecord {
+  year?: number;
+  fileId?: string;
+  /** `[libro, globalRev]` que cubre el respaldo de cierre. */
+  revs?: string;
+  /** Instante (ISO) en que se completó el cierre en este servicio. */
+  closedAt?: string;
+  /** Ese mismo instante como día en Chile: solo ese día se puede reabrir. */
+  closedDaySantiago?: string;
+  /** `libro → globalRev` de los libros atendidos al terminar (los anuales, del año nuevo). */
+  postCloseRevs?: Record<string, number>;
+}
+
+function readCloseRecord(props: PropertyStore): CloseRecord {
+  try {
+    const raw = JSON.parse(props.get(CLOSE_BACKUP_PROP) ?? '{}') as CloseRecord | null;
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
 }
 
 export interface BackupReport {
@@ -177,6 +214,14 @@ export function adminActions(served: string[], opts: AdminOptions): Record<strin
         return closeYear(ctx, u, served, opts);
       },
     },
+
+    // Mismo permiso que el cierre. No escribe propiedades, `_meta` ni bitácora.
+    'admin.checkReopen': {
+      handler(ctx) {
+        requireAny(ctx.user, ['core.year_close']);
+        return { ok: true, data: checkReopenYear(ctx.deps, ctx.schema, served) };
+      },
+    },
   };
 }
 
@@ -259,7 +304,7 @@ function closeYear(ctx: ActionContext, u: SessionClaims, served: string[], opts:
       const all = revs(present);
       backedUp = revs(yearly);
       backup = runBackup(ctx, served, y, drive, true).fileId;
-      props.set(CLOSE_BACKUP_PROP, JSON.stringify({ year: y, fileId: backup, revs: all }));
+      props.set(CLOSE_BACKUP_PROP, JSON.stringify({ year: y, fileId: backup, revs: all } satisfies CloseRecord));
     };
     if (backup) backedUp = revs(yearly);
     else takeBackup();
@@ -278,7 +323,13 @@ function closeYear(ctx: ActionContext, u: SessionClaims, served: string[], opts:
     if (revs(yearly) !== backedUp) takeBackup();
     opts.beforeYearChange?.(ctx, y, u);
 
-    // 5. Activar el año siguiente.
+    // 5. Anotar cuándo y con qué revisiones termina el cierre (ya no queda nada por escribir en los libros) y activar
+    // el año siguiente. Va antes de `ACTIVE_YEAR`: no puede quedar un año activado sin estos datos.
+    const closedAt = clock.now();
+    const opened = servedBookDefs(ctx, served).filter((b) => props.get(bookPropertyKey(b, b.sharding === 'yearly' ? y + 1 : undefined)));
+    const postCloseRevs = Object.fromEntries(opened.map((b) => [b.key, ctx.openBook(b.key, y + 1).getMeta(true).globalRev]));
+    const record: CloseRecord = { ...readCloseRecord(props), year: y, fileId: backup, closedAt: new Date(closedAt).toISOString(), closedDaySantiago: santiagoDay(closedAt), postCloseRevs };
+    props.set(CLOSE_BACKUP_PROP, JSON.stringify(record));
     props.set(ACTIVE_YEAR_PROP, String(y + 1));
     ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.closeYear', table: '', record_id: backup, summary: `cerrado=${y} activo=${y + 1}` }]);
     return {
@@ -295,49 +346,416 @@ function closeYear(ctx: ActionContext, u: SessionClaims, served: string[], opts:
   });
 }
 
+export interface ReopenCheck {
+  ok: boolean;
+  service?: ServiceName;
+  /** Año activo al comprobar. */
+  activeYear: number;
+  /** Año que se reabriría (el anterior al activo). */
+  reopenYear: number;
+  /** Vacíos si no consta un cierre de `reopenYear`, o si se hizo con una versión que no los guardaba. */
+  closedAt: string;
+  closedDaySantiago: string;
+  /** Por qué no se puede reabrir. Vacío si `ok`. */
+  reasons: string[];
+  /** `globalRev` vigente de cada libro atendido (los anuales, del año activo). */
+  revs: Record<string, number>;
+}
+
+type ReopenDeps = EngineDeps & { props: PropertyStore };
+
 /**
- * Último recurso si hay que volver atrás el mismo día: reabre en este servicio el año que se cerró. Solo se ejecuta desde
- * el editor de Apps Script (`reabrirAnio`), porque editar `_meta` a mano no surte efecto mientras dure su caché (6 h).
- * No borra nada: los libros del año nuevo quedan y se reutilizan al cerrar otra vez. Se niega si ya hay trabajo en ellos.
+ * ¿Admite este servicio reabrir el año que cerró? Solo lee: no cambia propiedades ni `_meta`. Exige que el cierre se
+ * haya completado hoy (día de Santiago) y que desde entonces no haya trabajo que se perdería de vista.
  */
-export function reopenYear(deps: EngineDeps & { props: PropertyStore }, schema: HeadlessSchema, served: string[]): { reopened: number; books: string[] } {
+export function checkReopenYear(deps: ReopenDeps, schema: HeadlessSchema, served: string[]): ReopenCheck {
   const { props, clock } = deps;
   const { year: active } = resolveActiveYear(props, schema, served, clock.now());
   const y = active - 1;
-  let closed: { year?: number };
-  try {
-    closed = JSON.parse(props.get(CLOSE_BACKUP_PROP) ?? '{}') as { year?: number };
-  } catch {
-    closed = {};
+  const closed = readCloseRecord(props);
+  const defs = servedBookDefs({ schema }, served);
+  const reasons: string[] = [];
+  const revs: Record<string, number> = {};
+  const service = defs[0]?.ownerService;
+  const out = (): ReopenCheck => ({
+    ok: reasons.length === 0,
+    ...(service ? { service } : {}),
+    activeYear: active,
+    reopenYear: y,
+    closedAt: closed.year === y ? (closed.closedAt ?? '') : '',
+    closedDaySantiago: closed.year === y ? (closed.closedDaySantiago ?? '') : '',
+    reasons,
+    revs,
+  });
+  if (closed.year !== y) {
+    reasons.push(`El año activo es ${active} y aquí no consta un cierre de ${y}.`);
+    return out();
   }
-  if (closed.year !== y) throw validation(`El año activo es ${active} y aquí no consta un cierre de ${y}. No se cambió nada.`);
-  if (closingInProgress(props, clock.now())) throw validation('Hay un cierre en curso. Espere 7 minutos y repita. No se cambió nada.');
-  const open = (def: BookDef, year?: number) => {
-    const id = props.get(bookPropertyKey(def, year));
-    if (!id) throw validation(`Falta la propiedad ${bookPropertyKey(def, year)}. No se cambió nada.`);
-    return new HeadlessBook(def, id, deps, schema.engine);
+
+  const today = santiagoDay(clock.now());
+  if (!closed.closedDaySantiago) reasons.push(`El cierre de ${y} no registra la fecha en que se completó (se hizo con una versión anterior): no se puede comprobar que sea de hoy.`);
+  else if (closed.closedDaySantiago !== today) reasons.push(`El cierre de ${y} se completó el ${closed.closedDaySantiago} y hoy es ${today} en Chile: solo se puede reabrir el mismo día.`);
+  if (closingInProgress(props, clock.now())) reasons.push('Hay un cierre en curso. Espere 7 minutos y repita.');
+
+  /** Abre un libro para revisarlo; si no se puede, la duda bloquea la reapertura. */
+  const review = (def: BookDef, year: number | undefined, fn: (book: HeadlessBook) => void): void => {
+    const key = bookPropertyKey(def, year);
+    const id = props.get(key);
+    if (!id) return void reasons.push(`Falta la propiedad ${key}.`);
+    try {
+      fn(new HeadlessBook(def, id, deps, schema.engine));
+    } catch {
+      reasons.push(`No se pudo revisar ${def.key}${year ? `_${year}` : ''}.`);
+    }
   };
-  const defs = served.map((k) => schema.books[k]).filter((b): b is BookDef => !!b);
-  const yearly = defs.filter((b) => b.sharding === 'yearly');
-  for (const b of yearly) {
-    open(b, y);
-    if (open(b, active).getMeta().globalRev > 0) throw validation(`Ya hay registros en ${b.key}_${active}: si se reabre ${y}, dejarían de verse. No se cambió nada.`);
+  /** `_meta` se lee de la hoja, no de la caché: de esta revisión depende no perder de vista una escritura. */
+  const globalRev = (book: HeadlessBook) => book.getMeta(true).globalRev;
+
+  for (const b of defs.filter((d) => d.sharding === 'yearly')) {
+    review(b, y, globalRev);
+    review(b, active, (book) => {
+      const rev = (revs[b.key] = globalRev(book));
+      if (rev > 0) reasons.push(`Ya hay registros en ${b.key}_${active}: si se reabre ${y}, dejarían de verse.`);
+    });
   }
-  const core = defs.find((b) => b.tables.students && b.sharding !== 'yearly');
-  if (core && (open(core).sync({ sinceRev: 0, tables: ['students'] }).changes.students?.upserts ?? []).some((s) => s.promoted_year === active)) {
-    throw validation(`Ya hay estudiantes con el paso de curso a ${active}: deshágalo antes en la plataforma («Corregir» → «Deshacer»). No se cambió nada.`);
+
+  const shared = defs.filter((d) => d.sharding !== 'yearly');
+  const changed: string[] = [];
+  for (const b of shared) {
+    review(b, undefined, (book) => {
+      const rev = (revs[b.key] = globalRev(book));
+      const before = closed.postCloseRevs?.[b.key];
+      if (before === undefined) changed.push(`No quedó registrada la revisión de ${b.key} al cerrar: no se puede comprobar que no haya cambios posteriores.`);
+      else if (rev !== before) changed.push(`Hubo cambios en ${b.key} después del cierre: si se reabre ${y}, hay que revisarlos antes.`);
+    });
   }
-  for (const b of yearly) open(b, y).setReadonly(false);
-  props.set(ACTIVE_YEAR_PROP, String(y));
+  for (const b of shared) {
+    if (b.tables.students) {
+      review(b, undefined, (book) => {
+        if ((book.sync({ sinceRev: 0, tables: ['students'] }).changes.students?.upserts ?? []).some((s) => s.promoted_year === active)) {
+          reasons.push(`Ya hay estudiantes con el paso de curso a ${active}: con eso ${y} no se reabre (deshacerlo también cambia ${b.key}).`);
+        }
+      });
+    }
+    // Defensa para cuando el esquema incorpore matrículas anuales.
+    if (b.tables.enrollments) {
+      review(b, undefined, (book) => {
+        const rows = book.sync({ sinceRev: 0, tables: ['enrollments'] }).changes.enrollments?.upserts ?? [];
+        if (rows.some((e) => Number(e.anio) === active && e.status !== 'borrado')) reasons.push(`Ya hay matrículas registradas para ${active}: revíselas antes de reabrir ${y}.`);
+      });
+    }
+  }
+  reasons.push(...changed);
+  return out();
+}
+
+export interface ReopenVerdict {
+  ok: boolean;
+  /** Año que se reabriría; `null` si los servicios no coinciden o ninguno respondió. */
+  reopenYear: number | null;
+  blockers: string[];
+}
+
+const REOPEN_SERVICES: ServiceName[] = ['API_LIBRO', 'API_MATERIAL', 'API_CORE'];
+
+/**
+ * Comprobación conjunta, antes de reabrir cualquiera: los 3 servicios tienen que permitirlo y coincidir en el año y en
+ * el día del cierre. Recibe la respuesta de `checkReopenYear` de cada uno, o el mensaje de error si no respondió.
+ */
+export function verifyReopenServices(checks: Partial<Record<ServiceName, ReopenCheck | string>>): ReopenVerdict {
+  const blockers: string[] = [];
+  const answered: [ServiceName, ReopenCheck][] = [];
+  for (const s of REOPEN_SERVICES) {
+    const c = checks[s];
+    if (c === undefined) blockers.push(`Falta comprobar ${s}.`);
+    else if (typeof c === 'string') blockers.push(`${s} no respondió: ${c}`);
+    else {
+      answered.push([s, c]);
+      if (c.service && c.service !== s) blockers.push(`La respuesta anotada como ${s} es de ${c.service}.`);
+      if (!c.ok) blockers.push(...(c.reasons.length ? c.reasons : ['No admite reabrir.']).map((r) => `${s}: ${r}`));
+    }
+  }
+  const differ = (what: string, value: (c: ReopenCheck) => string | number) => {
+    if (new Set(answered.map(([, c]) => value(c))).size <= 1) return false;
+    blockers.push(`Los servicios no coinciden en ${what}: ${answered.map(([s, c]) => `${s} ${value(c) || 'sin dato'}`).join(', ')}.`);
+    return true;
+  };
+  const otherYear = differ('el año activo', (c) => c.activeYear);
+  differ('el día del cierre', (c) => c.closedDaySantiago);
+  return { ok: blockers.length === 0, reopenYear: otherYear ? null : (answered[0]?.[1].reopenYear ?? null), blockers };
+}
+
+/**
+ * Último recurso si hay que volver atrás el mismo día: reabre en este servicio el año que se cerró. Solo se ejecuta desde
+ * el editor de Apps Script (`reabrirAnio`), porque editar `_meta` a mano no surte efecto mientras dure su caché (6 h).
+ * No borra nada: los libros del año nuevo quedan y se reutilizan al cerrar otra vez. Se niega, sin cambiar nada, si
+ * `checkReopenYear` encuentra algún motivo.
+ */
+export function reopenYear(deps: ReopenDeps, schema: HeadlessSchema, served: string[]): { reopened: number; books: string[] } {
+  const check = checkReopenYear(deps, schema, served);
+  if (!check.ok) throw validation(`${check.reasons.join(' ')} No se cambió nada.`, { reasons: check.reasons });
+  const y = check.reopenYear;
+  const yearly = servedBookDefs({ schema }, served).filter((b) => b.sharding === 'yearly');
+  for (const b of yearly) new HeadlessBook(b, deps.props.get(bookPropertyKey(b, y))!, deps, schema.engine).setReadonly(false);
+  deps.props.set(ACTIVE_YEAR_PROP, String(y));
   return { reopened: y, books: yearly.map((b) => `${b.key}_${y}`) };
 }
 
 function savedBackup(ctx: ActionContext, year: number, revs: string, drive: DriveApi): string {
+  const saved = readCloseRecord(ctx.deps.props);
+  if (saved.year !== year || saved.revs !== revs || !saved.fileId) return '';
   try {
-    const saved = JSON.parse(ctx.deps.props.get(CLOSE_BACKUP_PROP) ?? '{}') as { year?: number; fileId?: string; revs?: string };
-    if (saved.year !== year || saved.revs !== revs || !saved.fileId) return '';
     return drive.getFile(saved.fileId).trashed ? '' : saved.fileId;
   } catch {
     return '';
   }
+}
+
+// ───────────────────────────── Comparar y restaurar un respaldo ─────────────────────────────
+
+/** Pestañas de un libro dentro del respaldo: filas crudas, con el encabezado en la primera. */
+export type SnapshotTables = Record<string, unknown[][]>;
+
+/** Archivo que escribe `runBackup`. */
+export interface BackupSnapshot {
+  service: string;
+  year: number;
+  createdAt: number;
+  schemaVersion: number;
+  books: Record<string, SnapshotTables>;
+}
+
+interface SnapshotRecord {
+  record: Record<string, unknown>;
+  rev: number;
+  deleted: boolean;
+  /** El contenido no se pudo leer. */
+  broken: boolean;
+}
+
+/** Filas de una pestaña del respaldo por id (ante duplicados gana la última, como en el motor). */
+function snapshotRecords(values: unknown[][] | undefined): Map<string, SnapshotRecord> {
+  const [header = [], ...rows] = values ?? [];
+  const names = header.map(String);
+  const payload = names
+    .map((name, i) => ({ i, n: Number(/^payload_(\d+)$/.exec(name)?.[1] ?? NaN) }))
+    .filter((c) => !Number.isNaN(c.n))
+    .sort((a, b) => a.n - b.n);
+  const chunked = new Set(payload.map((c) => c.i));
+  const out = new Map<string, SnapshotRecord>();
+  for (const row of rows) {
+    const columns = Object.fromEntries(names.map((name, i) => [name, (row[i] ?? '') as CellValue]).filter((_, i) => !chunked.has(i)));
+    const id = columns.id;
+    if (typeof id !== 'string' || id === '') continue;
+    const json = payload.map((c) => String(row[c.i] ?? '')).join('');
+    let data: Record<string, unknown> = {};
+    let broken = false;
+    if (json !== '') {
+      try {
+        data = JSON.parse(json) as Record<string, unknown>;
+      } catch {
+        broken = true;
+      }
+    }
+    out.set(id, { record: { ...data, ...columns }, rev: Number(columns.rev) || 0, deleted: (columns.deleted_at ?? '') !== '', broken });
+  }
+  return out;
+}
+
+/** Registros vigentes del libro (sin eliminados). */
+function currentRecords(book: HeadlessBook, table: string): Map<string, HeadlessRecord> {
+  return new Map((book.sync({ sinceRev: 0, tables: [table] }).changes[table]?.upserts ?? []).map((r) => [r.id, r]));
+}
+
+export interface TableComparison {
+  table: string;
+  /** Registros vigentes en el respaldo y en el libro. */
+  snapshot: number;
+  current: number;
+  /** Eliminados que trae el respaldo. */
+  snapshotDeleted: number;
+  /** Vigentes en el respaldo que no están vigentes en el libro. */
+  missing: string[];
+  /** Vigentes en el libro que no están vigentes en el respaldo. */
+  extra: string[];
+  /** Vigentes en ambos con distinto `rev`. `sameContent`: solo cambió la revisión (p. ej. tras restaurar). */
+  modified: { id: string; snapshotRev: number; currentRev: number; sameContent: boolean }[];
+}
+
+export interface BackupComparison {
+  book: string;
+  tables: TableComparison[];
+  /** Referencias a un estudiante o curso que no está en el respaldo. */
+  orphans: { table: string; id: string; field: string; ref: string }[];
+  /** Campos con referencias que no se pudieron comprobar porque el respaldo no trae la tabla referida. */
+  notChecked: string[];
+  /** Pestañas del respaldo que este libro no tiene en su esquema. */
+  unknownTables: string[];
+}
+
+const REFERENCES: Record<string, string> = { student_id: 'students', course_id: 'courses' };
+
+/**
+ * Compara un libro con sus pestañas en un respaldo, sin escribir. Para comprobar referencias entre libros (las fichas
+ * están en `DB_CORE`), agregue a `snapshotTables` las pestañas `students` y `courses` del respaldo de API_CORE.
+ */
+export function compareBackupSnapshot(book: HeadlessBook, snapshotTables: SnapshotTables): BackupComparison {
+  const own = new Set(dataTables(book.book).map((t) => t.name));
+  const parsed = new Map(Object.entries(snapshotTables).filter(([t]) => t !== '_meta').map(([t, values]) => [t, snapshotRecords(values)]));
+  const tables: TableComparison[] = [];
+  for (const [table, records] of parsed) {
+    if (!own.has(table)) continue;
+    const current = currentRecords(book, table);
+    const live = [...records].filter(([, r]) => !r.deleted);
+    const liveIds = new Set(live.map(([id]) => id));
+    tables.push({
+      table,
+      snapshot: live.length,
+      current: current.size,
+      snapshotDeleted: records.size - live.length,
+      missing: live.filter(([id]) => !current.has(id)).map(([id]) => id),
+      extra: [...current.keys()].filter((id) => !liveIds.has(id)),
+      modified: live.flatMap(([id, r]) => {
+        const cur = current.get(id);
+        return cur && cur.rev !== r.rev ? [{ id, snapshotRev: r.rev, currentRev: cur.rev, sameContent: !r.broken && sameContent(cur, r.record) }] : [];
+      }),
+    });
+  }
+
+  const orphans: BackupComparison['orphans'] = [];
+  const notChecked = new Set<string>();
+  for (const [table, records] of parsed) {
+    for (const [id, r] of records) {
+      if (r.deleted) continue;
+      for (const [field, target] of Object.entries(REFERENCES)) {
+        const ref = r.record[field];
+        if (typeof ref !== 'string' || ref === '') continue;
+        const targets = parsed.get(target);
+        if (!targets) notChecked.add(field);
+        else if (!targets.has(ref)) orphans.push({ table, id, field, ref });
+      }
+    }
+  }
+  const unknownTables = [...parsed.keys()].filter((t) => !own.has(t) && !Object.values(REFERENCES).includes(t));
+  return { book: book.book.key, tables, orphans, notChecked: [...notChecked], unknownTables };
+}
+
+/** Campos que guardan el id de un archivo de Drive, a cualquier profundidad del registro. */
+const FILE_ID_FIELDS = ['drive_id', 'foto_drive_id', 'fileId', 'logo_drive_ids'];
+
+function fileIds(value: unknown, fields: Set<string>, out = new Set<string>()): Set<string> {
+  if (!value || typeof value !== 'object') return out;
+  for (const [key, v] of Object.entries(value)) {
+    if (fields.has(key)) for (const id of Array.isArray(v) ? v : [v]) if (typeof id === 'string' && id !== '') out.add(id);
+    fileIds(v, fields, out);
+  }
+  return out;
+}
+
+export interface RestoreOptions {
+  /** Incorpora en un libro con datos solo los registros que no tiene; nunca reemplaza uno existente. */
+  onlyMissing?: boolean;
+  userId: string;
+  /** Con Drive se comprueba que los archivos referidos sigan accesibles. */
+  drive?: DriveApi;
+  fileIdFields?: string[];
+}
+
+export interface RestoreReport {
+  book: string;
+  restored: { table: string; id: string }[];
+  /** Ya estaban en el destino: no se tocaron. */
+  skipped: { table: string; id: string }[];
+  /** No quedaron como en el respaldo: requieren una decisión. */
+  conflicts: { table: string; id: string; reason: string }[];
+  /** Archivos referidos que no se pueden abrir o están en la papelera. */
+  missingFiles: { table: string; id: string; fileId: string; reason: 'papelera' | 'inaccesible' | 'sin_respuesta' }[];
+  /** Archivos distintos comprobados; 0 si no se entregó `drive`. */
+  checkedFiles: number;
+}
+
+/**
+ * Restaura las pestañas de un libro del respaldo en `targetBook`, que debe ser una planilla aislada (nunca la que está
+ * en las propiedades de producción). Escribe por el motor, en lotes: cada registro recibe una revisión nueva y los
+ * eliminados quedan eliminados. Sin `onlyMissing`, exige un destino sin uso. Si se corta, repetir con `onlyMissing`.
+ */
+export function restoreBackupIsolated(targetBook: HeadlessBook, snapshot: BackupSnapshot, opts: RestoreOptions): RestoreReport {
+  const key = targetBook.book.key;
+  const source = snapshot.books?.[key];
+  if (!source) throw validation(`El respaldo no trae el libro ${key}.`, { books: Object.keys(snapshot.books ?? {}) });
+  if (!opts.onlyMissing && targetBook.getMeta(true).globalRev > 0) {
+    throw validation('El libro de destino no está vacío: use un libro aislado nuevo, o onlyMissing para agregar solo lo que falta. No se cambió nada.');
+  }
+
+  const own = new Map(dataTables(targetBook.book).map((t) => [t.name, t]));
+  const fields = new Set(opts.fileIdFields ?? FILE_ID_FIELDS);
+  const report: RestoreReport = { book: key, restored: [], skipped: [], conflicts: [], missingFiles: [], checkedFiles: 0 };
+  const files = new Map<string, RestoreReport['missingFiles'][number]['reason'] | null>();
+  const fileState = (drive: DriveApi, fileId: string) => {
+    let state = files.get(fileId);
+    if (state === undefined) {
+      try {
+        state = drive.getFile(fileId).trashed ? 'papelera' : null;
+      } catch (err) {
+        state = err instanceof ApiError && err.code === 'FORBIDDEN' ? 'inaccesible' : 'sin_respuesta';
+      }
+      files.set(fileId, state);
+    }
+    return state;
+  };
+  const inBatches = (ops: MutateOp[], apply: (res: ReturnType<HeadlessBook['mutate']>) => void = () => {}) => {
+    for (let i = 0; i < ops.length; i += ENGINE_LIMITS.maxOpsPerBatch) apply(targetBook.mutate(ops.slice(i, i + ENGINE_LIMITS.maxOpsPerBatch), { userId: opts.userId }));
+  };
+
+  for (const [table, values] of Object.entries(source)) {
+    if (table === '_meta') continue;
+    const records = snapshotRecords(values);
+    const def = own.get(table);
+    if (!def) {
+      for (const id of records.keys()) report.conflicts.push({ table, id, reason: 'La tabla no existe en el libro de destino.' });
+      continue;
+    }
+    const current = currentRecords(targetBook, table);
+    const absent = [...records.keys()].filter((id) => !current.has(id));
+    const dead = absent.length ? targetBook.tombstoneRevs(table, absent) : new Map<string, number>();
+    const ops: MutateOp[] = [];
+    const toDelete = new Set<string>();
+    for (const [id, r] of records) {
+      if (opts.drive && !r.deleted) {
+        for (const fileId of fileIds(r.record, fields)) {
+          const reason = fileState(opts.drive, fileId);
+          if (reason) report.missingFiles.push({ table, id, fileId, reason });
+        }
+      }
+      const cur = current.get(id);
+      if (cur) {
+        report.skipped.push({ table, id });
+        if (r.deleted) report.conflicts.push({ table, id, reason: 'En el respaldo está eliminado y en el destino sigue vigente.' });
+        else if (r.broken) report.conflicts.push({ table, id, reason: 'El contenido del respaldo no se puede leer.' });
+        else if (!sameContent(cur, r.record)) report.conflicts.push({ table, id, reason: 'El destino tiene otro contenido.' });
+      } else if (dead.has(id)) {
+        report.skipped.push({ table, id });
+        if (!r.deleted) report.conflicts.push({ table, id, reason: 'En el destino está eliminado y en el respaldo sigue vigente.' });
+      } else if (r.broken) report.conflicts.push({ table, id, reason: 'El contenido del respaldo no se puede leer.' });
+      else if (!id.startsWith(def.idPrefix!)) report.conflicts.push({ table, id, reason: 'El id no corresponde a esta tabla.' });
+      // En un libro con datos no se reconstruyen bajas: no hay nada que recuperar.
+      else if (r.deleted && opts.onlyMissing) report.skipped.push({ table, id });
+      else {
+        const data = Object.fromEntries(Object.entries(r.record).filter(([k]) => !SYSTEM.has(k) || k === 'schema_v'));
+        ops.push({ table, op: 'upsert', id, expectedRev: 0, data: { ...data, schema_v: Number(data.schema_v) || 1 } });
+        if (r.deleted) toDelete.add(id);
+      }
+    }
+    // Las bajas se crean y se eliminan: queda la marca `deleted_at`, como en el original.
+    const deletes: MutateOp[] = [];
+    inBatches(ops, (res) => {
+      for (const done of res.results) {
+        report.restored.push({ table, id: done.id });
+        if (toDelete.has(done.id)) deletes.push({ table, op: 'delete', id: done.id, expectedRev: done.rev });
+      }
+    });
+    inBatches(deletes);
+  }
+  report.checkedFiles = files.size;
+  return report;
 }
