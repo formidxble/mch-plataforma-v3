@@ -651,6 +651,8 @@ interface Origen {
   pasado: boolean;
   /** Prueba específica de `anio - 1`. Un ingreso o un historial más antiguos no dicen en qué curso estuvo ese año. */
   evidencia: boolean;
+  /** Con `pasado`: curso de `anio - 1` desde el que se hizo ese paso (vacío si entró como nuevo). */
+  desde?: string;
   /** Paso de un año anterior que tenía la ficha, para reponerlo si se rehace el de este. */
   paso?: Data;
   /** Fecha de ingreso que escribió la matrícula en la ficha: si sigue igual, no es un dato de otra fuente. */
@@ -672,6 +674,7 @@ function origenDe(s: Data, anio: number): Origen {
     fecha_ingreso: str(antes.fecha_ingreso),
     fecha_retiro: str(antes.fecha_retiro),
     pasado: s.promoted_year === anio,
+    ...(s.promoted_year === anio ? { desde: obj(s.paso_curso).accion === 'nuevo' ? '' : str(obj(s.paso_curso).desde) } : {}),
     ...(s.promoted_year !== undefined && s.promoted_year !== anio ? { paso: { promoted_year: s.promoted_year, ...(s.paso_curso !== undefined ? { paso_curso: s.paso_curso } : {}) } } : {}),
     evidencia: Number(s.promoted_year) === anio - 1 || Number(antes.anio) === anio - 1,
   };
@@ -825,6 +828,39 @@ function resumenMatricula(s: Data, m: Enrollment, o: Origen, previo: string): Da
     ...(m.procedencia ? { procedencia: m.procedencia } : {}),
     ...(previo ? { curso_previo: previo } : {}),
     origen: { ...origen, ...(m.fecha_ingreso !== undefined ? { ingreso_escrito: m.fecha_ingreso } : {}) },
+  };
+}
+
+/**
+ * `admin.correctPromotion` de quien tiene una matrícula de `anio` aplicada. Solo cambia cómo terminó `anio - 1`: el curso y
+ * el estado de este año los define la matrícula, así dos pantallas no pueden dejarlos distintos.
+ */
+export function corregirPasoMatriculado(s: HeadlessRecord, d: { accion: string; destino?: string }, anio: number, courses: Map<string, HeadlessRecord>): Data {
+  const actual = obj(s.paso_curso);
+  if (s.promoted_year !== anio || actual.anio !== anio) throw validation(`Este estudiante no tiene un paso de curso a ${anio} que corregir`, { id: s.id });
+  if (!['promueve', 'cambia', 'repite', 'nuevo'].includes(d.accion)) throw validation('Este estudiante tiene una matrícula vigente: su retiro o anulación se registra en Matrícula', { id: s.id });
+  if (d.destino && d.destino !== s.course_id) throw validation('Este estudiante tiene una matrícula vigente: cambie primero su curso en Matrícula', { id: s.id, course: d.destino });
+  const o = origenDe(s, anio);
+  // Lo que se anote ahora lo decidió una persona: la matrícula ya no lo considera suyo.
+  delete o.anotado;
+  const historial = historialDe(s).filter((h) => actual.accion === 'nuevo' || !(Number(h?.anio) === anio - 1 && h?.curso === actual.desde));
+  const matricula = { ...obj(s.matricula), origen: o };
+  const base: Data = { ...s, matricula, ...(historial.length !== historialDe(s).length ? { historial_cursos: historial } : {}) };
+  if (d.accion === 'nuevo') return { ...base, paso_curso: { anio, desde: '', curso_actual: str(s.course_id), estado: 'activo', accion: 'nuevo' } };
+
+  // Una prematrícula, o quien se había ido antes de `anio - 1`, no tiene curso de ese año aunque la ficha conserve uno.
+  const inactivo = o.status === 'retirado' || o.status === 'egresado';
+  const estuvo = o.status !== 'prematricula' && (!inactivo || o.evidencia || retiroEnTransicion(o.fecha_retiro, anio));
+  const desde = o.pasado ? (o.desde ?? '') : estuvo ? o.course_id : '';
+  if (!desde) throw validation(`No consta en qué curso estuvo en ${anio - 1}: queda como matrícula nueva`, { id: s.id });
+  const nivel = (id: unknown) => nivelDeNombre(courses.get(str(id))?.name)?.nivel;
+  const mismo = desde === s.course_id || (nivel(desde) !== undefined && nivel(desde) === nivel(s.course_id));
+  if (d.accion === 'repite' && !mismo && nivel(desde) !== undefined && nivel(s.course_id) !== undefined) throw validation('Su matrícula es de otro nivel: no corresponde «repite». Si repite, cambie primero su curso en Matrícula', { id: s.id });
+  if (d.accion !== 'repite' && mismo) throw validation('Queda en el mismo nivel: use «repite» o «matrícula nueva»', { id: s.id });
+  return {
+    ...base,
+    paso_curso: { anio, desde, estado: o.pasado ? str(actual.estado) || 'activo' : o.status, accion: d.accion },
+    ...(historial.some((h) => Number(h?.anio) === anio - 1) ? {} : { historial_cursos: [...historial, { anio: anio - 1, curso: desde, curso_nombre: str(courses.get(desde)?.name) || desde, situacion: d.accion === 'repite' ? 'repitente' : 'promovido' }] }),
   };
 }
 

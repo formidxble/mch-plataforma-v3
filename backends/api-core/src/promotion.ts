@@ -12,13 +12,15 @@
  * recibe historial. Quien no tiene curso de origen solo se procesa si viene en las excepciones.
  *
  * Una matrícula formalizada para el año nuevo (`enrollments`) manda sobre el mapa y las excepciones: el paso de curso omite a
- * ese estudiante y lo lleva a su curso `enrollment.activateYear` (docs/15c §4.6).
+ * ese estudiante y lo lleva a su curso `enrollment.activateYear` (docs/15c §4.6). Con la matrícula aplicada, la
+ * corrección solo decide cómo terminó el año anterior: el curso y el estado se cambian en Matrícula.
  */
 import { ApiError, validation } from '../../shared/errors';
 import { courseScope, isRole } from '../../shared/rbac';
 import type { ActionContext, ActionDef } from '../../shared/router';
 import type { SessionClaims } from '../../shared/jwt_auth';
 import { ENGINE_LIMITS, type HeadlessBook, type HeadlessRecord, type MutateOp } from '../../shared/sheets_engine';
+import { corregirPasoMatriculado } from './enrollment_actions';
 
 export const ACCIONES = ['promueve', 'cambia', 'repite', 'egresa', 'retira', 'nuevo', 'pendiente'] as const;
 /**
@@ -96,23 +98,6 @@ export function undoPromotion(s: HeadlessRecord, toYear: number): HeadlessRecord
   // Solo se quita el historial que este paso agregó: ni una matrícula nueva ni quien no tenía curso agregan uno.
   if (!nuevo && paso.desde) restored.historial_cursos = (Array.isArray(s.historial_cursos) ? (s.historial_cursos as Record<string, unknown>[]) : []).filter((h) => !(Number(h?.anio) === toYear - 1 && h?.curso === paso.desde));
   return restored as unknown as HeadlessRecord;
-}
-
-/**
- * Con una matrícula del año aplicada, `matricula.origen` guarda la ficha anterior (docs/15c §4.6):
- * - Si la matrícula la marcó «nuevo», el curso anterior es el de `origen` y no el que ya tiene este año.
- * - Si el paso se hizo antes de matricular y ahora se deshace, `origen` pasa a ser la ficha restaurada.
- */
-function restaurarOrigen(s: HeadlessRecord, before: HeadlessRecord, toYear: number, deshace: boolean): HeadlessRecord {
-  const mat = (s.matricula ?? {}) as Record<string, unknown>;
-  const o = mat.origen as { anio?: number; pasado?: boolean; course_id?: string; status?: string; evidencia?: boolean; anotado?: string } | undefined;
-  if (!o || o.anio !== toYear) return before;
-  const nuevo = (s.paso_curso as { accion?: string } | undefined)?.accion === 'nuevo';
-  // Desde aquí lo anotado es decisión de una persona: la matrícula ya no lo considera suyo.
-  const { anotado: _a, ...origen } = o;
-  const out: Record<string, unknown> = { ...before, ...(nuevo && !o.pasado ? { course_id: str(o.course_id), status: o.status } : {}) };
-  const rehacer = deshace && o.pasado ? { pasado: false, course_id: str(out.course_id), status: str(out.status) || 'activo', evidencia: !!o.evidencia || !nuevo } : {};
-  return { ...out, matricula: { ...mat, origen: { ...origen, ...rehacer } } } as unknown as HeadlessRecord;
 }
 
 interface Planned {
@@ -296,12 +281,14 @@ export function promotionActions(requirePromoter: (u: SessionClaims | null) => S
         // Quien salió por su matrícula vuelve con una reincorporación: desde aquí quedaría activo con la matrícula retirada.
         const mat = (s.matricula ?? {}) as { anio?: number; enrollment_id?: string; estado?: string };
         if (mat.enrollment_id && mat.anio === toYear && mat.estado !== 'Matriculado') throw validation('La matrícula de este estudiante está retirada o anulada: corríjala en Secretaría', { id });
-        const before = restaurarOrigen(s, undoPromotion(s, toYear), toYear, decision.accion === 'pendiente');
-        assertOrigenRepite(before, decision);
-        if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
-        const data: Record<string, unknown> = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
-        // Una matrícula nueva ya está en su curso de este año: volver a marcarla «nuevo» no la mueve.
-        if (decision.accion === 'nuevo' && mat.enrollment_id && mat.anio === toYear) Object.assign(data, { course_id: s.course_id, status: s.status, paso_curso: { ...(data.paso_curso as object), curso_actual: str(s.course_id) } });
+        let data: Record<string, unknown>;
+        if (mat.enrollment_id && mat.anio === toYear) data = corregirPasoMatriculado(s, decision, toYear, courses);
+        else {
+          const before = undoPromotion(s, toYear);
+          assertOrigenRepite(before, decision);
+          if (decision.accion === 'promueve' && decision.destino === before.course_id) throw validation('Para quedar en el mismo curso use «repite»', { id });
+          data = decision.accion === 'pendiente' ? before : applyDecision(before, decision, toYear, courses);
+        }
         const res = book.mutate([{ table: 'students', op: 'upsert', id, expectedRev: s.rev, data }], { userId: u.sub });
         ctx.audit([{ user_id: u.sub, email: u.email, role: u.role, action: 'admin.correctPromotion', table: 'students', record_id: id, summary: `año=${toYear} decisión=${decision.accion} rev=${res.rev}` }]);
         return { ok: true, rev: res.rev, data: { record: res.results[0]?.record ?? null } };
